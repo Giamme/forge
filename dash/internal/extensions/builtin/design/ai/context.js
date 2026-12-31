@@ -25,8 +25,8 @@ function briefly(board, isHeld) {
 }
 
 // contextOf lists it for a page that has a board open. asked are the marks that go along, as items, in place of what is picked,
-// look is what the project has that the board does not use yet, in words, moved which screens' code has changed since, and page is what a page that lies over the canvas shows, as
-// that of a design system does, {title, icon, text}.
+// look is what the project has that the board does not use yet, in words, moved which screens' code has changed since, and
+// page is what a page that lies over the canvas shows, as that of a design system does, {title, icon, text}.
 export function contextOf(studio, { isHeld = false, asked = null, look = '', page = null, moved = '' } = {}) {
   const { board, past = null } = studio
   if (!board) return []

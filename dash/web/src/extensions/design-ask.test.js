@@ -1,6 +1,7 @@
 // What a person marks on the canvas to ask the Designer about, and what goes along with each message.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { contextOf } from '../../../internal/extensions/builtin/design/ai/context.js'
+import { movedSay } from '../../../internal/extensions/builtin/design/ai/own.js'
 import { MOST } from '../../../internal/extensions/builtin/design/ai/brief.js'
 import { Asks } from '../../../internal/extensions/builtin/design/view/ask.js'
 import { drawsInJsdom } from './design-desk.js'
@@ -48,6 +49,15 @@ describe('a mark', () => {
   })
 })
 
+it('a line says what it goes around, and a rough one what it lies over', () => {
+  const at = { title: { x: 20, y: 20, width: 300, height: 40 }, lead: { x: 20, y: 80, width: 300, height: 20 } }
+  const view = on.studio.canvas.viewOf('home')
+  const page = on.board.page('frames/home.html')
+  const boxes = { ...view, box: (one) => (one === key('.title') ? at.title : one === key('.lead') ? at.lead : { x: 0, y: 0, width: 390, height: 844 }) }
+  expect(asks.within(boxes, page, { x: 10, y: 10, width: 320, height: 60 })).toMatch(/^In it: \.title [^,]*$/)
+  expect(asks.within(boxes, page, { x: 30, y: 82, width: 60, height: 10 })).toMatch(/^It lies over \.lead /)
+})
+
 describe('sending', () => {
   const ask = (selector, words) => {
     asks.mark({ frame: 'home', key: key(selector) })
@@ -93,7 +103,8 @@ it('a board is told in brief with each message, within its room, and what is pic
   const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`screen-number-${i}`, [`<p>${i}</p>`, '']]))
   on = await studioOf(many)
   on.studio.picked = [{ frame: 'screen-number-3', key: null }]
-  const [board, picked] = contextOf(on.studio, { isHeld: true })
+  const [board, picked] = contextOf(on.studio, { isHeld: true, moved: movedSay(new Map([['screen-number-3', ['src/Three.tsx']]])) })
+  expect(board.text).toMatch(/moved on[^\n]*screen-number-3 \(src\/Three\.tsx\)/)
   expect(board.text.length).toBeLessThan(MOST + 200)
   expect(board.text).toContain('screen-number-0')
   expect(board.text).toMatch(/\d+ more/)

@@ -79,7 +79,7 @@ export function reading(desk) {
       const page = board.page(file)
       return `- ${name}: ${n} built alike, on ${frames.slice(0, 5).join(', ')}${frames.length > 5 ? ` and ${frames.length - 5} more` : ''}, such as ${refOf(page, page.node(key))}${differs.length ? `. They differ in ${differs.map(({ kind, n: many, values }) => (values ? `${kind} ${values.map(({ classes }) => `.${[classes].flat().join('.')}`).join(' or ')}` : `${many} ${kind}`)).join(', ')}` : ''}`
     })
-    return said(lines, 'component with do "take" and the name makes one of all of them, each a copy with its own words.')
+    return said(lines, 'component with do "take" and the name makes one of all of them, each a copy with its own words; with names, of several at once.')
   }
 
   async function notes(sheet, all) {

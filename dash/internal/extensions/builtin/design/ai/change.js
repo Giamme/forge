@@ -191,6 +191,30 @@ export function unknownClasses(view, names) {
   return names.filter((name) => !all.has(name) && !all.asides.has(name)).map((name) => ({ name, near: offered(view, name.replace(/-?[^-]*$/, ''), { most: 6 }).map((one) => one.name) }))
 }
 
+// dressInClasses has elements say a style by the classes of their page's framework, and what these cannot say by a rule. It answers
+// whether any of it went that way.
+function dressInClasses(draft, view, keys, values, { rules, state }) {
+  const left = keys.map((key, i) => wear(draft, view, key, values, { rules: rules[i], state }))
+  if (left.every((one) => one === values)) return false
+  for (const [i, key] of keys.entries()) {
+    if (!Object.keys(left[i]).length) continue
+    if (state) setState(draft, view, key, left[i], state, { name: classFor(view.page, view.page.node(key)), rules: rules[i] })
+    else setStyle(draft, view, key, left[i], null, rules[i])
+  }
+  return true
+}
+
+// dressState changes how elements look in a state. named is the rule that is meant by its own name.
+function dressState(draft, view, keys, values, { state, part, plainly, named }) {
+  const { file, page, reach } = view
+  const isHere = reach && !reach.wide
+  const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
+  if (!named && keys.length === 1) return void ownRule(draft, view, keys[0], written, { name: classFor(page, page.node(keys[0])), state })
+  const text = css.ruleText(`${plainly}:${state === 'focus' ? 'focus-visible' : state}${part ?? ''}`, written)
+  if (isHere) draft.reach = reach
+  return addCss(draft, file, isHere ? `@media ${reach.query} {\n${text}\n}` : text, named?.sheet.path ?? null)
+}
+
 // dress changes how elements look. A selector that a rule has by name means that rule; one element is changed
 // where its style is said; several get one rule for them all where that holds, and each its own word where not. On a page that is
 // dressed by utility classes an element says by them what they have (doc/wearing.js).
@@ -202,27 +226,8 @@ function dress(draft, view, keys, { selector: plainly, part }, values, state) {
   // body is the page of this frame, and not what the board's tokens.css says of every page. What a utility class says is for all
   // that wear it, whoever is named by it here.
   const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector)) && !isUtilityOf(view, selector)
-  if (!part && !rules[0].some(isNamed)) {
-    const left = keys.map((key, i) => wear(draft, view, key, values, { rules: rules[i], state }))
-    if (left.some((one) => one !== values)) {
-      return keys.forEach((key, i) => {
-        if (!Object.keys(left[i]).length) return
-        if (state) setState(draft, view, key, left[i], state, { name: classFor(view.page, view.page.node(key)), rules: rules[i] })
-        else setStyle(draft, view, key, left[i], null, rules[i])
-      })
-    }
-  }
-  if (state) {
-    const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
-    const full = `${plainly}:${state === 'focus' ? 'focus-visible' : state}${part ?? ''}`
-    if (rules[0].some(isNamed) || keys.length > 1) {
-      const text = css.ruleText(full, written)
-      if (isHere) draft.reach = reach
-      return addCss(draft, file, isHere ? `@media ${reach.query} {\n${text}\n}` : text, rules[0].findLast(isNamed)?.sheet.path ?? null)
-    }
-    const { page } = view
-    return void ownRule(draft, view, keys[0], written, { name: classFor(page, page.node(keys[0])), state })
-  }
+  if (!part && !rules[0].some(isNamed) && dressInClasses(draft, view, keys, values, { rules, state })) return undefined
+  if (state) return dressState(draft, view, keys, values, { state, part, plainly, named: rules[0].findLast(isNamed) })
   const named = (list) => list.findLast((entry) => !entry.state && isNamed(entry))
   if (named(rules[0])) return keys.forEach((key, i) => setStyle(draft, view, key, values, named(rules[i]) ?? named(rules[0]), rules[i]))
   if (keys.length === 1) return setStyle(draft, view, keys[0], values, null, rules[0])

@@ -9,9 +9,8 @@ import { tokensOf } from '../doc/tokens.js'
 import { capturesOf } from '../view/captures.js'
 import { bytesThere } from '../view/files.js'
 import { said } from './told.js'
-import { count, librarySay } from './words.js'
+import { count, few, librarySay } from './words.js'
 
-const names = (all, most = 12) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`
 const NONE = 'No stylesheet, token file or config of the project says a token that Design can read.'
 const CODE = 'If its look stands in code, such as a theme in .ts or a CSS-in-JS object, read that yourself and give it to set_tokens, with bring or set. The user need not be asked where it is.'
 
@@ -39,7 +38,7 @@ export async function beginsWith(call, name, by) {
     await begin(call, name, begun, by)
     const { look: { files, tokens, problems }, left } = begun
     return said(
-      `It begins with the look that the project's code has: ${count(tokens.length, 'token')} from ${names(files, 6)}${begun.files.size ? `, with ${count(begun.files.size, 'font file')}` : ''}.`,
+      `It begins with the look that the project's code has: ${count(tokens.length, 'token')} from ${few(files, 6)}${begun.files.size ? `, with ${count(begun.files.size, 'font file')}` : ''}.`,
       left.length || problems.length ? `Not taken: ${[...left.map((one) => `${one.name} (${one.why})`), ...problems.map(({ where, text }) => `${where} ${text}`)].slice(0, 6).join('; ')}.` : '',
     )
   } catch (error) {
@@ -67,18 +66,18 @@ export async function takeLook(sheet, project, { own = false, title } = {}) {
     },
   })
   const { files, missing, new: fresh, changed, gone, same, left, problems, fonts } = got
-  if (!files.length) return { says: [missing.length ? `Not there: ${names(missing)}.` : `${NONE} ${CODE}`], names: [], done }
+  if (!files.length) return { says: [missing.length ? `Not there: ${few(missing)}.` : `${NONE} ${CODE}`], names: [], done }
   const where = own || !(board.system || board.isSystem) ? 'on this board' : 'in the design system, for every board'
   return {
     names: [...fresh, ...changed],
     done,
     says: [
-      `From ${names(files, 6)}, ${where}: ${fresh.length} new, ${changed.length} changed, ${same} the same.`,
-      changed.length ? `Changed: ${names(changed)}.` : '',
-      gone.length ? `The project does not say these any more, and they are gone here: ${names(gone)}.` : '',
-      fonts.length ? `Typefaces with their files: ${names(fonts)}.` : '',
+      `From ${few(files, 6)}, ${where}: ${fresh.length} new, ${changed.length} changed, ${same} the same.`,
+      changed.length ? `Changed: ${few(changed)}.` : '',
+      gone.length ? `The project does not say these any more, and they are gone here: ${few(gone)}.` : '',
+      fonts.length ? `Typefaces with their files: ${few(fonts)}.` : '',
       left.length ? `Left as they are here, since they were changed on both sides: ${left.slice(0, 8).map(({ name, why }) => `${name}${why ? ` (${why})` : ''}`).join(', ')}. Ask the user about these alone.` : '',
-      missing.length ? `Not there: ${names(missing)}.` : '',
+      missing.length ? `Not there: ${few(missing)}.` : '',
       problems.length ? `Not taken: ${problems.slice(0, 6).map((one) => (typeof one === 'string' ? one : `${one.where ?? one.name ?? ''} ${one.text ?? one.why ?? ''}`.trim())).join('; ')}${problems.length > 6 ? ` and ${problems.length - 6} more` : ''}.` : '',
     ],
   }
@@ -89,7 +88,7 @@ export async function takeLook(sheet, project, { own = false, title } = {}) {
 export function movedSay(moved) {
   if (!moved?.size) return ''
   const files = [...new Set([...moved.values()].flat())]
-  return `The code has moved on since these came from it: ${names([...moved.keys()], 8)} (${names(files, 6)}). bring_in with again: true brings what the app shows by now, and keeps what was changed here.`
+  return `The code has moved on since these came from it: ${few([...moved.keys()], 8)} (${few(files, 6)}). bring_in with again: true brings what the app shows by now, and keeps what was changed here.`
 }
 
 // movedIn asks that of git. Where the project has none, or it may not be asked, nobody can say.
@@ -109,5 +108,5 @@ export async function unusedLook(bridge, board) {
   const n = compare(tokensOf(board), tokens).filter(({ state }) => state === 'new').length
   // One that has most of them has them from there, by whatever way they came.
   if (n < 3 || n < tokens.length / 2) return ''
-  return `The project has a look of its own that this board does not use: ${count(tokens.length, 'token')} in ${names(found.map(({ path }) => path), 3)}. set_tokens with project: "found" takes it, with its typefaces. Do that before you draw for the product, without asking where it is.`
+  return `The project has a look of its own that this board does not use: ${count(tokens.length, 'token')} in ${few(found.map(({ path }) => path), 3)}. set_tokens with project: "found" takes it, with its typefaces. Do that before you draw for the product, without asking where it is.`
 }

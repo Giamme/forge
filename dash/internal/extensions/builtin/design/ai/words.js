@@ -32,6 +32,8 @@ export const clip = (text, most) => (text.length > most ? `${text.slice(0, most 
 const round = Math.round
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
 export const quoted = (text, most = 60) => `"${clip(tidy(text), most)}"`
+// few names the first of some things, and says how many more there are.
+export const few = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 // lostSay tells what a copy said that has no place in the component name, which it became a copy of (doc/swap.js).

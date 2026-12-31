@@ -5,7 +5,8 @@
 //
 // One tool does what belongs together, with do for which part of it, for an AI reads the list of them with every message:
 //   reading.js   read, find          drawing.js   add_frame, write, change
-//   seeing.js    look, matrix, compare    placing.js   move, layout, copy, remove, set_frame, arrange
+//   seeing.js    look, matrix, compare    placing.js   move, layout, copy, remove
+//   framing.js   set_frame, arrange
 //   parts.js     component           boards.js    board
 //   tokening.js  set_tokens               bringing.js  bring_in
 //   history.js   history             handing.js   note, show, hand_off
@@ -14,6 +15,7 @@ import { asking } from './asks.js'
 import { boarding } from './boards.js'
 import { bringing } from './bringing.js'
 import { drawing } from './drawing.js'
+import { framing } from './framing.js'
 import { handing } from './handing.js'
 import { pasting } from './history.js'
 import { parting } from './parts.js'
@@ -31,6 +33,7 @@ export function toolsOf(desk, { picture, shown, bridge }) {
     ...reading(desk),
     ...drawing(desk),
     ...placing(desk),
+    ...framing(desk),
     ...parting(desk),
     ...boarding(desk, { ask }),
     ...tokening(desk),

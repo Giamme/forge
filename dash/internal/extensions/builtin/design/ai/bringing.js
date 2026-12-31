@@ -8,9 +8,8 @@ import { suggestions } from '../doc/suggest.js'
 import { captureAt, capturesOf, dropCapture, fieldsOf } from '../view/captures.js'
 import { signs } from './boards.js'
 import { said } from './told.js'
-import { clip, count, quoted } from './words.js'
+import { clip, count, few, quoted } from './words.js'
 
-const list = (all, most = 12) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`
 const FIRST = 'take_screens takes them of the running app, once the user confirms it.'
 
 const tellOne = ({ name, about }) => `- ${name}, of ${about.from}, ${String(about.at ?? '').slice(0, 16).replace('T', ' ')}: ${about.screens.map(({ id, title, route }) => `${id} ${quoted(clip(title || route || id, 40))}`).join(', ')}`
@@ -39,7 +38,7 @@ function askAgain({ pages, run }, there) {
 function sumOf(board) {
   const often = suggestions(board).slice(0, 6).map(({ name, count: n }) => `${name} ×${n}`)
   return said(
-    board.frames.slice(0, 40).filter(({ source }) => source?.url).map(({ id, title, width, height, source }) => `- ${id} ${quoted(clip(title ?? id, 40))}, ${width}×${height}, from ${source.route ?? source.url}${source.state ? ` (${source.state})` : ''}${source.files?.length ? `, made by ${list(source.files, 2)}` : ''}`),
+    board.frames.slice(0, 40).filter(({ source }) => source?.url).map(({ id, title, width, height, source }) => `- ${id} ${quoted(clip(title ?? id, 40))}, ${width}×${height}, from ${source.route ?? source.url}${source.state ? ` (${source.state})` : ''}${source.files?.length ? `, made by ${few(source.files, 2)}` : ''}`),
     often.length ? `Drawn alike and no component yet: ${often.join(', ')}. read with of "suggestions" tells more, and component with do "take" and names takes several at once.` : '',
     'look at them now. The names, near-equal colours, components and source files are yours to put in order.',
   )
@@ -91,8 +90,8 @@ export function bringing(desk) {
     sheet.brought(step, ids ?? [])
     return said(
       n ? `${call.tries ? 'It would bring' : 'Brought'} ${count(n, 'change')} of the app. What was changed on the board stays${clashes.length > choices.theirs.size ? `, also where the app changed it, too: ${count(clashes.length - choices.theirs.size, 'thing')}` : ''}.` : 'Nothing changed in the app since.',
-      lost?.length ? `What was changed on the board has no place any more: ${list(lost.map((what) => (typeof what === 'string' ? what : (what.called ?? what.title ?? what.name ?? ''))).filter(Boolean))}.` : '',
-      missing?.length ? `Not in this capture, and left as they are: ${list(missing.map((what) => (typeof what === 'string' ? what : (what.title ?? what.route ?? what.url ?? ''))).filter(Boolean))}.` : '',
+      lost?.length ? `What was changed on the board has no place any more: ${few(lost.map((what) => (typeof what === 'string' ? what : (what.called ?? what.title ?? what.name ?? ''))).filter(Boolean))}.` : '',
+      missing?.length ? `Not in this capture, and left as they are: ${few(missing.map((what) => (typeof what === 'string' ? what : (what.title ?? what.route ?? what.url ?? ''))).filter(Boolean))}.` : '',
       call.tries ? '' : await done(call, one, null, keep),
     )
   }

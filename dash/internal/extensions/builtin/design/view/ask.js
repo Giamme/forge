@@ -244,16 +244,17 @@ export class Asks {
     return clip(lines.filter(Boolean).join('\n'), room)
   }
 
-  // within says what a line goes around: the outermost things whose middle is in it.
+  // within says what a line goes around: the outermost things whose middle is in it, or the smallest that its own middle is on, for a line
+  // is drawn roughly.
   within(view, page, { x, y, width, height }) {
-    const isIn = (node) => {
-      const at = view.box(node.key)
-      const [mx, my] = at ? [at.x + at.width / 2, at.y + at.height / 2] : []
-      return !!at && mx >= x && mx <= x + width && my >= y && my <= y + height
-    }
-    const all = [...walk(page.body)].filter((node) => isShown(node) && node !== page.body && isIn(node))
+    const tell = (nodes) => nodes.slice(0, 8).map((node) => `${refOf(page, node)} (${nameOf(page, node)})`).join(', ')
+    const seen = [...walk(page.body)].filter((node) => node !== page.body && isShown(node)).map((node) => ({ node, at: view.box(node.key) })).filter(({ at }) => at)
+    const has = (box, mx, my) => mx >= box.x && mx <= box.x + box.width && my >= box.y && my <= box.y + box.height
+    const all = seen.filter(({ at }) => has({ x, y, width, height }, at.x + at.width / 2, at.y + at.height / 2)).map(({ node }) => node)
     const tops = all.filter((node) => !all.includes(node.parent))
-    return tops.length ? `In it: ${tops.slice(0, 8).map((node) => `${refOf(page, node)} (${nameOf(page, node)})`).join(', ')}` : 'Nothing stands in it.'
+    if (tops.length) return `In it: ${tell(tops)}`
+    const under = seen.filter(({ at }) => has(at, x + width / 2, y + height / 2)).at(-1)
+    return under ? `It lies over ${tell([under.node])}` : 'Nothing stands in it.'
   }
 
   // shot is a picture of the part of a frame that has the marks, with them on it.

@@ -12,7 +12,7 @@ import { tokensBrief } from './brief.js'
 import { takeLook } from './own.js'
 import { tidiedTokens } from './review.js'
 import { said } from './told.js'
-import { count, tokensSay } from './words.js'
+import { count, few, tokensSay } from './words.js'
 
 const named = (word) => (word.startsWith('--') ? word : `--${word}`)
 const WORDS = ['about', 'outdated', 'instead']
@@ -65,7 +65,7 @@ function bringAll(draft, files, now) {
   const rows = compare(now, tokens)
   const of = (state) => rows.filter((row) => row.state === state)
   takeIn(draft, [...of('new'), ...of('changed')])
-  const list = (all) => `${all.slice(0, 12).map(({ token }) => token.name).join(', ')}${all.length > 12 ? ` and ${all.length - 12} more` : ''}`
+  const list = (all) => few(all.map(({ token }) => token.name))
   const [fresh, changed, same, clash] = ['new', 'changed', 'same', 'clash'].map(of)
   return {
     names: [...fresh, ...changed].map(({ token }) => token.name),

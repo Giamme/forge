@@ -12,7 +12,7 @@ import { setAreas } from './areas.js'
 import { tokensBrief } from './brief.js'
 import { beginsWith } from './own.js'
 import { said } from './told.js'
-import { clip, count, overview, quoted } from './words.js'
+import { clip, count, few, overview, quoted } from './words.js'
 
 const MADE = { key: 'made', scope: 'project' } // a board's name -> who made it, for those that an AI did
 const GONE = { key: 'gone', scope: 'project' } // the boards that were taken away: [{name, title, trash, by}], the last one at the end
@@ -41,7 +41,6 @@ export async function inSystem(sheet, title, files, work) {
   })
 }
 
-const list = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 
 // signs keeps which AI made a board: that one may take it away again, as long as nobody else has touched it.
 export const signs = (call, name) => call.store.update(MADE, (value) => ({ ...value, [name]: call.by || 'An AI' }))
@@ -176,7 +175,7 @@ export function boarding(desk, { ask }) {
         if ((await boardsOf(call)).some((other) => other.system)) throw new Error('The project has a design system: board with do "use_system" has this board use it, and component with do "to_system" takes a component there.')
         const { own, components } = await sheets()
         const { got: names } = await inSystem(sheet, 'Make its look the design system', (from) => needsOf(from), (draft, added) => makeSystem(draft, { title, added, sheets: { own, components } }))
-        return `The tokens of ${sheet.board.name}${names?.length ? ` and its components ${list(names)}` : ''} are in ${placeOf(SYSTEM)} now, for every board. This one uses it, and looks as it did.`
+        return `The tokens of ${sheet.board.name}${names?.length ? ` and its components ${few(names)}` : ''} are in ${placeOf(SYSTEM)} now, for every board. This one uses it, and looks as it did.`
       }),
 
     use_system: ({ board }, call) =>
@@ -186,8 +185,8 @@ export function boarding(desk, { ask }) {
         const { got: { dropped, kept } } = await inSystem(sheet, 'Use the design system', () => [], (draft) => useSystem(draft))
         return said(
           `${sheet.board.name} uses the design system now.`,
-          dropped.length ? `These said the same and come from there now: ${list(dropped)}.` : '',
-          kept.length ? `These say something else here and stay the board's own: ${list(kept)}. set_tokens with remove has one follow the system.` : '',
+          dropped.length ? `These said the same and come from there now: ${few(dropped)}.` : '',
+          kept.length ? `These say something else here and stay the board's own: ${few(kept)}. set_tokens with remove has one follow the system.` : '',
         )
       }),
   }
