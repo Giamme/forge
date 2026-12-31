@@ -205,7 +205,7 @@ class KimiTests(PiKimiBase):
         self.assertEqual(self.kv('dwarf.resolved')['clamped'], 'medium -> low')
         self.assertEqual({k: v for k, v in self.seen()['env'].items() if k != 'KIMI_CODE_HOME'},
                          {'KIMI_DISABLE_CRON': '1', 'KIMI_MODEL_THINKING_EFFORT': 'low'})
-        self.assertTrue(self.read('dwarf.cmd').startswith('KIMI_DISABLE_CRON=1 KIMI_MODEL_THINKING_EFFORT=low kimi '), self.read('dwarf.cmd'))
+        self.assertRegex(self.read('dwarf.cmd'), r'^KIMI_DISABLE_CRON=1 KIMI_MODEL_THINKING_EFFORT=low (\S*/)?kimi(\.cmd)? --model ')
         self.assertEqual(self.read('dwarf.last').strip(), 'implemented')
         self.assertEqual(self.tokens(), (30, 20, 8))
         self.assertNotIn('printed by a command', self.read('dwarf.log'))
