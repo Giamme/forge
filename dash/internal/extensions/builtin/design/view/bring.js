@@ -10,7 +10,7 @@ import { zipOf } from '../doc/zip.js'
 import { askFiles } from './files.js'
 import { openSheet } from './sheet.js'
 
-const FILES = '.css,.json,.tokens,.scss,.sass,.md,.js,.cjs,.mjs,.ts'
+const FILES = '.css,.json,.tokens,.scss,.sass,.less,.md,.js,.cjs,.mjs,.ts'
 const LARGE = 4 << 20 // bytes of a file of tokens
 const FEW = 200 // rows of a list shown
 const STATES = [
@@ -57,7 +57,7 @@ export async function bringTokens(studio, files = null) {
     wide: true,
     body: () => html`${said.files
       ? html`<p class="from"><fd-icon name="file" size="14"></fd-icon><span>${said.files.map(({ name }) => name).join(', ')}</span><button type="button" class="fd-tool" aria-label="Take something else" @click=${() => ((said.files = null), readIt(), sheet.draw())}><fd-icon name="x" size="14"></fd-icon></button></p>`
-      : html`<fd-field label="Paste them, or let files go here" help="CSS variables, an @theme or a config of Tailwind, design tokens as JSON, Sass variables, or a DESIGN.md."><textarea class="code" rows=${said.read ? 4 : 9} spellcheck="false" .value=${live(said.text)} @input=${(event) => ((said.text = event.target.value), readIt(), sheet.draw())}></textarea></fd-field>`}
+      : html`<fd-field label="Paste them, or let files go here" help="CSS variables, an @theme or a config of Tailwind, design tokens as JSON, variables of Sass or Less, or a DESIGN.md."><textarea class="code" rows=${said.read ? 4 : 9} spellcheck="false" .value=${live(said.text)} @input=${(event) => ((said.text = event.target.value), readIt(), sheet.draw())}></textarea></fd-field>`}
       ${said.error ? html`<p class="fd-caption" role="alert" data-lamp="red">${said.error}</p>` : nothing}
       ${said.read ? preview(tokens, said, () => sheet.draw()) : nothing}
       ${system && said.read ? html`<fd-field label="New ones go"><select @change=${(event) => (said.into = event.target.value)}><option value="">On this board</option><option value=${system}>Into the design system, for every board</option></select></fd-field>` : nothing}`,

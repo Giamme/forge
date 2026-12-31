@@ -74,14 +74,22 @@ module.exports = {
 it('the variables of Sass are read, and what only Sass counts is told', () => {
   const made = readTokens([{ text: '// $no: 1px;\n$accent: #2f5fd0 !default;\n$space: (\n  "small": 8px,\n  large: $gap_big,\n);\n$gap_big: 16px;\n$dark: darken($accent, 10%);\n$sum: $gap_big * 2;\n$soft: rgba(0, 0, 0, 0.1);\n.a { $in: 2px; color: $accent; }\n' }])
   expect(made.form).toBe('scss')
-  expect(values(made)).toEqual({ '--accent': '#2f5fd0', '--space-small': '8px', '--space-large': 'var(--gap-big)', '--gap-big': '16px', '--soft': 'rgba(0, 0, 0, 0.1)', '--in': '2px' })
+  expect(values(made)).toEqual({ '--accent': '#2f5fd0', '--space-small': '8px', '--space-large': 'var(--gap-big)', '--gap-big': '16px', '--soft': 'rgba(0, 0, 0, 0.1)' }) // one within a rule is that one's own
   expect(said(made)).toEqual(['$dark is darken($accent, 10%), which only Sass can count', '$sum is $gap_big * 2, which only Sass can count'])
+})
+
+it('Less has them with another sign, and either may say custom properties for the root as well', () => {
+  const less = readTokens([{ name: 'theme.less', text: '@import "x";\n@primary: #1890ff;\n@link: @primary; // it\n@soft: fade(@primary, 20%);\n@font: ~"Inter, sans-serif";\n@media (min-width: 3px) { a { color: red } }\n:root { --p: @primary }\n' }])
+  expect(values(less)).toEqual({ '--primary': '#1890ff', '--link': 'var(--primary)', '--font': 'Inter, sans-serif', '--p': 'var(--primary)' })
+  expect(said(less)).toEqual(['@soft is fade(@primary, 20%), which only Less can count'])
+  expect(values(readTokens([{ name: 'a.scss', text: '$blue: #2f5fd0;\n@mixin card(\n  $pad: 4px\n) { a: b }\n:root {\n  --accent: #{$blue}; // it\n  --gap: 8px;\n}\n.dark { --gap: 4px }' }]))).toEqual({ '--blue': '#2f5fd0', '--accent': 'var(--blue)', '--gap': '8px' })
 })
 
 it('a text is known by its words where it has no name', () => {
   const of = (text, name) => formOf({ text, name })
   expect([of('--a: 1px;'), of(':root { --a: 1px }'), of('$a: 1px;'), of('{"a": {"$value": 1}}'), of('{ colors: {} }'), of('---\nname: A\n---\n'), of('Hello')]).toEqual(['css', 'css', 'scss', 'dtcg', 'tailwind', 'design', null])
   expect([of('', 'a.tokens'), of('', 'a.resolver.json'), of('', 'tokens.scss'), of('', 'tailwind.config.ts'), of('', 'DESIGN.md')]).toEqual(['dtcg', 'dtcg', 'scss', 'tailwind', 'design'])
+  expect([of('{"colors": {"ink": "#111"}}', 'theme.json'), of('{"colors": {"ink": {"$value": "#111"}}}', 'theme.json')]).toEqual(['tailwind', 'dtcg'])
   expect(() => readTokens([{ name: 'a.txt', text: 'Hello' }])).toThrow('a.txt holds no tokens')
   expect(() => readTokens([{ name: 'a.css', text: '.a { color: red }' }])).toThrow('There are no tokens in it')
 })
