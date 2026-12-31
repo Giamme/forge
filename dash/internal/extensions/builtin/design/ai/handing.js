@@ -1,7 +1,7 @@
 // handing.js: what an AI hands to the person and takes from them: a place on the board brought before them, notes, the start of a
 // run that they begin themselves, and the screens of a running app that they had taken.
 import { nameIn } from '../doc/components.js'
-import { goalOf } from '../doc/goal.js'
+import { goalFor } from '../doc/goal.js'
 import { notesOf, pin, reply, update } from '../doc/notes.js'
 import { called } from './words.js'
 
@@ -54,7 +54,7 @@ export function handing(desk, { shown }) {
       return desk.on(call, board, async (sheet) => {
         if (!sheet.board.frames.length) throw new Error('The board has no frames to build.')
         const list = frames?.length ? frames.map((name) => sheet.frame(name, { placed: true })) : undefined
-        const goal = [goalOf(sheet.board, list), words?.trim()].filter(Boolean).join('\n\n')
+        const goal = [await goalFor(sheet.board, list), words?.trim()].filter(Boolean).join('\n\n')
         const { status } = (await call.ui.startRun({ goal })) ?? {}
         return `${status === 'opened' ? 'Start a run is open before the user, with the goal written' : 'The user has a key in the app that opens Start a run, with the goal written'}: ${list ? list.map(({ id }) => id).join(', ') : 'all screens'}, the tokens, the components with their files and the open notes. They read it and start the run; nothing runs yet.`
       })

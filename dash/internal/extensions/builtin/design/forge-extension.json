@@ -316,11 +316,13 @@
             "description": "Only this one. In every tool a CSS selector; …::before for that part of it"
           },
           "as": {
-            "description": "styles are the rules that dress an element, and what they come to",
+            "description": "styles are the rules that dress an element, and what they come to. react and vue write it as a component of the project",
             "enum": [
               "outline",
               "html",
-              "styles"
+              "styles",
+              "react",
+              "vue"
             ]
           },
           "depth": {
@@ -607,6 +609,10 @@
           "capture": {
             "type": "string",
             "description": "A captured screen of the running app: <capture>/<screen>"
+          },
+          "run": {
+            "type": "string",
+            "description": "What a run built of it, by the run's id; latest for the newest"
           },
           "scheme": {
             "enum": [

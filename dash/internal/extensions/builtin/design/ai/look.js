@@ -19,7 +19,12 @@ export async function loaded(view) {
 export async function loadPicture(address, width) {
   const answer = await fetch(address)
   if (!answer.ok) throw new Error('The picture cannot be read.')
-  const url = URL.createObjectURL(await answer.blob())
+  return pictureIn(await answer.blob(), width)
+}
+
+// pictureIn is that of what a file holds.
+export async function pictureIn(blob, width) {
+  const url = URL.createObjectURL(blob)
   try {
     const image = new Image()
     await new Promise((done, failed) => Object.assign(image, { onload: done, onerror: () => failed(new Error('The picture does not read.')), src: url }))

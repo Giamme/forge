@@ -14,10 +14,12 @@ import (
 	"time"
 )
 
-// Shot is a page to render to a picture: an HTML file, its viewport in CSS pixels, the device's pixel
-// ratio, and the PNG to write.
+// Shot is a page to render to a picture: an HTML file, or the address of one that this program serves, its viewport in CSS
+// pixels, the device's pixel ratio, whether its reader prefers the dark, and the PNG to write.
 type Shot struct {
 	Page          string
+	Address       string // in place of Page
+	Dark          bool
 	Width, Height int
 	Scale         float64
 	Out           string
@@ -42,9 +44,14 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 		if scale <= 0 {
 			scale = 1
 		}
-		return s.Page, []string{
+		page := s.Page
+		if s.Address != "" {
+			page = s.Address
+		}
+		return page, []string{
 			fmt.Sprintf("--window-size=%d,%d", s.Width, s.Height),
 			"--force-device-scale-factor=" + strconv.FormatFloat(scale, 'f', -1, 64),
+			schemeOf(s.Dark),
 		}, nil
 	})
 }
@@ -74,6 +81,15 @@ func (m Machine) sheetsPage(sheets []Sheet) string {
 		"body { margin: 0 }\ndiv { break-after: page; overflow: hidden }\ndiv:last-child { break-after: auto }\niframe { display: block; border: 0 }\n</style>\n" + body.String()
 }
 
+// reached is where a page is asked for, and the hosts that count: one at an address, forge's own, is asked for there and nowhere
+// else, and for a file there are none.
+func (m Machine) reached(page string) (address, hosts string) {
+	if strings.HasPrefix(page, "http://127.0.0.1:") {
+		return page, onlyHere
+	}
+	return fileURL(m.OS, page), "--host-resolver-rules=MAP * ~NOTFOUND"
+}
+
 // headless has c write a file of that name for a page, in a profile of its own that is deleted after, with no
 // network (every host name resolves to nothing, so a page shows what it would show on the design board), and
 // moves it to out. ask gives the page and what is said for it, in the folder that c works in.
@@ -100,6 +116,7 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 	if strings.HasSuffix(name, ".pdf") {
 		how = "--print-to-pdf="
 	}
+	address, hosts := m.reached(page)
 	args := append([]string{
 		"--headless=new",
 		"--disable-gpu",
@@ -110,11 +127,11 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 		"--disable-extensions",
 		"--disable-sync",
 		"--user-data-dir=" + filepath.Join(work, "profile"),
-		"--host-resolver-rules=MAP * ~NOTFOUND",
+		hosts,
 		// time for fonts, styles and the page's own scripts before the picture
 		"--virtual-time-budget=2000",
 		how + written,
-	}, append(more, fileURL(m.OS, page))...)
+	}, append(more, address)...)
 	cmd := exec.CommandContext(ctx, c.Program(m.OS), args...)
 	cmd.WaitDelay = 2 * time.Second
 	out, runErr := cmd.CombinedOutput()

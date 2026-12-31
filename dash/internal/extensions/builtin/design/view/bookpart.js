@@ -6,6 +6,7 @@ import { isShared, SHARED } from '../doc/board.js'
 import { copiesOf, fileOf } from '../doc/components.js'
 import { differencesOf } from '../doc/differs.js'
 import { refOf } from '../doc/edit.js'
+import { AS } from '../doc/frameworks.js'
 import { calledGuise } from '../doc/guise.js'
 import { propertiesOf } from '../doc/properties.js'
 import { SAYS, statesOf } from '../doc/states.js'
@@ -13,6 +14,7 @@ import { guisesOf } from '../doc/variants.js'
 import { properties, saidOf } from './about.js'
 import { duplicate, edit, merging, rename, systemEntry } from './copies.js'
 import { Example } from './example.js'
+import { codeOf } from './export.js'
 import { form } from './filling.js'
 import { anotherPart } from './places.js'
 import { sized } from './tiles.js'
@@ -118,6 +120,7 @@ function code(book, { now, code: fields }) {
   return html`<section>
     ${now.source.import ? block('Import', now.source.import, html`<pre tabindex="0" aria-label="The import">${now.source.import}</pre>`) : nothing}
     ${text ? block(it.isSet ? 'HTML of this copy' : 'HTML of a copy', text, html`<pre tabindex="0" aria-label="The HTML of a copy">${isAll ? text : lines.slice(0, LINES).join('\n')}</pre>${lines.length > LINES ? html`<button type="button" class="more" aria-expanded=${isAll} @click=${() => (book.open.delete('html') || book.open.add('html'), studio.draw())}>${isAll ? 'Less' : `${lines.length - LINES} more lines`}</button>` : nothing}`) : nothing}
+    ${text ? html`<div class="as-code">${Object.entries(AS).map(([as, title]) => html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.canvas.oncopy(codeOf({ board: it.board, file: it.item.file, key: it.item.key, width: 1280, height: 600, scheme: studio.scheme, modes: studio.modes }, as)))}>Copy it as ${title}</button>`)}</div>` : nothing}
     <h3>The code it stands for</h3>${fields}
   </section>`
 }

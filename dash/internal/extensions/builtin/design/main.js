@@ -20,6 +20,7 @@ import { SCREENS } from './doc/sizes.js'
 import { Asks } from './view/ask.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
+import { openBuilt } from './view/built.js'
 import { Book } from './view/book.js'
 import { Canvas } from './view/canvas.js'
 import { copy, paste, pictures } from './view/clipboard.js'
@@ -435,9 +436,10 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 
 // ---- which board
 
-// toBoard shows a board, and a thing on it if one is named. In the tab of one board, any other opens in a tab too. page is a part
-// of the page of all that it has, which opens over it then, and from is where the person came from.
-async function toBoard(name, { frame: id = null, file = null, element = null, page = null, from = null } = {}) {
+// toBoard shows a board, and a thing on it if one is named, beside what a run built of it if that is. In the tab of one board, any
+// other opens in a tab too. page is a part of the page of all that it has, which opens over it then, and from is where the person
+// came from.
+async function toBoard(name, { frame: id = null, file = null, element = null, page = null, from = null, run = null } = {}) {
   const { alone } = studio
   if (alone && !alone.is(name)) {
     if (!alone.on.find(name)) await studio.list() // it was just made: its tab says what it is called
@@ -459,7 +461,9 @@ async function toBoard(name, { frame: id = null, file = null, element = null, pa
     lookForLook()
   }
   if (page) return book.show(page, { from })
-  toThing(studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file)), element, back)
+  const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
+  toThing(frame, element, back)
+  if (run) studio.attempt(() => openBuilt(studio, { run, frame }))
   return grant()
 }
 // toThing picks an element on a frame of the open board and shows it, or without a frame what was picked before, back.
@@ -505,7 +509,7 @@ async function grant() {
   if (studio.picked[0]) canvas.show(studio.picked[0])
 }
 
-// wantedOf is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
+// wantedOf is what the page was opened to show: {board}, with a frame or an element of it, and a {run} that built it; the board that a run's
 // {goal} names; the project's boards ({home}), with the form of a new one ({fresh}); or pictures of the project that go on
 // the open board ({put}, their paths).
 function wantedOf(context) {

@@ -89,11 +89,17 @@ commands:
                      write a starter design system in design/system (--in DIR: in DIR): the tokens and
                      the components that every board of the project may use
   board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that
-                     loads something from the network or links to no frame, and warnings
+                     loads something from the network or links to no frame, and warnings (--strict: exit 5
+                     for those too). --full has Design's own check go over the pages as the browser of shot
+                     draws them, offline: contrast, sizes, names, tokens, in the light and the dark, each
+                     component as its variants (--system-only: held to the design system); exit 4 when there
+                     is no browser
   board shot PATH FRAME
                      draw a frame of the board to a PNG at its size, with no network, using the
                      browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
-                     --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
+                     --scale N: pixels per CSS pixel, 1 by default; --scheme light|dark; --mode
+                     GROUP=NAME,…: modes of the tokens, else those that board.json says of the frame);
+                     exit 4 when there is no browser
   board shot PATH --pdf [FRAME…]
                      print frames of the board, or all, into one PDF, a sheet of its size for each, with
                      their words as words (--out FILE, else the board's .shots; --out - gives the PDF

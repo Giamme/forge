@@ -293,7 +293,7 @@ function paint(sheet, draft, view, one, keys, { element, colors }) {
 // setsOf has a copy of a component say what an AI calls by the names of its things.
 async function setsOf(sheet, draft, one, key, { element, set }) {
   const name = value(draft.page(one.file).node(key), 'data-component')
-  if (!name) throw new Error(`${element} is no copy of a component: set is for those. Say text or attributes.`)
+  if (!name) throw new Error(`${element} is no copy of a component: set is for those. Say how it looks in style, and what it says in text or attributes.`)
   const { rows: [row], library } = await ready(sheet, one.file, name, [set])
   return fill(draft, one.file, key, row, library)
 }

@@ -21,7 +21,7 @@ const within = (nodes, node) => {
 
 const declsIn = (text) => new Map(css.inline(text ?? '').items.filter((item) => item.kind === 'decl').map((one) => [one.name, plain(one.value)]))
 // turns lists how the values of two maps differ: "padding 8px → 12px".
-function turns(was, now, say = (name) => name) {
+export function turns(was, now, say = (name) => name) {
   const list = []
   for (const name of new Set([...was.keys(), ...now.keys()])) {
     const [a, b] = [was.get(name), now.get(name)]
@@ -65,7 +65,7 @@ export function pageChanges(was, now) {
 }
 
 // rulesIn are the rules of a stylesheet by what they are for, each with what it says.
-function rulesIn(text) {
+export function rulesIn(text) {
   const rules = new Map()
   for (const item of css.walk(css.parse(text).items)) {
     if (item.kind !== 'rule') continue

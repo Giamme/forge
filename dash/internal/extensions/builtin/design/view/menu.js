@@ -2,9 +2,11 @@
 // The app draws them. What has a key there is a command (commands.js).
 import { componentOf } from '../doc/components.js'
 import { addressOf, isLocked, linkOf, nameOf, outerOf, spotFor, within } from '../doc/edit.js'
+import { AS } from '../doc/frameworks.js'
 import { gridOf } from '../doc/grid.js'
 import { nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
+import { isWritable, writtenAs } from '../doc/written.js'
 import { groups, SCREENS } from '../doc/sizes.js'
 import { AREA, put as putSection } from './areas.js'
 import { hasThings, isForeign, paste } from './clipboard.js'
@@ -95,12 +97,20 @@ function forElements(studio, event) {
     null,
     studio.picked.length === 1 ? entry('ask') : { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    { title: 'Copy as', icon: 'copy', items: [one && { title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) }, ...copies(studio)].filter(Boolean) },
+    { title: 'Copy as', icon: 'copy', items: [one && { title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) }, ...asCode(studio, items), ...copies(studio)].filter(Boolean) },
     entry('picture'),
     entry('export'),
     null,
     entry('delete'),
   ]
+}
+
+// asCode are the ways to copy what is picked on one frame, or all of a frame, as a component of a project.
+function asCode(studio, items) {
+  const [{ view }] = items
+  const keys = items.every(({ key }) => key) ? items.map(({ key }) => key) : null
+  if (!view || items.some((item) => item.view !== view || (item.node && !isWritable(item.page, item.node)))) return []
+  return Object.entries(AS).map(([as, title]) => ({ title: `${title}, a component with its styles`, icon: 'file-code', run: () => studio.attempt(() => studio.canvas.oncopy(writtenAs(view, keys, as).text)) }))
 }
 
 // around lists what lies under the pointer, the one in front first, each to pick.
@@ -123,7 +133,7 @@ function leads(studio, one) {
 }
 
 function forFrames(studio) {
-  const { frames, readOnly, bridge, board } = studio
+  const { frames, readOnly, bridge, board, canvas } = studio
   const entry = (id, more) => entryOf(studio, id, more)
   const run = (work) => () => studio.attempt(work)
   const one = frames.length === 1 ? frames[0] : null
@@ -151,7 +161,7 @@ function forFrames(studio) {
     { title: 'Start a run from it', icon: 'rocket', disabled: readOnly, run: () => studio.canvas.onrun(frames) },
     studio.picked.length === 1 ? entry('ask') : { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    one && { title: 'Copy as', icon: 'copy', items: [{ title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) }, ...copies(studio)] },
+    one && { title: 'Copy as', icon: 'copy', items: [{ title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) }, ...asCode(studio, [{ view: canvas.viewOf(one.id) }]), ...copies(studio)] },
     entry('picture'),
     entry('export'),
     null,

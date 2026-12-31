@@ -5,8 +5,6 @@ import { addFrame, setHeight, spotFor } from '../doc/edit.js'
 import { isHome } from '../doc/framing.js'
 import { isPlain } from '../doc/guise.js'
 import { componentOf, nameIn, rootOf } from '../doc/home.js'
-import { libraryOf, meant, pathIn, PICTURE } from '../doc/library.js'
-import { ABOUT } from '../doc/landing.js'
 import { on, pageOf, pagesOf, sectionOf } from '../doc/leaves.js'
 import { backTo, doneOf } from '../doc/past.js'
 import { bringBack } from '../doc/versions.js'
@@ -16,7 +14,8 @@ import { inside } from '../doc/markup.js'
 import { hasDark } from '../view/check.js'
 import { SAYS } from '../doc/states.js'
 import { against, measured, whereOf } from './against.js'
-import { apartOf, boardShots, frameShot, lightBlob, loadPicture, planOf, sayScale, sheetShot, tableShot } from './look.js'
+import { pictureBy } from './beside.js'
+import { apartOf, boardShots, frameShot, lightBlob, planOf, sayScale, sheetShot, tableShot } from './look.js'
 import { pageNamed, putInSection, spotIn } from './areas.js'
 import { VERSION, versionOf } from './history.js'
 import { said, sizeSay, tell } from './told.js'
@@ -179,10 +178,10 @@ export function seeing(desk, { picture }) {
       })
     },
 
-    compare({ board, frame, element, step, other, picture: path, imported = false, capture, scheme = 'light' }, call) {
+    compare({ board, frame, element, step, other, picture: path, imported = false, capture, run, scheme = 'light' }, call) {
       return desk.on(call, board, async (sheet) => {
-        const ways = [step, other, path, imported || undefined, capture].filter((one) => one !== undefined)
-        if (ways.length !== 1) throw new Error('Say one thing to compare it with: step, other (a frame), picture, imported or capture.')
+        const ways = [step, other, path, imported || undefined, capture, run].filter((one) => one !== undefined)
+        if (ways.length !== 1) throw new Error('Say one thing to compare it with: step, other (a frame), picture, imported, capture or run.')
         const one = sheet.frame(frame)
         const read = async (at) => {
           const view = await sheet.draw(at, { scheme })
@@ -208,7 +207,7 @@ export function seeing(desk, { picture }) {
             sheet.board.show(null)
           }
         } else {
-          const found = await pictureBy(sheet, call, one, { path, capture, imported, scheme, width: now.canvas.width })
+          const found = await pictureBy(sheet, call, one, { path, capture, imported, run, scheme, width: now.canvas.width })
           what = found.what
           was = { canvas: found.canvas }
         }
@@ -338,40 +337,4 @@ async function earlier(sheet, draft, one, step) {
   const lost = backTo(draft, at + 1)
   if (lost.includes(one.file)) throw new Error(`${one.file} was written by somebody else at the same place since: it cannot be read back.`)
   return `the board after “${done[at].title}”`
-}
-
-// pictureBy is a picture to compare a frame with, as wide as that: of the project, of the board, or one that was taken of a running
-// app (design/captures).
-async function pictureBy(sheet, call, one, { path, capture, imported, scheme, width }) {
-  const { board } = sheet
-  if (imported) {
-    // Its picture is kept beside the page when a screen of the app is brought in.
-    const about = JSON.parse((await board.readAside(ABOUT)) ?? '{}')
-    const kept = about.frames?.[one.id]?.picture
-    if (!kept) throw new Error(`${one.id} did not come from an app, or its picture was not kept.`)
-    return { what: 'the app, as it was brought in', canvas: await loadPicture(board.address(kept), width) }
-  }
-  if (capture !== undefined) {
-    const { address, what } = await capturedOf(sheet, call, one, capture, scheme)
-    return { what, canvas: await loadPicture(address, width) }
-  }
-  if (board.assets.some((asset) => asset.path === path)) return { what: path, canvas: await loadPicture(board.address(path), width) }
-  const inside = pathIn(path, sheet.project.root)
-  const found = inside && PICTURE.test(inside) ? meant(await libraryOf(call), inside) : []
-  if (found.length !== 1) throw new Error(found.length ? `${path} may be ${found.map((file) => file.path).join(', ')}: say which one.` : `There is no picture ${path} in the project. One that the user sent with a message is not a file of it: ask them to drop it on the canvas, and name it from there.`)
-  return { what: found[0].path, canvas: await loadPicture(`${found[0].href}?v=${found[0].modified}`, width) }
-}
-
-const CAPTURES = 'design/captures'
-async function capturedOf(sheet, call, one, name, scheme) {
-  const [folder, screen] = String(name).split('/')
-  const { text } = await call.files.read({ folder: CAPTURES, path: `${folder}/capture.json` }).catch(() => ({}))
-  if (!text) throw new Error(`There is no capture ${folder}. take_screens takes one of a running app, once the user confirms it.`)
-  const { screens = [], from } = JSON.parse(text)
-  const at = screen ? screens.find(({ id, route }) => id === screen || route === `/${screen}`) : screens.length === 1 ? screens[0] : screens.find(({ id }) => id === one.id)
-  if (!at) throw new Error(`Say which screen of ${folder}, as ${folder}/<screen>: ${screens.map(({ id }) => id).join(', ')}.`)
-  const views = at.views.filter((view) => view.picture)
-  const view = views.toSorted((a, b) => (a.scheme !== scheme) - (b.scheme !== scheme) || Math.abs(a.width - one.width) - Math.abs(b.width - one.width))[0]
-  if (!view) throw new Error(`${folder}/${at.id} has no picture.`)
-  return { what: `${from ?? folder}${at.route ?? ''}, ${view.width} wide, ${view.scheme}`, address: `${sheet.board.root}${[CAPTURES, folder, view.picture].join('/').split('/').map(encodeURIComponent).join('/')}` }
 }

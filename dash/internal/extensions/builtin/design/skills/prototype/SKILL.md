@@ -67,3 +67,7 @@ frames. A colour written out in a frame is the usual fault. Other modes, a densi
 Then the user presses **Start a run** above the canvas, or you open that for them with `hand_off`: the frames in their order
 and what must hold when it is done. They read it, choose the models and start it. The run gets the frames, tokens,
 components with their source files, and the open notes, and builds the product to look like them.
+
+Do you build it yourself? `read` with `as: "react"` or `as: "vue"` writes a frame, or one thing on it, as a component with its
+styles, and takes what the project's code has already from there. Once it is built, `compare` with `run: "latest"` holds a
+frame against forge's picture of the page: see to what differs in the code, or say why the frame should follow.

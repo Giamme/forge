@@ -16,6 +16,7 @@ import { propertiesOf } from '../doc/properties.js'
 import { ofPart } from '../doc/style.js'
 import { suggestions } from '../doc/suggest.js'
 import { tellComponent } from '../doc/telling.js'
+import { writtenAs } from '../doc/written.js'
 import { partIn } from './change.js'
 import { flowSay } from './flow.js'
 import { movedIn, projectSay } from './own.js'
@@ -112,6 +113,7 @@ export function reading(desk) {
     const { selector, part } = partIn(element ?? '')
     const nodes = inOrder(page, element ? sheet.keys(view, one, selector) : [page.body.key])
     if (as === 'html') return cut(await sourceOf(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text), 'Read one element, by element.')
+    if (as === 'react' || as === 'vue') return cut(writtenAs(view, element ? nodes.map((node) => node.key) : null, as).text, 'Read one element, by element.')
     if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(part ? ofPart(view, [node.key], part) : view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
     const own = nameIn(one.file)
     const variants = own && variantsSay(sheet.board, own)

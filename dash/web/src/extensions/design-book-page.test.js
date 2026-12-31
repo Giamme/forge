@@ -171,6 +171,15 @@ describe('what is changed on it', () => {
 })
 
 describe('the page of a component', () => {
+  it('gives the copy as code', () => {
+    book.show('component button')
+    button('Copy it as React').click()
+    const [text] = studio.canvas.oncopy.mock.calls.at(-1)
+    expect(text).toMatch(/export function Button\(\) \{[\s\S]*<button className=\{styles\.button\}>\s*Go\b/)
+    expect(text).toContain('.button:hover {')
+    button('Copy it as Vue').click()
+    expect(studio.canvas.oncopy.mock.calls.at(-1)[0]).toContain('<template>')
+  })
   it('has a copy to try, of which nothing is written', async () => {
     book.show('component button')
     const { turns } = studio.board

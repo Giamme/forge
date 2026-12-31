@@ -9,7 +9,9 @@ import { nameOf } from '../doc/edit.js'
 import { framesIn } from '../doc/leaves.js'
 import { shownIn, wearing } from '../doc/modes.js'
 import { tokensOf } from '../doc/tokens.js'
+import { writtenAs } from '../doc/written.js'
 import { zipOf } from '../doc/zip.js'
+import { FrameView } from './frame.js'
 import { openSheet } from './sheet.js'
 import { tops } from './studio.js'
 
@@ -192,6 +194,20 @@ export function asPage(studio) {
   const view = studio.canvas.viewOf(frame.id)
   const mine = items.filter((item) => item.frame === frame)
   return alone(view, items.length ? mine.map(({ key }) => key) : null, { title: items.length === 1 ? nameOf(items[0].page, items[0].node) : calledFrame(frame), data: (path) => dataOf(board, path) })
+}
+
+// codeOf is a thing of a page that is on no canvas as a component of a project (written.js): it is drawn for that, out of sight.
+export function codeOf({ board, file, key, ...size }, as) {
+  const host = document.body.appendChild(document.createElement('div'))
+  host.style.cssText = 'position: absolute; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden'
+  const view = new FrameView(host)
+  try {
+    view.draw(board, file, size)
+    return writtenAs(view, [key], as).text
+  } finally {
+    view.stop()
+    host.remove()
+  }
 }
 
 // copies are the ways to copy what is picked for somewhere else.

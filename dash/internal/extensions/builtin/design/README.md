@@ -23,7 +23,10 @@ it:
 | `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`), and what a chat is told of the open board (`context.js`) |
 
 `index.html` is the app's page. `background.html` answers the tools and says where a piece shows. `pieces.html` is
-the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
+the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach. `bench.html` is
+the check with no app: `forge dash board check --full` serves it with the board's files to a browser that it starts
+(`dash/internal/boards/bench.go`), `doc/folder.js` answers there in place of the app's bridge, and `inAll` of `ai/review.js`
+gives what the pane would show as plain data. `wear.js` has a page that `shot` draws wear the dark, or a mode.
 `agents/` and `skills/` are the Designer's.
 
 Four rules hold it together:
@@ -144,6 +147,21 @@ of a copy, as the markup and the rules say it, under the names that `components.
 one as an edit by hand would; `followElements` keeps those names on their elements when the component changes.
 `doc/differs.js` lists what a copy says otherwise, each with how to give it up and how to give it to the component. The pane
 of a copy is `view/filling.js`, that of a component `view/about.js`; `doc/telling.js` says a component in plain text.
+
+**A page as code.** `writtenAs(view, keys, 'react' | 'vue')` of `doc/written.js` gives a drawn page, or some of its elements, as a
+component of a project: `{name, files: [{name, text}], text}`. It reads the page into a plain tree, with the spaces that a reader
+sees; `doc/rows.js` makes lists of what is built alike there, `doc/writtencss.js` finds the rules that go along, and
+`doc/frameworks.js` is all that knows how React and Vue write. `doc/incode.js` says what a component is called in the code, by which
+import, and which prop says what of a copy (`codeOf`, `propFor`). The tests run what comes out, and it has to be the page again.
+
+**The goal of a run.** `goalFor(board, frames)` of `doc/goal.js` is what Start a run is given: it reads how a page was when it came
+(`imported/`, through `cameAs` of `doc/since.js`), says what is another on the board by now (`sinceOf`) and in the code (`movedOn` of `doc/source.js`), and has `goalOf` write it, with less of
+each thing until it fits. `goalOf` alone reads nothing, and leaves those lines out.
+
+**What a run built.** `view/built.js` stands the frames that a run builds beside the pictures that forge took of its pages, which the
+bridge gives (`runs.pictures`, `runs.picture`): on the run's page (`view/pieces.js`), and over Design where that page's key opens it
+(`openBuilt`). `doc/built.js` says which picture goes with which frame (`matched`); what a person picked instead is in the store of the
+project under `built:<board>`.
 
 `doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
 rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
