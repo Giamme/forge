@@ -33,10 +33,10 @@ export class Ground {
     if (far > this.wide * AWAY) throw new Error(`the place ${JSON.stringify(p.map((n) => Number(n.toPrecision(3))))} is ${Number(far.toPrecision(3))} m off the surface, which is nearest at ${JSON.stringify(Array.from(at, (n) => Number(n.toPrecision(3))))}: say places on it, or close to it`)
   }
 
-  // near is the place of the surface nearest to another: { at, face, looks }.
-  near(p) {
+  // near is the place of the surface nearest to another: { at, face, looks }. most is how far that is at most, as far as one knows.
+  near(p, most = Infinity) {
     const { tree } = this
-    if (!tree.nearest(p[0], p[1], p[2])) return null
+    if (!tree.nearest(p[0], p[1], p[2], most * 1.0001) && !tree.nearest(p[0], p[1], p[2])) return null
     // By the triangles of the tree: those of `on` may have been drawn together since.
     const [a, b, c] = [0, 1, 2].map((k) => tree.index[tree.found * 3 + k] * 3).map((i) => [tree.points[i], tree.points[i + 1], tree.points[i + 2]])
     return { at: Array.from(tree.at), face: tree.found, looks: unit(cross(sub(b, a), sub(c, a))), far: tree.far }

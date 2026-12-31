@@ -167,8 +167,8 @@ function bent(p, a, i, b, cos) {
   return ux * vx + uy * vy + uz * vz < cos * Math.sqrt((ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz))
 }
 
-// even makes the triangles of a surface as even as they get, with edges about as long as long(i) says at each point. put(i, x, y, z)
-// lays a point that looks that way on what the surface is of again, and onto(which, p) is the place of a drawn line nearest to
+// even makes the triangles of a surface as even as they get, with edges about as long as long(i) says at each point. put(i, x, y, z, far)
+// lays a point that looks that way, and has gone so far, on what the surface is of again, and onto(which, p) is the place of a drawn line nearest to
 // another; those have the numbers from `drawn` on.
 export function even(on, long, put, { onto, drawn, rounds = 4 }) {
   for (let round = 0; round < rounds; round++) {
@@ -306,7 +306,7 @@ function relaxed(on, put, onto, drawn) {
     p[i * 3] += by[0] - up * nx
     p[i * 3 + 1] += by[1] - up * ny
     p[i * 3 + 2] += by[2] - up * nz
-    put(i, nx, ny, nz)
+    put(i, nx, ny, nz, Math.hypot(by[0], by[1], by[2]))
   }
 }
 

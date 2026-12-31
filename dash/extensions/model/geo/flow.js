@@ -101,8 +101,8 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
   const wanted = { count, finer, drawings }
   const before = finenessOf(on, framesOf(on), wanted)
   const longAt = asBefore(on, before.fine.map((n) => (before.edge * GRAIN) / Math.exp(n)))
-  even(on, longAt, (i, x, y, z) => {
-    const near = ground.near(placeOf(on, i))
+  even(on, longAt, (i, x, y, z, far) => {
+    const near = ground.near(placeOf(on, i), far)
     if (near.looks[0] * x + near.looks[1] * y + near.looks[2] * z > 0) for (let k = 0; k < 3; k++) on.points[i * 3 + k] = near.at[k]
   }, { drawn: DRAWN, onto: (which, p) => curves.near(which, p) }) // prettier-ignore
   on = opened(on).settled().out
