@@ -347,6 +347,50 @@ open(out, 'wb').write({PNG!r} + frame.encode())
         self.assertEqual(self.looks[0][2:5], ('/ at 390, press "Start night"', 'request', 'a'))
         self.assertIn(f'  index-390.png: {DEAD_NOTE}\n', text)
 
+    def test_each_task_of_a_run_in_several_repositories_is_seen_in_its_own(self):
+        web, first = self.repo, self.base
+        self.repo = self.root / 'api'
+        self.repo.mkdir()
+        self.git('init', '-q')
+        base = self.commit({'admin.html': '<p>one</p>', 'index.html': '<p>one</p>'})
+        self.tasks({'a': '## Screens\n\n- /shop\n', 'b': '## Screens\n\n- /admin.html\n'})
+        (self.plan / 'repo').write_text(f'{web}\n')
+        (self.plan / 'repos.tsv').write_text(f'web\t{web}\napi\t{self.repo}\n')
+        (self.plan / 'repos/api').mkdir(parents=True)
+        (self.plan / 'repos/api/repo').write_text(f'{self.repo}\n')
+        (self.plan / 'repos/api/wt_root').write_text(f'{self.root / "wt/_repo-api"}\n')
+        (self.plan / 'tasks/b/repo.name').write_text('api\n')
+        seen, look = [], self.look
+
+        def watch(way, repo, commit, files, dest, log, phase, name, run_dir, deps=(), extra_env=None):
+            seen.append((repo, name, [str(tree.relative_to(self.root)) for tree in deps]))
+            return look(way, repo, commit, files, dest, log, phase, name, run_dir, deps, extra_env)
+        with mock.patch.object(self.shots, 'run_look', watch):
+            tip = self.commit({'admin.html': '<p>two</p>'}, 'another look', [DEAD_NOTE])
+            text, _said = self.review(tip, 'b', base=base)
+            self.assertIn(DEAD_NOTE, text)
+            self.assertEqual(seen, [(self.repo, 'b', ['wt/_repo-api/b', 'wt/_repo-api/_integration'])] * 2)
+            # The review of the whole run looks at each by itself, for what its own tasks ask to see.
+            seen.clear()
+            out = self.plan / 'final-review-1'
+            out.mkdir()
+            text, said = self.shot('final', self.plan, base, tip, out, 'api')
+            self.assertEqual((seen[0], self.looks[-1][2]), ((self.repo, 'final-api', ['wt/_repo-api/_integration']), '- /\n- /admin.html'))
+            self.assertIn(str(out / 'repos/api/screens/after/index-390.png'), text)
+            self.assertTrue(any(line.startswith('forge: final-api: the review sees 2 captures') for line in said), said)
+            self.shot('capture', self.plan, 'b', tip)
+            self.assertTrue((self.plan / 'tasks/b/screenshots/index-390.png').is_file())
+        table = self.shot('table', self.plan)[0]
+        for name, task in (('web', 'a'), ('api', 'b')):
+            self.assertRegex(table, rf'(?m)^screens: .*{name}.* for the reviews of {task}$')
+        # Each has its own setting, and what stands in the way is said of each.
+        self.git('config', 'forge.screens', 'off')
+        self.assertEqual(self.review(self.commit({'admin.html': '3'}), 'b', base=base), ('', []))
+        self.repo = web
+        with mock.patch.dict(os.environ, FORGE_BROWSER='nowhere'):
+            _text, said = self.review(self.commit({'index.html': '<p>two</p>'}), base=first)
+        self.assertIn('forge: nobody sees the pages of web in the reviews: FORGE_BROWSER names nowhere, which is not there', said)
+
     def test_the_plan_says_whose_page_the_reviews_see(self):
         self.tasks({'a': 'x', 'b': '## Screens\n\nnone\n'})
         self.assertEqual(self.shot('table', self.plan)[0],

@@ -251,10 +251,9 @@ def run(args) -> int:
         # The prompt is the primary's, so this checkout has to hold what it says.
         bash('forge_review_deps', args.worktree, str(review), os.devnull)
         if forge_repos.several(forge_repos.run_of(plan)[0]):
-            subprocess.run(forge_proc.bash_cmd('-c', 'SKILL_DIR="$1"; note() { :; }; source "$2"; source "$3"; shift 3; '
-                                               'repos_links_beside "$@"', '_',
-                                               str(SCRIPTS.parent), str(ARTIFACT), str(SCRIPTS / 'forge-lib-repos.sh'),
-                                               str(plan), forge_repos.own(plan, args.task), str(review)),
+            subprocess.run(forge_proc.bash_cmd('-c', 'SKILL_DIR="$1"; shift; note() { :; }; for lib in lib-env artifact lib-repos; do '
+                                               'source "$SKILL_DIR/scripts/forge-$lib.sh"; done; repos_links_beside "$@"', '_',
+                                               str(SCRIPTS.parent), str(plan), forge_repos.own(plan, args.task), str(review)),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PREPARE_TIMEOUT_S)
         before = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
         text = (Path(args.tdir) / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')

@@ -8,6 +8,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import threading
+import time
 import unittest
 
 import test_forge as fixtures
@@ -145,6 +148,97 @@ class WorkTests(ReposCase):
         third = self.repository('third')
         said = self.forge('plan', plan, '--repo', self.web, '--repo', third, code=2)
         self.assertIn('the repositories of a run stay as they are', said)
+
+
+class PartsTests(ReposCase):
+    """What joins a run and what comes apart in it, each in the repository that it is of."""
+
+    def test_a_chain_is_one_task_as_far_as_it_stays_in_one(self):
+        plan = self.tasks(('a', '-', 'api', 'a.txt', ''), ('b', 'a', 'api', 'b.txt', ''), ('c', 'b', 'web', 'c.txt', ''))
+        said = self.forge('plan', plan, '--repo', self.web, '--repo', self.api, '--no-memory', '--collapse-chains')
+        self.assertNotIn('collapsed', said)
+        self.assertEqual([line.split('\t')[0] for line in (plan / 'tasks.tsv').read_text().splitlines()][-3:], ['a', 'b', 'c'])
+        self.assertFalse((plan / 'collapsed.json').exists())
+        # The same three in one of them are one.
+        plan = self.tasks(*((task, deps, 'api', f'{task}.txt', '') for task, deps in (('a', '-'), ('b', 'a'), ('c', 'b'))), name='one')
+        self.forge('plan', plan, '--repo', self.web, '--repo', self.api, '--no-memory', '--collapse-chains')
+        self.assertEqual(word(plan / 'tasks/combined/repo.name'), 'api')
+        self.scenario({'*.dwarf.1': {'files': {'b.txt': 'b', 'c.txt': 'c'}}})
+        self.forge('run', plan)
+        self.assertEqual(self.files(self.api, 'forge/one-integration'), ['a.txt', 'b.txt', 'base.txt', 'c.txt'])
+        self.assertEqual(self.files(self.web, 'forge/one-integration'), ['base.txt'])
+
+    def test_a_task_that_is_split_stays_in_its_repository_with_all_its_parts(self):
+        plan = self.tasks(('d', '-', 'api', 'a.txt,b.txt,d.txt', ''), ('c', 'd', 'web', 'c.txt', ''))
+        self.forge('plan', plan, '--repo', self.web, '--repo', self.api, '--no-memory', '--dwarf-low', 'sol')
+        (plan / 'converge_window').write_text('9\n')
+        self.scenario({**{f'd.qa.{n}': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] d.txt:1 — broken'} for n in (1, 2, 3)},
+                       **{f'd.dwarf.{n}': {'content': f'try {n}'} for n in range(1, 9)}})
+        self.forge('run', plan, '--retry-failed', 5, code=5)
+        parts = self.root / 'parts.md'
+        parts.write_text('The split.\n```forge-plan\n%s\n```\n' % json.dumps({'reason': 'two halves', 'tasks': [
+            {'id': part, 'deps': deps, 'difficulty': 'low', 'files': [part + '.txt'], 'title': 'Part ' + part, 'approach': '',
+             'prompt': f'Do one part. TASK_{part}{CRITERIA}'} for part, deps in (('a', []), ('b', ['a']))]}))
+        self.scenario({f'{task}.qa.*': {'reads': ['../web/base.txt']} for task in 'abd'})
+        self.env['READS'] = str(self.root / 'reads')
+        self.forge('retry', plan, 'd', '--decide', 'split', '--subtasks', parts, '--reason', 'two smaller pieces', '--approved')
+        # Its parts are a plan of the api, and whoever reviews one of them finds the web beside it, as the reviewer of the whole does.
+        sub = plan / 'tasks/d/sub'
+        self.assertEqual((word(sub / 'repo'), (sub / 'repos.tsv').exists()), (word(plan / 'repos/api/repo'), False))
+        self.assertEqual((self.root / 'reads').read_text(), 'web\n' * 3)
+        for part in 'ab':
+            told = (sub / 'tasks' / part / 'dwarf.input').read_text()
+            self.assertIn('This task changes `api` alone', told)
+            self.assertIn(f'- `web`: {word(plan / "wt_root")}/_integration has all that this run has merged there by now, and `../web` leads to it', told)
+        self.assertTrue((plan / 'tasks/d/merged').exists())
+        self.assertEqual(self.files(self.api, 'forge/plan-integration'), ['a.txt', 'b.txt', 'base.txt', 'd.txt'])
+        self.assertEqual(self.files(self.web, 'forge/plan-integration'), ['base.txt'])
+        self.forge('run', plan)
+        self.assertEqual(self.files(self.web, 'forge/plan-integration'), ['base.txt', 'c.txt'])
+        self.forge('integrate', plan, '--approved')
+        self.assertEqual((self.files(self.api), self.files(self.web)), (['a.txt', 'b.txt', 'base.txt', 'd.txt'], ['base.txt', 'c.txt']))
+
+    def test_a_task_that_joins_a_live_run_works_in_the_one_it_names(self):
+        plan, go = self.two(deps='-'), self.root / 'go'
+        self.scenario({'b.dwarf.1': {'until': str(go)}})
+        self.env['FORGE_CONTROL_DOCTOR'] = f'{sys.executable} -c pass'
+        said = []
+        runner = threading.Thread(target=lambda: said.append(self.run_script('forge-parallel.sh', 'run', plan)))
+        runner.start()
+        self.addCleanup(runner.join)
+        self.addCleanup(go.touch)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not (plan / 'tasks/a/merged').exists():
+            time.sleep(0.05)
+        with open(plan / 'tasks.tsv', 'a') as rows:
+            rows.write('c\ta\tlow\tc.txt\tsol\topus\tC\n')
+        (plan / 'tasks/c').mkdir()
+        (plan / 'tasks/c/prompt.md').write_text('Implement change. TASK_c')
+        (plan / 'tasks/c/repo.name').write_text('shop\n')
+
+        def add():
+            return subprocess.run([sys.executable, str(ROOT / 'scripts/forge-control.py'), 'add', str(plan), 'c'], env=self.env, text=True,
+                                  capture_output=True, timeout=60)
+        refused = add()
+        self.assertEqual(refused.returncode, 3, refused.stderr)
+        self.assertIn("task 'c' is for 'shop' (tasks/c/repo.name), which is no repository of this plan: web, api", refused.stderr)
+        (plan / 'tasks/c/repo.name').write_text('api\n')
+        joined = add()
+        self.assertEqual(joined.returncode, 0, joined.stderr)
+        while time.monotonic() < deadline and not (plan / 'tasks/c/merged').exists():
+            time.sleep(0.05)
+        go.touch()
+        runner.join(60)
+        self.assertEqual(said[0].returncode, 0, said[0].stdout)
+        self.assertEqual(self.files(self.api, 'forge/plan-integration'), ['a.txt', 'base.txt', 'c.txt'])
+        self.assertEqual(self.files(self.web, 'forge/plan-integration'), ['b.txt', 'base.txt'])
+
+    def test_a_second_reviewer_sees_the_others_too(self):
+        plan = self.two(args=('--shadow-qa', 'opus,sol', '--shadow-rate', '1'))
+        self.env.update(READS=str(self.root / 'reads'), FORGE_DATASET='on', FORGE_DATA_HOME=str(self.root / 'data'))
+        self.scenario({'a.dwarf.1': {'content': 'of the api'}, 'b.qa.1': {'reads': ['../api/a.txt']}, 'b.shadow.*': {'reads': ['../api/a.txt']}})
+        self.forge('run', plan)
+        self.assertEqual((self.root / 'reads').read_text(), 'of the api\n' * 2)
 
 
 class PlannerTests(ReposCase):
