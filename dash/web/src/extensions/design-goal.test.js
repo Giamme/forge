@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { aboutBoard, aboutFrame, boardIn, goalFor, goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
-import { fakeBridge } from './fake-bridge.js'
+import { bringNew } from '../../../internal/extensions/builtin/design/doc/landing.js'
+import { captureOf } from './captured.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 const page = (body) => `<!doctype html>\n<html>\n  <head><link rel="stylesheet" href="../tokens.css" /></head>\n  <body>${body}</body>\n</html>\n`
 
@@ -87,6 +89,33 @@ describe('the goal of a run that changes what the app has', () => {
     const bare = await open({ 'shop/imported/orders.html': undefined, 'shop/imported/orders.css': undefined })
     expect(await goalFor(bare)).toContain('src/pages/orders.tsx')
     expect(await goalFor(bare)).not.toMatch(/otherwise|as it was/)
+  })
+
+  it('tells what became of a screen that was brought in from a running app, and that its code moved on', async () => {
+    serveFiles()
+    const css = ':root { --accent: #2f5fd0; }\n.go { color: var(--accent); padding: 8px; }\n.row { gap: 4px; }\n'
+    const shot = captureOf([{ id: 'orders', route: '/orders', title: 'Orders', hints: [{ component: 'Orders', file: 'src/pages/orders.tsx' }], views: [{ body: '<main class="row"><h1>Orders</h1><button class="go">Buy</button></main>', css }] }])
+    const project = fakeBridge({}, { rooted: true })
+    const { name } = await bringNew(project.bridge, shot, { title: 'Shop' })
+    const changed = []
+    const board = await Board.open({ ...project.bridge, act: async (what, { commit }) => (changed.push([what, commit]), { code: 0, stdout: 'src/pages/orders.tsx\0README.md\0' }) }, name)
+    const as = (goal) => goal.split('\n').filter((line) => /^ {2}/.test(line))
+    const goal = await goalFor(board)
+    expect(goal).toContain('- Orders: /orders, made by src/pages/orders.tsx')
+    expect(changed).toEqual([['changed', 'a'.repeat(40)]])
+    expect(as(goal)).toEqual([expect.stringMatching(/^ {2}Its code moved on since it was drawn from it: src\/pages\/orders\.tsx\./), '  It is on the board as it was in the app.'])
+
+    const draft = board.draft()
+    const file = 'frames/orders.html'
+    const sheet = [...board.texts].find(([path, text]) => path.endsWith('.css') && text.includes('padding: 8px'))?.[0]
+    expect(sheet).toBeTruthy()
+    draft.write(file, board.text(file).replace('>Buy<', '>Order<'))
+    draft.write(sheet, board.text(sheet).replace('padding: 8px', 'padding: 12px'))
+    board.commit(draft, { title: 'Change it', by: 'You' })
+    await board.busy
+    // Where git cannot be asked, the rest is told all the same.
+    board.bridge = { ...project.bridge, act: async () => { throw new Error('no git') } }
+    expect(as(await goalFor(board))).toEqual(['  What the board has otherwise than the app had:', '  - “Buy” says “Order”', '  - .go: padding 8px → 12px'])
   })
 
   it('builds the screens that the app does not have, beside those that it has', async () => {

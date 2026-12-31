@@ -9,6 +9,7 @@ import { value, walk } from './markup.js'
 import { notesOf } from './notes.js'
 import { originOf } from './project.js'
 import { cameAs, sinceOf } from './since.js'
+import { changedIn, movedOn, sourceOf } from './source.js'
 
 const MOST = 9000
 const MESSAGE = 6000 // characters of a board that go with a message
@@ -19,13 +20,11 @@ const NAMES_SYSTEM = /design[\\/]system(?![\w-])/
 const isScreen = (frame) => frame.file.startsWith('frames/')
 const lineOf = (at, frame) => `${frame.title || frame.id}: ${at}/${frame.file} (${frame.width} × ${frame.height})${frame.note ? `, ${frame.note}` : ''}`
 
-// sourceOf is where a frame was taken from: {route, state, files, export, commit}; null for one that was drawn here.
-export function sourceOf({ source }) {
-  if (!source || typeof source !== 'object') return null
-  const word = (said) => (typeof said === 'string' && said.trim() ? said.trim() : null)
-  const files = Array.isArray(source.files) ? source.files.filter(word) : []
-  const route = word(source.route) ?? word(source.url)
-  return route || files.length ? { route, state: word(source.state), files, export: word(source.export), commit: word(source.commit) } : null
+// cameFrom is where a frame was taken from in the app (source.js); null for one that was drawn here.
+function cameFrom(board, { id }) {
+  const source = sourceOf(board, id)
+  const route = source?.route || source?.url || null
+  return route || source?.files.length ? { ...source, route } : null
 }
 const FILES = 8 // of a screen that are named
 const madeBy = ({ files, export: name }) => `${files.slice(0, FILES).map((file, i) => (name && !i ? `${file} (${name})` : file)).join(', ')}${files.length > FILES ? ` and ${files.length - FILES} more (source of the frame in board.json)` : ''}`
@@ -41,13 +40,14 @@ function usedOn(board, frames) {
 // inApp are the lines on the frames that the app has already: which files make each, and what became of it on the board since. told
 // says that by the page's file (goalFor), and room how much of it there is place for.
 function inApp(board, frames, told, room) {
-  const known = Map.groupBy(frames.filter(sourceOf), ({ file }) => file)
+  const known = Map.groupBy(frames.filter((frame) => cameFrom(board, frame)), ({ file }) => file)
   if (!known.size) return []
   const lines = ['', 'The app has these already. Change the files that make them; do not build them a second time:']
   for (const [file, same] of known) {
-    const source = sourceOf(same.find((frame) => sourceOf(frame).files.length) ?? same[0])
+    const source = cameFrom(board, same.find((frame) => cameFrom(board, frame).files.length) ?? same[0])
     lines.push(`- ${[...new Set(same.map((frame) => frame.title || frame.id))].join(' and ')}: ${whereIs(source)}${source.files.length ? `, made by ${madeBy(source)}` : '. Look for the files that make it'}`)
-    const { says, path } = told?.get(file) ?? {}
+    const { says, path, moved } = told?.get(file) ?? {}
+    if (moved?.length) lines.push(`  Its code moved on since it was drawn from it: ${madeBy({ files: moved })}. What that brought stays, unless the board shows otherwise on purpose.`)
     if (!says) continue
     if (!says.length) lines.push('  It is on the board as it was in the app.')
     else {
@@ -109,7 +109,7 @@ export function goalOf(board, frames = board.frames, { told = null, origin = [] 
   const mine = frames.filter(isScreen)
   const all = mine.length === board.frames.filter(isScreen).length
   const some = mine.length === 1 ? 'a screen' : `${mine.length} screens`
-  const isInApp = mine.length > 0 && mine.every(sourceOf)
+  const isInApp = mine.length > 0 && mine.every((frame) => cameFrom(board, frame))
   const first = isInApp ? `Change ${all ? 'the screens' : some} of the app to what the design board "${board.title}" (${at}) shows` : all ? `Build the screens of the design board "${board.title}" (${at})` : `Build ${some} of the design board "${board.title}" (${at})`
   const text = (room) => {
     const lines = [first]
@@ -126,10 +126,14 @@ export function goalOf(board, frames = board.frames, { told = null, origin = [] 
 // the project keeps the tokens that the board has from it.
 export async function goalFor(board, frames = board.frames) {
   const told = new Map()
-  for (const { file, id } of frames.filter((frame) => isScreen(frame) && sourceOf(frame))) {
+  const known = frames.filter((frame) => isScreen(frame) && cameFrom(board, frame))
+  // Without git, or with no leave to ask it, nobody can say what moved on.
+  const moved = known.length ? await movedOn(board, changedIn(board.bridge)).catch(() => new Map()) : new Map()
+  for (const { file, id } of known) {
     if (told.has(file)) continue
     const was = await cameAs(board, file, id)
-    if (was) told.set(file, { says: sinceOf(board, file, was), path: was.path })
+    const files = [...new Set(known.filter((frame) => frame.file === file).flatMap((frame) => moved.get(frame.id) ?? []))]
+    told.set(file, { ...(was && { says: sinceOf(board, file, was), path: was.path }), moved: files })
   }
   const taken = await Promise.all([board.name, ...(board.system ? [SYSTEM] : [])].map((name) => originOf(board.bridge, name).catch(() => null)))
   const origin = [...new Set(taken.flatMap((one) => one?.files ?? []))]
@@ -150,7 +154,7 @@ export function aboutBoard(board) {
 export function aboutFrame(board, frame) {
   const at = board.place
   const lines = [`A frame of the design board "${board.title}". ${lineOf(at, frame)}`]
-  const source = sourceOf(frame)
+  const source = cameFrom(board, frame)
   if (source) lines.push(`The app has it already: ${whereIs(source)}${source.files.length ? `, made by ${madeBy(source)}` : ''}.`)
   if (board.tokenSheets.length) lines.push(`The colours, type and spacing it uses are in ${tokensAt(board)}.`)
   return lines.join('\n')

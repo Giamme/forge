@@ -155,7 +155,7 @@ sees; `doc/rows.js` makes lists of what is built alike there, `doc/writtencss.js
 import, and which prop says what of a copy (`codeOf`, `propFor`). The tests run what comes out, and it has to be the page again.
 
 **The goal of a run.** `goalFor(board, frames)` of `doc/goal.js` is what Start a run is given: it reads how a page was when it came
-(`imported/`, through `cameAs` of `doc/since.js`), says what is another by now (`sinceOf`), and has `goalOf` write it, with less of
+(`imported/`, through `cameAs` of `doc/since.js`), says what is another on the board by now (`sinceOf`) and in the code (`movedOn` of `doc/source.js`), and has `goalOf` write it, with less of
 each thing until it fits. `goalOf` alone reads nothing, and leaves those lines out.
 
 **What a run built.** `view/built.js` stands the frames that a run builds beside the pictures that forge took of its pages, which the
