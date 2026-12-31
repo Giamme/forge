@@ -2,7 +2,7 @@
 type: changed
 breaking: false
 audience: user
-commits: 
+commits: f006251e3
 ---
 
 **An extension may have 96 tools for an AI, three times as many as before**, and so may one of its chats. One with more
