@@ -20,8 +20,8 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows tho
 
 `index.html` is the app's page. `background.html` answers the tools, has the model, and says where a piece shows.
 `pieces.html` is the page of the pieces in the app's own panels: a run's drawings, a project's, the drawings to attach.
-`agents/` and `skills/` are the Illustrator's. `dash/skills/forge-svg-studio` is for an AI in a terminal, and its
-references are those skills: after a change of one, `UPDATE_SKILLS=1 go test ./skills` in `dash` writes them again.
+`agents/` and `skills/` are the Illustrator's, but for `skills/forge-svg-studio`: that is for an AI in a terminal, and its
+references are the others: after a change of one, `UPDATE_SKILLS=1 go test ./skills` in `dash` writes them again.
 `vendor/` holds ONNX Runtime for browsers, as its npm package has it (`dash/THIRD_PARTY_NOTICES.md`).
 
 What holds it together:

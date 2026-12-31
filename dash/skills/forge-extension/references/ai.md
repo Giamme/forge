@@ -1,4 +1,4 @@
-# Tools for an AI, and a chat with an agent of its own
+# Tools for an AI, their skill, and a chat with an agent of its own
 
 ## Tools
 
@@ -74,6 +74,50 @@ forge dash ext call notes__write name=Hello text='# Hello'
 forge dash ext call notes__write --fields '{"name": "Hello", "text": "# Hello"}'
 ```
 
+## The skill that goes with the tools
+
+```json
+"skills": ["skills/my-notes"]
+```
+
+Every extension with tools brings one: `ext check` warns while there is none. It is for the agent that a person runs in a
+terminal, in Claude Code, Codex or another harness. The card offers it with the permissions, and the app copies it to where
+those load their skills, updates it with the extension and takes it out with it.
+
+`skills/my-notes/SKILL.md` begins with its head, and stays short, for an agent reads all of it each time:
+
+```markdown
+---
+name: my-notes
+description: Read and write the project's notes with the Notes extension of the Forge dashboard app. Use when the user asks for a note, or to look something up in them.
+allowed-tools: ["Bash(forge dash ext tools*)", "Bash(forge dash ext call my-notes__*)"]
+---
+```
+
+- **`name`** is the folder's name, and one that no other skill of the person has: begin it with your extension's id.
+- **`description`** is all that an agent sees until it needs the skill: what it does, and "Use when …" in the words that a
+  person would say.
+- **`allowed-tools`** is what Claude Code then does without asking. The person reads it on the card, so ask for the skill's own
+  tools and no more. Never use a command that runs as the skill loads (`` !`git log` ``).
+
+The text says, in this order:
+
+1. **When** to use it, and when something else serves better.
+2. **How to call the tools**: over MCP they are `my-notes__write`; in a shell
+   `forge dash ext call my-notes__write name=plan text="# Plan"`, with `--fields -` for what is long. `forge dash ext tools`
+   lists each with its fields.
+3. **The order of work**: what to read first, what to change then, how to see that it is right.
+4. **The main mistakes**, each with what to do instead.
+5. **While the app is closed**, the tools do not answer. Say which files the agent may write itself, or that it has to ask the
+   person to open the app.
+
+What the work needs only now and then goes into `references/`, with a line in the text that says when to read it. If a skill of
+your chat says it already, copy that file there. The check knows your tools: it warns where the skill names one, or a field of
+one, that is not there. It names a tool only by its whole name, `my-notes__write`.
+
+A change of the skill turns nothing off. The extension's page shows the person what is different, and they update their copy.
+One that they changed by hand stays as it is.
+
 ## A chat with an agent of its own
 
 ```json
@@ -89,7 +133,7 @@ there but through the tools. Without `tools` it has all of the extension's; with
 
 - **The agent's file** is short: who it is, what the person sees while it works, which tool to call first,
   what it must leave alone, how it answers (in a sentence or two: the work is on the screen).
-- **A skill** holds what it takes to do the work well: the format of the document, the rules of a good one,
+- **A skill** of the chat (`agents.<id>.skills`, not the `skills` above) holds what it takes to do the work well: the format of the document, the rules of a good one,
   the steps, an example. Its `SKILL.md` has a `name` and a `description`. The agent sees it as
   `<extension id>-<folder>`, so name it so in the agent's file.
 - **Starters** are first messages a person would really send. Three are enough.

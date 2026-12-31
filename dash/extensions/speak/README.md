@@ -63,6 +63,10 @@ It writes and changes scripts, makes the sounds, and tells the voices how a name
 script at once, in its name, as one step that you can take back. An AI cannot hear, so each answer tells it what it
 would: how long it takes, when each line is heard, which words were guessed, what is hard to follow.
 
+For an AI in a terminal it brings a skill, [`forge-speak`](skills/forge-speak/SKILL.md), which tells it how to work with the
+tools: the card that turns Speak on offers it. Its reference is the Narrator's own skill: after a change of that,
+`UPDATE_SKILLS=1 go test ./skills` in `dash` writes it again.
+
 A task of a run may say "a welcome of 20 seconds as `assets/voice/welcome.ogg`, with captions", and the file is there when
 the run ends.
 
