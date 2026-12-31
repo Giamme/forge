@@ -19,6 +19,8 @@ import { Coats, Sheet } from '../../../extensions/model/paint/coats.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { pngOf, readPicture } from '../../../extensions/model/paint/png.js'
 import { TEXTURED } from '../../../extensions/model/paint/ready.js'
+import { MeshStandardMaterial } from '../../../extensions/model/vendor/three.js'
+import { Painter } from '../../../extensions/model/view/painter.js'
 import { built, sceneOf } from './model-kit.js'
 import { UNDER, bodyOf, change, painted, seenAt } from './model-paint-kit.js'
 
@@ -535,6 +537,18 @@ describe('a body that was frozen', () => {
     expect(triangles(3)).toEqual({ A: top, null: all - top })
     expect(triangles(2).A).toBeGreaterThan(0)
   })
+})
+
+it('what a picture says of a material glows about it, and not all of the material', () => {
+  let drawn
+  const [dark, screen] = [{}, {}]
+  const own = { dark, rig: { children: [] }, painted: (_, __, ___, by) => (drawn = by) }
+  Painter.prototype.glowing.call(own)
+  const lit = new MeshStandardMaterial({ emissive: '#ffffff', emissiveIntensity: 3, emissiveMap: screen })
+  expect(drawn({ material: lit })).toMatchObject({ map: screen, color: { r: 3, g: 3, b: 3 } })
+  // Without one all of it does, and what is no brighter than 1 does not.
+  lit.emissiveMap = null
+  expect(drawn({ material: [lit, new MeshStandardMaterial({ emissive: '#ffffff' })] })).toEqual([expect.objectContaining({ map: null }), dark])
 })
 
 function jsonOf(bytes) {

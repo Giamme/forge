@@ -562,13 +562,13 @@ export class Painter {
     return placeOf([...chosen.keys()], camera)
   }
 
-  // glowing draws only what glows, with all else black before it.
+  // glowing draws only what glows, with all else black before it. Where a picture says what of a material glows, only that
+  // does: a small lit screen, and not the case around it.
   glowing(world, camera, target) {
     const look = (material) => {
       if (!(material.emissiveIntensity > 1) || !material.emissive?.getHex()) return this.dark
       const glow = (material.userData.glow ??= new MeshBasicMaterial())
       glow.color.copy(material.emissive).multiplyScalar(Math.min(material.emissiveIntensity, 12))
-      // A picture says where it glows: the rest of it is dark.
       if (glow.map !== material.emissiveMap) Object.assign(glow, { map: material.emissiveMap, needsUpdate: true })
       return glow
     }
