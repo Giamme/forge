@@ -39,6 +39,9 @@ written), and the reader must never raise because of one.
 | `run_id` | one line, e.g. `20261016-153012-ab12` |
 | `repo` | one line, absolute path of the target repo |
 | `repo.identity` | optional, written by forge 0.13.1 and later, once at creation: `{"root", "worktree", "branch"}`, the repository `repo` belongs to. `root` is its main working tree (the same for every linked worktree), `worktree` the checkout's physical path when it differs from `root` (else `null`), `branch` its branch (`null` when HEAD is detached) |
+| `repos.tsv` | only in a run that works in several repositories: `name<TAB>path` per line, the first of them the plan's own `repo` (`scripts/forge_repos.py`). A table of one is read as an ordinary run |
+| `repos/<name>/` | of such a run, what an ordinary plan dir says of its one repository, for each further one, under the same names (`repo`, `repo.identity`, `integration.base`, `accepted.integration`, …), and for every one of them its checks (`verification.*`, `attempts/verification-<uuid>/`) and `integrated`. The plan's own `verification.*` and `integrated` then say it of all of them together. An `integrate-<e>-<p>/` and a final review's folder have a `repos/<name>/` too |
+| `tasks/<id>/repo.name` | the repository of a task of such a run, by its name in `repos.tsv` |
 | `goal.txt`, `request.md` | free text |
 | `decompose_level` | `low`, `medium` or `high` |
 | `explore`, `shadow_rate` | one number each (e.g. `0.5`) |
@@ -340,6 +343,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/verification/lanes/<lane>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.log` |
 | `GET /api/runs/<key>/verification/lanes/<lane>/runs/<k>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.run-<k>.log` |
 | `GET /api/runs/<key>/integrations/<name>/verification/…` | the four above for a try to take the run in: the same files in its folder `<name>` (`integrate-<e>-<p>`) |
+| `GET /api/runs/<key>/repos/<name>/verification/…`, `…/integrations/<try>/repos/<name>/verification/…` | the same of one repository of a run in several: the log that its checks wrote |
 | `GET /api/models` | `200 Models` |
 | `GET /api/health` | `200 {"app": "forge-ui", "version", "build", "pid", "controls": true\|false}`; `version` is forge's own (the root `VERSION` file, read when this server started), `null` when that file cannot be read; `controls` is `false` in read-only mode |
 | `GET /api/runs/<key>/controls` | `200` the `forge control show --json` object of a plan run (see Controls); `404` for a solo or unknown run |
@@ -527,6 +531,8 @@ nothing when there is none. Every other response keeps
   run it again: the page shows `note` and offers no control that would.
 - `parent`, `decomposition`: Decomposition, below. Both keys are **absent** on a plan that records
   none, so a client reads them with a default.
+- `repos`: the repositories of a run that works in several, see Runs in several repositories, below. **Absent** on every
+  other run, as is each key that section names.
 
 `kind` is `"plan"` or `"solo"`. `updated` is the newest mtime (epoch seconds, float) among
 the run dir and the files the reader read. Any field it cannot determine is `null`
@@ -1670,6 +1676,68 @@ A solo run works in the user's own checkout, and nobody merges it: its change is
   with forge's memory beside it, or with something written later into a file that is committed.
 - `has`: `true` once its change is committed, `false` while some of it is not, or when it is in neither the files nor
   the branch (`dirty.total` is 0: thrown away, stashed or on another branch); `null` when git did not say.
+
+## Runs in several repositories
+
+One run can change several repositories (`scripts/forge_repos.py` says how its folder looks). Its RunSummary has `repos`,
+in the order they were given, and everything that belongs to one of them says which with `repo`, a `name` of that list. An
+ordinary run has none of the keys below, and neither has one whose `repos.tsv` names a single repository.
+
+```json
+"repos": [{"name": "web", "path": "/work/shop/web", "changed": true, "landed": {"branch": "main", "at": 1760630000.0},
+           "root": "/work/shop/web", "worktree": null, "branch": "main"},
+          {"name": "api", "path": "/work/shop/api", "changed": true,
+           "root": "/work/shop/api", "worktree": null, "branch": "main"}]
+```
+
+- `path`, `root`, `worktree` and `branch` are of each what `repo`, `repo_root`, `repo_worktree` and `repo_branch` are of the
+  run, and those four are the first repository's. A client that groups runs by `repo_root` groups such a run by the `root`
+  of each.
+- `changed`: whether the run has work in it: a repository no task changed has nothing to land.
+- `landed`: as the run's own, of this repository's part. The run's `landed` is there once every changed one has it, `at` the
+  last of them and `branch` the first one's.
+- `task_statuses[].repo`, and a Task's `repo`: the repository a task works in. The paths of a task (`files`, `drift`, the
+  locations of its findings, its diffs) are relative to it.
+- `not_taken` has `repo`, the one that stood in the way (`null` when it was none of them alone), and `branches`, `{name:
+  branch}`.
+
+A path that is about the whole run begins with the name of its repository, as `api/src/cart.ts`: in the run's diff, the
+final review's diff, findings and pictures, in Files, in `dirty.paths` of the landing and in `conflicts` of an integration.
+
+RunDetail:
+
+- `repos[]` have `base`, `accepted` (as `integration`'s, of each) and `verification`, the whole object of an ordinary run's
+  `verification`, or `null` before its checks ran.
+- `verification` is of all of them: `status`, `command` and `log_tail` joined, `mode` always `single` and `lanes` `null`
+  (each repository has its own), `runs[].repo`, `failing[].repo` and `live.repo`. It is `RUNNING` from the first repository's
+  checks to the end of the last one's. `timeline.verifications[]` and their ExecutionDetail have `repo`.
+- `integration` has the first repository's `base` and `accepted`. `integration.integrations[]` have `repo`, the one that
+  stopped the try (or `null`), and `repos`: `[{name, state, branch, commit, conflicts, verification_status, checks, said?}]`,
+  `state` one of `merged`, `held` (it was fine and waits: another one was not), `conflict`, `refused`, `checks`, `review`,
+  `moved` and `trying`. Either all of them are taken or none is.
+- `final_reviews[].repos`: `[{name, base, tip, integration}]`, the ones that were read. One review reads all of them. In its
+  `screens`, `notes` begin with the name and `unseen` has `repo`; its `review_screens` have pictures named `api/shot.png`
+  with `repo`, and `missing_references[].repo`. The address of such a picture has the same slash.
+- `adoptions[].repo`, `outside` items' `repo` and `sweep.dropped[].repo`.
+
+The other answers:
+
+- RunLanding: `repos` is `[{name, branch, has, remote, dirty, change, hooks, gone, before?}]`, the ones that `integrate` takes
+  work into: those the run changed, and with `before` `true` those where a run it goes on from left work that no branch of the
+  person's has yet. The rest is of them together, since all of them take it in or none does: `has` once each has it, `gone`
+  when one is gone, `dirty`, `change` and `hooks` summed. `branch` is that of the first one that waits, `null` when one of
+  them has none checked out; `remote` that one's, when every one that waits has its work on a server's branch.
+- Files: `tasks[].repo`. `planned` of a task that may change everything is the name of its repository.
+- DiffDetail of the run and of a final review: `files[].repo`.
+- RunFindings: `tasks[].repo`; their `location`s are relative to that repository, those of a final review begin with a name.
+- Projects: a run is in each of its projects. There its row has `in_repo`, the name it has in that one, and `repo`,
+  `repo_root`, `repo_worktree` and `repo_branch` are that repository's. A Finding is only in the project that its file is in,
+  with its `location` relative to it, and has `repo`.
+- Worktrees: a run has one worktree for each task and one for the integration in each repository, those of the further ones
+  in `_repo-<name>/` of the run's folder. `runs[].repos` are the roots.
+- Models: a task row has its own repository's `repo` and `repo_root`; a review of the whole run has `repo_roots`, all of them.
+- Storage: `runs[].repos` are the paths.
+- Export: every repository's folder is hidden, and `texts=1` brings the log of each one's checks.
 
 ## Models
 

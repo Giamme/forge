@@ -6,6 +6,7 @@ import contextlib
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -168,6 +169,18 @@ class RecordTests(AfterCase):
         found = self.command('dataset', 'outcomes', '--horizon-days', '0', '--include-temp', '--repo', self.api, '--repo', self.web)
         self.assertIn('recorded 2 survival outcome(s)', found)
         self.assertIn('ok                2', found)
+        # The project of each repository has the run, with what is that one's (forge-ui's Projects asks for this).
+        told = self.asked('dataset', 'history')
+        self.assertEqual({(Path(row['repo_path']).name, row['repo'], row['run_id'] == word(plan / 'run_id')) for row in told['runs']},
+                         {('api', 'api', True), ('web', 'web', True)})
+        # Where each worktree was is what its own event says, never guessed from an attempt.
+        told = self.asked('dataset', 'worktrees')
+        self.assertEqual(told['attempts'], [])
+        folder = Path(word(plan / 'wt_root'))
+        self.assertEqual({(re.sub(r'(_candidate-)\d+$', r'\1N', Path(row['path']).relative_to(folder).as_posix()), Path(row['repo_path']).name)
+                          for row in told['events']},
+                         {('b', 'web'), ('_integration', 'web'), ('_candidate-N', 'web'),
+                          ('_repo-api/a', 'api'), ('_repo-api/_integration', 'api'), ('_repo-api/_candidate-N', 'api')})
 
         # Its folder of worktrees counts once, and the part of the api when that one is asked for.
         folder = Path(word(plan / 'wt_root'))
@@ -175,6 +188,7 @@ class RecordTests(AfterCase):
             told = self.asked('du', *args)
             self.assertEqual([Path(entry['path']) for entry in told['worktrees']], where)
             self.assertEqual([Path(run['path']) for run in told['runs']], [plan])
+            self.assertEqual({Path(path).name for path in told['runs'][0]['repos']}, {'api', 'web'})
         # Its worktrees are found again, each with its own repository, where forge's list of places is lost.
         def places(*args):
             return subprocess.run([sys.executable, str(ROOT / 'scripts/forge_locations.py'), *args], env=self.env, text=True, check=True,
