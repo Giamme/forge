@@ -1,5 +1,6 @@
 // way-commands.js: what a person can do in the ways of working that are not for whole objects (ways.js): each command once,
 // with its words, its key and when it is there, as commands.js has those of the model. `ways` says in which.
+import { PAINTS } from '../paint/fields.js'
 import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
@@ -10,6 +11,7 @@ import { WAYS } from './ways.js'
 const WIDER = 1.18 // how much wider one press has a brush be
 const inWay = (...ways) => (s) => ways.includes(s.ways.way)
 const own = (s) => s.ways.set[s.ways.way]
+const worksIn = (kind) => (s) => s.ways.way === 'paint' && kind in PAINTS
 const go = (way) => (s) => s.ways.go(s.ways.way === way ? 'objects' : way)
 
 // ---- for a brush
@@ -207,6 +209,10 @@ export const WAY_COMMANDS = [
   { id: 'paint-brush', ways: ['paint'], title: 'Paint with a brush', icon: 'paintbrush', keys: 'B', check: (s) => own(s).tool === 'brush', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'brush' }) },
   { id: 'paint-erase', ways: ['paint'], title: 'Rub out', icon: 'eraser', keys: 'E', check: (s) => own(s).tool === 'erase', when: inWay('paint'), run: (s) => s.ways.change({ tool: own(s).tool === 'erase' ? 'brush' : 'erase' }) },
   { id: 'paint-take', ways: ['paint'], title: 'Take up what is under the pointer', icon: 'pipette', keys: 'I', when: inWay('paint'), run: (s) => s.ways.hand.take() },
+  { id: 'paint-smudge', ways: ['paint'], title: 'Smudge', icon: 'tool-smudge', keys: 'Shift S', check: (s) => own(s).tool === 'smudge', when: worksIn('smudge'), run: (s) => s.ways.change({ tool: 'smudge' }) },
+  { id: 'paint-blur', ways: ['paint'], title: 'Blur', icon: 'tool-blur', keys: 'Shift B', check: (s) => own(s).tool === 'blur', when: worksIn('blur'), run: (s) => s.ways.change({ tool: 'blur' }) },
+  { id: 'paint-sharpen', ways: ['paint'], title: 'Sharpen', icon: 'tool-sharpen', keys: 'Shift H', check: (s) => own(s).tool === 'sharpen', when: worksIn('sharpen'), run: (s) => s.ways.change({ tool: 'sharpen' }) },
+  { id: 'paint-clone', ways: ['paint'], title: 'Clone from another place', icon: 'stamp', keys: 'Shift C', check: (s) => own(s).tool === 'clone', when: worksIn('clone'), run: (s) => s.ways.change({ tool: 'clone' }) },
   { id: 'paint-fill', ways: ['paint'], title: 'Fill a part', icon: 'paint-bucket', keys: 'Shift F', check: (s) => own(s).tool === 'fill', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'fill' }) },
   { id: 'paint-decal', ways: ['paint'], title: 'Press a picture on', icon: 'image', keys: 'Shift P', check: (s) => own(s).tool === 'decal', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'decal' }) },
   { id: 'paint-text', ways: ['paint'], title: 'Press words on', icon: 'type', keys: 'T', check: (s) => own(s).tool === 'text', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'text' }) },

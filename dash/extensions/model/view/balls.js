@@ -9,6 +9,7 @@ import { Coats } from '../paint/coats.js'
 import { readLayer } from '../paint/fields.js'
 import { Eye, fitting } from './eye.js'
 import { idle } from './soon.js'
+import { stencilShown, tipShown } from './tips.js'
 import { World } from './world.js'
 
 const BALL = 0.25 // m that it is thick
@@ -50,13 +51,17 @@ export class Balls {
   // mask is where a mask lets a layer show, light on dark, on a small body with edges, a hollow and a top.
   mask = (thing) => this.want(`mask ${JSON.stringify(thing)}`, () => ({ objects: [{ name: `Mask ${JSON.stringify(thing)}`, ...STEP, material: 'it' }], materials: { it: { color: '#23272c', roughness: 0.8, size: 256, layers: [...(JSON.stringify(thing).includes('"relief"') ? [BUMPS] : []), { kind: 'fill', color: '#f4f1ea', mask: thing }].map((layer) => readLayer(layer)) } } }), { late: true })
 
-  want(key, scene, { clay = false, on, late = false } = {}) {
+  // tip is a stroke that a brush leaves, and stencil what paint leaves that goes through one: each on a plate, from the front.
+  tip = (thing) => this.want(`tip ${JSON.stringify(thing)}`, () => tipShown(thing), { late: true, front: true })
+  stencil = (thing) => this.want(`stencil ${JSON.stringify(thing)}`, () => stencilShown(thing), { late: true, front: true })
+
+  want(key, scene, { clay = false, on, late = false, front = false } = {}) {
     const one = this.known.get(key)
     if (one && one.on === on) return one.src
     this.known.set(key, { src: one?.src ?? null, on }) // the one before shows until then
     // What has a picture has waited for that already.
     const go = () => {
-      this.queue[on ? 'unshift' : 'push']({ key, scene, clay })
+      this.queue[on ? 'unshift' : 'push']({ key, scene, clay, front })
       if (this.queue.length === 1) idle(() => this.work())
     }
     if (late) this.coats.ready({ ...EMPTY, ...scene() }).then(go)
@@ -78,13 +83,13 @@ export class Balls {
     if (this.queue.length) idle(() => this.work())
   }
 
-  make({ key, scene, clay }) {
+  make({ key, scene, clay, front }) {
     const { painter, studio } = this.stage
     const world = new World(this.builder, { patch: painter.patch, picture: (...of) => studio.pictures.texture(...of) })
     try {
       world.show({ ...EMPTY, ...scene(), world: { ground: 'none', background: 'clear' } }, { mode: clay ? 'clay' : 'material' })
       const eye = new Eye()
-      eye.state = fitting({ ...eye.state, turn: 32, lift: clay ? 24 : 12, fov: 24 }, world.pointsOf(), 1, 0.08)
+      eye.state = fitting({ ...eye.state, ...(front ? { turn: 0, lift: 0 } : { turn: 32, lift: clay ? 24 : 12 }), fov: 24 }, world.pointsOf(), 1, front ? 0 : 0.08)
       this.known.get(key).src = painter.picture(world, eye, { width: SIZE, height: SIZE, samples: painter.soft ? 4 : 16, clear: true }).toDataURL()
     } finally {
       world.dispose()

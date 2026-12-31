@@ -18,12 +18,13 @@ const PLACES = { project: 'On the project’s shelf', mine: 'On my own shelf' }
 const MANY = 24 // things from which on there is a field to look for one
 
 export class ShelfPane {
-  // ball(look, size) draws a material, and mask(thing) answers the address of a picture of one, or null until it is there.
-  constructor(studio, el, ball, mask) {
+  // ball(look, size) draws a material. shots has the pictures of all else (balls.js), each an address, or null until it is
+  // there.
+  constructor(studio, el, ball, shots) {
     this.studio = studio
     this.el = el
     this.ball = ball
-    this.maskShot = mask
+    this.shots = shots
     this.kind = 'materials'
     this.find = ''
   }
@@ -80,13 +81,12 @@ export class ShelfPane {
 
   // isOn says of a tip and of a stencil that the brush has it.
   isOn(entry) {
-    const { paint } = this.studio.ways?.set ?? {}
-    const has = { tips: paint?.tip, stencils: paint?.stencil }[entry.kind]
-    return Boolean(has) && has.name === entry.name
+    return (entry.kind === 'tips' || entry.kind === 'stencils') && this.paints && this.studio.stock.has(entry)
   }
 
   shot(entry) {
-    const src = entry.kind === 'masks' ? this.maskShot(this.studio.stock.maskOf(entry)) : null
+    const { stock } = this.studio
+    const src = { masks: () => this.shots.mask(stock.maskOf(entry)), tips: () => this.shots.tip(stock.partOf(entry)), stencils: () => this.shots.stencil(stock.partOf(entry)) }[entry.kind]?.()
     return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${KINDS[entry.kind].icon} size="18"></fd-icon></i>`
   }
 

@@ -13,12 +13,13 @@ import { LAYERS } from '../paint/patterns.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
 import { followed } from '../paint/smart.js'
 import { adopt, give } from './about-look.js'
+import { stencilsFor, tipOf, tipsFor } from './tips.js'
 
 const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && !Object.values(fields).some((field) => field.needed))
 const BY_RULE = RULES.map(([by, { label, about }]) => ({ kind: 'masks', place: 'ready', group: 'By a rule', name: label, about, thing: { by } }))
 const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => [name, group])))
 const PLAIN = Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => ({ kind: 'materials', place: 'ready', group, name, look: READY[name], one: { kind: 'material', name, thing: READY[name] } })))
-const KIND = { materials: 'material', masks: 'mask' }
+const KIND = { materials: 'material', masks: 'mask', tips: 'tip', stencils: 'stencil' }
 const HOLDS = { project: 'the project’s shelf', mine: 'your own shelf' }
 
 export class Stock {
@@ -53,8 +54,13 @@ export class Stock {
 
   // list has all of a kind, the project's first, then a person's own, then the ready ones.
   list(kind) {
-    const all = this.smart.list(KIND[kind] ?? kind).map((one) => ({ kind, id: one.id, place: one.place, name: one.name, about: one.about, tags: one.tags, wrong: one.wrong, one, group: GROUP_OF.get(one.name) ?? 'Smart', ...(kind === 'materials' && one.thing ? { look: one.thing } : {}) }))
+    const all = this.smart.list(KIND[kind] ?? kind).map((one) => ({ kind, id: one.id, place: one.place, name: one.name, about: one.about, tags: one.tags, wrong: one.wrong, one, group: kind === 'materials' || kind === 'masks' ? (GROUP_OF.get(one.name) ?? 'Smart') : 'Ready', ...(kind === 'materials' && one.thing ? { look: one.thing } : {}) }))
     if (kind === 'masks') return [...all, ...BY_RULE]
+    if (kind === 'tips' || kind === 'stencils') {
+      // What the shelf has by a name of its own is not there once more by its form.
+      const names = new Set(all.map(({ name }) => name.toLowerCase()))
+      return [...all, ...(kind === 'tips' ? tipsFor : stencilsFor)(this.studio.images).filter(({ name }) => !names.has(name.toLowerCase()))]
+    }
     if (kind !== 'materials') return all
     // The ready ones with layers are among those of Model's shelf; the plain ones are not.
     const smart = new Set(all.filter(({ place }) => place === 'ready').map(({ name }) => name))
@@ -74,12 +80,29 @@ export class Stock {
       studio.look = studio.look === name ? null : name
       return studio.draw()
     }
+    if (kind === 'tips') return this.brush({ tip: tipOf(this.partOf(entry)) })
+    if (kind === 'stencils') return this.brush({ stencil: this.has(entry) ? null : this.partOf(entry) })
     if (!works.layer) throw new Error('Pick the layer first that the mask is for')
     return works.addMask(works.one, this.maskOf(entry), `Mask ${works.called}: ${name}`)
   }
 
   sound({ name, wrong }) {
     if (wrong) throw new Error(`${name} on the shelf cannot be used: ${wrong}`)
+  }
+
+  // partOf is a tip or a stencil as the brush takes it. A tip says what on the shelf it is; a stencil has no place for that.
+  partOf = ({ kind, thing, one }) => (one ? { ...one.thing, ...(kind === 'tips' ? { from: one.name } : {}) } : thing)
+
+  // has says of a tip or a stencil whether the brush has it.
+  has(entry) {
+    const { tip, stencil } = this.studio.ways.set.paint
+    return entry.kind === 'tips' ? alike(tip ?? null, tipOf(this.partOf(entry))) : Boolean(stencil) && alike(stencil, this.partOf(entry))
+  }
+
+  // brush gives the brush something, and has it in the hand.
+  brush(fields) {
+    const { ways } = this.studio
+    return ways.change({ ...fields, ...(ways.set.paint.tool === 'erase' ? {} : { tool: 'brush' }) })
   }
 
   maskOf = ({ thing, one }) => thing ?? maskFrom(one)
@@ -148,6 +171,11 @@ export class Stock {
       if (!mask.length) return null
       const whole = mask.length === 1 && mask[0].by === 'group' ? mask[0] : null
       return { title: `the mask of ${works.called}`, name: whole?.name ?? `${works.called} mask`, thing: whole ? strip(whole) : mask, less: Boolean(byHand) || mask.length < own.length }
+    }
+    if (kind === 'tips' || kind === 'stencils') {
+      const { tip, stencil } = studio.ways.set.paint
+      const { from, ...thing } = (kind === 'tips' ? tip : stencil) ?? {}
+      return Object.keys(thing).length ? { title: `the ${kind === 'tips' ? 'tip' : 'stencil'} of the brush`, name: from ?? '', thing, less: false } : null
     }
     if (kind !== 'materials') return null
     const { layer } = works.held ? works : {}

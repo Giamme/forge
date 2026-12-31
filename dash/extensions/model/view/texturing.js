@@ -288,16 +288,16 @@ export class Texturing {
   // brush does; and else in a new layer over it.
   goal(look, erase, kind = 'strokes') {
     const { one, layer } = this
-    if (layer && (this.masks || (erase && (one.look !== null || layer.kind !== 'strokes')))) return { ...one, mask: true, fresh: false }
+    if (layer && (this.masks || (erase && (one.look !== null || !layer.strokes)))) return { ...one, mask: true, fresh: false }
     const paint = this.listOf(null)
     const at = one?.look === null && layer ? one : paint.length && !one ? { look: null, path: [paint.length - 1], layer: paint.at(-1) } : null
     if (erase) {
-      if (at?.layer.kind === 'strokes') return { ...at, mask: false, fresh: false }
+      if (at?.layer.strokes) return { ...at, mask: false, fresh: false }
       throw new Error(paint.length ? 'Pick the layer first that you want to rub something out of' : 'There is no paint on it yet to rub out')
     }
     if (at?.layer.kind === kind && looksAs(at.layer, look) && at.layer.strokes.length < STROKES.most) return { ...at, mask: false, fresh: false }
     const above = one?.look === null ? this.above : { path: [paint.length] }
-    return { look: null, path: above.path, mask: false, fresh: true }
+    return { look: null, path: above.path, mask: false, fresh: true, kind }
   }
 
   // wrote makes a step of a stroke that its pad writes down (paint/live.js): write gives the scene with it.
@@ -307,10 +307,10 @@ export class Texturing {
   }
 
   // stroke writes one down where the goal says, where there was no pad for it.
-  stroke({ look, path, mask, fresh }, how, stroke, title) {
+  stroke({ look, path, mask, fresh, kind }, how, stroke, title) {
     const place = { look, path }
     if (mask) return look === null ? this.strokeOnMask(place, stroke, title) : this.paintMasks(place, (one) => ({ ...one, strokes: [...one.strokes, stroke] }), title)
-    if (fresh) return this.add([{ kind: 'strokes', ...how, strokes: [stroke] }], title, place)
+    if (fresh) return this.add([{ kind, ...how, strokes: [stroke] }], title, place)
     return this.write(null, title, (list) => reworked(list, path, { strokes: [...at(list, path).strokes, stroke] }))
   }
 

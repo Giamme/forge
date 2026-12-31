@@ -2,6 +2,7 @@
 // the brush comes up it is a line of places in the text, in the layer or the mask that texturing.js says, and the coat stays
 // until the texture that is made of it is there. A press can also fill a side, or press a picture or words on.
 import { nothing, svg } from '../~kit/html.js'
+import { alike } from '../doc/fields.js'
 import { linear } from '../doc/looks.js'
 import { clamp, distance, moved } from '../geo/vec.js'
 import { PAINTS } from '../paint/fields.js'
@@ -11,26 +12,30 @@ import { Color, DataTexture, FloatType, Mesh, MeshPhysicalMaterial, NearestFilte
 import { Pads } from './pads.js'
 import { digitsFor, shortly, tidied } from './sculpting.js'
 
-export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, strength: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both', pane: 'materials', tip: null, stencil: null }
-export const TOOLS = { brush: 'Brush', erase: 'Eraser', fill: 'Fill', decal: 'Picture', text: 'Words' }
+export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, strength: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both', pane: 'materials', tip: null, stencil: null, from: null }
+export const TOOLS = { brush: 'Brush', erase: 'Eraser', smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen', clone: 'Clone', fill: 'Fill', decal: 'Picture', text: 'Words' }
 export const SCOPES = { all: 'All of it', side: 'A whole side', part: 'What hangs together', face: 'One face', picked: 'What is picked in Mesh' }
-const DRAWS = ['brush', 'erase'] // the tools that go along a line
+// What goes along a line: paint, the eraser, and what works on all that lies beneath it, each a layer of its own kind.
+export const WORKS = { smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen', clone: 'Clone' }
+const DRAWS = ['brush', 'erase', ...Object.keys(WORKS)]
 
 const APART = 0.25 // of its radius: how far the places of a stroke lie from one another as they are shown
 const THIN = 0.04 // of its radius: how far off the line a place may be that is left out of the file
 const LONG = 256 // places of a stroke that the coat over the mesh can show
 
-const LOOK = ['color', 'roughness', 'metalness', 'height', 'opacity']
+const LOOK = ['color', 'roughness', 'metalness', 'height', 'opacity', 'stencil', 'from', 'only']
 // lookOf is what a layer says of how it looks: only what is not as usual.
-export const lookOf = (own) => ({ color: own.color, ...Object.fromEntries(['roughness', 'metalness', 'height'].filter((key) => own[key] !== null).map((key) => [key, own[key]])), ...(own.opacity === 1 ? {} : { opacity: own.opacity }) })
+export const lookOf = (own) => ({ color: own.color, ...Object.fromEntries(['roughness', 'metalness', 'height'].filter((key) => own[key] !== null).map((key) => [key, own[key]])), ...(own.opacity === 1 ? {} : { opacity: own.opacity }), ...(own.stencil ? { stencil: own.stencil } : {}) })
+// through is the same for what is no stroke: there a stencil is a mask by its pattern.
+const through = ({ stencil, ...own }) => ({ ...lookOf({ ...own, stencil: null }), ...(stencil ? { mask: [{ by: 'pattern', pattern: stencil }] } : {}) })
 // brushOf is the other way round: a brush that goes on as a layer looks.
-export const brushOf = (layer) => ({ color: layer.color ?? PAINTS.strokes.base.color, roughness: layer.roughness ?? null, metalness: layer.metalness ?? null, height: layer.height ?? null, opacity: layer.opacity ?? 1 })
+export const brushOf = (layer) => ({ color: layer.color ?? PAINTS.strokes.base.color, roughness: layer.roughness ?? null, metalness: layer.metalness ?? null, height: layer.height ?? null, opacity: layer.opacity ?? 1, stencil: layer.stencil ?? null })
 
 // strokeOf is a stroke of the brush as it is written down.
-export const strokeOf = (own, points, radius, erase = false) => ({ points, radius, ...(own.soft === 0.4 ? {} : { soft: own.soft }), ...(own.strength === 1 ? {} : { strength: own.strength }), ...(erase ? { erase } : {}), ...(own.mirror.length ? { mirror: [...own.mirror] } : {}) })
+export const strokeOf = (own, points, radius, erase = false) => ({ points, radius, ...(own.soft === 0.4 ? {} : { soft: own.soft }), ...(own.strength === 1 ? {} : { strength: own.strength }), ...(erase ? { erase } : {}), ...(own.tip ? { tip: own.tip } : {}), ...(own.mirror.length ? { mirror: [...own.mirror] } : {}) })
 
 // looksAs says whether a layer of strokes is what a brush would make, so that the next one goes into it as well.
-export const looksAs = (layer, look) => LOOK.every((key) => (layer[key] ?? null) === (look[key] ?? null))
+export const looksAs = (layer, look) => LOOK.every((key) => alike(layer[key] ?? null, look[key] ?? null))
 
 export class Painting {
   constructor(ways) {
@@ -58,6 +63,17 @@ export class Painting {
   // puts on again.
   get erases() {
     return (this.own.tool === 'erase') !== Boolean(this.ways.keys.ctrl)
+  }
+
+  // kind is what sort of layer the tool makes, and look what such a one says besides its strokes.
+  get kind() {
+    return this.own.tool in WORKS ? this.own.tool : 'strokes'
+  }
+
+  get look() {
+    const { own, kind } = this
+    if (kind === 'strokes') return lookOf(own)
+    return { ...(kind === 'clone' ? { from: own.from } : {}), ...(own.opacity === 1 ? {} : { opacity: own.opacity }) }
   }
 
   // picks is told that another layer is picked: the brush goes on as that looks.
@@ -92,8 +108,9 @@ export class Painting {
 
   // ready has the pad made for the stroke that may come next.
   ready() {
+    if (this.kind === 'clone' && !this.own.from) return
     try {
-      this.pads.want(this.works.goal(lookOf(this.own), this.erases), lookOf(this.own))
+      this.pads.want(this.works.goal(this.look, this.erases, this.kind), this.look, this.kind)
     } catch {
       // There is nothing there to rub out: a press says so.
     }
@@ -114,9 +131,13 @@ export class Painting {
       studio.attempt(() => this[own.tool](hit, radius))
       return true
     }
-    const { erases: erase } = this
+    if (own.tool === 'clone' && !own.from) {
+      this.ways.change({ from: shortly(hit.at, digitsFor(radius)) })
+      return this.ways.says('It takes from there now: drag where it shall be as well'), true
+    }
+    const { erases: erase, kind } = this
     const { points: _, ...says } = strokeOf(own, [], radius, erase)
-    const stroke = { hit, flat, radius, digits: digitsFor(radius), look: lookOf(own), says, erase, points: [], sent: 0, goal: null, pad: null, coat: null }
+    const stroke = { hit, flat, radius, digits: digitsFor(radius), look: this.look, kind, says, erase, points: [], sent: 0, goal: null, pad: null, coat: null }
     // While the stroke before is being written down this one only gathers its places: where it goes hangs on that.
     if (!this.ending) {
       try {
@@ -136,11 +157,11 @@ export class Painting {
 
   // aim finds where a stroke goes, and has it show there: on the pad where that is ready, and else as a coat.
   aim(stroke) {
-    stroke.goal = this.works.goal(stroke.look, stroke.erase)
-    stroke.pad = this.pads.want(stroke.goal, stroke.look)
+    stroke.goal = this.works.goal(stroke.look, stroke.erase, stroke.kind)
+    stroke.pad = this.pads.want(stroke.goal, stroke.look, stroke.kind)
     if (stroke.pad) return void stroke.pad.begin(stroke.says).catch(() => {})
     this.held.paints(true)
-    if (stroke.goal.mask || stroke.erase) return
+    if (stroke.goal.mask || stroke.erase || stroke.kind !== 'strokes') return
     stroke.coat = new Coat(this, stroke.radius)
     this.coats.push(stroke.coat)
   }
@@ -295,7 +316,7 @@ export class Painting {
     const title = `Fill ${own.scope === 'all' ? held.name : `a part of ${held.name}`}`
     const { one, masks } = this.works
     if (masks) this.works.addMask(one, { by: 'select', select: select ?? { all: true }, how: this.erases ? 'less' : 'plus' }, title)
-    else this.works.addPaint({ kind: 'fill', ...lookOf(own), ...(select ? { select } : {}) }, title)
+    else this.works.addPaint({ kind: 'fill', ...through(own), ...(select ? { select } : {}) }, title)
   }
 
   decal(hit, radius) {
@@ -307,7 +328,7 @@ export class Painting {
   text(hit, radius) {
     const { own, held } = this
     if (!own.text.trim()) throw new Error('Write the words first, in the strip above the view')
-    this.works.addPaint({ kind: 'text', text: own.text, at: shortly(hit.at, digitsFor(radius)), size: tidied(radius), ...lookOf(own), ...(own.mirror.length ? { mirror: [...own.mirror] } : {}) }, `Words on ${held.name}`)
+    this.works.addPaint({ kind: 'text', text: own.text, at: shortly(hit.at, digitsFor(radius)), size: tidied(radius), ...through(own), ...(own.mirror.length ? { mirror: [...own.mirror] } : {}) }, `Words on ${held.name}`)
   }
 
   // land presses a picture of the project on where somebody let go of it: { x, y } in the view.

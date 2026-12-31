@@ -1240,6 +1240,25 @@ textarea.words {
   padding: 0;
 }
 
+.ramp {
+  display: grid;
+  gap: 6px;
+}
+.ramp > i {
+  height: 14px;
+  border: 1px solid var(--fd-rule);
+  border-radius: 4px;
+  forced-color-adjust: none;
+}
+.ramp .stop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 24px;
+  gap: 4px;
+}
+.wide-row {
+  display: flex;
+  gap: 6px;
+}
 /* ---- an outline to draw on */
 .outline {
   display: block;
@@ -1938,6 +1957,12 @@ dialog h2 {
 }
 .shelf-none {
   padding: 16px 12px;
+}
+.tip-key span {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .shelf-did {
   display: flex;

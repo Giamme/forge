@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { partOf } from '../../../extensions/model/view/flat.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
+import { html, render } from '../../../internal/extensions/kit/html.js'
+import { fieldsOfLayer } from '../../../extensions/model/view/layers.js'
 import { readThing } from '../../../extensions/model/paint/shelf.js'
 import { Stock } from '../../../extensions/model/view/stock.js'
 import { opened } from './model-hand-kit.js'
@@ -96,6 +98,26 @@ describe('a stroke', () => {
     drag(HERE)
     await studio.back()
     expect(paint().layers[0].strokes).toHaveLength(1)
+  })
+
+  it('is printed with the tip that the brush has, through a stencil, and a fill goes through that as well', async () => {
+    const { studio, paints, paint, ways, rest } = await textured()
+    const stock = new Stock(studio)
+    const take = (kind, name) => stock.use(stock.list(kind).find((one) => one.name === name))
+    take('tips', 'chalk')
+    take('stencils', 'dots')
+    await paints(HERE)
+    const [{ stencil, strokes }] = paint().layers
+    expect([stencil.kind, strokes[0].tip]).toEqual(['dots', { form: 'chalk', from: 'chalk' }])
+    expect([stock.has({ kind: 'tips', one: { name: 'chalk', thing: { form: 'chalk' } } }), stock.keeps('stencils').thing.kind]).toEqual([true, 'dots'])
+    await rest()
+    ways.change({ tool: 'fill', scope: 'all' })
+    await paints([[400, 300]])
+    expect(paint().layers.at(-1)).toMatchObject({ kind: 'fill', mask: [{ by: 'pattern', pattern: { kind: 'dots' } }] })
+    // The round tip is none, and a stencil is taken away by the press that gave it.
+    take('tips', 'Round')
+    take('stencils', 'dots')
+    expect([ways.set.paint.tip, ways.set.paint.stencil]).toEqual([null, null])
   })
 
   it('says what to do where there is nothing to rub out', async () => {
@@ -227,6 +249,26 @@ describe('what is put on the shelf', () => {
     expect(names()).toEqual(['Rust'])
     pick(null, [0])
     expect(stock.keeps('masks')).toMatchObject({ name: 'Dust mask', thing: [{ by: 'edges' }], less: false })
+  })
+})
+
+describe('the fields of a layer that adjusts', () => {
+  it('have a curve that stays within its square and never goes back, and colours each with its place', async () => {
+    const { studio, works, paint, pick } = await textured([FILL, { kind: 'adjust', curve: [[0, 0], [0.5, 0.5], [1, 1]], gradient: [[0, '#000000'], [1, '#ffffff']] }])
+    pick(null, [1])
+    const el = document.createElement('div')
+    const draw = () => render(html`${fieldsOfLayer(works.layer, { own: works.placeOf('paint/1'), of: 'x', studio, put: (layer, live) => works.write(null, 'Tones', (list) => ({ layers: list.with(1, layer), paths: [[1]] }), { live }) })}`, el)
+    draw()
+    const [, middle] = el.querySelectorAll('.outline .point')
+    middle.dispatchEvent(new Event('focus'))
+    for (let i = 0; i < 9; i++) {
+      draw()
+      el.querySelectorAll('.outline .point')[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }))
+    }
+    expect(paint().layers[1].curve[1]).toEqual([1, 0.5])
+    draw()
+    el.querySelector('.ramp .fd-key').click()
+    expect(paint().layers[1].gradient).toEqual([[0, '#000000'], [0.5, '#808080'], [1, '#ffffff']])
   })
 })
 

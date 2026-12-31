@@ -96,7 +96,7 @@ const inspector = new Inspector(studio, $('right'), balls, {
   rename: (name) => called(studio.doc.folder, name),
 })
 studio.stock = new Stock(studio) // what lies on the shelf
-const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls.mask)
+const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls)
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
