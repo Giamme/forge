@@ -62,7 +62,7 @@ import forge_look  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 from forge_browser import Browser, Failed, Silent, Unseen, Window, clean, find_browser, snapped  # noqa: E402
-from forge_scrub import Scrubber, plain_address  # noqa: E402
+from forge_scrub import Scrubber, plain_address, plain_words  # noqa: E402
 
 SCRIPT = Path(__file__).with_name('forge_capture.js')
 WIDTHS = (1440, 390)
@@ -554,7 +554,7 @@ class Capture:
         self.shelf.close()
 
     def problem(self, text: str) -> None:
-        text = clean(self.scrubber.patterns(plain_address(text)) if not self.scrubber.keep else text, 300)
+        text = clean(plain_words(text) if self.scrubber.keep else self.scrubber.patterns(plain_words(text)), 300)
         if text not in self.problems:
             self.problems.append(text)
 
@@ -593,10 +593,10 @@ class Capture:
         moved = here.partition('?')[0].rstrip('/') != route.partition('?')[0].partition('#')[0].rstrip('/')
         if facts['origin'] != self.origin.replace('//127.0.0.1', '//localhost') and facts['origin'] != self.origin and \
                 urlsplit(facts['origin']).hostname not in ('localhost', '127.0.0.1') or not SIGN_IN.search(route) and (
-                    moved and SIGN_IN.search(here) or facts['password'] and (moved or page.status in (401, 403))):
+                    moved and SIGN_IN.search(here) or facts['password'] and (moved or page.status == 403) or page.status == 401):
             return f'{name} asks to sign in: ' + ('the sign-in of the last time is over, sign in again with --visible' if self.shared else
                                                  'open it once with --visible, sign in there, and use --signed-in from then on')
-        if (page.status or 200) >= 400 and page.status not in (401, 403) or (page.status or 200) >= 400 and not facts['words']:
+        if (page.status or 200) >= 400 and not (page.status in (401, 403) and facts['words'] and SIGN_IN.search(route)):      # the page to sign in at may say so
             return f'{name} is an error page: the server answered {page.status}' + (f' ("{clean(facts["words"], 80)}")' if facts['words'] else '')
         if facts['empty']:
             broken = (page.errors + page.missing)[:1]
@@ -1242,7 +1242,7 @@ def read(argv) -> argparse.Namespace:
                 args.route = args.route or ([route] if route != '/' else [])
         args.route = [address(route)[1] if re.match(r'https?://', route) else route if route.startswith('/') else '/' + route for route in args.route]
     except Wrong as error:
-        made.error(str(error))
+        made.error(plain_words(str(error)))
     if args.name is None and not args.list:
         made.error('--name says what the capture is called: --name shop')
     if args.name is not None and not NAME.fullmatch(args.name):
@@ -1421,9 +1421,9 @@ def main(argv, copy_of) -> int:
         told = work(args, copy_of, tell)
         code = 0 if told['status'] == 'ok' else 1
     except (Refused, Unseen) as error:
-        told, code = dict(status='refused', reason=str(error), screens=[], problems=[]), 3
+        told, code = dict(status='refused', reason=plain_words(str(error)), screens=[], problems=[]), 3
     except (Failed, ConnectionError) as error:
-        told, code = dict(status='failed', reason=str(error), screens=[], problems=[]), 1
+        told, code = dict(status='failed', reason=plain_words(str(error)), screens=[], problems=[]), 1
     if args.json:
         print(json.dumps(told, ensure_ascii=False), flush=True)
         return code

@@ -357,9 +357,19 @@ def looks_made(value: str) -> bool:
 def plain_address(address: str) -> str:
     """An address without what lets somebody in: a token in its query, a user in its host."""
     address = re.sub(r'(?i)^([a-z][\w+.-]*://)[^/@\s]+@', r'\1', address)
-    base, mark, query = address.partition('?')
-    if not mark:
-        return address
-    query, hash_mark, tail = query.partition('#')
+    base, mark, tail = address.partition('#')
+    if not mark or '?' in tail:                                     # an app may keep its route behind the #: /#/runs?token=...
+        return without_secrets(base) + mark + without_secrets(tail)
+    left = [part for part in tail.split('&') if '=' not in part or not SECRET.search(part.partition('=')[0])]     # #access_token=..., but #keyboard stays
+    return without_secrets(base) + (mark + '&'.join(left) if left else '')
+
+
+def without_secrets(address: str) -> str:
+    base, _mark, query = address.partition('?')
     left = [part for part in query.split('&') if part and not SECRET.search(part.partition('=')[0])]
-    return base + ('?' + '&'.join(left) if left else '') + hash_mark + tail
+    return base + ('?' + '&'.join(left) if left else '')
+
+
+def plain_words(text: str) -> str:
+    """A sentence, with every address in it without what lets somebody in: an error quotes the address that failed."""
+    return re.sub(r'''[^\s"'()<>]*(?:[?#]|://)[^\s"'()<>]+?(?=[:,.;]*(?:[\s"'()<>]|$))''', lambda found: plain_address(found[0]), text)

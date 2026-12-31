@@ -26,7 +26,7 @@ sys.path.insert(0, str(SCRIPTS))
 import forge_browser  # noqa: E402
 import forge_capture  # noqa: E402
 import forge_look  # noqa: E402
-from forge_scrub import Scrubber  # noqa: E402
+from forge_scrub import Scrubber, plain_words  # noqa: E402
 
 PIXEL = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 HEAD = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -152,7 +152,11 @@ class ScrubTests(unittest.TestCase):
         for scrub in (Scrubber(), Scrubber(keep=True)):
             self.assertEqual(scrub.link('/orders?token=abc&page=2#top'), '/orders?page=2#top')
             self.assertEqual(scrub.link('https://ada:pass@shop.example/a?X-Amz-Signature=1'), 'https://shop.example/a')
+            for address, left in (('/#access_token=abc&page=2', '/#page=2'), ('/#/runs?token=abc&page=2', '/#/runs?page=2'), ('/in#id_token=abc', '/in'), ('/a?page=1#keyboard', '/a?page=1#keyboard'), ('#', '#')):
+                self.assertEqual(scrub.link(address), left)
         self.assertNotIn('ada', Scrubber().link('mailto:ada@acme.io'))
+        self.assertEqual(plain_words('/a: http://x.example/?token=abc&page=2 did not open (/b?key=1): is it there? See #keys, or a=b.'),
+                         '/a: http://x.example/?page=2 did not open (/b): is it there? See #keys, or a=b.')
 
 
 class WordsTests(Folder):
@@ -271,11 +275,12 @@ class CommandTests(Folder):
 
     @needs_browser
     def test_a_page_that_is_not_the_one_asked_for_is_said_and_not_taken(self):
-        site = self.site({'/broken': (500, 'It broke'), '/empty': HEAD + '<title>x</title></head><body><div id="root"></div></body></html>', '/login': SIGN_IN, '/good': simple('Good')})
-        done = self.forge('--name', 'x', '--url', site.url, '--routes=/broken,/none,/empty,/inside,/good', '--width', '800', '--json')
+        site = self.site({'/broken': (500, 'It broke'), '/empty': HEAD + '<title>x</title></head><body><div id="root"></div></body></html>', '/login': SIGN_IN, '/good': simple('Good'),
+                          '/members': (401, simple('Not allowed')), '/staff': (403, simple('Not for you')), '/signin': (401, simple('Sign in'))})
+        done = self.forge('--name', 'x', '--url', site.url, '--routes=/broken,/none,/empty,/inside,/good,/members,/staff,/signin', '--width', '800', '--json')
         lines, told = self.told(done)
-        self.assertEqual((done.returncode, [screen['id'] for screen in told['screens']], len(lines)), (0, ['good'], 5), done.stderr)
-        for problem, words in zip(told['problems'], ('/broken is an error page: the server answered 500', '/none is an error page: the server answered 404', '/empty stays empty', '/inside asks to sign in')):
+        self.assertEqual((done.returncode, [screen['id'] for screen in told['screens']], len(lines)), (0, ['good', 'signin'], 8), done.stderr)
+        for problem, words in zip(told['problems'], ('/broken is an error page: the server answered 500', '/none is an error page: the server answered 404', '/empty stays empty', '/inside asks to sign in', '/members asks to sign in', '/staff is an error page: the server answered 403')):
             self.assertIn(words, problem)
         done = self.forge('--name', 'y', '--url', site.url + '/broken', '--width', '800')
         self.assertEqual((done.returncode, (self.repo / 'design/captures/y/capture.json').exists()), (1, False))
@@ -292,6 +297,10 @@ class CommandTests(Folder):
         files = [path for path in (self.repo / 'design/captures/x').rglob('*') if path.is_file()]
         self.assertGreater(len(files), 3)
         self.assertEqual([path.name for path in files if secret.encode() in path.read_bytes()], [])
+        site.close()
+        done = self.forge('--json', '--name=y', f'--url={site.url}/?token={secret}', '--routes=/inside', '--widths=800', '--keep-data')
+        self.assertIn('did not open', self.told(done)[1]['reason'])
+        self.assertNotIn(secret, done.stdout + done.stderr)
 
     @needs_browser
     def test_an_app_that_starts_dark_has_a_light_look_and_one_without_colours_has_only_one(self):
