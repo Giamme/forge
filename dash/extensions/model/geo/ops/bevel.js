@@ -155,35 +155,59 @@ function between(p, q, to, half, t, round) {
 const halfTurn = (a, b) => Math.min(Math.acos(clamp(dot(a, b), -1, 1)) / 2, 80 * RAD)
 
 // edgesOff cuts at a point the edges of a fan that are chosen.
-function edgesOff(how, i, { edges: around, faces, closed }, chosen) {
-  const { of, net, draft, width, swap, ends, fills } = how
-  const here = pointOf(of.points, i)
-  const n = around.length
-  const at = (k) => ((k % n) + n) % n
-  const ways = around.map((e) => unit(sub(pointOf(of.points, other(net.edges[e], i)), here)))
-  const looks = faces.map((f) => net.looks[f])
-  // The angle of each face there; one of more than half a circle is a dent of its outline.
-  const angles = faces.map((_, k) => {
-    const [a, b] = [ways[k], ways[at(k + 1)]]
-    const angle = Math.atan2(dot(cross(a, b), looks[k]), dot(a, b))
-    return angle <= 1e-9 ? angle + Math.PI * 2 : angle
-  })
-  const cut = around.flatMap((e, k) => (chosen.has(e) ? [k] : []))
-  const point = (u) => draft.point(add(here, mul(u, width)), [i, 1])
-  const place = (u) => ({ u, id: point(u) })
-  const mine = (k, line, between = null) => {
-    if (!ends.has(around[k])) ends.set(around[k], new Map())
-    ends.get(around[k]).set(i, { line, between })
-  }
-  const bend = (k) => {
-    if (dot(looks[k], looks[at(k - 1)]) < -0.9999) fail(`two faces lie back to back at [${here.map(plain).join(', ')}], so nothing can be cut off there: choose other edges`)
-    return halfTurn(looks[k], looks[at(k - 1)])
+function edgesOff(how, i, fan, chosen) {
+  const corner = new Corner(how, i, fan, chosen)
+  if (fan.closed && corner.cut.length > 1) corner.runOn()
+  else corner.end()
+}
+
+const ZERO = [0, 0, 0]
+
+// Corner is a point with the edges and faces of a fan round it. cut are the places among its edges of those that are cut.
+class Corner {
+  constructor(how, i, { edges, faces, closed }, chosen) {
+    const { of, net } = how
+    Object.assign(this, { how, i, edges, faces, closed })
+    this.here = pointOf(of.points, i)
+    this.ways = edges.map((e) => unit(sub(pointOf(of.points, other(net.edges[e], i)), this.here)))
+    this.looks = faces.map((f) => net.looks[f])
+    // The angle of each face there; one of more than half a circle is a dent of its outline.
+    this.angles = faces.map((_, k) => {
+      const [a, b] = [this.ways[k], this.ways[this.at(k + 1)]]
+      const angle = Math.atan2(dot(cross(a, b), this.looks[k]), dot(a, b))
+      return angle <= 1e-9 ? angle + Math.PI * 2 : angle
+    })
+    this.cut = edges.flatMap((e, k) => (chosen.has(e) ? [k] : []))
   }
 
-  // What stays between two edges that are cut turns about one new place.
-  const meet = (a, b) => {
-    const many = at(b - a) || n
-    const inner = Array.from({ length: many }, (_, k) => at(a + k))
+  at(k) {
+    const n = this.edges.length
+    return ((k % n) + n) % n
+  }
+
+  place = (u) => ({ u, id: this.how.draft.point(add(this.here, mul(u, this.how.width)), [this.i, 1]) })
+
+  // keep has the strip along an edge end here with a line across it. Where the point lies on that line, between says after which
+  // of its places.
+  keep(k, line, between = null) {
+    const { ends } = this.how
+    const e = this.edges[k]
+    if (!ends.has(e)) ends.set(e, new Map())
+    ends.get(e).set(this.i, { line, between })
+  }
+
+  // bend is half the angle by which the surface turns at an edge.
+  bend(k) {
+    const [a, b] = [this.looks[k], this.looks[this.at(k - 1)]]
+    if (dot(a, b) < -0.9999) fail(`two faces lie back to back at [${this.here.map(plain).join(', ')}], so nothing can be cut off there: choose other edges`)
+    return halfTurn(a, b)
+  }
+
+  // meet is where what stays between two edges that are cut turns, about one new place.
+  meet(a, b) {
+    const { ways, looks, angles } = this
+    const many = this.at(b - a) || this.edges.length
+    const inner = Array.from({ length: many }, (_, k) => this.at(a + k))
     const look = looks[inner[0]]
     const angle = inner.reduce((sum, k) => sum + angles[k], 0)
     if (many === 1 || (angle < Math.PI * 2 - 0.05 && inner.every((k) => dot(looks[k], look) > 1 - HARD))) {
@@ -200,82 +224,106 @@ function edgesOff(how, i, { edges: around, faces, closed }, chosen) {
     return mul(ways[inner[best]], (long(split) + long(angle - split)) / 2)
   }
 
-  if (closed && cut.length > 1) {
-    const corners = cut.map((k, c) => place(meet(k, cut[(c + 1) % cut.length])))
+  // runOn has the strips of two edges or more go on into one another, or into a piece that is set in between them.
+  runOn() {
+    const { how, i, here, ways, faces, cut } = this
+    const many = cut.length
+    const corners = cut.map((k, c) => this.place(this.meet(k, cut[(c + 1) % many])))
     cut.forEach((k, c) => {
-      const next = cut[(c + 1) % cut.length]
-      for (let j = k; ; j = at(j + 1)) {
-        swap(faces[j], i, [corners[c].id], corners[c].u)
-        if (at(j + 1) === next) break
+      const next = cut[(c + 1) % many]
+      for (let j = k; ; j = this.at(j + 1)) {
+        how.swap(faces[j], i, [corners[c].id], corners[c].u)
+        if (this.at(j + 1) === next) break
       }
     })
-    if (cut.length === 2) {
-      const line = row(how, i, corners[0].id, corners[1].id, here, (bend(cut[0]) + bend(cut[1])) / 2)
-      mine(cut[0], line)
-      mine(cut[1], line.slice().reverse())
+    if (many === 2) {
+      const line = row(how, i, corners[0].id, corners[1].id, here, (this.bend(cut[0]) + this.bend(cut[1])) / 2)
+      this.keep(cut[0], line)
+      this.keep(cut[1], line.slice().reverse())
       return
     }
     const sides = cut.map((k, c) => {
-      const before = corners[(c + cut.length - 1) % cut.length]
-      const to = add(here, mul(ways[k], (width * (dot(corners[c].u, ways[k]) + dot(before.u, ways[k]))) / 2))
-      const half = bend(k)
+      const before = corners[(c + many - 1) % many]
+      const to = add(here, mul(ways[k], (how.width * (dot(corners[c].u, ways[k]) + dot(before.u, ways[k]))) / 2))
+      const half = this.bend(k)
       const line = row(how, i, corners[c].id, before.id, to, half)
-      mine(k, line)
+      this.keep(k, line)
       return { ids: line.slice().reverse(), to, half } // from the corner before to its own
     })
     // Side c of the piece goes from corner c to the one after it.
-    patch(how, i, corners.map((one) => one.id), corners.map((_, c) => sides[(c + 1) % cut.length]), steepOf(cut.map((k) => looks[k])), [faces[cut[0]], of.faces[faces[cut[0]]].indexOf(i)])
-    return
+    patch(how, i, corners.map((one) => one.id), corners.map((_, c) => sides[(c + 1) % many]), steepOf(cut.map((k) => this.looks[k])), this.cornerOf(cut[0]))
   }
 
-  // Where a strip ends, or the surface does: beside the first and the last one the outline goes along the edges there, or, where
-  // there is none to go along, square to it within the face.
-  const beside = (k, face, next, sign) => {
-    if (angles[face] < BLUNT && !(n === 2 && closed)) return { ...place(mul(ways[next], 1 / Math.max(Math.sin(angles[face]), 0.05))), on: next }
-    return { ...place(mul(cross(looks[face], ways[k]), sign)), on: null }
+  // cornerOf is a face there and which of its corners the point is.
+  cornerOf(k) {
+    const f = this.faces[k]
+    return [f, this.how.of.faces[f].indexOf(this.i)]
   }
-  const [first, last] = [cut[0], cut.at(-1)]
-  const after = beside(last, last, at(last + 1), 1)
-  const before = beside(first, at(first - 1), at(first - 1), -1)
-  const corners = [before, ...cut.slice(1).map((k, c) => place(meet(cut[c], k))), after] // from before the first to after the last
-  // The point itself stays where a face beyond needs it.
-  const beyond = []
-  for (let j = at(last + 1); closed ? j !== at(first - 1) : j < faces.length; j = closed ? at(j + 1) : j + 1) beyond.push(j)
-  if (!closed) for (let j = 0; j < first - 1; j++) beyond.push(j)
-  const stays = after.on === null || before.on === null || (closed ? beyond.length !== 1 : beyond.length > 0) || cut.length > 1
-  // On a flat surface the point lies on the end of the strip itself, and is one more corner of the face there.
-  const flat = stays && cut.length === 1 && length(cross(after.u, before.u)) < 1e-6 * length(after.u) * length(before.u) && dot(after.u, before.u) < 0
-  // What the faces beyond have from the point to where the strip ends on this side and on that one.
-  let [ahead, behind] = [[after.id], [before.id]]
-  const lines = cut.map((k, c) => {
-    const line = row(how, i, corners[c + 1].id, corners[c].id, here, bend(k))
-    if (!flat) mine(k, line)
-    else {
-      const same = line.findIndex((id) => distance(draft.at(id), here) < width * 1e-6)
-      const m = same >= 0 ? same - 1 : line.findIndex((id, at_) => at_ < line.length - 1 && dot(sub(draft.at(id), here), sub(draft.at(line[at_ + 1]), here)) < 0)
-      ;[ahead, behind] = [line.slice(0, m + 1).reverse(), line.slice(same >= 0 ? same + 1 : m + 1).reverse()]
-      if (same >= 0) mine(k, line.with(same, i))
-      else mine(k, line, m)
+
+  // end is where a strip ends, or the surface does: beside the first and the last edge that is cut the outline goes along the
+  // edges there, or, where there is none to go along, square to it within the face.
+  end() {
+    const { how, i, here, faces, cut } = this
+    const { swap, fills } = how
+    const [first, last] = [cut[0], cut.at(-1)]
+    const after = this.beside(last, last, this.at(last + 1), 1)
+    const before = this.beside(first, this.at(first - 1), this.at(first - 1), -1)
+    const corners = [before, ...cut.slice(1).map((k, c) => this.place(this.meet(cut[c], k))), after] // from before the first to after the last
+    const beyond = this.beyond(first, last)
+    // The point itself stays where a face beyond needs it.
+    const stays = after.on === null || before.on === null || (this.closed ? beyond.length !== 1 : beyond.length > 0) || cut.length > 1
+    // On a flat surface the point lies on the end of the strip itself, and is one more corner of the face there.
+    const flat = stays && cut.length === 1 && length(cross(after.u, before.u)) < 1e-6 * length(after.u) * length(before.u) && dot(after.u, before.u) < 0
+    const lines = cut.map((k, c) => row(how, i, corners[c + 1].id, corners[c].id, here, this.bend(k)))
+    // What the faces beyond have from the point to where the strip ends on this side and on that one.
+    let [ahead, behind] = [[after.id], [before.id]]
+    if (flat) [ahead, behind] = this.endOn(first, lines[0])
+    else cut.forEach((k, c) => this.keep(k, lines[c]))
+    swap(faces[last], i, after.on === null ? [i, ...ahead] : [after.id], after.on === null ? ZERO : after.u, after.u)
+    swap(faces[this.at(first - 1)], i, before.on === null ? [...behind, i] : [before.id], before.u, before.on === null ? ZERO : before.u)
+    cut.slice(1).forEach((k, c) => {
+      for (let j = cut[c]; j < k; j++) swap(faces[j], i, [corners[c + 1].id], corners[c + 1].u)
+    })
+    if (!stays) {
+      if (beyond.length) swap(faces[beyond[0]], i, lines[0].slice().reverse(), before.u, after.u)
+      return
     }
-    return line
-  })
-  const zero = [0, 0, 0]
-  swap(faces[last], i, after.on === null ? [i, ...ahead] : [after.id], after.on === null ? zero : after.u, after.u)
-  swap(faces[at(first - 1)], i, before.on === null ? [...behind, i] : [before.id], before.u, before.on === null ? zero : before.u)
-  cut.slice(1).forEach((k, c) => {
-    for (let j = cut[c]; j < k; j++) swap(faces[j], i, [corners[c + 1].id], corners[c + 1].u)
-  })
-  if (!stays) {
-    if (beyond.length) swap(faces[beyond[0]], i, lines[0].slice().reverse(), before.u, after.u)
-    return
+    for (const j of beyond) {
+      const [out, into] = [after.on === j && after.on !== null, before.on === this.at(j + 1) && before.on !== null]
+      if (out || into) swap(faces[j], i, [...(into ? behind : []), i, ...(out ? ahead : [])], into ? before.u : ZERO, out ? after.u : ZERO)
+    }
+    if (flat) return
+    const corner = this.cornerOf(first)
+    for (const line of lines) for (let k = 0; k < line.length - 1; k++) fills.push([[line[k + 1], line[k], i], ...corner])
   }
-  for (const j of beyond) {
-    const [out, into] = [after.on === j && after.on !== null, before.on === at(j + 1) && before.on !== null]
-    if (out || into) swap(faces[j], i, [...(into ? behind : []), i, ...(out ? ahead : [])], into ? before.u : zero, out ? after.u : zero)
+
+  // beside is where a strip ends on one side of an edge: { u, id, on }, on being the edge that it goes along to there, or null.
+  beside(k, face, next, sign) {
+    const { ways, looks, angles } = this
+    if (angles[face] < BLUNT && !(this.edges.length === 2 && this.closed)) return { ...this.place(mul(ways[next], 1 / Math.max(Math.sin(angles[face]), 0.05))), on: next }
+    return { ...this.place(mul(cross(looks[face], ways[k]), sign)), on: null }
   }
-  if (flat) return
-  const [f, corner] = [faces[first], of.faces[faces[first]].indexOf(i)]
-  for (const line of lines) for (let k = 0; k < line.length - 1; k++) fills.push([[line[k + 1], line[k], i], f, corner])
+
+  // beyond are the faces that lie beside none of the edges that are cut, from the last of those on round to the first.
+  beyond(first, last) {
+    const out = []
+    if (this.closed) for (let j = this.at(last + 1); j !== this.at(first - 1); j = this.at(j + 1)) out.push(j)
+    else {
+      for (let j = this.at(last + 1); j < this.faces.length; j++) out.push(j)
+      for (let j = 0; j < first - 1; j++) out.push(j)
+    }
+    return out
+  }
+
+  // endOn ends a strip on a line that the point lies on, and gives what of it lies ahead of the point and what behind.
+  endOn(k, line) {
+    const { here, how: { draft, width } } = this // prettier-ignore
+    const same = line.findIndex((id) => distance(draft.at(id), here) < width * 1e-6)
+    const m = same >= 0 ? same - 1 : line.findIndex((id, at) => at < line.length - 1 && dot(sub(draft.at(id), here), sub(draft.at(line[at + 1]), here)) < 0)
+    if (same >= 0) this.keep(k, line.with(same, this.i))
+    else this.keep(k, line, m)
+    return [line.slice(0, m + 1).reverse(), line.slice(same >= 0 ? same + 1 : m + 1).reverse()]
+  }
 }
 
 // cornerOff cuts a point off: across all of its edges.
