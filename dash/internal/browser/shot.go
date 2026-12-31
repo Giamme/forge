@@ -5,7 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"image"
+	"image/draw"
+	"image/png"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,23 +57,77 @@ func (c *Chromium) Program(goos string) string {
 	return c.Path
 }
 
-// Screenshot renders s.Page in c and writes the picture to s.Out.
+// Chromium makes no window narrower or lower than this: a page for a phone was laid out 500 pixels wide, and the picture
+// was the left of it.
+const narrowest, lowest = 500, 300
+
+// Screenshot renders s.Page in c and writes the picture to s.Out. A page that is smaller than a window can be stands in a frame of
+// its size there, and the picture is that frame.
 func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
-	return m.headless(ctx, c, s.Out, "shot.png", func(string) (string, []string, error) {
-		scale := s.Scale
-		if scale <= 0 {
-			scale = 1
-		}
+	scale := s.Scale
+	if scale <= 0 {
+		scale = 1
+	}
+	width, height := max(s.Width, narrowest), max(s.Height, lowest)
+	isFramed := width != s.Width || height != s.Height
+	err := m.headless(ctx, c, s.Out, "shot.png", func(work string) (string, []string, error) {
 		page := s.Page
 		if s.Address != "" {
 			page = s.Address
 		}
-		return page, []string{
-			fmt.Sprintf("--window-size=%d,%d", s.Width, s.Height),
+		more := []string{
+			fmt.Sprintf("--window-size=%d,%d", width, height),
 			"--force-device-scale-factor=" + strconv.FormatFloat(scale, 'f', -1, 64),
 			schemeOf(s.Dark),
-		}, nil
+		}
+		if !isFramed {
+			return page, more, nil
+		}
+		address, hosts := m.reached(page)
+		framed := filepath.Join(work, "framed.html")
+		text := fmt.Sprintf("<!doctype html>\n<meta charset=\"utf-8\">\n<body style=\"margin: 0; overflow: hidden\"><iframe width=\"%d\" height=\"%d\" style=\"display: block; border: 0\" src=\"%s\"></iframe>\n",
+			s.Width, s.Height, html.EscapeString(address))
+		// What is said last of the hosts counts: those that the page itself may ask.
+		return framed, append(more, hosts), os.WriteFile(framed, []byte(text), 0o600)
 	})
+	if err != nil || !isFramed {
+		return err
+	}
+	return cropped(s.Out, int(math.Round(float64(s.Width)*scale)), int(math.Round(float64(s.Height)*scale)))
+}
+
+// cropped leaves the first width by height pixels of a PNG, and nothing to do where it has no more than that.
+func cropped(path string, width, height int) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	whole, err := png.Decode(file)
+	file.Close()
+	if err != nil {
+		return fmt.Errorf("the picture does not read: %w", err)
+	}
+	part := image.Rect(0, 0, width, height).Intersect(whole.Bounds())
+	if part == whole.Bounds() {
+		return nil
+	}
+	cut := image.NewNRGBA(part)
+	draw.Draw(cut, part, whole, part.Min, draw.Src)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".shot-*")
+	if err != nil {
+		return err
+	}
+	err = png.Encode(tmp, cut)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 // Sheet is a page of a PDF: an HTML file and its size in CSS pixels.

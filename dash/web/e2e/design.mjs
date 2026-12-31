@@ -212,6 +212,21 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
     if (full?.drawn !== 31 || !titles.length || !existsSync(dim)) fail(`board check --full: ${drawn.status} ${drawn.stderr} drew ${full?.drawn}, ${titles.join('; ')}; shot ${shot.status} ${shot.stderr}`)
     else step('forge dash board check --full draws its 31 pages with no app and says what the pane of the app does; shot has one in the dark')
     remove(dim)
+    // No window is as narrow as a phone. What stands at the right edge of its page is at the right edge of the picture.
+    const phone = join(projectDir, 'phone-board')
+    mkdirSync(join(phone, 'frames'), { recursive: true })
+    writeFileSync(join(phone, 'board.json'), JSON.stringify({ forge_design_board: 1, name: 'Phone', frames: [{ id: 'f', title: 'F', file: 'frames/f.html', x: 0, y: 0, width: 390, height: 844 }] }))
+    writeFileSync(join(phone, 'frames/f.html'), '<!doctype html><html lang="en"><head><title>F</title></head><body><div style="position: fixed; right: 0; bottom: 0; width: 20px; height: 20px; background: #ff0000"></div></body></html>')
+    const small = join(phone, 'f.png')
+    const taken = spawnSync(bin, ['board', 'shot', phone, 'f', '--out', small], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 90_000 })
+    const corner = existsSync(small) && (await page.evaluate(async (data) => {
+      const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]))
+      const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d')
+      pen.drawImage(picture, 0, 0)
+      return [picture.width, picture.height, ...pen.getImageData(picture.width - 5, picture.height - 5, 1, 1).data].join(' ')
+    }, readFileSync(small).toString('base64')))
+    if (corner !== '390 844 255 0 0 255') fail(`the picture of a phone's page is ${corner}: ${taken.status} ${taken.stderr}`)
+    remove(phone)
   }
   // One more, hostile in every way but a script's.
   writeFileSync(at('frames/hostile.html'), HOSTILE)

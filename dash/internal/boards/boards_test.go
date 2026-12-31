@@ -1,10 +1,13 @@
 package boards
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"net/url"
 	"os"
 	"os/exec"
@@ -386,9 +389,14 @@ func fakeBrowser(t *testing.T) (string, string) {
 		t.Skip("no sh")
 	}
 	dir := t.TempDir()
-	write(t, dir, "picture.png", "\x89PNG\r\n\x1a\nstand-in")
+	// As large as a phone's page at two pixels for one in the smallest window that there is.
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 1000, 1688))); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "picture.png", picture.String())
 	args := filepath.Join(dir, "args.txt")
-	script := "#!/bin/sh\nhere=\"${0%/*}\"\nfor a in \"$@\"; do echo \"$a\" >> \"$here/args.txt\"; case \"$a\" in --screenshot=*) cp \"$here/picture.png\" \"${a#--screenshot=}\";; --print-to-pdf=*) cp \"$(dirname \"${a#--print-to-pdf=}\")/sheets.html\" \"$here/sheets.html\"; echo %PDF > \"${a#--print-to-pdf=}\";; esac; done\n"
+	script := "#!/bin/sh\nhere=\"${0%/*}\"\nfor a in \"$@\"; do echo \"$a\" >> \"$here/args.txt\"; case \"$a\" in --screenshot=*) cp \"$here/picture.png\" \"${a#--screenshot=}\"; cp \"$(dirname \"${a#--screenshot=}\")/framed.html\" \"$here/framed.html\" 2>/dev/null;; --print-to-pdf=*) cp \"$(dirname \"${a#--print-to-pdf=}\")/sheets.html\" \"$here/sheets.html\"; echo %PDF > \"${a#--print-to-pdf=}\";; esac; done\n"
 	program := filepath.Join(dir, "chrome")
 	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -430,8 +438,9 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	if picture.File != filepath.Join(dir, ShotsDir, "home.png") || picture.Width != 390 || picture.Height != 844 || picture.Scale != 2 || picture.Browser != "chrome" {
 		t.Errorf("picture %+v", picture)
 	}
-	if data, _ := os.ReadFile(picture.File); !strings.HasPrefix(string(data), "\x89PNG") {
-		t.Errorf("wrote %q", data)
+	data, _ := os.ReadFile(picture.File)
+	if size, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || size.Width != 780 || size.Height != 1688 {
+		t.Errorf("wrote a picture of %d by %d: %v", size.Width, size.Height, err)
 	}
 	// Git leaves the board's pictures out.
 	if data, _ := os.ReadFile(filepath.Join(dir, ShotsDir, ".gitignore")); string(data) != "*\n" {
@@ -439,11 +448,16 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	}
 	args, _ := os.ReadFile(argsFile)
 	real, _ := filepath.EvalSymlinks(dir) // macOS's temp folder is behind a link
-	for _, want := range []string{"--headless=new", "--use-mock-keychain", "--password-store=basic", "--window-size=390,844", "--force-device-scale-factor=2", "--host-resolver-rules=MAP * ~NOTFOUND",
-		(&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(real, "frames", "home.html"))}).String()} {
+	for _, want := range []string{"--headless=new", "--use-mock-keychain", "--password-store=basic", "--window-size=500,844", "--force-device-scale-factor=2", "--host-resolver-rules=MAP * ~NOTFOUND"} {
 		if !strings.Contains(string(args), want+"\n") {
 			t.Errorf("no %s in %s", want, args)
 		}
+	}
+	// No window is as narrow as a phone: the page stands in a frame of its size.
+	framed, _ := os.ReadFile(filepath.Join(filepath.Dir(argsFile), "framed.html"))
+	page := (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(real, "frames", "home.html"))}).String()
+	if !strings.Contains(string(framed), `<iframe width="390" height="844"`) || !strings.Contains(string(framed), `src="`+page+`"`) {
+		t.Errorf("the page is shown by %s", framed)
 	}
 	if strings.Contains(string(args), "no-sandbox") {
 		t.Error("the sandbox was turned off")

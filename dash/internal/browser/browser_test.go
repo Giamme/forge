@@ -322,7 +322,7 @@ func TestAPictureIsThereWhenItIsWrittenHoweverLongTheBrowserTakesToEnd(t *testin
 	}
 	out := filepath.Join(dir, "out.png")
 	started := time.Now()
-	if err := (Machine{OS: runtime.GOOS}).Screenshot(context.Background(), &Chromium{Name: "Chrome", Path: program}, Shot{Page: filepath.Join(dir, "a.html"), Width: 10, Height: 10, Out: out}); err != nil {
+	if err := (Machine{OS: runtime.GOOS}).Screenshot(context.Background(), &Chromium{Name: "Chrome", Path: program}, Shot{Page: filepath.Join(dir, "a.html"), Width: 800, Height: 600, Out: out}); err != nil {
 		t.Fatal(err)
 	}
 	if took := time.Since(started); took > 30*time.Second {
