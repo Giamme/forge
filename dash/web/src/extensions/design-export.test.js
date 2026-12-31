@@ -1,8 +1,8 @@
 // What goes out of a board to stand alone, and what comes in from other programs.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { alone, cssOf } from '../../../internal/extensions/builtin/design/doc/alone.js'
 import { cssIn, isPiece, svgIn, webHtml } from '../../../internal/extensions/builtin/design/doc/foreign.js'
-import { filesOf, thingsOf } from '../../../internal/extensions/builtin/design/view/export.js'
+import { filesOf, openExport, thingsOf } from '../../../internal/extensions/builtin/design/view/export.js'
 import { paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { drawsInJsdom } from './design-desk.js'
 import { studioOf } from './drawn-frame.js'
@@ -16,6 +16,7 @@ beforeEach(async () => {
     { 'shop/assets/cup.png': 'x' },
   )
 })
+afterEach(() => vi.unstubAllGlobals())
 const data = async (path) => `data:image/png;base64,${btoa(path)}`
 
 describe('what stands alone', () => {
@@ -61,6 +62,25 @@ describe('what is saved', () => {
     const { studio } = on
     studio.bridge.act = async () => ({ code: 4, stderr: 'forge dash board: no Chrome was found\n' })
     await expect(filesOf(studio, thingsOf(studio), { kind: 'pdf' })).rejects.toThrow('no Chrome was found')
+  })
+  it('waits for another press when it took longer than one lasts', async () => {
+    const { studio } = on
+    Object.assign(HTMLDialogElement.prototype, { showModal() {}, close() { this.dispatchEvent(new Event('close')) } })
+    vi.stubGlobal('navigator', { userActivation: { isActive: false } })
+    studio.bridge.act = async () => ({ code: 0, data: btoa('%PDF') })
+    studio.bridge.ui.save = vi.fn(async () => ({}))
+    studio.pick([{ frame: 'cart' }])
+    const sheet = openExport(studio)
+    const press = async () => {
+      sheet.dialog.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }))
+      await vi.waitFor(() => expect(sheet.dialog.querySelector('footer button').disabled).toBe(false))
+    }
+    sheet.dialog.querySelector('fd-segmented').dispatchEvent(new CustomEvent('change', { detail: { value: 'pdf' } }))
+    await press()
+    expect(studio.bridge.ui.save).not.toHaveBeenCalled()
+    expect(sheet.dialog.querySelector('footer').textContent).toContain('cart.pdf')
+    await press()
+    expect(studio.bridge.ui.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'cart.pdf' }))
   })
 })
 

@@ -134,7 +134,9 @@ export function openExport(studio) {
   const canPrint = things.some(({ frames }) => frames.length)
   if (last.kind === 'pdf' && !canPrint) last.kind = 'png'
   const isPicture = () => !['svg', 'pdf'].includes(last.kind)
-  const set = (what) => (Object.assign(last, what), sheet.draw())
+  let isBusy = false
+  let made = null // the file, while it waits for a press to be saved
+  const set = (what) => (Object.assign(last, what), (made = null), sheet.draw())
   const size = ({ width, height }) => {
     const by = Math.min(Number(last.scale), MOST / width, MOST / height)
     return `${Math.round(width * by)} × ${Math.round(height * by)}`
@@ -145,11 +147,25 @@ export function openExport(studio) {
       ${isPicture() ? html`<fd-segmented label="How large" .options=${SCALES} .value=${live(last.scale)} @change=${({ detail }) => set({ scale: detail.value })}></fd-segmented>` : nothing}
       <ul class="saves">${things.slice(0, 6).map((thing) => html`<li><span>${thing.name}</span>${isPicture() ? html`<small>${size(thing)}</small>` : nothing}</li>`)}${things.length > 6 ? html`<li><span>and ${things.length - 6} more</span></li>` : nothing}</ul>
       ${about(things, last) ? html`<p class="fd-caption">${about(things, last)}</p>` : nothing}`,
-    foot: () => html`<button type="submit" class="fd-key" data-variant="primary" value="save">${things.length > 1 && last.kind !== 'pdf' ? 'Save as a zip' : 'Save'}</button>`,
+    foot: () => html`<button type="submit" class="fd-key" data-variant="primary" value="save" ?disabled=${isBusy}>${isBusy ? 'Making it…' : made ? `Save ${made.name}` : things.length > 1 && last.kind !== 'pdf' ? 'Save as a zip' : 'Save'}</button>${made ? html`<span class="fd-caption" role="status">It is ready.</span>` : nothing}`,
     async done() {
-      const files = await filesOf(studio, things, { kind: last.kind, scale: Number(last.scale) })
-      if (files.length === 1) await bridge.ui.save({ name: files[0].name, data: files[0].data.buffer })
-      else await bridge.ui.save({ name: `${slug(board.title) || 'board'}.zip`, data: zipOf(files).buffer })
+      if (made) return void (await bridge.ui.save(made))
+      if (isBusy) return true
+      isBusy = true
+      sheet.draw()
+      const asked = JSON.stringify(last)
+      try {
+        const files = await filesOf(studio, things, { kind: last.kind, scale: Number(last.scale) })
+        const file = files.length === 1 ? { name: files[0].name, data: files[0].data.buffer } : { name: `${slug(board.title) || 'board'}.zip`, data: zipOf(files).buffer }
+        // A file is saved from a press, and one that took long to make has outlived it: it takes another.
+        const isLate = navigator.userActivation?.isActive === false
+        if (!isLate) return void (await bridge.ui.save(file))
+        if (asked === JSON.stringify(last)) made = file
+        return true
+      } finally {
+        isBusy = false
+        sheet.draw()
+      }
     },
   })
   return sheet
