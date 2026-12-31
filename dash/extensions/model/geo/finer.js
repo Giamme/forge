@@ -1,6 +1,7 @@
 // finer.js: cuts faces in smaller ones of the same form, and triangles together to faces of four corners.
 import { CREASE, carry, pointOf } from './body.js'
 import { fit, kindsOf } from './fit.js'
+import { topOf } from './groups.js'
 import { netOf } from './net.js'
 import { fresh } from './select.js'
 import { Surface } from './surface.js'
@@ -34,10 +35,7 @@ function inRows(of, edge, own, most) {
   const long = net.edges.map(({ a, b }) => distance(pointOf(points, a), pointOf(points, b)))
   // Edges across from one another in a face of four are cut alike, and so all along a row of them.
   const up = long.map((_, e) => e)
-  const root = (e) => {
-    while (up[e] !== e) e = up[e] = up[up[e]]
-    return e
-  }
+  const root = (e) => topOf(up, e)
   const tips = new Map() // of a triangle: which corner its rows run to
   for (const f of own) {
     const sides = net.sides(f)

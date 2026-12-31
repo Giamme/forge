@@ -17,6 +17,7 @@
 // { start, count, material } that are made of one material each, and for each corner the point of the body it came from,
 // and for each triangle its face.
 import earcut from '../vendor/earcut.js'
+import { topOf } from './groups.js'
 import { RAD, boxOf, cross, distance, dot, halfway, leftOf, length, sub, tripleOf, unit } from './vec.js'
 
 export const CREASE = 40
@@ -273,13 +274,6 @@ export function finish(of, material = null, rest = of) {
   // Corners that meet at a point belong together when only smooth edges lie between their faces. One that is held is not.
   const group = new Uint32Array(corners)
   for (let i = 0; i < corners; i++) group[i] = i
-  const root = (i) => {
-    while (group[i] !== i) {
-      group[i] = group[group[i]]
-      i = group[i]
-    }
-    return i
-  }
   const smooth = Math.cos(Math.min(180, of.crease ?? CREASE) * RAD) - 1e-9
   if (smooth < 1 - 1e-9) {
     const held = heldIn(rest)
@@ -294,8 +288,8 @@ export function finish(of, material = null, rest = of) {
         const other = open.get(key)
         open.set(key, here)
         if (!other || dot(units[f], units[other.f]) < smooth || held?.(a, b) >= 0.5) continue
-        group[root(here.low)] = root(other.low)
-        group[root(here.high)] = root(other.high)
+        group[topOf(group, here.low)] = topOf(group, other.low)
+        group[topOf(group, here.high)] = topOf(group, other.high)
       }
     })
   }
@@ -309,7 +303,7 @@ export function finish(of, material = null, rest = of) {
       const a = unit(sub(pointOf(points, face[(i + 1) % face.length]), here), [0, 0, 0])
       const b = unit(sub(pointOf(points, face[(i + face.length - 1) % face.length]), here), [0, 0, 0])
       const wide = Math.acos(Math.min(1, Math.max(-1, dot(a, b))))
-      const r = root(start[f] + i) * 3
+      const r = topOf(group, start[f] + i) * 3
       for (let k = 0; k < 3; k++) sums[r + k] += looks[f][k] * wide
     }
   })
@@ -321,7 +315,7 @@ export function finish(of, material = null, rest = of) {
   const from = []
   const made = new Map()
   const vertex = (f, i) => {
-    const r = root(start[f] + i)
+    const r = topOf(group, start[f] + i)
     const u = of.uvs ? of.uvs[f][i * 2] : 0
     const v = of.uvs ? of.uvs[f][i * 2 + 1] : 0
     const known = made.get(r) ?? made.set(r, []).get(r)

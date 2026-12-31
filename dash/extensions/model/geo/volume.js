@@ -6,6 +6,7 @@
 // The places of the grid stand half a step from the middle of the body's own place, on both sides alike, so that a body
 // that mirrors itself gets a mesh that does. A line goes through a triangle or past it by a rule that has no gaps between
 // two triangles; how often it has gone in and out by then says whether a place is inside.
+import { topOf } from './groups.js'
 import { ON, onTriangle } from './surface.js'
 import { Tree } from './tree.js'
 
@@ -193,16 +194,15 @@ function sheetsOf(bits) {
   if (known.has(bits)) return known.get(bits)
   const has = (corner) => (bits >> corner) & 1
   const out = EDGES.map(([corner, axis], n) => (has(corner) !== has(corner | (1 << axis)) ? n : -1))
-  const root = (n) => (out[n] === n ? n : root(out[n]))
   for (let axis = 0; axis < 3; axis++) {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
     for (const base of [0, 1 << axis]) {
       const around = [base * 3 + u, (base | (1 << u)) * 3 + v, (base | (1 << v)) * 3 + u, base * 3 + v].map((key) => EDGE.get(key)).filter((n) => out[n] >= 0)
-      for (const n of around.slice(1)) out[root(n)] = root(around[0])
+      for (const n of around.slice(1)) out[topOf(out, n)] = topOf(out, around[0])
     }
   }
-  const roots = [...new Set(out.map((n, i) => (n < 0 ? -1 : root(i))))].filter((n) => n >= 0)
-  const sheets = out.map((n, i) => (n < 0 ? -1 : roots.indexOf(root(i))))
+  const roots = [...new Set(out.map((n, i) => (n < 0 ? -1 : topOf(out, i))))].filter((n) => n >= 0)
+  const sheets = out.map((n, i) => (n < 0 ? -1 : roots.indexOf(topOf(out, i))))
   known.set(bits, sheets)
   return sheets
 }

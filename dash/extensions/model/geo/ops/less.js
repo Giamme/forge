@@ -1,6 +1,7 @@
 // less.js: what takes faces, edges and points away, makes several of them one, or sets a part of a body loose.
 import { closed, pointOf } from '../body.js'
 import { Draft, NEW, fail, partsOf, someEdges, someFaces, somePoints } from '../draft.js'
+import { joinLow, topOf } from '../groups.js'
 import { netOf } from '../net.js'
 import { say } from '../told.js'
 import { cross, dot, length, sub } from '../vec.js'
@@ -33,11 +34,7 @@ export const dissolve = {
   make: (of, { select, what }) => {
     const net = netOf(of)
     const up = of.faces.map((_, f) => f)
-    const top = (f) => {
-      while (up[f] !== f) f = up[f] = up[up[f]]
-      return f
-    }
-    const join = (list) => list.slice(1).forEach((f) => (up[Math.max(top(f), top(list[0]))] = Math.min(top(f), top(list[0]))))
+    const join = (list) => list.slice(1).forEach((f) => joinLow(up, f, list[0]))
     const gone = new Set() // points that go in any case
     if (what === 'faces') for (const part of partsOf(of, someFaces(of, select))) join(part)
     else if (what === 'edges') {
@@ -53,7 +50,7 @@ export const dissolve = {
       })
     }
     const groups = new Map()
-    up.forEach((_, f) => groups.set(top(f), [...(groups.get(top(f)) ?? []), f]))
+    up.forEach((_, f) => groups.set(topOf(up, f), [...(groups.get(topOf(up, f)) ?? []), f]))
     // What each face that comes of several goes round.
     const rings = [...groups].map(([first, faces]) => ({ first, many: faces.length > 1, ring: faces.length > 1 ? outline(of, net, faces) : of.faces[first].map((id, i) => ({ id, uv: uvOf(of, first, i) })) }))
     // A point that is left with two edges that go straight on holds nothing any more.
@@ -125,21 +122,17 @@ export const merge = {
     const ids = [...own.keys()].filter((i) => own[i] > 0.5)
     const count = of.points.length / 3
     const up = Array.from({ length: count }, (_, i) => i)
-    const top = (i) => {
-      while (up[i] !== i) i = up[i] = up[up[i]]
-      return i
-    }
-    const join = (a, b) => (up[Math.max(top(a), top(b))] = Math.min(top(a), top(b)))
-    if (how === 'one') for (const i of ids) join(ids[0], i)
+    const top = (i) => topOf(up, i)
+    if (how === 'one') for (const i of ids) joinLow(up, ids[0], i)
     else if (how === 'parts') {
-      for (const { a, b } of netOf(of).edges) if (own[a] > 0.5 && own[b] > 0.5) join(a, b)
+      for (const { a, b } of netOf(of).edges) if (own[a] > 0.5 && own[b] > 0.5) joinLow(up, a, b)
     } else {
       const cells = new Map()
       const cell = (i) => pointOf(of.points, i).map((n) => Math.floor(n / within))
       for (const i of ids) {
         const [x, y, z] = cell(i)
         const p = pointOf(of.points, i)
-        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const j of cells.get(`${x + a} ${y + b} ${z + c}`) ?? []) if (length(sub(p, pointOf(of.points, j))) <= within) join(i, j)
+        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const j of cells.get(`${x + a} ${y + b} ${z + c}`) ?? []) if (length(sub(p, pointOf(of.points, j))) <= within) joinLow(up, i, j)
         const key = `${x} ${y} ${z}`
         if (!cells.has(key)) cells.set(key, [])
         cells.get(key).push(i)

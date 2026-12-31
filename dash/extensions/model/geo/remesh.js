@@ -1,5 +1,6 @@
 // remesh.js: another mesh of the same form: an even one, nearly all of quads, out of the volume that a body fills.
 import { CREASE, areaVector, cut, finish, pointOf, some } from './body.js'
+import { topOf } from './groups.js'
 import { netOf } from './net.js'
 import { say } from './told.js'
 import { Tree } from './tree.js'
@@ -73,15 +74,11 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
 
 // piecesOf sorts faces into those that hang together by a point: a point of each piece -> its faces.
 function piecesOf(count, faces) {
-  const root = Int32Array.from({ length: count }, (_, i) => i)
-  const find = (i) => {
-    while (root[i] !== i) i = root[i] = root[root[i]]
-    return i
-  }
-  for (const face of faces) for (let k = 1; k < face.length; k++) root[find(face[k])] = find(face[0])
+  const up = Int32Array.from({ length: count }, (_, i) => i)
+  for (const face of faces) for (let k = 1; k < face.length; k++) up[topOf(up, face[k])] = topOf(up, face[0])
   const out = new Map()
   faces.forEach((face, f) => {
-    const own = find(face[0])
+    const own = topOf(up, face[0])
     out.has(own) ? out.get(own).push(f) : out.set(own, [f])
   })
   return out

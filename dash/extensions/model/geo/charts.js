@@ -3,6 +3,7 @@
 // ends at sharp edges; where two pieces come of something rolled up, as the side of a cylinder does, they are laid down as
 // one. It works on triangles in flat arrays, and the same body is always laid down in the same way.
 import { flat, rolledOut, stretchIn } from './flatten.js'
+import { joinLow, topOf } from './groups.js'
 import { packed } from './packing.js'
 import { RAD } from './vec.js'
 
@@ -243,7 +244,6 @@ function absorbed(shell, list, of, pieces, cone) {
   const size = pieces.map(() => 0)
   for (const t of list) size[of[t]] += areas[t]
   const to = pieces.map((_, i) => i)
-  const top = (i) => (to[i] === i ? i : (to[i] = top(to[i])))
   const wide = Math.cos(Math.min(cone * 1.25, 80) * RAD)
   const shared = pieces.map(() => new Map())
   for (const t of list) {
@@ -260,18 +260,18 @@ function absorbed(shell, list, of, pieces, cone) {
   const order = pieces.map((_, i) => i).sort((a, b) => size[a] - size[b] || a - b)
   for (const i of order) {
     if (size[i] > whole * LITTLE) break
-    const [best] = [...shared[i]].map(([j, long]) => [top(j), long]).filter(([j]) => j !== top(i)).sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    const [best] = [...shared[i]].map(([j, long]) => [topOf(to, j), long]).filter(([j]) => j !== topOf(to, i)).sort((a, b) => b[1] - a[1] || a[0] - b[0])
     if (!best) continue
-    const [a, b] = [pieces[top(i)], pieces[best[0]]]
+    const [a, b] = [pieces[topOf(to, i)], pieces[best[0]]]
     const sum = a.sum.map((n, k) => n + b.sum[k])
     const long = Math.hypot(...a.sum) * Math.hypot(...b.sum) || 1
     if ((a.sum[0] * b.sum[0] + a.sum[1] * b.sum[1] + a.sum[2] * b.sum[2]) / long < wide) continue
     pieces[best[0]].sum = sum
-    to[top(i)] = best[0]
+    to[topOf(to, i)] = best[0]
   }
   const lists = new Map()
   for (const t of list) {
-    const piece = top(of[t])
+    const piece = topOf(to, of[t])
     if (!lists.has(piece)) lists.set(piece, [])
     lists.get(piece).push(t)
   }
@@ -309,24 +309,21 @@ export class Piece {
     list.forEach((t, i) => (place[t] = i))
     const up = new Int32Array(list.length * 3)
     for (let i = 0; i < up.length; i++) up[i] = i
-    const root = (i) => {
-      while (up[i] !== i) i = up[i] = up[up[i]]
-      return i
-    }
     const local = (h) => place[Math.floor(h / 3)] * 3 + (h % 3)
     list.forEach((t) => {
       for (let h = t * 3; h < t * 3 + 3; h++) {
         const g = twins[h]
         if (g < h || cut[h]) continue
-        const [a, b] = [root(local(h)), root(local(nextOf(g)))]
-        if (a !== b) up[Math.max(a, b)] = Math.min(a, b)
-        const [c, d] = [root(local(nextOf(h))), root(local(g))]
-        if (c !== d) up[Math.max(c, d)] = Math.min(c, d)
+        joinLow(up, local(h), local(nextOf(g)))
+        joinLow(up, local(nextOf(h)), local(g))
       }
     })
     this.ids = new Int32Array(up.length)
     this.from = []
-    for (let i = 0; i < up.length; i++) this.ids[i] = root(i) === i ? this.from.push(shell.tris[list[Math.floor(i / 3)] * 3 + (i % 3)]) - 1 : this.ids[root(i)]
+    for (let i = 0; i < up.length; i++) {
+      const top = topOf(up, i)
+      this.ids[i] = top === i ? this.from.push(shell.tris[list[Math.floor(i / 3)] * 3 + (i % 3)]) - 1 : this.ids[top]
+    }
     list.forEach((t) => (place[t] = -1))
     this.count = this.from.length
     this.uv = null

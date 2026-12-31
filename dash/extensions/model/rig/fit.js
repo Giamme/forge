@@ -1,6 +1,7 @@
 // fit.js: finds in a body where the joints of a skeleton are. The body is looked at as cells of a grid (grid.js): legs
 // are what is apart below, the neck is where it is narrow above, an arm goes from the place that is furthest out to where it
 // widens into the trunk. What cannot be told is taken from how people and animals are built, and said in notes.
+import { topOf } from '../geo/groups.js'
 import { boxOf, boxJoin, clamp, distance, dot, mix, mul, NOTHING, sub, unit } from '../geo/vec.js'
 import { Grid, along, joined, lineOf } from './grid.js'
 
@@ -62,19 +63,12 @@ function joinedAt(form, one, others) {
   const { grid } = form
   const [, ny] = grid.many
   const up = new Int32Array(grid.count).fill(-1)
-  const root = (i) => {
-    while (up[i] !== i) {
-      up[i] = up[up[i]]
-      i = up[i]
-    }
-    return i
-  }
   for (let level = 0; level < ny; level++) {
     grid.slice(level, (i) => {
       up[i] = i
-      for (const way of grid.steps) if (up[i - way] >= 0) up[root(i)] = root(i - way)
+      for (const way of grid.steps) if (up[i - way] >= 0) up[topOf(up, i)] = topOf(up, i - way)
     })
-    if (up[one] >= 0 && others.some((two) => up[two] >= 0 && root(one) === root(two))) return level
+    if (up[one] >= 0 && others.some((two) => up[two] >= 0 && topOf(up, one) === topOf(up, two))) return level
   }
   return null
 }
@@ -244,10 +238,6 @@ function headward(form, from, within, middle) {
     return grid.spot(a.end)[2] > grid.spot(b.end)[2] ? a : b
   }
   const up = new Int32Array(grid.count).fill(-1)
-  const root = (i) => {
-    while (up[i] !== i) i = up[i] = up[up[i]]
-    return i
-  }
   const parts = new Map()
   const aside = new Set()
   for (const i of cells) {
@@ -255,7 +245,7 @@ function headward(form, from, within, middle) {
     parts.set(i, { top: far[i], end: i, cells: [i], core: counts(i) ? [i] : [] })
     for (const way of around) {
       if (up[i + way] < 0) continue
-      const [one, two] = [root(i), root(i + way)]
+      const [one, two] = [topOf(up, i), topOf(up, i + way)]
       if (one === two) continue
       const [own, part] = [parts.get(one), parts.get(two)]
       const main = own.cells.length === 1 && part.core.length ? part : goesOn(own, part, far[i])
