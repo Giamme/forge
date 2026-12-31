@@ -1407,17 +1407,36 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
   once the board is back, or you put it back into the branch you are on.
 
-**With an AI.** The Designer, in the chat beside the canvas, has 26 tools: it reads the board and what you have
-picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
-changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
-a phone holds there alone, too, and it is told so, as it is of what a change does to the other frames of that page. Each
-finding of the check has a name, and `mend` sees to those it names, or to all that can go without asking, as one step.
-`arrange` moves the frames that it is told of, and no other but one that lies in the way. The view goes along
-to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
-zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
-and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
-in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
-tells it how to work with them, or on the files when the app is closed.
+**With an AI.** The Designer, in the chat beside the canvas, has 25 tools, and can do on a board what you can: draw and change
+frames, write rows of copies with their words, lay things out, make components and say what they are for, set tokens, modes and
+text styles, link a flow, answer your notes, take a look at all of it as pictures, check and mend. Each of its changes shows on your
+canvas as it happens, with its name, as one step you can take back. The view goes along to what is out of sight, but not while you
+have a hand on the canvas; **Follow what an AI does**, beside the zoom, turns that off. Ask it where something is, and the canvas
+goes there. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the
+`forge-design-board` skill tells it how to work with them, or on the files when the app is closed.
+
+- **It knows your project by itself.** Ask it to **set up the design system from this project's code**: it finds the colours, type,
+  corners and dark values in your stylesheets, token files and Tailwind config, the typefaces and the logo, and reads your
+  components for their props and what they are for. You paste nothing and name no file. It says in two sentences what it took, and
+  asks only where two things clash. While a board does not use that look yet, the chat knows, and when the code moves on, too.
+- **It knows the board.** Each message brings the open board in brief: its frames and where they lead, its components with what they
+  are for, its tokens, and whether **Our system only** is on. What you have picked goes along.
+- **Mark what you mean.** With **Ask about this** in the tool bar, or Q, press a thing on the canvas, or draw a rough line around
+  some, and write what you want of it. Several marks go together, each with its number on a picture, or one by one. Shift Q asks
+  about the one thing that is picked.
+- **Try before you change.** Ask it to show you first: it draws how it would be, and writes nothing.
+- **It sees what you did.** Before it goes on it is told what you changed by hand since, and can have one frame be as it was at any
+  step, and leave the rest. What you locked it cannot touch. What would take back a step of yours, or delete a board of yours, it asks
+  you about in the app.
+- **Several ideas.** Ask for three directions: they differ in how the screen works, not in its colours, and stand side by side with
+  a line on what each bets on. Take one, or have it put the best of two together.
+- **It holds things against each other**: a frame beside how it was a step ago, beside another one, beside a picture that you put
+  into the project, or beside the app as it runs.
+- **It brings your app in.** With your word for the exact command it takes the screens of the running app, makes frames of them and
+  puts them in order: names, tokens, components, and which files of the code made each. Where the app cannot run it draws from
+  the code, and says so.
+- **It reviews.** Ask what it thinks, whether everybody can use this, or what the words should say: it has a way of working for
+  each, and changes nothing where you only asked.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
 tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and

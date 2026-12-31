@@ -226,6 +226,14 @@ describe('the instructions and the skills', () => {
     expect(wrong).toEqual([])
   })
 
+  it('stand in the README, each once, and the guide says how many they are', () => {
+    const readme = readFileSync(`${HERE}README.md`, 'utf8')
+    const [, list] = /## What an AI can do\n([\s\S]*?)\nWhat people do by hand/.exec(readme)
+    expect([...list.matchAll(/^- \*\*.*$/gm)].flatMap(([line]) => [...line.matchAll(/`(\w+)`/g)].map(([, name]) => name)).sort()).toEqual([...all].sort())
+    expect(list).toContain(`There are ${all.length}`)
+    expect(readFileSync(`${process.cwd()}/../../docs/extensions.md`, 'utf8')).toContain(`The Designer, in the chat beside the canvas, has ${all.length} tools`)
+  })
+
   it('tells the AI of every tool that has a handler, and of no other', () => {
     setUp({})
     expect(Object.keys(at.tools).sort()).toEqual(all.filter((name) => !tools[name].action).sort())

@@ -385,6 +385,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // ---- An AI with the tools, from a terminal: it reads the board, draws a screen, looks at it, mends it. Each
   // change shows on the canvas with its name, is a step of its own, and can be taken back.
   const listed = lines(run(['ext', 'tools']).stdout).filter((line) => line.startsWith('design__')).length
+  const { tools } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../internal/extensions/builtin/design/forge-extension.json'), 'utf8'))
   const calls = []
   const call = (name, fields) => {
     const got = run(['ext', 'call', `design__${name}`, '--by', 'Claude Code', '--fields', '-'], JSON.stringify(fields))
@@ -417,7 +418,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const pay = read('frames/pay.html')
   const strip = await frame.locator('#strip').textContent()
   await picture('design-ai')
-  if (listed !== 26 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
+  if (listed !== Object.keys(tools).length || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}, picture ${shot}, the strip says ${strip}, the page ${pay}`)
   } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): the canvas goes along to it, and says whose it is`)
   if (shot) rmSync(shot, { force: true })

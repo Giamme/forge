@@ -1786,7 +1786,7 @@
     "take_screens": {
       "title": "Take the screens of the running app",
       "action": "capture",
-      "description": "Opens the project's app in a browser and keeps its screens as HTML, styles and pictures in design/captures/<name>, for bring_in and compare. The user confirms the command first: say in a sentence what it opens, then call it. url is where the app runs; with start \"start\" it is started first, by package.json. routes come from the router in the code. data \"json\" makes up names and amounts. look \"visible\" lets the user sign in."
+      "description": "Opens the project's app in a browser and keeps its screens as HTML, styles and pictures in design/captures/<name>, for bring_in and compare. The user confirms the command first: say in a sentence what it opens, then call it. url is where the app runs; start \"start\" starts it first, by package.json, in a copy of the project; \"here\" in the project. routes come from the router in the code. data \"json\" makes up names and amounts. look \"visible\" lets the user sign in."
     },
     "bring_in": {
       "title": "Bring in the app's screens",

@@ -20,7 +20,7 @@ it:
 |---|---|
 | `doc/` | The document: files read into pages with stable keys (`markup.js`, `css.js`, `json.js`), and changes as small edits of their text. A `Draft` is a change being made; `Board.commit` writes it as one step, which `steps.js` keeps, to be taken back and done again. No layout, no page: it is tested in plain JavaScript |
 | `view/` | What is seen: `frame.js` draws a page in a shadow root, `canvas.js` and `gestures.js` are the canvas, `studio.js` holds what is open and picked and is how everything acts on the board, and the panes stand beside it |
-| `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`) |
+| `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`), and what a chat is told of the open board (`context.js`) |
 
 `index.html` is the app's page. `background.html` answers the tools and says where a piece shows. `pieces.html` is
 the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
@@ -265,6 +265,38 @@ browser may look that host up and open a connection to it before the app stops i
 machine; no request is sent, and nothing comes back. Chrome and browsers like it do not, from version 152 on: the app
 names the one address that such a page may reach (`Connection-Allowlist`). `forge dash board check` warns of every
 link that leaves a board.
+
+## What an AI can do
+
+An AI reads the list of tools with every message, so it is short and each tool does what belongs together. There are 25, and this is
+the one place that lists them; a test holds it against `forge-extension.json`, which says what each takes:
+
+- **Reading:** `read`, `find`, `look`, `matrix`, `compare`, `check`, `history`
+- **Drawing:** `add_frame`, `write`, `change`, `mend`
+- **Placing:** `move`, `layout`, `copy`, `remove`, `set_frame`, `arrange`
+- **The whole:** `component`, `set_tokens`, `board`, `take_screens`, `bring_in`
+- **With the person:** `note`, `show`, `hand_off`
+
+What people do by hand and an AI does goes through the same functions of `doc/` and, for what needs a drawn page, the same commands
+of `view/commands.js` (`ai/hand.js`). A new thing on the canvas is given to an AI as a field or a `do` of the tool it belongs to, and
+hardly ever as another tool. Every tool that changes something takes `try`, where that makes sense: the draft is shown and thrown
+away (`Sheet.tries`). The first answer after a step of somebody else says so (`meanwhile` in `ai/desk.js`).
+
+What goes with each message of the app's own chat is made by `ai/context.js`: the board in at most 2,500 characters (`ai/brief.js`),
+a line on what the look of the project's code has that the board does not (`unusedLook` in `ai/own.js`), and what is picked, or what was
+marked with the tool Ask (`view/ask.js`). The app has room for 8,000 in all. An AI in a terminal gets none of that: its first
+`read` is the brief. A tool runs in the background page, which nobody sees, so what a person has to say yes to is asked by a page
+of Design that is in sight (`ai/asks.js`), or by the app itself, as for `take_screens`.
+
+`agents/designer.md` says how the Designer works, and `skills/` how it goes about a kind of work. They name tools and fields as they
+are: a test looks. A skill never has an AI write a page anew to change a part of it, or take away what the person made.
+
+**Is it better now?** `node dash/web/scripts/design-bench/bench.mjs` has thirteen tasks, each on a board of its own in an app of its
+own: a new screen in a system, a phone version, three directions, an import to clean up, a component to restructure, an audit, the
+states of a screen, findings to mend, a new brand, words to edit, a flow, a picture to come near to, and a project whose look is to
+be found in its code. Any client of MCP can take them, and code alone scores the files that are there then: components used, values
+that no token says, words kept, findings of the check, and how many steps, calls and characters it took. It uses up the quota of
+whoever runs it, so it starts nothing without `--yes`, and nothing runs it by itself.
 
 ## Trying it
 
