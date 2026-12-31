@@ -250,6 +250,11 @@ export class Ways {
     return this.hand.handles?.() ? this.hand.gesture(kind, at, how) : null
   }
 
+  // clothes are pictures that lie on the body beneath that.
+  clothes() {
+    return this.hand?.clothes?.() ?? nothing
+  }
+
   // over is what the hand draws over the view.
   over() {
     return this.hand?.over?.() ?? nothing

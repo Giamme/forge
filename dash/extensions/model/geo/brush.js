@@ -20,6 +20,10 @@
 //                                             the numbers of the faces that are other ones, or null while none are
 //   close(live)                               does what the brush still has to do once the hand goes up, and gives what a dab gives:
 //                                             a stamp knows only then that no other place comes after its first
+//   goOn(live, isOver)                        of a stroke that was begun with { later: true } a stamp only notes at a dab where its
+//                                             prints go: live.waiting are those that are not pressed in yet. This presses them in,
+//                                             until there is none or isOver() is true, and gives what a dab gives. close(live, isOver)
+//                                             does so too. All go in one after the other, so the body is the same however it is done
 //   finish(live)                              ends it: { moved, touched, stroke, anew }. stroke is what goes in the file: played
 //                                             by stroke(), it gives the same body. anew says that points and faces have
 //                                             other numbers now
@@ -36,7 +40,7 @@
 // A stroke with `keep` works on the large form of the body, and all that is smaller than that rides on it (riding.js). A stroke
 // that names a picture needs options.pictures, { [file]: … } as picture.js reads them (stamp.js).
 import { filled, readStrictly } from '../doc/fields.js'
-import { fit } from './fit.js'
+import { fitting, ran } from './fit.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
 import { through } from './path.js'
@@ -46,7 +50,7 @@ import { FRESH, fade, pointsOf, wayOf } from './select.js'
 import { Stamp } from './stamp.js'
 import { Surface } from './surface.js'
 import { spin, turnAbout, turnBetween, turnOf } from './vec.js'
-import { walled } from './walls.js'
+import { walling } from './walls.js'
 
 const AXES = ['x', 'y', 'z']
 const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next
@@ -133,7 +137,8 @@ export function bodyOf(state) {
 
 export const start = (state, said, options) => new Live(state, said, options)
 export const dab = (live, to) => live.dab(to)
-export const close = (live) => live.close()
+export const close = (live, isOver) => live.close(isOver)
+export const goOn = (live, isOver) => live.goOn(isOver)
 export const finish = (live) => live.finish()
 export const cancel = (live) => live.cancel()
 
@@ -154,7 +159,7 @@ export function stroke(state, said, options = {}) {
     if (p.at && p.path) throw new Error('at or path, and not both of them')
     if (holds) live.hold()
     else for (const [place, radius] of live.places()) live.lay(place, radius)
-    live.stamp?.end()
+    live.close()
     if (!live.list.length) throw live.missed()
   } catch (error) {
     if (!live.anew) live.cancel()
@@ -173,8 +178,9 @@ const OUT = new Float64Array(3)
 // it was before the stroke. smooth and snake go on from where the points are now, and grab, twist and grow take
 // hold once.
 class Live {
-  constructor(state, said, { form = false, pictures = null } = {}) {
+  constructor(state, said, { form = false, pictures = null, later = false } = {}) {
     this.state = state
+    this.later = later
     this.said = readStrictly(STROKE, said)
     this.form = form
     const p = (this.p = filled(STROKE, this.said))
@@ -267,10 +273,10 @@ class Live {
   // ---- by hand
 
   dab(to) {
-    const { own, state } = this
+    const { own } = this
     const { at, radius, ...rest } = Array.isArray(to) ? { at: to } : to
     const before = this.list.length
-    state.changed = []
+    this.begins()
     if (own.holds) {
       if (!this.held) {
         const place = at?.map((n) => round5(n))
@@ -282,7 +288,6 @@ class Live {
       Object.assign(this.p, said)
       Object.assign(this.said, said)
       if (own.holds === 'strength') this.much = this.p.strength * own.usual
-      this.dirty = [] // it is told what goes along
       this.hold()
       return this.told()
     }
@@ -291,20 +296,39 @@ class Live {
     const last = this.path.at(-1)
     if (last && Math.hypot(...place.map((n, k) => n - last[0][k])) < wide * STEP * 0.6) return { points: [], faces: null }
     this.path.push([place, wide])
-    this.dirty = []
     this.lay(place, wide)
     return this.told(before)
   }
 
   // close does what is still to be done when a hand goes up, and tells it as a dab.
-  close() {
-    this.state.changed = []
-    this.dirty = []
+  close(isOver) {
     this.stamp?.end()
+    return this.goOn(isOver)
+  }
+
+  get waiting() {
+    return this.stamp?.waiting ?? []
+  }
+
+  // goOn stops after each print where somebody waits to see it.
+  goOn(isOver = null) {
+    this.begins()
+    while (this.waiting.length && !isOver?.()) {
+      this.stamp.goOn()
+      if (isOver && !this.stamp.job) break
+    }
     return this.told()
   }
 
+  // begins is asked before anything is done that told tells of. Of a print that is half pressed in nothing is told before it is all there.
+  begins() {
+    if (this.stamp?.job) return
+    this.state.changed = []
+    this.dirty = []
+  }
+
   told() {
+    if (this.stamp?.job) return { points: [], faces: null }
     const faces = this.state.changed
     this.state.changed = null
     return { points: this.dirty ?? [], faces: faces.length ? [...new Set(faces)] : null }
@@ -456,23 +480,27 @@ class Live {
     }
   }
 
-  // refit has the mesh be as fine as want says about some points, and answers which it has touched.
-  refit(seeds, want, coarser, least = this.fine) {
-    return this.remade((skins) => fit(this.state, seeds, want, { least, coarser, most: LARGEST, skins }), least)
+  // refit has the mesh be as fine as want says about some points, and answers which it has touched. refitting does it bit by bit.
+  refit(...args) {
+    return ran(this.refitting(...args))
   }
 
-  // walls builds what stands on it steeply of rows (walls.js). place puts a new point where it has to be.
-  walls(seeds, print, how) {
-    return this.remade((skins) => walled(this.state, seeds, print, { ...how, skins, most: LARGEST }), how.row)
+  refitting(seeds, want, coarser, least = this.fine) {
+    return this.remade((skins) => fitting(this.state, seeds, want, { least, coarser, most: LARGEST, skins }), least)
   }
 
-  remade(work, least) {
+  // walling builds what stands on it steeply of rows (walls.js), bit by bit. place puts a new point where it has to be.
+  walling(seeds, print, how) {
+    return this.remade((skins) => walling(this.state, seeds, print, { ...how, skins, most: LARGEST }), how.row)
+  }
+
+  *remade(work, least) {
     const { state } = this
     if (!this.anew) {
       this.anew = true
       state.made.fill(0)
     }
-    const { points, full } = work([[() => state.points, () => state.normals], [() => this.layer('was'), () => this.layer('looks')]])
+    const { points, full } = yield* work([[() => state.points, () => state.normals], [() => this.layer('was'), () => this.layer('looks')]])
     if (full) throw new Error(`a detail of ${round5(least)} m makes more than ${LARGEST} faces of it: say a larger one`)
     state.turnAll(points)
     this.list = this.list.filter((i) => !state.gone[i])
@@ -837,7 +865,7 @@ class Live {
 
   finish() {
     const { state, own, riding } = this
-    this.stamp?.end()
+    this.close()
     if (this.list.length) state.worked = true
     // What was stretched is made as fine as all under the brush.
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)

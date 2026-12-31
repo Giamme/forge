@@ -1,14 +1,15 @@
 // sculpting.js: a brush in a hand. Under the pointer a ring lies on the surface; a press sets the brush down there, and what
 // it does shows at once, in the drawn mesh itself (held.js). When it comes up the stroke is one more in the last `sculpt`
 // change of the object, as one step: a readable one, of a few places, which gives the same body to the last bit.
-import { nothing, svg } from '../~kit/html.js'
+import { html, nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
-import { BRUSHES, HOLDS, KEEPERS, close, dab, grainAt, mostKept, start } from '../geo/brush.js'
+import { BRUSHES, HOLDS, KEEPERS, close, dab, goOn, grainAt, mostKept, start } from '../geo/brush.js'
 import { LARGEST } from '../geo/limits.js'
 import { reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
-import { leanOf } from '../geo/stamp.js'
+import { leanOf, thrown } from '../geo/stamp.js'
 import { RAD, add, aimed, clamp, cross, distance, dot, moved, mul, sub, tangent } from '../geo/vec.js'
+import { FACE, RIM, TOP, drapedOver, dyed } from './draped.js'
 import { onPlane } from './gesture.js'
 import { idle } from './soon.js'
 
@@ -86,6 +87,8 @@ export class Sculpting {
     this.ways = ways
     this.studio = ways.studio
     this.stroke = null
+    this.late = null // a stroke whose brush is up, while the last of its prints are pressed in: `ending` waits for that
+    this.ending = null
     this.queue = [] // where the pointer has been since the last picture
     this.at = null // where the ring lies
     this.coarse = null // why a brush does nothing here: { edge, faces }
@@ -207,6 +210,7 @@ export class Sculpting {
 
   // press sets the brush down, and answers whether there is something to set it on.
   press({ x, y, pressure = 1 }) {
+    this.hurry()
     const { held, studio } = this
     const there = held.ready(true)
     const hit = held.meet(x, y)
@@ -251,13 +255,16 @@ export class Sculpting {
     this.stage.wake()
   }
 
-  // work is asked before each picture: the brush goes where the pointer went since the last one.
+  // work is asked before each picture: the brush goes where the pointer went since the last one, and what is left of the time is for
+  // prints that wait to be pressed in.
   work(all = false) {
     const { stroke, queue } = this
-    if (!stroke || !queue.length) return
+    if (!stroke || !(queue.length || stroke.waits)) return
     const end = performance.now() + WORK
+    const isOver = () => performance.now() >= end
     try {
-      while (queue.length && (all || performance.now() < end)) stroke.go(queue.shift(), !queue.length)
+      while (queue.length && (all || !isOver())) stroke.go(queue.shift(), !queue.length)
+      if (stroke.waits && !all) stroke.goOn(isOver)
       stroke.show()
       this.at = stroke.ring ?? this.at
     } catch (error) {
@@ -265,25 +272,70 @@ export class Sculpting {
       this.studio.fail(error)
       return
     }
-    if (queue.length) requestAnimationFrame(() => this.stage.wake())
+    if (queue.length || stroke.waits) requestAnimationFrame(() => this.stage.wake())
   }
 
-  // release has the brush come up: what it did is in the model then, unless it is lost.
+  // release has the brush come up: what it did is in the model then, or a moment later where prints still wait. If it is lost it is
+  // taken back, also in that moment.
   release(lost = false) {
-    const { stroke, studio } = this
+    const stroke = this.stroke ?? this.late
     if (!stroke) return
     if (!lost) this.work(true)
-    if (this.stroke !== stroke) return // it went wrong on its last way
+    if (!lost && this.stroke !== stroke) return // it went wrong on its last way, or is ending already
     this.stroke = null
     this.queue = []
-    studio.doc.hand = false
-    if (lost) stroke.undo()
-    else studio.attempt(() => stroke.end())
-    this.prepare()
+    this.late = stroke
+    if (lost) {
+      stroke.undo()
+      this.ended()
+    } else if (!this.end(WORK)) {
+      this.ending = new Promise((done) => (this.told = done))
+      this.later()
+    }
     this.draw()
   }
 
+  // end goes on with a stroke whose brush is up, and answers whether it is in the model now.
+  end(ms) {
+    const { late: stroke, studio } = this
+    const until = performance.now() + ms
+    let isDone = true
+    try {
+      isDone = stroke.end(() => performance.now() >= until)
+    } catch (error) {
+      stroke.undo()
+      studio.fail(error)
+    }
+    if (isDone) this.ended()
+    return isDone
+  }
+
+  ended() {
+    const { told } = this
+    Object.assign(this, { late: null, ending: null, told: null })
+    this.studio.doc.hand = Boolean(this.stroke)
+    this.prepare()
+    this.draw()
+    told?.()
+  }
+
+  // later goes on with it from picture to picture. It goes by the clock: a page that nobody sees gets no pictures.
+  later() {
+    const { late } = this
+    setTimeout(() => {
+      if (this.late !== late || this.end(WORK)) return
+      this.stage.wake()
+      this.later()
+    })
+  }
+
+  // hurry has all of it be done at once, for what comes next.
+  hurry() {
+    if (this.late) this.end(Infinity)
+  }
+
   cancel() {
+    this.hurry()
     this.release(true)
   }
 
@@ -350,30 +402,72 @@ export class Sculpting {
     return svg`${this.others(at, radius).map((spots) => svg`<path class="ring far" d=${line(spots)}/>`)}<path class="ring halo" d=${own_}/><path class="ring ${tone}" d=${own_}/><path class="ring in ${tone}" d=${inner}/>${spot ? svg`<circle class="ring-dot ${tone}" cx=${spot[0]} cy=${spot[1]} r="1.75"/>` : nothing}`
   }
 
-  // sheet is a print as it would lie there: its picture, faintly, with its rim on the body and a mark at its upper side.
+  // sheet is the rim of a print as it would lie there, with a mark at its upper side.
   sheet(hit, stroke) {
-    const { own, held, stage, picture } = this
-    const radius = stroke?.radius ?? this.radius(hit)
-    const { right, up } = laidAt(hit, stroke?.turn ?? own.turned)
-    const [w, h] = halfOf(picture)
-    const at = (x, y) => add(hit.at, add(mul(right, x * w * radius), mul(up, y * h * radius)))
-    const seen = (place) => stage.spot(moved(hit.copy.matrix, place))
-    // Only up and down, and evenly: what is on the body already would have the rim jump about.
-    const high = (place) => dot(sub(held.touch.near(place, radius)?.at ?? place, place), hit.looks)
-    const onBody = (place) => seen(add(place, mul(hit.looks, high(place))))
-    const side = (from, to) => Array.from({ length: 8 }, (_, i) => at(...from.map((n, k) => n + ((to[k] - n) * i) / 8)))
-    const flat = [...side([-1, -1], [1, -1]), ...side([1, -1], [1, 1]), ...side([1, 1], [-1, 1]), ...side([-1, 1], [-1, -1])]
-    const highs = flat.map(high)
-    const even = (i) => (highs.at(i - 1) + highs[i] * 2 + highs[(i + 1) % highs.length]) / 4
-    const rim = flat.map((place, i) => seen(add(place, mul(hit.looks, even(i))))).filter(Boolean)
-    const [middle, east, north] = [seen(hit.at), seen(at(1, 0)), seen(at(0, 1))]
-    if (rim.length < 3 || !middle || !east || !north) return nothing
-    const [a, b, c, d] = [(east[0] - middle[0]) * 2, (east[1] - middle[1]) * 2, (middle[0] - north[0]) * 2, (middle[1] - north[1]) * 2]
+    const spots = this.seen(hit.copy, this.cloth(hit, stroke?.radius ?? this.radius(hit), stroke?.turn ?? this.own.turned), false)
+    const rim = RIM.map((n) => spots[n]).filter(Boolean)
+    if (rim.length < 3) return nothing
     const line = `M${rim.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`
     const tone = this.less ? 'less' : 'more'
-    const face = picture && faceOf(picture, own.ground)
-    const top = onBody(at(0, 1)) ?? north
-    return svg`${face ? svg`<image class="stamp-face" href=${face} width="1" height="1" preserveAspectRatio="none" transform=${`matrix(${[a, b, c, d, middle[0] - (a + c) / 2, middle[1] - (b + d) / 2].map((n) => n.toFixed(3)).join(' ')})`}/>` : nothing}<path class="ring halo" d=${line}/><path class="ring ${tone}" d=${line}/><circle class="ring-dot ${tone}" cx=${top[0]} cy=${top[1]} r="3"/>`
+    const top = spots[TOP]
+    return svg`<path class="ring halo" d=${line}/><path class="ring ${tone}" d=${line}/>${top ? svg`<circle class="ring-dot ${tone}" cx=${top[0]} cy=${top[1]} r="3"/>` : nothing}`
+  }
+
+  // cloth is the picture of a print as it lies on the body (draped.js). The last one is kept: the pointer does not move for each picture.
+  cloth(hit, radius, turn) {
+    const { picture, held } = this
+    const key = [hit.at, hit.looks, radius, turn, picture?.width, picture?.height, held.key].join()
+    if (this.lies?.key !== key) this.lies = { key, cloth: this.laid({ ...hit, ...laidAt(hit, turn) }, radius) }
+    return this.lies.cloth
+  }
+
+  laid({ at, looks, right, up }, radius) {
+    const { touch } = this.held
+    return drapedOver((place, most) => touch.near(place, most), { at, looks, right, up, half: halfOf(this.picture).map((n) => n * radius) })
+  }
+
+  // seen is where the places of a cloth are in the view; null for those behind the eye, and for those that look away from it where only
+  // what is to be seen is asked for.
+  seen(copy, { at, looks }, fromFront = true) {
+    const { stage } = this
+    return Array.from({ length: at.length / 3 }, (_, n) => {
+      const spot = stage.spot(moved(copy.matrix, at.subarray(n * 3, n * 3 + 3)))
+      return spot && (!fromFront || dot(aimed(copy.matrix, looks.subarray(n * 3, n * 3 + 3)), stage.ray(spot[0], spot[1]).to) < 0) ? spot : null
+    })
+  }
+
+  // clothes are the pictures of the print at the pointer and of all that wait to be pressed in, faintly, as they lie on the body.
+  clothes() {
+    const { at, held, own, picture } = this
+    if (this.brush !== 'stamp' || !picture || !held?.touch) return nothing
+    const face = faceOf(picture, own.ground)
+    const { copy, waiting = [] } = this.stroke ?? this.late ?? {}
+    const all = waiting.map((print) => ({ copy, cloth: this.waits(print) }))
+    if (at) all.push({ copy: at.copy, cloth: this.cloth(at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned) })
+    const { width, height } = this.stage
+    const seen = all.length ? dyed(all.map((one) => ({ spots: this.seen(one.copy, one.cloth), face })), { width, height }) : null
+    if (!seen) return nothing
+    this.canvas ??= Object.assign(document.createElement('canvas'), { className: 'stamp-face' })
+    const { x, y, data } = seen
+    Object.assign(this.canvas, { width: seen.width, height: seen.height })
+    Object.assign(this.canvas.style, { left: `${x}px`, top: `${y}px` })
+    const paper = this.canvas.getContext('2d')
+    if (!paper) return nothing
+    paper.putImageData(new ImageData(data, seen.width, seen.height), 0, 0)
+    return html`${this.canvas}`
+  }
+
+  // waits is how a print lies that waits to be pressed in.
+  waits(print) {
+    this.wait ??= new WeakMap()
+    if (!this.wait.has(print)) {
+      const { place, r, up, across, turn, own, aside } = print
+      const { touch } = this.held
+      let hit = touch.near(place, r * 9) ?? { at: place, looks: up }
+      if (aside) hit = touch.near(thrown(hit.at, hit.looks, across, aside), r * 9) ?? hit
+      this.wait.set(print, this.laid({ ...hit, ...turned(hit.looks, up, turn) }, own))
+    }
+    return this.wait.get(print)
   }
 
   // others are the rings on the sides that the brush is mirrored to.
@@ -389,11 +483,13 @@ export class Sculpting {
 
 // laidAt is how a print lies at a place of a body: what is right and what is up on it there, told in the body's own place. It stands as
 // somebody sees it in the scene, turned by so many degrees from there.
-function laidAt({ looks, copy }, turn) {
-  const by = (turn + leanOf(looks, aimed(copy.back, [0, 1, 0]))) * RAD
-  const north = tangent([0, 1, 0], looks)
+const laidAt = ({ looks, copy }, turn) => turned(looks, [0, 1, 0], turn + leanOf(looks, aimed(copy.back, [0, 1, 0])))
+
+// turned is that for one whose upper side goes as far up as `way`, turned by so many degrees, as geo/stamp.js lays it.
+function turned(looks, way, turn) {
+  const north = tangent(way, looks)
   const east = cross(north, looks)
-  const [cos, sin] = [Math.cos(by), Math.sin(by)]
+  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
   return { right: add(mul(east, cos), mul(north, sin)), up: sub(mul(north, cos), mul(east, sin)) }
 }
 
@@ -404,27 +500,22 @@ function halfOf(picture) {
   return [width / long, height / long]
 }
 
-const FACE = 96 // px of the small picture that shows what is about to be stamped
-const faces = new WeakMap() // a picture -> its small one as an address, by its ground
+const faces = new WeakMap() // a picture -> what shows it, by its ground
 
-// faceOf shows what of a picture goes out, light, and in, dark, with its ground clear; null where there is no canvas to draw it on.
+// faceOf shows what of a picture goes out, light, and in, dark, with its ground clear: FACE times FACE dots.
 export function faceOf(picture, ground = null) {
   if (!faces.has(picture)) faces.set(picture, new Map())
   const all = faces.get(picture)
   if (!all.has(ground)) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: FACE, height: FACE })
-    const paper = canvas.getContext('2d')
-    if (!paper) return null
     const relief = reliefOf(picture, { ground })
-    const image = paper.createImageData(FACE, FACE)
+    const dots = new Uint8ClampedArray(FACE * FACE * 4)
     for (let y = 0; y < FACE; y++) {
       for (let x = 0; x < FACE; x++) {
         const n = relief.at((x + 0.5) / FACE, 1 - (y + 0.5) / FACE, 1 / FACE)
-        image.data.set([n > 0 ? 255 : 20, n > 0 ? 255 : 24, n > 0 ? 255 : 28, Math.min(1, Math.abs(n)) * 215], (y * FACE + x) * 4)
+        dots.set([n > 0 ? 255 : 20, n > 0 ? 255 : 24, n > 0 ? 255 : 28, Math.min(1, Math.abs(n)) * 215], (y * FACE + x) * 4)
       }
     }
-    paper.putImageData(image, 0, 0)
-    all.set(ground, canvas.toDataURL())
+    all.set(ground, dots)
   }
   return all.get(ground)
 }
@@ -439,7 +530,18 @@ class Printing {
 
   begin() {}
   show() {}
-  undo() {}
+
+  undo() {
+    this.stroke?.undo()
+  }
+
+  get copy() {
+    return this.hit.copy
+  }
+
+  get waiting() {
+    return this.stroke?.waiting ?? []
+  }
 
   go({ x, y }) {
     const { sculpting, hit, from } = this
@@ -459,17 +561,14 @@ class Printing {
     this.said = saidBy({ ...own, turned: this.turn }, 'stamp', this.radius, { less: sculpting.less, masked: sculpting.masked })
   }
 
-  end() {
+  end(isOver) {
     const { sculpting, hit, radius, said, turn } = this
-    const lean = leanOf(hit.looks, aimed(hit.copy.back, [0, 1, 0]))
-    const stroke = new Stroke(sculpting, hit, radius, { ...said, ...(turn + lean ? { turn: Math.round((turn + lean) * 10) / 10 } : {}) })
-    try {
-      stroke.begin(1)
-      return stroke.end()
-    } catch (error) {
-      stroke.undo()
-      throw error
+    if (!this.stroke) {
+      const lean = leanOf(hit.looks, aimed(hit.copy.back, [0, 1, 0]))
+      this.stroke = new Stroke(sculpting, hit, radius, { ...said, ...(turn + lean ? { turn: Math.round((turn + lean) * 10) / 10 } : {}) })
+      this.stroke.begin(1)
     }
+    return this.stroke.end(isOver)
   }
 }
 
@@ -489,7 +588,7 @@ class Stroke {
     const { held, hit, said, kind } = this
     const { state } = held
     const { worked } = state
-    const stroke = start(state, said, { form: held.form !== null, pictures: said.file ? { [said.file]: this.sculpting.picture } : null })
+    const stroke = start(state, said, { form: held.form !== null, pictures: said.file ? { [said.file]: this.sculpting.picture } : null, later: true })
     held.touch.hold()
     held.begin(stroke, worked)
     this.stroke = stroke
@@ -548,21 +647,44 @@ class Stroke {
     this.done = []
   }
 
+  // waiting are the prints that are not pressed in yet (geo/stamp.js), and goOn goes on with them.
+  get waiting() {
+    return this.stroke?.waiting ?? []
+  }
+
+  get waits() {
+    return this.waiting.length > 0
+  }
+
+  get copy() {
+    return this.hit.copy
+  }
+
+  goOn(isOver) {
+    this.done.push(goOn(this.stroke, isOver))
+  }
+
   undo() {
     if (this.stroke) this.held.undo()
   }
 
-  end() {
+  // end writes the stroke down, and answers whether it did: isOver() may be true before all of its prints are pressed in.
+  end(isOver) {
     const { held, sculpting, rest, stroke } = this
     // It goes up where the pointer did, not a little before.
     if (this.kind === 'surface' && rest && distance(rest.at, this.last) > this.radius * 0.14) this.lay(rest.at, rest.pressure)
-    this.done.push(close(stroke))
+    this.done.push(close(stroke, isOver))
     this.show()
+    if (this.waits) return false
     const still = !this.moves && !Object.values(this.told ?? {}).some((one) => [one].flat().some((n) => n))
-    if (!stroke.list.length || still) return held.undo()
+    if (!stroke.list.length || still) {
+      held.undo()
+      return true
+    }
     const { stroke: record } = held.end()
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
-    return held.kept()
+    held.kept()
+    return true
   }
 }
 
@@ -609,6 +731,7 @@ class Masking {
     const select = { ...(near.length === 1 ? near[0] : { any: near }), soft }
     this.sculpting.studio.edit(`${less ? 'Less mask' : 'Mask'} on ${held.name}`, (scene) => change(scene, held.name, { modifiers: masked(held.object.modifiers, select, less) }))
     held.awaits()
+    return true
   }
 }
 

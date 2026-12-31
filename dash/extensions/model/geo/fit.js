@@ -15,7 +15,8 @@ const SHARP = Math.cos(50 * RAD) // an edge that turns by more keeps its place
 const FLUSH = Math.cos(2.5 * RAD) // two faces that turn by less lie in one plane
 const NARROW = 0.5 // of its length: how wide a strip is on both sides of an edge that is spared,
 const SPARED = 1.3 // when it is no more than so many times as long as it may be
-const PASSES = 32
+const PASSES = 24
+const BIT = 48 // edges that are cut before it stops for a moment
 const FLAT = 0.05 // of both: how large each of two faces is at the least, on the ground, once the edge between them is turned
 const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
 
@@ -23,7 +24,11 @@ const STAYS = 0.005 // of its length: how far a surface may move where a long ed
 // the shortest that it says. coarser says which edges may go: those between points for which it is true. `place(i)` is told of each point that is new, and stands
 // it where it has to be. It gives the points that it has touched.
 // skins are the places of the points with their normals, where there is more than one of each: the ground and what it is now.
-export function fit(surface, seeds, want, { least = 0, coarser = null, place = surface.place, most = Infinity, skins = null } = {}) {
+export const fit = (...args) => ran(fitting(...args))
+
+// fitting is the same bit by bit, for a hand that does not wait for it: it stops every now and then, and goes on when it is asked for
+// more. ran has such work done at once, and gives what comes of it.
+export function* fitting(surface, seeds, want, { least = 0, coarser = null, place = surface.place, most = Infinity, skins = null } = {}) {
   const work = new Work(surface, place, skins)
   work.short = least * 2
   const all = new Set()
@@ -42,12 +47,15 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
       return to > 0 && far > to * LONG ? far : 0
     })
     if (!long.length) break
+    yield
     const touched = new Set()
+    let n = 0
     for (const { a, b } of long) {
       if (surface.whole > most) return { points: all, full: true }
       work.split(a, b, touched)
+      if (++n % BIT === 0) yield
     }
-    work.even(touched)
+    yield* work.evening(touched)
     for (const i of touched) all.add(i)
     list = [...touched]
   }
@@ -67,6 +75,13 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
   const points = new Set()
   for (const i of all) if (!surface.gone[i]) points.add(i)
   return { points, full: false }
+}
+
+export function ran(work) {
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
+  }
 }
 
 export class Work {
@@ -343,8 +358,13 @@ export class Work {
 
   // even turns the edges round some points while that makes their triangles more even.
   even(touched) {
+    ran(this.evening(touched))
+  }
+
+  *evening(touched) {
     for (let pass = 0; pass < 6; pass++) {
       const list = this.edges(touched, (a, b) => this.bad(a, b))
+      yield
       let turned = 0
       for (const { a, b } of list) {
         if (!(this.bad(a, b) > 0)) continue

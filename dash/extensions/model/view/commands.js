@@ -395,6 +395,8 @@ export function press(studio, event) {
   // In another way to work the keys of the objects do nothing: who presses Delete there does not mean the whole thing.
   const { ways } = studio
   if (ways?.on) {
+    // What is still pressed in of a stroke that is done is done at once; Escape takes it back.
+    if (keys !== 'Escape') ways.hand.hurry?.()
     if (ways.busy) {
       if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
       return true

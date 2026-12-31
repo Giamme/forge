@@ -38,7 +38,8 @@ export function leanOf(look, up) {
 export class Stamp {
   constructor(live) {
     const { relief, p } = live
-    Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null })
+    Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null, job: null })
+    this.waiting = [] // the prints that are not pressed in yet, in their order: { place, r, up, across, turn, own, high, aside }
     const [w, h] = relief.shape > 1 ? [1 / relief.shape, 1] : [1, relief.shape]
     this.half = [w, h] // of a print, as parts of its radius
     this.turn = typeof p.turn === 'number' ? p.turn : p.turn[2]
@@ -84,55 +85,75 @@ export class Stamp {
     return (mixed(this.count, k, 0, this.live.p.seed) >>> 0) / 4294967296
   }
 
-  // print is the next one.
+  // print notes where the next one goes, and has it pressed in at once unless there is time for that later.
   print(place, r) {
-    const { live, half, way } = this
-    const { p, state, much } = live
+    const { live, way } = this
+    const { p, much } = live
     if (this.count >= MOST) throw new Error(`more than ${MOST} prints lie on that path: say a larger spacing, or fewer places`)
     this.left = this.gap * r
-    const vary = p.vary
-    const up = p.follow && way ? way : [0, 1, 0]
-    if (p.scatter) {
-      const { at, corners, parts } = state.nearest(place)
-      const look = unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + live.layer('looks')[i * 3 + k] * parts[n], 0)))
-      const across = way ?? [1, 0, 0]
-      const side = [look[1] * across[2] - look[2] * across[1], look[2] * across[0] - look[0] * across[2], look[0] * across[1] - look[1] * across[0]]
-      const [a, b] = [this.by(0) * 2 - 1, this.by(1) * 2 - 1].map((n) => n * p.scatter * r)
-      place = at.map((n, k) => n + side[k] * a + across[k] * b)
-    }
-    const turn = this.turn + (vary ? (this.by(2) * 2 - 1) * 180 * vary : 0)
-    const own = r * (1 - vary * 0.6 * this.by(3))
-    const high = (p.height ?? much * r) * (1 - vary * 0.5 * this.by(4))
+    const { vary } = p
+    this.waiting.push({
+      place,
+      r,
+      up: p.follow && way ? way : [0, 1, 0],
+      across: way ?? [1, 0, 0],
+      turn: this.turn + (vary ? (this.by(2) * 2 - 1) * 180 * vary : 0),
+      own: r * (1 - vary * 0.6 * this.by(3)),
+      high: (p.height ?? much * r) * (1 - vary * 0.5 * this.by(4)),
+      aside: p.scatter ? [this.by(0) * 2 - 1, this.by(1) * 2 - 1].map((n) => n * p.scatter * r) : null,
+    })
     this.count++
+    if (!live.later) while (this.waiting.length) this.goOn()
+  }
+
+  // goOn does a bit of the first one that waits.
+  goOn() {
+    this.job ??= this.pressing(this.waiting[0])
+    if (!this.job.next().done) return
+    this.job = null
+    this.waiting.shift()
+  }
+
+  // pressing has the surface go out and in as the picture says. First it is made fine enough to be laid flat, and as fine as the picture
+  // needs it. Then each point goes where the picture has it, and where that goes up steeply more come between them, which go there as
+  // well: so a wall is as straight as it is drawn.
+  *pressing({ place, r, up, across, turn, own, high, aside }) {
+    const { live, relief, half } = this
+    const { p, state, form } = live
+    if (aside) {
+      const { at, corners, parts } = state.nearest(place)
+      place = thrown(at, unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + live.layer('looks')[i * 3 + k] * parts[n], 0))), across, aside)
+    }
     const hits = live.hits(place, scattered(p, r))
     if (!hits.length) return
     const size = half.map((n) => n * own)
-    this.press({ hits, size, reach: Math.hypot(...size) * BEYOND, up, turn, r: own, high })
-  }
-
-  // press has the surface go out and in as the picture says. First it is made fine enough to be laid flat, then each point goes where
-  // the picture has it, and where that is not all there yet more come between them, which go there as well: so a wall has as
-  // much of them from its foot to its crest as it has along.
-  press(print) {
-    const { live, relief } = this
-    const { p, state, form } = live
-    const { hits, size, reach, high } = print
+    const reach = Math.hypot(...size) * BEYOND
     const wide = size[0] * 2
     const lines = hits.map(({ at }) => away(at))
     let least = 0
     if (!form && p.detail) live.finer(hits, reach, lines)
     else if (!form && p.detail === null) {
       const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
-      least = Math.max(relief.leastFor(this.way ? AMONG : ALONE, (e) => ((long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2)) * WALL) * wide, 1e-5)
-      live.finer(hits, reach, lines, { fine: Math.max(least, print.r * FIRST), isCoarser: false })
+      least = Math.max(relief.leastFor(this.way ? AMONG : ALONE, (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
+      live.finer(hits, reach, lines, { fine: Math.max(least, own * FIRST), isCoarser: false })
     }
+    yield
     const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
-    Object.assign(print, { least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5) })
+    const print = { hits, size, reach, up, turn, high, least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5) }
     const under = new Set(this.lay(print))
-    if (least) for (const i of live.refit([...under], this.wanted(print), null, least)) under.add(i)
-    for (const i of under) this.put(print, i)
-    const rows = Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
-    if (least && Math.abs(high) > least) for (const i of live.walls([...under], this.steep(print), { off: least * OFF, row: Math.abs(high) / rows, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+    yield
+    if (least) for (const i of yield* live.refitting([...under], this.wanted(print), null, least)) under.add(i)
+    yield
+    for (const i of under) {
+      this.put(print, i)
+      live.dirty?.push(i)
+    }
+    if (least && Math.abs(high) > least) {
+      yield
+      const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
+      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+      yield
+    }
     this.settle(print, under)
   }
 
@@ -276,6 +297,13 @@ export class Stamp {
 
 const GOES = new Float64Array(3)
 const SPOT = new Float64Array(2)
+
+// thrown is where a print comes down that is thrown beside its place, where the surface looks to `look`: so far to the side of the way
+// that the path goes, and along it.
+export function thrown(at, look, across, [a, b]) {
+  const side = cross(look, across)
+  return at.map((n, k) => n + side[k] * a + across[k] * b)
+}
 
 // scattered is how far off the surface a print may be meant: one that is thrown beside its path may come down beyond an edge.
 const scattered = ({ scatter }, r) => r * (1 + scatter)

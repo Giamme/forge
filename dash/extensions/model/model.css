@@ -2054,7 +2054,8 @@ dialog h2 {
   justify-content: space-between;
   margin-top: -4px;
 }
-.lines .stamp-face {
+.over > .stamp-face {
+  position: absolute;
   opacity: 0.6;
   pointer-events: none;
 }

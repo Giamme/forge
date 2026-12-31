@@ -3,7 +3,7 @@
 // ragged from top to bottom. Here edges are cut where the picture bends, so that there are points along the crest and along the foot,
 // and between those where it comes to one of some heights, the same ones all over the print: so a wall is built of rows.
 //
-//   walled(state, list, print, { off, row, skins, place, most })
+//   walling(state, list, print, { off, row, skins, place, most })       bit by bit, as fitting in fit.js does it
 //     list       the points about which it looks
 //     print      { isFine(a, b), far(i), between(a, b, t) }: whether there is much in the picture between two points, how far a point goes, and
 //                how far one would that lies a part t of the way from one to another
@@ -13,14 +13,16 @@
 import { Work } from './fit.js'
 
 const PASSES = 12
+const BIT = 64 // edges that are looked at before it stops for a moment
 export const STEEP = 1.5 // times as far up as along: what goes up more than that is a wall
 const NEAR = 0.3 // of a row: a point that is no further from it stands in it
+const EVEN = 0.2 // of `off`: what differs by no more is as high
 const LOOKS = 5 // parts of an edge: between them it is asked how far the picture is from it
 const CUTS = 7 // times that the place of a cut is told more exactly
 const CLOSE = 0.25 // of `off`: points that are so near to one another on the ground get none between them
 const LEAST = 0.1 // of `off`: how far a cut is from both ends of its edge at the least
 
-export function walled(state, list, print, { off, row, skins, place, most }) {
+export function* walling(state, list, print, { off, row, skins, place, most }) {
   const work = new Walls(state, print, { off, row, skins, place })
   const all = new Set(list)
   for (const rule of [work.bends, work.rows]) {
@@ -29,8 +31,11 @@ export function walled(state, list, print, { off, row, skins, place, most }) {
     for (let pass = 0; pass < PASSES; pass++) {
       const found = work.edges(list, rule.much)
       if (!found.length) break
+      yield
       const touched = new Set()
+      let n = 0
       for (const { a, b } of found) {
+        if (++n % BIT === 0) yield
         if (state.whole > most) return { points: all, full: true }
         if (state.gone[a] || state.gone[b] || !(rule.much(a, b, work.long(a, b)) > 0)) continue
         if (work.turns(a, b, touched, rule.stands)) continue
@@ -38,7 +43,7 @@ export function walled(state, list, print, { off, row, skins, place, most }) {
         if (!work.isTaken(a, b, part)) work.split(a, b, touched, part)
       }
       if (!touched.size) break
-      work.even(touched)
+      yield* work.evening(touched)
       for (const i of touched) all.add(i)
       list = [...touched]
     }
@@ -117,6 +122,8 @@ class Walls extends Work {
     const { print } = this
     if (this.along(a, b) < this.off * CLOSE || !print.isFine(a, b)) return 0
     const [one, two] = [print.far(a), print.far(b)]
+    // What is as high at both ends and between them lies on a plateau: that is most of what there is beside a wall.
+    if (Math.abs(one - two) < this.off * EVEN && Math.abs(print.between(a, b, 0.5) - one) < this.off * EVEN) return 0
     let out = 0
     for (let n = 1; n < LOOKS; n++) {
       const by = Math.abs(print.between(a, b, n / LOOKS) - one - ((two - one) * n) / LOOKS)
