@@ -1,0 +1,68 @@
+[
+ {
+  "number": 0,
+  "title": "The app refuses the whole extension Model: its manifest uses anyOf in the tool flow",
+  "weight": "breaks",
+  "area": "flow",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/forge-extension.json",
+  "steps": "cd <old folder>/forge-high-poly-parts/check/dash && CGO_ENABLED=0 go run . ext check extensions/model. The same command in .../before/dash says 'an extension the app takes'. Lines 954 and 960 (lines and dense of the tool flow).",
+  "seen": "'1 problem(s), the app would not run it: /tools/flow/input: the app does not check the keyword \"anyOf\"'. In the real app the extension stands at state 'problems', cannot be allowed and does not open, so e2e/model.mjs fails at its first step ('Model, just added'). On the newer state of the branch, ee376af5e, it is mended already ('type': ['array', 'null']) and ext check takes it.",
+  "wanted": "The app takes the manifest, as it does on ee376af5e. A test should ask the app's own check about it: none of the model tests noticed.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 1,
+  "title": "finer and displace leave faces without area on bodies that were cut by another body",
+  "weight": "hinders",
+  "area": "core",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/geo/loops.js",
+  "steps": "node <old folder>/forge-high-poly-parts/.tools/shot.mjs <old scratch folder>/highpoly/check/older/cut-scene.json /tmp/cut.png '[{\"tool\":\"mesh\",\"input\":{\"object\":\"It\",\"look\":false,\"ops\":[{\"kind\":\"finer\",\"edge\":0.06}]}}]' --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model (then with .../before/...). The scene: a box, boolean with a turned box of bevel 0.03. For how often: cd to the folder older and run node --no-warnings zero.mjs before, then zero.mjs check.",
+  "seen": "Now: '69 faces of It have no area, such as at [0.048, 0, 0.18]: merge takes them away'. Before: nothing found. Of 90 random cuts of this kind the check finds such faces after finer in 38 (before 4), after displace in 27 (before 3). Cause: fitting() in geo/fit.js calls looped() for all, though its head comment says it is there for a brush. With that one line off in a copy of mine the counts were those of before (4 and 3). Still so on ee376af5e.",
+  "wanted": "No faces without area, as before: looped only for brushes, or without splinters at faces of many corners.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 2,
+  "title": "finer and displace give another mesh than before for files that do not sculpt",
+  "weight": "small",
+  "area": "core",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/geo/fit.js",
+  "steps": "In <old scratch folder>/highpoly/check/older: node --no-warnings one.mjs before '{\"name\":\"It\",\"shape\":\"cylinder\",\"arc\":300,\"modifiers\":[{\"kind\":\"finer\",\"edge\":0.1}]}' and the same with check. More bodies: finer.mjs before, finer.mjs check.",
+  "seen": "7248 triangles before, 4640 now. It concerns bodies mostly of triangles with some faces of four or more corners among them (cylinders with an arc, cut boxes, mirrored joins). Boxes and nearly all bodies of triangles alone are the same. The form is as good or better (the volume is kept exactly where it was a little off before). Same cause as the faces without area. These changes were not in v0.50, so only files made on dev since are touched.",
+  "wanted": "HIGHPOLY.md: 'no body that works today gets another mesh than before'. Either that, or say in the change that finer and displace changed on such bodies.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 3,
+  "title": "A body that takes minutes now makes check, look and read run into the app's time limit without a reason",
+  "weight": "hinders",
+  "area": "core",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/geo/bench.js",
+  "steps": "A model with { Table: cylinder radius 0.6, height 0.7, position [0,0.35,0] } and { Cloth: plane size [2,2], position [0,1,0], modifiers [{ kind: drape, over: [Table], detail: 0.0045 }] }. Ask the tool check in the app, before anything else had the model made (forge-dash ext call model__check). Without the app: node late.mjs 0.0045 in <old scratch folder>/highpoly/check/older (takes about 3.5 minutes; needs a free computer).",
+  "seen": "Real app, before: after 60 s 'Cloth: what is done to it takes too long: have it work on fewer faces', and look and remove then answer at once. Now: exit code 4 after 120 s, 'timeout: the page did not answer in 120 seconds', with nothing about the cloth; look then took 18 s more. LONGEST went from 60 to 240 s, but the tools that only read have 120 s (no timeout in the manifest). Until then all other bodies wait behind it as well.",
+  "wanted": "An answer that names the body before the tool's own time is over: a limit below 120 s for reading tools, a longer timeout for them in the manifest, or the long limit only for bodies that are really large.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 4,
+  "title": "The page keeps over half as much memory again after the same work in small",
+  "weight": "small",
+  "area": "core",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/geo/build.js",
+  "steps": "In <old scratch folder>/highpoly/check/older: node memory.mjs before 90, then node memory.mjs check 90. 270 strokes with undo and redo on a body of about 21,000 faces, then 52 models opened one after the other, then all twice more.",
+  "seen": "In the end 405 MB before and 665 MB now with the workers; meshes kept 166 MB before, 381 MB now. After strokes alone (strokes.mjs): 244 to 274 MB before, 526 to 539 MB now. It levels off, as ROOM went from 128 to 360 MB for everybody. Each model in a tab of its own is a page of its own and has that room again.",
+  "wanted": "The larger room only where a large body needs it, so that small models stay at what they took before.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 5,
+  "title": "Textures of a body with a ready material that the file does not list cannot be exported (also before, not new)",
+  "weight": "small",
+  "area": "agent",
+  "file": "<old folder>/forge-high-poly-parts/check/dash/extensions/model/paint/fields.js",
+  "steps": "node <old folder>/forge-high-poly-parts/.tools/shot.mjs '{\"objects\":[{\"name\":\"Rock\",\"shape\":\"sphere\",\"material\":\"mossy stone\"}]}' /tmp/x.png '[{\"tool\":\"export\",\"input\":{\"for\":\"gltf\",\"size\":256}}]' --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model",
+  "seen": "'Rock: (layer.mask ?? []) is not iterable' in both versions, also for bake with from. look shows the body, and the check says nothing about its material. A model made with the tool create is fine, since that writes the material into the file. The words stand in line 184 of paint/fields.js.",
+  "wanted": "The export works as look does, or says in words that the material is not in the file.",
+  "confirmed": "nobody saw it again yet"
+ }
+]

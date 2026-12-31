@@ -1,0 +1,173 @@
+[
+ {
+  "number": 0,
+  "title": "After a drag that was refused or stopped by Escape, the next stroke runs to where the old drag went",
+  "weight": "breaks",
+  "steps": "1) Case (scenes/case.json), Sculpt, Draw at 30 px size. Press at [-0.1,0.25,0.1], drag right, press Escape with the button still down, move on down to [0.1,0.1,0.1], let go. 2) Click once at [-0.15,0.08,0.1]. The same happens after a drag of bolts that is refused on the way because of the face limit, and with Stamp as the next brush.",
+  "seen": "The single click wrote a stroke of 9 places right across the case, to the end of the old drag. After a refused drag it was 19 places, and a thick ridge crosses the panel (keep/g-m1.jpg, middle). With Stamp the click gave a print of radius 0.0895 turned by 129 degrees, in place of 0.0235 and 80; that happened 3 times out of 3. The queue still held 8 pointer places after Escape. The same click a second time is right.",
+  "wanted": "What the pointer does after a stroke has ended is forgotten. A click is a click.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 1,
+  "title": "A print of a narrow strip makes the whole body vanish from the view",
+  "weight": "breaks",
+  "steps": "Case (scenes/case.json), Sculpt, Stamp, pick textures/thin.png (1024 x 16, a white line, 64:1), default radius 0.045, click at [0.05,0.17,0.1].",
+  "seen": "The body is gone and only the ground is left, with no word about it. The browser says 'glDrawElements: Vertex buffer is not big enough for the draw call'. It stays gone after turning the view, taking another brush, and going to Objects and back to Sculpt (keep/v-m2.jpg, q-m1.jpg). The model itself is unharmed: 0 strokes, 87,400 triangles. A print on a wholly masked place gives the same browser error for two frames, but the body stays to be seen.",
+  "wanted": "The body stays in view, and the page says that nothing was printed and why.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 2,
+  "title": "If a stamped picture is renamed or deleted, the whole sculpt is gone and no tool can mend it",
+  "weight": "breaks",
+  "steps": "Head, 2 stamps of textures/letters.png and a Draw stroke after them. Delete textures/letters.png, with the page open or before opening the model again. Then try as an AI: sculpt { change: [{at:7,set:{file:'textures/bolt.png'}}] }, sculpt { drop:[7,8] }, sculpt { back:3 }, mesh { change:[{at:2,stroke:7,set:{file:…}}] }, look.",
+  "seen": "The whole head disappears, not just the two prints (keep/n-m1.jpg). The page says 'textures/letters.png is not there' in the right pane and nothing about what to do. The pane edits only the last stroke, so a person cannot reach the two stamps. All four tool calls answer 'WRONG: … textures/letters.png is not there'. mesh adds that 'drop takes a change of it away', which would be all 9 strokes. On a bolted case whose picture is gone, look answers 'it: 1 object' with four empty pictures and no reason (keep/ag-m.jpg).",
+  "wanted": "The body stays, without those prints. change, drop and back work on such a stroke. The page offers to pick another picture, and look says why nothing is seen.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 3,
+  "title": "'Large forms' tears thin legs to pieces",
+  "weight": "breaks",
+  "steps": "Fawn (scenes/fawn.json, legs 24 mm thick). Sculpt, More about the brush, Works on: Large forms. Smooth or Inflate at 60 px size (radius 0.043) down the front leg from [0.055,0.25,0.14] to [0.055,0.08,0.14]. By tool: sculpt { object:'Fawn high', keep:0.12, strokes:[{brush:'inflate',path:[[0.064,0.25,0.147],[0.058,0.08,0.143]],radius:0.06}] }.",
+  "seen": "Inflate leaves shards as wide as the hoof is high; Smooth crumples the leg, and with a wider brush shortens it to a stump (keep/p-m1.jpg, p-m2.jpg). On 'Fine detail', 'Small forms' and 'Forms' the same strokes do not tear it. The tool says 'inflate moved the surface by 0.103 m at most' for a brush of 0.06 m and does not blame keep; only the check says that the surface runs through itself. By hand there is no word. 'Hide detail' shows the reason: the legs shrink to needles.",
+  "wanted": "What is kept is never wider than the part under the brush, or the brush says so before it works.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 4,
+  "title": "On a shell of 1 mm the print lands on the inside, though the preview lies outside",
+  "weight": "breaks",
+  "steps": "scenes/thin.json (lathe, wall 0.001). Sculpt, Stamp, textures/bolt.png, 90 px size, strength 1.5, click on the outside at [0.05,0.13,0.1]. By tool: stamp at [0.05,0.13,0.0965], radius 0.027, height 0.004. Also on the light version (1,000 triangles) of a 3 mm shell with letters stamped on it.",
+  "seen": "6 of 6 prints by hand are not to be seen from outside (keep/ad-m.jpg). I looked at the inside for one of them, and the bolt is there (keep/ae-m.jpg, top row). The tool answers 'one print, 0.004 m deep at most', and its near picture shows a bare surface; it also says 'it holds 92.8 % more' (keep/ag-m.jpg). With walls of 3 and 6 mm the print is outside, as it should be.",
+  "wanted": "The print goes on the side that was pointed at. An agent that names a place gets the outside, or is told.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 5,
+  "title": "A row of bolts, or a pattern over half a head, disappears whole at the face limit",
+  "weight": "breaks",
+  "steps": "scenes/case.json (0.5 m wide, 87,400 triangles). Stamp, bolt.png, Along on, radius 0.012, drag along the front from [-0.2,0.27,0.12] to [0.2,0.27,0.12]. Or on the head: Pattern with textures/scales.png, 110 px size, its size 0.03, drag over forehead, cheek and chin.",
+  "seen": "15 bolts are pressed in and shown. At about the 16th all of them vanish, with 'A detail of 0.0003 m makes more than 250000 faces of it: say a larger one' (keep/b-m2.jpg). The person never said a detail, and the field for it is hidden under 'More about the brush', where it reads 'as it needs'. With Detail 0.0008 typed in, 20 bolts fit easily (179,732 triangles). By tool a pattern along the fawn's back is refused in the same way.",
+  "wanted": "The detail that is chosen by itself goes by the room that is left. If there is no more room, what was pressed in so far stays, and the message names the field.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 6,
+  "title": "A typed radius is not the radius one gets, least of all after zooming",
+  "weight": "hinders",
+  "steps": "scenes/case.json, Sculpt, Stamp. Type 0.02 into Radius and click on the case. Zoom in by 6 wheel steps, type 0.02, click. Zoom out by 10 steps, type 0.02, click. The same with Draw.",
+  "seen": "Prints of radius 0.0184, 0.00131 and 0.479 m for the same typed 0.02. After zooming, the field still shows the old number while the brush is another size, and typing reckons from the old zoom, so the field jumps to 0.49. With Draw, typed 0.02 gave 0.135 after zooming out. Without any zoom the head got 0.0173 to 0.0177 for 0.02. A bolt of a given size cannot be made by hand.",
+  "wanted": "The field follows the zoom, and a typed number is the radius of the print where it lands.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 7,
+  "title": "The light on a rounded edge beside prints breaks into ragged patches, on ordinary steel too",
+  "weight": "hinders",
+  "steps": "scenes/case.json (bevel 6 mm, remesh 0.004, metalness 0.6, roughness 0.4). sculpt with bolt.png, path [[-0.22,0.275,0.12],[0.22,0.275,0.12]], radius 0.012, spacing 5, height 0.004. Look at the upper front edge from half a metre, then make a light version of 1,200 triangles.",
+  "seen": "The highlight along the edge changes from bolt to bolt between smooth stretches and toothed ones (keep/c-m1.jpg, c-m2.jpg). It shows in the tool's own picture of the whole case. The edge is some 7 mm outside the prints. The body was remeshed to 0.8 % of its size beforehand, as the skill advises, and is not polished: the skill says 'dull things show nothing of it'. The light version has the same patches baked into its bumps.",
+  "wanted": "An edge outside the print keeps its light. Until then the skill should not promise that a remesh cures it.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 8,
+  "title": "Changing the large form under prints leaves a ragged surface round them",
+  "weight": "hinders",
+  "steps": "scenes/boltcase.json (case with 5 bolts and letters). sculpt { keep:0.07, strokes:[{brush:'draw',path:[[-0.1,0.15,0.12],[0.1,0.15,0.12]],radius:0.0585}] }. Compare it without keep, with keep 0.035, and on the same case without prints. By hand: Draw on 'Large forms'.",
+  "seen": "With keep 0.07 a jagged bright line follows the outlines of the bolts across the bulge; with 0.035 it is weaker. Without keep the bulge is nearly smooth, and with keep but no prints it is perfectly smooth (keep/r-m4.jpg). Smoothing the case's upper edge on 'Large forms' leaves that edge wavy and wrinkled (keep/q-m2.jpg). This is just what the skill advises: 'If the form has to change after all, say keep'.",
+  "wanted": "The bulge is as smooth beside the prints as without them.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 9,
+  "title": "Stamped letters and bolts have saw teeth in the light along their edges",
+  "weight": "hinders",
+  "steps": "scenes/boltcase.json, or a plain slab 0.4 x 0.3 x 0.05: stamp textures/letters.png, radius 0.05, height 0.005, also with turn 10. Look from 0.16 m.",
+  "seen": "Every long edge of the letters shows a regular comb of small teeth, and so do the rims of the bolts. With turn 10 the teeth are larger and uneven (keep/s-m2.jpg). On the case they can be made out from half a metre (keep/r-m4.jpg). On the round head, seen from the usual distance, I did not notice them.",
+  "wanted": "Edges as clean as a bevelled letter has them, straight or turned.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 10,
+  "title": "A picture with nothing in it: no word by hand, and a wrong reason by tool",
+  "weight": "hinders",
+  "steps": "Stamp with textures/grey.png (all 50 % grey), white.png (all white) or one.png (1 x 1): by hand on the case, by tool on the head at [0,0.2,0.08], radius 0.02. By tool also bolt.png with height 0.",
+  "seen": "By hand nothing happens and nothing is said. The tool says 'the mesh is too coarse for a radius of 0.02 m: not one point of it lies under the brush, as its edges are some 0.0031 m long. remesh makes it finer'. That is not true: with bolt.png the same print works at once. An agent would remesh for nothing.",
+  "wanted": "'grey.png is of one grey: there is nothing in it to press in', by hand and by tool, and 'height 0 does nothing' for the other.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 11,
+  "title": "Narrow pictures (a seam, a scratch, a zip) print torn",
+  "weight": "hinders",
+  "steps": "Head (scenes/head.json), Stamp, 90 px size (radius 0.034), click on the forehead, with textures/thin.png (1024 x 16), strip32.png (1024 x 32), strip64.png (1024 x 64) and strip128.png.",
+  "seen": "1024 x 16 has a gap in the middle and splinters, 1024 x 32 is torn along its length, and 1024 x 64 has spikes at four places (keep/r-m1.jpg). 1024 x 128 is clean, and so is a line of 4 pixels in a square picture (keep/r-m2.jpg). So it is the shape of the picture that matters, not how fine it is.",
+  "wanted": "The mesh is made fine enough across the short side as well, or the tool says to use a wider picture.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 12,
+  "title": "The light version of a thin shell has its inner wall coming through the outside",
+  "weight": "hinders",
+  "steps": "scenes/shell.json (wall 3 mm, 240,512 triangles), stamp letters.png at [0,0.15,0.12], radius 0.03, height 0.002, then light { object:'Visor high', triangles:1000 }.",
+  "seen": "Dark triangles of the inside show at the rim, dark smudges lie on the dome, and the rim is torn (keep/v-m3.jpg). The answer says that the surface runs through itself and advises 'let remesh make one skin of it', which is no help for a light body. With 3,000 and 8,000 triangles the tool's picture of the outside is clean.",
+  "wanted": "The two walls of a shell never cross, or the answer says how many triangles the wall needs.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 13,
+  "title": "A print near the rim of a shell appears a second time on the inside",
+  "weight": "hinders",
+  "steps": "scenes/shell.json (wall 3 mm, remeshed). Stamp bolt.png at [0.05,0.05,0.1], radius 0.02, height 0.003, so that it reaches over the lower rim. Look from below and from inside.",
+  "seen": "The upper half of the bolt stands on the inner wall as well, as high up as on the outside (keep/h-m2.jpg, left). A sticker that is folded round the rim would reach only some 4 mm up the inside. A print in the middle of the wall leaves the inside alone.",
+  "wanted": "Nothing on the inside, or only as far as the picture really reaches round the rim.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 14,
+  "title": "With the mirror on, the stamp does not show where its second print will land",
+  "weight": "small",
+  "steps": "Head, Stamp with letters.png, 'The same on the other side' on. Hold the pointer over the forehead at the side, then near the middle, and click.",
+  "seen": "Only one preview is drawn: 0 rings on the other side, where Draw has 1. The second print is reversed, so letters cannot be read, and nobody says so. Near the middle both prints run into one another unforeseen (keep/o-m1.jpg).",
+  "wanted": "A second, fainter preview on the other side, reversed as it will be.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 15,
+  "title": "'Stays as it is' promises more than a grab with keep does",
+  "weight": "small",
+  "steps": "scenes/face2.json (scales on the forehead). sculpt with grab at [0,0.21,0.065], radius 0.04, by [0,0.03,0.01]: once without keep, once with keep 0.02, once with 0.06.",
+  "seen": "The scales are drawn out about as long with keep as without: in the middle by 1.68 times without it, 1.54 with 0.02, and 1.46 with 0.06 (keep/s-m1.jpg). On the case the bolts become long ovals when a grab goes further than its radius (keep/q-m2.jpg). The skill says 'Without it a grab pulls pores long', and the page 'stays as it is'.",
+  "wanted": "Words that say what is true: height and direction of the detail stay, but it is stretched with the form.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 16,
+  "title": "A print deeper than the wall is not mentioned",
+  "weight": "small",
+  "steps": "scenes/shell.json (wall 3 mm), stamp bolt.png at [0.08,0.17,0.06], radius 0.015, height -0.0045; then check.",
+  "seen": "The outside goes through the inside, and the hexagon comes out within (keep/h-m2.jpg, lower right). Neither the answer nor the check says so; the check only finds that the shell hangs over the ground.",
+  "wanted": "'It goes deeper than the wall, which is 0.003 m thick there.'",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 17,
+  "title": "Numbers and words that mislead a beginner",
+  "weight": "small",
+  "steps": "a) Open 'More about the brush' with a radius of 0.029. b) Pick Grab and read its text. c) Pick Pattern and read its text. d) Pick a light body and read the pane under Mesh. e) sculpt on a body 4 mm wide, or with radius 0.00001. f) sculpt with a stamp path of 9 scattered prints.",
+  "seen": "a) The field is too narrow and shows '0.02 m' (keep/a05-more.jpg). b) 'moves it `by` so much', which is the name of a field in the file. c) 'pores, scales, bark, cracks': nothing says that a picture of one's own can be chosen further down. d) '5 points, 5 faces' for a body of 3,000 triangles. e) 'edges of 0 m in the mean', 'its radius is 0 m'. f) The picture 'nearer, where the strokes were' shows a single print of the nine.",
+  "wanted": "The whole number, plain words for people, the true count, small lengths in mm, and a near picture that holds the whole row.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 18,
+  "title": "What goes on while a light version is made cannot be seen",
+  "weight": "small",
+  "steps": "a) Make a light version by the dialog and press Escape while it works. b) With the page open have the AI call light again on the case with triangles 900.",
+  "seen": "a) The dialog closes and the work goes on, but nothing on the page says so except a greyed key; seconds later the body is swapped. b) For 1 to 2 seconds the old body wears the new pictures, scrambled (keep/c-m2.jpg, top row).",
+  "wanted": "A sign that something is being made, and the old body with its old pictures until the new one is there.",
+  "confirmed": "nobody saw it again yet"
+ }
+]

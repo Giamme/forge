@@ -1,0 +1,43 @@
+# flow: notes (gio 31 dic 2026 20:45:27 CET)
+- code read: geo/flow.js, ops/flow.js, ops/lay.js, lay.js, ai/flow.js
+- lab: flow/lab.mjs, flow/bodies.mjs, flow/run.mjs (node run.mjs head 20000 200,1500 '{"mirror":"x"}'), results in flow/results.jsonl and round1.txt
+- first look at 20k-face sculpts: head, hand, cup, bowl, knot, sheet good (all quads, closed). wolf, spider (thin legs) fold at 200 AND 1500. (first measure of folds was too strict on thin walls; mended after round1)
+- dragon (many horns, claws, wings, poor remesh with 48 handles) at 200 faces took 182 s at load 60, 806 faces given, 221 folded; at 1500 not done after 6 more minutes, stopped
+- round2.txt (20k-face sculpts, 200 and 1500 faces, no lines): at 1500 all closed as the sculpt, two faces at each edge, winding right, quads 100 %. Folds left at 1500: spider (one leg inside out, picture spider1500.png). At 200: spider 714 faces given and 142 folded, tree 409/89, hair (24 locks) 3340 given/244 folded, wheel 279/29, chairPlain 608/15; bowl of 2 mm wall has a torn rim (bowl200.png). dragon 200: 182 s.
+- closed path on the rim of the thin bowl: broken (81 edges, 10 ends that are loose) at 1500; the tool only says how many edges
+- lined1.txt (lines + mirror at 1500): head, hand, wolf, cup, bowl, knot, sheet, wheel follow their lines (off 0.02-0.16 of an edge). helmet: path near the lip of the eye slot broken into 3 bits, the tool only counts edges. 
+- sword (blade+guard+grip, remesh 20000) with mirror x: at 1000 faces 2 pieces instead of 1, 75 folds, 169 tiny faces; at 3000 NO END after 2 min (pic.mjs sword 20000 3000 /dev/null '{"mirror":["x"]}'); mirror x,z at 1500: euler -2 of 2
+- attack1.txt (odd bodies/words). Path whose places are one and the same: TypeError "Cannot read properties of undefined (reading '0')". dense far off the body ([5,5,5] of a ball at 0): silently nothing. round at the middle of a cut-out eye (mask, mirror x): arc from the lip of the hole instead of a ring (mask.png), no word.
+- attack1.txt done: boxes, sheets, cones, cylinders, a needle, 1 mm and 1 km balls, 24 rings, crossing paths, 3 mirrors, foliage, boots all closed and right. Not: sheet with an edge of three faces / wound both ways throws "it is open and has no inside" (other open sheets work); ball 60000 faces 14 s.
+- sword 20000 mirror x at 3000: profile: 80 % in Gathered.put/both (grid.js 249, 266): the work grows with the square of how many whole numbers hang on a corner. The worker gives up after 240 s (bench.js LONGEST) with "what is done to it takes too long: have it work on fewer faces".
+- tool flow in the browser (shot.mjs, head.json + calls1.json): add, drop, dense, edge, faces answer well and truly. Seen: dense at [3,3,3] of a head: same mesh, kept in the scene, no word; path of two equal places: "Cannot read properties of undefined (reading '0')"; "mirror": [] and "dense": [] refused, so mirror cannot be taken away by the tool? (check null)
+- spider in the tool: the check says "runs through itself", with advice to remesh the light mesh.
+- layer.mjs: lay (quad, strip, ring, patch, open sheet, thin bowl, finger), relax/move/slide with on: all right, points on the surface to 1e-17; answers tell of rims left open where rings weld in part. relax with on over a flow+mirror mesh is no longer the same on both sides to the last bit (1430 of 1430 points at 1e-9), natural since the sculpt is not.
+- light with flow: works (3024 triangles of 3000).
+- .glb (rig/walk.glb, a figure of 23,282 triangles; paint/first.glb, 4 pieces, one of 20 m): flow works on both by the tool (shot2.mjs serves the files; the object needs "shape": "file"). The figure is good. first.glb: 1560 faces, 10 without area, runs through itself, 249 mm at most.
+- round4 (mirror x at 3000): sword at 20,000 never ends (stopped at 70 s), at 5,000/50,000 fine; spider 5,000 and helmet 5,000 (sculpts too coarse for their thin parts) stopped at 70 s; all others good.
+- round5: spider at 100,000 faces, no mirror, 1500: 66 folds, 23 s; with mirror at 3000: good.
+- BREAKS: thin limbs without mirror: spider100k.png (100,000-face clean sculpt, faces 1500): 3-4 of 8 legs crumpled and inside out, 66 folds; with mirror x 46 folds; at 3000 0 folds. hair3000.png: 24 locks, 3000 faces: 60 folds, some locks crumpled.
+- tubes.mjs: ONE tapered limb (tube 0.68 m long, radius 0.02 to 0.002): 80 asked 195 given 47 folded; 120 asked 403 given 124 folded; 160: 124/7; 300: 6 folds; 500: good. Even tube of radius 0.012: good from 120 on.
+- horn.png: tapered limb at 120 (crumpled) and 500 (good).
+- placed.json/calls3.json: turned, stretched, mirrored, repeated bodies and parts of a group: the light one stands right, lines in scene places right. But: a light mesh over a GROUP takes what is seen in it: after flow over the part Limb (Limb hidden, Limb light seen) flow over the group Rig was laid over Limb light (3528 triangles) and not over the sculpt (73,344).
+- calls4.json: group Rig -> "Rig low" (over 73344 triangles), then flow over its part Limb hides Limb; from then on Rig low is made of Limb light (840 triangles), nobody says so. 
+- the same input gives the same mesh (same.mjs: head, wolf, chair, twice each)
+- skins with pores, scales, dents (100,000 faces, mirror x, 1500): no folds, 1.2-4 s. round5: 16 bodies at 8,000: all right, no fold, 6.5-20 s (wolf 73 s at load 100)
+- chair200.png, wheel200.png: webs between the legs, crossing faces. away.mjs: the tool measures only from the sculpt to the light mesh: chair at 200: says 41 mm at most, the light mesh stands 138 mm off the sculpt (faces that span the gap under the seat).
+- chair (box legs under a seat): 200, 300, 500: webs and crossings; from 800 on right but for the 5 mm steps between leg and seat rim, where the edge of a face is wider than the step (chair1500.png). wheel: 200 bad, 400 good.
+- round6: head of 250,000 faces: 1500 in 2.9 s, 8000 in 18 s.
+- calls5.json: odd words on the tool: every message is clear. 250,000 faces in 20 s.
+- round6: head of 1,000,000 faces: 1500 in 3.6-4.4 s, 8000 in 19.7 s, lines followed (headm.png). joints.mjs: hand with 30 rings (three at each joint): followed, 3.8 s at 1500, 7.4 s at 3000.
+- parts.mjs: plate with bolts, figure with buttons, chain, floor with crates: all right. Rings with 30 lines right.
+- round7: sword (20,000-face remesh) mirror x: 3000 faces: no end in 300 s (Node, one core), 2500: 2 edges with more than two faces, 4 wrong windings, 2 pieces instead of 1, 55 folds; 2000 and 3500: 2 pieces, 87 / 73 folds. The same sword from 15,000 or 30,000 faces: fine. 
+- wolf 50,000 at 8000: 49-51 s each time (28 s in solve.js factor), others of that size 7-20 s.
+- round8 (mirror over remeshes of 8,000-60,000 faces at 2500): cup of 8,000 with mirror z: at 1000, 1500, 2000, 2500, 3000, 4000 always 2 pieces instead of 1 (an island of ~50 tiny faces at the lip on z 0), without mirror fine. All other pairs of 35 closed and whole, 0-6 folds.
+- horn.json, flow faces 120: Node gives 403 faces, Chrome 159 gives 140: another mesh from the same file. To see: the same bodies in WebKit (shot3.mjs, KIND=webkit).
+- eng/: the same dense bodies (numbers written out by Node) meshed in Node 24 and in jsc (Safari's engine, /System/…/Helpers/jsc -m go.mjs): head 1500 other faces, wolf 300: 311 and 309, chair 300: 294 and 319 faces, chair 1500 other faces; the rest the same faces with places that differ in the last bits.
+- Chrome 159 and Node 24: same faces but for wolf 300 and the horn. eng/old.mjs: fewer and unwrap (in dev before) give other numbers in Safari's engine as well, remesh the same faces.
+- calm machine (load 20): head 1500 in 1.9 s, hand 2.5, gear 4.1; 8000: 16, 14, 9 s; 200: 0.5-1.9 s.
+- uv after flow+unwrap, Node against Safari's engine: torus 100 % of places elsewhere, cup 13 %, noisy capsule 9 %, head and hand 0 %. (remesh+unwrap of the torus, as dev has it: 100 % too)
+- star.json (three sheets that share an edge): "it is open and has no inside: give it a wall, or a thickness". bowl.json at 200: 36 mm of a 80 mm bowl missing at the rim.
+- Not tried: view (buttons), Firefox, a mesh of a million by the page itself. ALL DONE but for the report.
+- round11: spider of 5,000 faces, mirror x, 3000: stopped after 250 s. t-sword3.txt: the sword by the tool in Chrome (what it says after the worker's limit).

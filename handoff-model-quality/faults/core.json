@@ -1,0 +1,236 @@
+[
+ {
+  "number": 0,
+  "title": "A mirrored horn (snake) beside a bump that is on one side only grows to a million faces, hangs and fails",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/geo/brush.js (alike, isEven/CHANCE; with pair() in geo/fit.js)",
+  "steps": "node --no-warnings core-horn.mjs check (and before): ball remeshed to 5424 faces, stroke draw at [0.0696,-0.4533,0.2167] radius 0.108, then snake path [[0.1292,-0.4566,0.1589],[0.1809,-0.6391,0.2225],[0.2325,-0.7215,0.286]] radius [0.1,0.06,0.04] mirror x. By hand, dab by dab: core-horn-hand.mjs check. More places: core-snake4.mjs check.",
+  "seen": "1000002 faces after 46 s, then 'a detail of 0.02 m makes more than 1000000 faces of it: say a larger one'. Before this branch: 15818 faces, no error. Of the first 5 such horns tried on ball, box and even ball, 3 failed so and one came out with 373851 faces and no error at all. By hand the mesh had 42003, 130031, 297293 faces at dabs 4 to 6 (0.4, 1.1, 3.7 s each), and dab 7 failed; before it stayed at 13000 to 29000. Commit 5039443f8 brought it: of a body that is not the same on both sides, alike() leaves pairs that have moved apart where they are, but they stay twins, and pair() in fit.js then puts new points at the mirrored place, far from their edge, again and again. With the old rule put back in a copy: 9476 faces.",
+  "wanted": "About as many faces as without a mirror. A pair that alike() leaves apart is no pair any more for fit.js (twins set to -1), and a mesh that does not get finer from pass to pass is stopped long before a million.",
+  "confirmed": {
+   "index": 0,
+   "real": true,
+   "weight": "breaks",
+   "older": false,
+   "how": "core-horn.mjs: check ends at 1000002 faces after 21.6 s with the error 'a detail of 0.02 m makes more than 1000000 faces'; before gives 15818 faces in 0.8 s. By hand (core-horn-hand.mjs): check has 42003, 130031 and 297293 faces at dabs 4 to 6 and fails at dab 7; before ends at 29179. core-snake4.mjs: in check 5 of 7 horns ran past 370000 faces (3 of them to the limit). In before 2 of 19 were large (38111, and one that hit its limit of 250000), so it could happen before but was rare.",
+   "cause": "geo/brush.js alike(): on a body whose sides differ (isEven false) a pair further apart than edge * 1e-3 is left where it is, but stays in surface.twins. geo/fit.js pair() then puts each new point of the other side at the mirrored place of the first, far from its own edge, so there are always long edges to cut. Proven in a copy of the extension: with twins set to -1 where alike() leaves a pair apart, 36 such horns gave 5300 to 58500 faces and none ran away. The old rule put back does the same."
+  }
+ },
+ {
+  "number": 1,
+  "title": "A change to the body while prints of a stamp still wait loses the stroke or leaves the body with an error",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/view/sculpting.js (end, write); studio.commit/edit has no guard as studio.back has",
+  "steps": "core-race.test.js: a stamp dragged along five places so that 3 prints still wait after the pointer is up; then at once (a) studio.edit adds a taper to the body, (b) the body is renamed, (c) it is deleted with removePicked.",
+  "seen": "(a) The stroke is written behind the taper although it was made on the body before it: modifiers remesh+taper+sculpt, and the body is only an error: 'sculpt: stamp: it touches nothing: of its path the place that comes nearest ... is 0.14279 m from the surface'. (b) The stroke is lost, and the toast says 'Cannot destructure property 'forms' of 'held.object' as it is null.' (c) The same toast.",
+  "wanted": "As undo does it: what changes the scene waits for the prints, or has them pressed in first (hurry), so that the stroke stands before the change. No JavaScript text in a toast.",
+  "confirmed": {
+   "index": 1,
+   "real": true,
+   "weight": "hinders",
+   "older": false,
+   "how": "core-race.test.js in check gave all three as told: taper gives modifiers remesh+taper+sculpt and the body is the error 'it touches nothing'; rename and delete give the toast 'Cannot destructure property forms of held.object as it is null' and the stroke is lost. That test slows the clock, so I timed it in real Chrome (doubt-core-late.mjs, load about 25): prints still wait after the pointer is up for 0.1 to 0.37 s at 250000 faces and 0.5 to 1.3 s at 600000. A rename called from the script 250 ms after the pointer went up, at 600000 faces, lost the stroke with that toast. I weigh it lower because a second step within about a second is needed. By reading: keys call hurry() first (view/commands.js), so the Delete key is safe, and what an AI writes waits for doc.hand. Before has no prints that wait.",
+   "cause": "view/sculpting.js release()/later() writes the stroke only when the last print is in, and write() reads held.object, by name, at that moment. studio.commit/edit do not call hand.hurry() or wait for hand.ending, as studio.back and the keys do."
+  }
+ },
+ {
+  "number": 2,
+  "title": "A scene that names more than 256 MB of pictures never gets its bodies: they are read again and again",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/geo/picture.js (Heights.tidy, ROOM) with geo/build.js (worked, picture)",
+  "steps": "node --no-warnings core-heights.mjs 9 2048 60 (one ball with nine stamps, each its own .png of 2048 x 2048 with clear parts). Compare core-heights.mjs 3 2048.",
+  "seen": "3 pictures: ready in 3 s, read 3 times. 9 pictures: read 41 times in 25 s, then builder.ready gives up; the body is still 'waiting' with 0 triangles. Each picture is 33.5 MB as numbers (16.8 MB without clear parts, so there it would begin at 17 pictures). tidy lets the first go while the last is read, and worked() asks for all of them each time. As the pictures of all objects share that room, several bodies together should run into it too (from the code, not tried).",
+  "wanted": "What the open scene names stays, or only its key and size stay for reckoning the key of a body and the numbers are read again when an order is really sent. At the least a clear error in the place of an endless wait.",
+  "confirmed": {
+   "index": 2,
+   "real": true,
+   "weight": "breaks",
+   "older": false,
+   "how": "core-heights.mjs 3 2048: ready in 2 s, 3 reads. core-heights.mjs 9 2048: 41 reads in 19 s, builder.ready gives up, the body is waiting with 0 triangles and no error. It also happens across bodies: 17 balls with one plain 2048 picture each (doubt-core-heights.mjs, OWN=1): 57 reads in 36 s and one body still waiting. Larger pictures are cut to 2048 across, so a 4K one counts as a 2K one. Tried with Builder and Heights in Node, not in the page. It needs 9 pictures of 2048 with clear parts, or 17 without.",
+   "cause": "geo/picture.js Heights.tidy lets the oldest go above ROOM (256 MB), whether or not the open scene still names them. geo/build.js worked() needs all pictures of an object at once, only to reckon the key, so each read pushes out one that is needed next."
+  }
+ },
+ {
+  "number": 3,
+  "title": "Sculpt, then the way Mesh: it works on the body as it was before the strokes",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/view/held.js (kept() renews the key, not body); used by view/meshing.js renew() and by moves/unmove",
+  "steps": "core-view.test.js and core-view2.test.js: ball in the view, way sculpt, one stroke, ways.go('mesh'), then look at hand.of, and pick a face at a place. The same with sculpt detail 0.015.",
+  "seen": "The mesh that the way draws and picks from is up to 0.053 m off the body of the file. After a stroke with detail it has 1896 faces, the file 3928: a click picks a face number that is not there, and drawing what is picked throws 'Cannot read properties of undefined (reading 'length')'. It is the same in the version before this branch, so not new, but detail and stamps make other faces far more often now.",
+  "wanted": "After a stroke held.body is the body that came of it (bodyOf(state)), or it is made anew when another way is chosen.",
+  "confirmed": {
+   "index": 3,
+   "real": true,
+   "weight": "breaks",
+   "older": true,
+   "how": "core-view.test.js and core-view2.test.js in both folders: after two strokes held.body is 0.0535 m off the file in both; after a stroke with detail 0.015 the Mesh way has 1896 faces against 3928 in the file (3920 in before), and in check drawing what is picked throws 'Cannot read properties of undefined (reading length)'. It is worse than told: doubt-core-back.test.js goes sculpt, stroke, Mesh, Sculpt again. The surface in the hand is then 0.032 m off the file, and after one more stroke view and file are 0.027 m apart, or 10275 against 9567 numbers with detail. Before does the same.",
+   "cause": "view/held.js kept() renews only the key, so ready() believes all is there and held.body stays the body before the strokes. meshing.js renew() takes held.body, and leaving the Mesh way calls held.unmove(), which writes the points of that old body into held.state. The code of kept() and unmove() is the same in before."
+  }
+ },
+ {
+  "number": 4,
+  "title": "Stamping a picture of one grey, such as a white square for a plate, says that the mesh is too coarse, or nothing at all",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/brush.js (missed), dash/extensions/model/geo/picture.js (rimOf)",
+  "steps": "node --no-warnings core-plain.mjs check: ball of 40000 faces, stamp radius 0.1 with a picture that is all white, all grey, white with a black dot, and all white with ground 0. By hand: core-white.test.js.",
+  "seen": "All white and all grey: 'the mesh is too coarse for a radius of 0.1 m: not one point of it lies under the brush, as its edges are some 0.00911 m long. remesh makes it finer, or detail under the brush alone'. That is not true: there are some ten edges within the radius. The ground is taken from the rim of the picture, so all of it is ground. With ground 0 it goes out by 0.01 m. In the view the press does nothing and nothing is said.",
+  "wanted": "The error says that the picture is all of one grey, which counts as its ground, and that ground: 0 has it go out. The page says so too.",
+  "confirmed": {
+   "index": 4,
+   "real": true,
+   "weight": "hinders",
+   "older": false,
+   "how": "core-plain.mjs check: all white and all grey both give 'the mesh is too coarse for a radius of 0.1 m ... edges are some 0.00911 m long', which is untrue; white with a black dot and white with ground 0 both go out by 0.0100 m. By hand (core-white.test.js) the white square writes no stroke, and there is no toast and no word in the pane, while a dome works. Stamps are new in this work.",
+   "cause": "geo/picture.js rimOf() takes the ground from the rim, so a picture of one grey is ground all over and moves nothing. The list of the stroke is empty, and geo/brush.js missed() takes every empty list without a missed place for a mesh that is too coarse. In the view, Stroke.end() in view/sculpting.js undoes a stroke with an empty list without a word."
+  }
+ },
+ {
+  "number": 5,
+  "title": "keep takes seconds where a body has a few tiny faces and keep is about two edges long",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/large.js (coarser: FIRST .45; cooled: rounds by the largest heat)",
+  "steps": "node --no-warnings core-keep.mjs check: box of 1 m whose edges are rounded by 0.1 mm or 0.5 mm, made finer to 0.02 m or 0.01 m, then formOf with keep just above and just at two edges.",
+  "seen": "Rounded by 0.1 mm, 16854 points: keep 0.05 takes 12 ms, keep 0.04 takes 4211 ms. 63654 points: keep 0.02 takes 6665 ms. No points are put together there, so there are 3 * sqrt(largest heat) rounds over all of them, up to 134000. The page lands just there: its least keep is state.edge * 2 (sculpting.js, keep), and it is reckoned on the page's own thread, anew after each stroke.",
+  "wanted": "A limit for the rounds, or tiny faces put together also when the others are not, so that it stays at some ten milliseconds.",
+  "confirmed": {
+   "index": 5,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "core-keep.mjs check: rounding of 0.1 mm, 16854 points: keep 0.05 takes 15 ms, keep 0.04 3644 ms; 63654 points, keep 0.02: 5128 ms; rounding of 0.5 mm: 1767 ms. On usual bodies at 2 edges (doubt-core-keep.mjs, doubt-core-keep2.mjs) it is quick: boxes with bevels of 2 and 5 mm 230 to 280 ms, balls, a cylinder and a box 50 to 215 ms; the worst was a remeshed ball cut askew, 650 ms. So it needs faces of some 0.1 mm on a body of 1 m, which is why I weigh it lower.",
+   "cause": "geo/large.js: coarser() puts nothing together when the mean edge is above FIRST (0.45) of the size, that is where keep is below about 2.2 edges. cooled() then does 3 * sqrt(largest heat) rounds over all points, and a single tiny edge sets that heat. The page's least keep is state.edge * 2 (view/sculpting.js), just there."
+  }
+ },
+ {
+  "number": 6,
+  "title": "The worker keeps 24 pictures whatever their size: nearly 1 GB",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/make.js (PICTURES = 24, pictures())",
+  "steps": "node --no-warnings --expose-gc core-pictures.mjs: 24 orders, each with one stamp of another picture of 2048 x 2048 without clear parts.",
+  "seen": "Arrays kept: 46 MB after 1 picture, 241 after 6, 475 after 12, 946 MB after 24 (each picture with its relief). It comes on top of ROOM for bodies (400 MB) and for surfaces (400 MB). HIGHPOLY.md asks that what is kept goes by room, not by number.",
+  "wanted": "A limit in bytes that counts the reliefs too.",
+  "confirmed": {
+   "index": 6,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "core-pictures.mjs: arrays kept are 44 MB after 1 picture, 240 after 6, 475 after 12 and 945 MB after 24, with the process at 1.1 GB. It is memory only: I saw nothing fail or slow down from it, and it takes 24 different pictures of 2048 across in one session. HIGHPOLY.md does ask that what is kept goes by room and not by number.",
+   "cause": "geo/make.js: PICTURES = 24 and pictures() counts how many are kept, not their bytes, and the relief reckoned of each stays with it."
+  }
+ },
+ {
+  "number": 7,
+  "title": "Two parts that touch in one body, a brush with mirror and detail over the seam: the mesh grows to the limit",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/fit.js (images, pair) and geo/surface.js (twin)",
+  "steps": "node --no-warnings core-two.mjs check (and before): two remeshed boxes side by side in one body, strokes over the place where they touch, radius 0.3555, detail 0.0379.",
+  "seen": "flatten with mirror x y z: 1000008 faces after 21.5 s and an error; draw with mirror x was not done when I stopped it after about 68 s. Without a mirror 5117 faces in 0.1 s (measured in the version before). Not new: the version before ran into its limit of 250000 on the same strokes (8 to 45 s), but the limit is four times as high now, so it takes longer.",
+  "wanted": "Where two points lie in one place each has a twin of its own or none, and growth without end is noticed early.",
+  "confirmed": {
+   "index": 7,
+   "real": true,
+   "weight": "hinders",
+   "older": true,
+   "how": "core-two.mjs: check: flatten with mirror x y z 1000008 faces, 21.8 s and an error; draw with mirror x was not done when I stopped it after some 50 s. Before: the same strokes also run into its limit with an error (250008 faces 13.9 s, 250002 in 20.2 s, 250006 in 8.0 s); without a mirror 5117 faces in 79 ms. So the fault is older and only takes longer now. It needs two parts whose points lie in one place. The remedy for fault 0 does not mend it (tried in a copy).",
+   "cause": "By reading, not proven by a change: surface.js twin() takes the first point that lies at the mirrored place, so where two points share a place the twins are not one to one, and fit.js images()/pair() then set new points across from the wrong edge. Nothing in fit.js stops a mesh that does not get finer from pass to pass before the limit of faces."
+  }
+ },
+ {
+  "number": 8,
+  "title": "The form of a remeshed round body jumps at 250000 faces",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/remesh.js (FINE, rounded)",
+  "steps": "node --no-warnings core-form.mjs check 20000 245000 260000",
+  "seen": "Box with subdivide 1 (volume 0.4167): remesh to 245000 gives volume 0.5686 and is 1.0103 m wide, to 260000 it gives 0.5157 and 1.0001 m. With subdivide 2 (0.3501): 0.3837 against 0.3723. Whoever raises the number of faces past 250000 gets a body that is 3 to 9 % smaller, under strokes that were placed on the larger one.",
+  "wanted": "The same form on both sides of the limit, or a word about it in the guide. The new way is nearer to the cage.",
+  "confirmed": {
+   "index": 8,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "core-form.mjs: box with subdivide 1: remesh 245000 gives volume 0.5686 and 1.0103 m wide, 260000 gives 0.5157 and 1.0001 m; subdivide 2: 0.3837 against 0.3723. On other bodies (doubt-core-form.mjs) the jump is under 1 %: sphere 0.5254 / 0.5237, torus 0.1144 / 0.1137, cylinder 0.7865 / 0.7855, box with subdivide 3 0.3413 / 0.3387. Below the limit the numbers are those of before.",
+   "cause": "geo/remesh.js: from FINE (250000) on the body is first made round by rounded.js; below it roundAt() puffs it as it always did. The lower side is kept so on purpose (comment at FINE, and HIGHPOLY.md: no body that works today gets another mesh), so a word in the guide is the likelier remedy."
+  }
+ },
+ {
+  "number": 9,
+  "title": "After a mirrored stamp near an edge of a plain box the drawn mesh is not the body until the worker is done",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/view/live.js (done: round(stroke.list)) with geo/brush.js finish/alike",
+  "steps": "node --no-warnings core-live.mjs check 274 274 60000 (also seeds 26, 33, 76). By itself: core-twin.mjs, line 'at the edge, box'.",
+  "seen": "Corners are drawn up to 1.6 cm beside their place on a box of 1 m, some with normals turned round (cosine -0.97): alike() moves points across the middle that are not in stroke.list (8 to 16 in core-twin.mjs), and the drawn mesh is not told of them.",
+  "wanted": "done() also looks round the twins of the points in the list, as finish does for strokes with keep (across).",
+  "confirmed": {
+   "index": 9,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "core-live.mjs check, seeds 274, 26, 33, 76: corners drawn up to 1.6, 1.0, 1.2 and 1.3 cm off the body, some normals turned round (cosine down to -0.97). core-twin.mjs: on the plain box finish moves 8 and 16 points that no print touched. The state of the body itself is right; by the code of held.js the drawn mesh gives way to the builder's once that is ready. Before has no stamp, so these cases cannot be run there.",
+   "cause": "view/live.js done() follows only round(stroke.list), but alike() in finish() also moves points across the middle that are not in that list. Proven in a copy: with the points that alike() moved looked round too, all four seeds come out right."
+  }
+ },
+ {
+  "number": 10,
+  "title": "The light version of a body of very many loose pieces fails with 'Maximum call stack size exceeded'",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/ops/light.js (withoutLoose: Math.max(...long.values()))",
+  "steps": "node --no-warnings core-pieces.mjs check 20000 150000 (leaves of one face each)",
+  "seen": "20000 pieces: 5000 faces in 4 s. 150000 pieces: 'lighter: Maximum call stack size exceeded'.",
+  "wanted": "The largest is found in a loop.",
+  "confirmed": {
+   "index": 10,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "core-pieces.mjs check: 20000 pieces give 5000 faces in 1.5 s; 150000 pieces give 'lighter: Maximum call stack size exceeded' after 0.26 s. Before has no lighter.",
+   "cause": "geo/ops/light.js withoutLoose(): Math.max(...long.values()) hands over one argument for each loose piece."
+  }
+ },
+ {
+  "number": 11,
+  "title": "The tree of triangles is wrong from 4194304 triangles on, and says nothing",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/tree.js (keys: 22 bits for the number of a triangle)",
+  "steps": "node --no-warnings --max-old-space-size=3000 core-tree.mjs",
+  "seen": "4000000 triangles: right. 4242000 triangles: 47696 are in no leaf, and 22 of 2000 places on the surface are said to be up to 10.9 away from it. One body does not get there (2 million triangles), but lighter puts all parts of a group in one body: three parts of a million quads are 6 million (that whole way not tried).",
+  "wanted": "More bits for the number, or an error that says that it is too many.",
+  "confirmed": {
+   "index": 11,
+   "real": true,
+   "weight": "small",
+   "older": true,
+   "how": "core-tree.mjs: 4000000 triangles are right; of 4242000, 47696 are in no leaf and 22 of 2000 places are said to be up to 10.9 away. I also tried the whole way that the list left open (doubt-core-tree.mjs): three balls as a group, 4.43 and 5.99 million triangles, through lighter with how even. Both came out closed, with 9784 faces and points at most 0.8 and 1.0 mm off balls of 500 mm radius, so there it hardly shows. The other ways of lighter were not tried at that size.",
+   "cause": "geo/tree.js packs the number of a triangle into 22 bits of its sort key (* 4194304 + t, then % 4194304). Those lines are the same in before; what is new is that lighter and the higher limit of faces can bring so many triangles into one tree."
+  }
+ },
+ {
+  "number": 12,
+  "title": "With points in one place a mirrored stroke gives another body when the surface is not at hand any more",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/surface.js (Grid.within: the first of two that are as near)",
+  "steps": "ODD=1 node --no-warnings core-fuzz4.mjs check 10 10 60000 (a body of 126292 points in which the same ball is twice; crease, flatten with through, crease, all with mirror x z)",
+  "seen": "The surface kept from the stroke before and one made anew of the same body give other points: 228 numbers, by up to 0.011 m. After follow() the points of a cell stand in another order than in a new grid. 2 of 285 strokes on such bodies; never on bodies without points in one place.",
+  "wanted": "Of two points that are as near the one with the lower number is taken.",
+  "confirmed": {
+   "index": 12,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "ODD=1 core-fuzz4.mjs check 10 10: 228 numbers differ, by up to 0.0109 m. The same three strokes alone (doubt-core-same.mjs): check differs in 228 numbers at the third stroke, before in none. It needs a body whose points lie in one place, here the same ball twice.",
+   "cause": "geo/surface.js: Grid.within() takes the first of two points that are as near. In a new grid that is the one with the lower number, but follow() puts moved points at the head of their cell, so the order, and with it the twin, is another one. The grid that follows is new in this work."
+  }
+ }
+]

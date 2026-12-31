@@ -1,0 +1,211 @@
+[
+ {
+  "number": 0,
+  "title": "flow with dense never ends when times is 2 or left out, which is the default and the tool's own example",
+  "weight": "breaks",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/ops/flow.js (make), geo/flow/fine.js:35, geo/flow/whole.js inTurn, doc/fields.js readAll",
+  "steps": "D=<old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs $D/ball.json /tmp/x.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Skin\",\"name\":\"T\",\"faces\":2300,\"mirror\":\"x\",\"dense\":[{\"at\":[0,0.155,0.08],\"radius\":0.055,\"times\":2}]}}]' --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model (ball.json is a sphere of 0.1 m with remesh edge 0.004). To see the stuck worker after 15 s: cd $D; node stuck.mjs <ext> 0 ball.json d-t2.json 15 inTurn. Same with d-tnone.json (times left out). d-t201.json (times 2.01) works. The tool light with flow.dense times 2 does the same.",
+  "seen": "With times 2.01 it is done in 1.4 s. With times 2, or without times, the worker computes until the limit: 240 s, then \"what is done to it takes too long: have it work on fewer faces\". It cost me two calls of four minutes on the goblin, and the advice leads nowhere. Cause as far as I followed it: readAll drops a value that equals the default, make does not put it back, Math.max(…, undefined) gives NaN, and inTurn's while (left.size) never finds a number to take out.",
+  "wanted": "times counts as 2 when it is not there. inTurn should stop with an error when its numbers are NaN, so that no input can hang the worker.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 1,
+  "title": "change with forms { smile: { value: 1 } } deletes the strokes of the smile without a word, and sculpt's own answer tells one to do it",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/edit.js, ai/sculpt.js",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs ball.json /tmp/x.png forms.json --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model (sculpt with form smile, then change with forms {smile:{value:1}}, then read)",
+  "seen": "sculpt answers: \"At rest there is none of it … give it a value under forms\". Doing so leaves forms {\"smile\":{\"value\":1,\"modifiers\":[]}}: the sculpted smile is gone. change says \"What you do not say stays\", and nothing warns. The folder before/ does the same, so it was there before this branch.",
+  "wanted": "A form that is named keeps what is not said of it, as the fields of an object do. Or change refuses it and says how the value is set.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 2,
+  "title": "The bake scrambles warts and other small things that stand out, because the reach it finds by itself is too short, and it says nothing",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/brush.js (onto, lines 328 to 337), ai/paint.js:402",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs ball.json rw.png r-wart.json --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model --file wart.png=textures/wart.png ; compare rw-2.png (light as it is) with rw-3.png (bake again with reach 0.008). On the goblin: shots/s011-look.png and s012-look.png before, s016-look.png and s017-look.png after reach 0.006.",
+  "seen": "The warts come out as a mosaic of flat patches in the normal map and as a dark hole in the colour. The answer reports success. reach left out is 1.3 times the furthest of about 600 sampled spots, which miss a wart that covers a thousandth of the skin. Places that find nothing are only told of above 2 %. The skill's table has no row for how this looks. The code is the same in before/.",
+  "wanted": "A reach that covers the furthest place of the sculpt, or a second look further out where nothing was found. The answer names the place wherever a patch had nothing before it, however small.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 3,
+  "title": "export for a program writes the 2048 bake as 1024 pictures and does not say so",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/out/textures.js:106",
+  "steps": "light with size 2048, then export {\"for\":\"godot\"} and look at the width of the files. In <old scratch folder>/highpoly/check/creature the calls are c27.json, c29.json, c30.json, c31.json with serve.mjs; the scene after them is scene19.json.",
+  "seen": "models/it/textures/goblin-colour.png is 2048 x 2048, textures/godot/goblin_albedo.png, _normal.png and _orm.png are 1024 x 1024, and the .glb was 3.0 MB. With size 2048 said again they are 2048 and the .glb 8.9 MB. The answer gives only KB. The line reads object.paint?.size ?? 1024 and does not look at baked.size.",
+  "wanted": "Left out, the size is that of the bake (baked.size). The answer says how many pixels wide each picture is.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 4,
+  "title": "light on a body inside a group that is already high and hidden puts the light version into that group: empty pictures, check says fine, export refuses",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/light.js, out/lightened.js",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs group.json rg.png r-group.json --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model (light on the group, remove the light body, light on the skin in the group)",
+  "seen": "The answer is a success, but all three parts of the picture are empty (rg-1.png). check: \"it is fine\". export for godot: \"it has nothing for a game yet, as Head high is high-poly: light makes the version for it\", which I had just done. I had to read the scene to find that the new body lay in the hidden high group; reparent mended it.",
+  "wanted": "The light body goes beside the outermost high group, or the call says that it cannot be seen there. check should tell of a light version that lies in a high or hidden group.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 5,
+  "title": "A stroke on the sculpt after its light version is made shows the light body in shreds, never the sculpt",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sculpt.js",
+  "steps": "Goblin: with serve.mjs on scene19.json in <old scratch folder>/highpoly/check/creature run c33.json; picture shots/s027-sculpt.png. That the hidden body is not shown can be seen small with r-wart.json on ball.json, picture rw-4.png.",
+  "seen": "light hides the sculpt. The picture of the next sculpt call shows the light body, whose mesh was made anew at once (4,680 to 4,548 triangles for a small grab at the chin) while the old pictures stay on it: patches of ear, brow and nose all over the head. The stroke cannot be judged until a new bake, which took 142 s.",
+  "wanted": "sculpt shows the body that it works on, hidden or not. A light body whose bake no longer fits its uv is shown plain, or keeps its old mesh until the next bake.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 6,
+  "title": "A painted sculpt costs one to two minutes after every change and on opening, even for a clay picture: longer than look may take",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/paint/coats.js, paint/ground.js, ai/look.js, forge-extension.json (look has no timeout, so 2 minutes)",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs scene9.json /tmp/o.png '[{\"tool\":\"look\",\"input\":{\"views\":[\"front\"],\"mode\":\"clay\"}}]' --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model --file skin.png=textures/skin.png --file wart.png=textures/wart.png --file folds.png=textures/folds.png ; the same with scene8.json, which is the sculpt without textures. By layer: t900.json with t-calls.json.",
+  "seen": "First clay look of the 900k goblin: 174 s with its textures (load 35 to 62), 46 s without (load 36 to 87). Another opening took 192 s, and a look after a change of the form 139 s, both at a load above 100. Three grabs in a form took 147 s, where such strokes took 13 s before the textures. On a 900k ball the first layer at 2048 costs 27 s and hollows 29 s. In the app look has 120 s, so I expect the first look at such a model to fail; I did not run it in the app.",
+  "wanted": "Pictures that show no paint (clay, mesh, wire, silhouette) do not wait for it. While one sculpts, the paint is made small or later. look has the same 300 s as sculpt.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 7,
+  "title": "flow with a line round the eye makes faces that are folded over, and the finished light body keeps one without a word",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow.js, geo/flow/settle.js, geo/flow/mend.js",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs scene4.json fold.png f-fold.json --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model ; look at fold-2.png. In the goblin: shots/s029-look.png and s030-look.png.",
+  "seen": "Beside the inner corner of the eye a face lies folded back over its neighbour. Neighbours turn by 158 to 177 degrees at 1,500, 3,000 and 4,000 faces, and none do without lines. It shows as a bright splinter in the baked skin. flow and light do not mention it. check said \"runs through itself\" for the 3,000 faces of the example, and nothing for the finished goblin, folded by 162 degrees.",
+  "wanted": "No face lies the other way round than the surface under it. Where the lines leave no room, flow says which line and where, as it does for lines too close together.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 8,
+  "title": "light with flow does not say how the lines came out, and flow asked about that body answers only \"Nothing changed\"",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/ai/light.js, ai/flow.js",
+  "steps": "light with flow and lines (c19.json in <old scratch folder>/highpoly/check/creature), then flow {\"object\":\"Goblin\"}",
+  "seen": "The answer has the number of triangles and the pictures, but nothing of lines, quads, irregular points or distance to the sculpt, which light without flow does tell. flow {\"object\":\"Goblin\"} says \"Nothing changed: it was so already.\" So one has to change something to hear how it is.",
+  "wanted": "light passes on what flow says. flow on a light mesh without any change reports how it is and shows it.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 9,
+  "title": "The picture of a form that is being sculpted shows nothing of it",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sculpt.js",
+  "steps": "sculpt {\"object\":\"Skin\",\"form\":\"smile\",\"strokes\":[…]} on any body; forms.json on ball.json in <old scratch folder>/highpoly/check/creature with look left on",
+  "seen": "\"At rest there is none of it, so the picture shows it not\". The smile was sculpted blind, and to see it I had to give it a value (which wiped it, see above) or make a clip. before/ gives the same answer.",
+  "wanted": "The picture has the form at 1, beside the body at rest.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 10,
+  "title": "A picture pressed in by displace or pattern comes out as a woven grid when the mesh is too coarse for it, without a word",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/ops/deform.js:434, geo/picture.js, ai/mesh.js",
+  "steps": "cd <old scratch folder>/highpoly/check/creature; node <old folder>/forge-high-poly-parts/.tools/shot.mjs t900.json weave.png r-weave.json --ext <old folder>/forge-high-poly-parts/check/dash/extensions/model --file skin.png=textures/skin.png ; look at weave-1.png",
+  "seen": "900k faces, a picture 26 mm wide with creases of about 1 mm: instead of skin there are right-angled steps along the rows of the mesh, with detail 0 and without. The field says \"as short as the picture needs\", but that length is held back by the size of the body, and the answer only says \"Done\". I found by trial that 50 mm wide works. The same happens to prints of small warts.",
+  "wanted": "The answer says that the edges are 0.4 mm and the picture needs so many, and from which size on it would show.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 11,
+  "title": "At the limit of a million faces the messages do not say what to do",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/ops/deform.js (fine), ai/sculpt.js:216",
+  "steps": "Goblin at 900k faces: displace with file and no detail (c12.json, first call, in <old scratch folder>/highpoly/check/creature). A ball of 994,030 faces: stamp with radius 0.01 and no detail (m.scene.json with m-calls.json, --file wart.png=textures/wart.png).",
+  "seen": "\"edges of that length make more than 1000000 faces of it: take longer ones\", though nobody had said a length and it is not named. \"a detail of 0.00026 m makes more than 1000000 faces of it: say a larger one\", though the edges are already 0.4 mm long and detail 0, which leaves the mesh, is what works.",
+  "wanted": "Both name the field detail, the length they tried, how long the edges are now, and that detail 0 leaves the mesh. The skill game says to leave room below the million for stamps.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 12,
+  "title": "A change that ran out of time fails at once when it is asked for again",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/bench.js, geo/build.js",
+  "steps": "Run a flow that takes 240 s (first fault) twice in the same page: f-lip1dense.json with serve.mjs on scene4.json in <old scratch folder>/highpoly/check/creature",
+  "seen": "The second call answers after 7 ms with the same \"takes too long\". On a busy computer a change that would go through a minute later stays refused until the page is opened anew.",
+  "wanted": "A failure by time is not kept: the next call tries again.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 13,
+  "title": "A long session with a 900k sculpt holds 4.4 GB in one tab",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/paint/coats.js, geo/bench.js",
+  "steps": "In <old scratch folder>/highpoly/check/creature: node serve.mjs <ext> 42917 scene9.json, then with ask.sh files.json, c15.json, c19.json, c24.json, c27.json, c29.json, c30.json, c31.json, c33.json, and last m.json, which measures with performance.measureUserAgentSpecificMemory",
+  "seen": "4,436 MB after about 50 minutes: 1,053 in the page and 270, 2,217, 774 and 114 in four workers. Before textures and the light version it was 1,397 MB. The process was at 4.37 GB once. Nothing crashed. Measured once. HIGHPOLY.md wants a million faces well below about 4 GB.",
+  "wanted": "What the painting workers keep of a body goes by room as well, and is let go of when the body changes.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 14,
+  "title": "The skill game has the eyes baked into one skin with the head, which looks bad for a face, and does not say to keep them apart",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/skills/game/SKILL.md, ai/words.js (flow)",
+  "steps": "Follow the skill: eyes as a body of their own in the high group, light on the group with a ring round each eye (c19.json in <old scratch folder>/highpoly/check/creature); shots/s014-look.png and s015-look.png. Then the skin alone with light eyes of their own: shots/s020-look.png.",
+  "seen": "Skin colour with ragged edges on the eyeball, dark gaps at the corners, and eyes that cannot turn. With the skin alone the flow guide's { round: the eye } fails, as the lids are open: \"the surface ends before, or folds there\". What worked was a closed path from probe with as: edges along the lid rim, and two balls as eyes; I found that by trial.",
+  "wanted": "A recipe for a head that speaks: skin and eyes apart, the rim of the lid as a closed path from probe, two rings round the mouth, the smile, and light eyes.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 15,
+  "title": "look with flat refuses a body with baked pictures: \"has no texture of its own\"",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sight.js:191",
+  "steps": "r-wart.json on ball.json in <old scratch folder>/highpoly/check/creature, the call look {\"objects\":[\"Low\"],\"only\":true,\"flat\":true}",
+  "seen": "\"Low has no texture of its own: nothing on it has layers\", right after light had put three pictures on it. The baked normal map cannot be looked at as it lies on the square.",
+  "wanted": "flat shows the pictures that a body wears, with the borders of its pieces.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 16,
+  "title": "light with flow makes more triangles than \"at most\", and check does not find it over budget",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/out/lightened.js, doc/check.js (isOver)",
+  "steps": "c19.json, then check, in <old scratch folder>/highpoly/check/creature",
+  "seen": "triangles 5000 gave 5,052 with budget 5000; later 4,680 with budget 4600. The field says \"how many triangles the light one has at most, which is its budget too\", the guide \"the check says when it has more\". check said nothing.",
+  "wanted": "Stay below the number, or say \"about\" for flow, and tell in the answer when it is above.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 17,
+  "title": "The baked occlusion has hard steps where two pieces of the uv meet, and blocky patches",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/brush.js (reckoned, sparsely)",
+  "steps": "<old scratch folder>/highpoly/check/creature/shots/s012-look.png and s016-look.png, middle part, and s032-look.png, left part: look with map occlusion on the light goblin",
+  "seen": "A straight border between a grey and a white area on an even cheek, along the seam of two pieces, and angular patches by the ear and brow. In the finished picture it hardly shows.",
+  "wanted": "The shade is evened out over the body and not within each piece, so that both sides of a seam have the same.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 18,
+  "title": "The remesh to 900k leaves saw teeth on cut rims and shows the facets of the coarser mesh, and the skill does not say to smooth after it",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/skills/game/SKILL.md, skills/form/SKILL.md",
+  "steps": "In <old scratch folder>/highpoly/check/creature: shot.mjs on scene4.json with mesh {\"object\":\"Skin\",\"ops\":[{\"kind\":\"remesh\",\"faces\":900000,\"sharp\":false}]}, then look at [0,0.155,0.07], wide 0.15, mode clay",
+  "seen": "The rims of the lids are ragged like a saw, and small facets show at the corners of the mouth. A smooth of size 0.0011, three edges wide, mended both. The game skill says only \"remesh it finely\".",
+  "wanted": "Step 2 of the game skill names the smooth of about three edges after the fine remesh, as the form skill does for the first one.",
+  "confirmed": "nobody saw it again yet"
+ }
+]

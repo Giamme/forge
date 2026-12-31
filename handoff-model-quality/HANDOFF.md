@@ -6,8 +6,75 @@ Written on 31 December 2026 for a cloud session that has none of the context. Re
 > none of its files go into a pull request. The user wants it gone once the job is done: when the quality pull request is merged,
 > delete the branch with `git push origin --delete temp/model-quality-handoff` and tell the user that it is gone.
 
-> **Status of this file: draft.** The first pull request (the high-poly step) is not open yet. The places marked **[FILL IN]** are
-> completed once it is. Begin only when they are filled in.
+## 0. Two jobs, in this order
+
+1. **Finish the first pull request (the high-poly step).** It is nearly done, and nobody works on it any more: everything is pushed, all helpers were stopped. See **Part A** below.
+2. **Then the quality work** in a second pull request: Part B, sections 1 to 11.
+
+The user said: "push everything and in the handoff tell it to finish what you were doing here". They were leaving, so expect that they answer late. Do what is clear without asking.
+
+# Part A: finish the high-poly pull request
+
+Everything new is built and joined on the branch `model-high-poly` (it holds `dev` as of 31 December, 8731bed62). What is left is mending faults, joining four branches, one full check, and opening the pull request.
+
+### A1. The branches
+
+| Branch | What is on it | Joins `model-high-poly`? |
+|---|---|---|
+| `model-high-poly` (ee376af5e) | All features, docs, site, changelog. 309 page tests passed at e973c94c4; since then the smoothing brush and the docs came in, and only the Go tests of extensions and `ext check` ran on it, both good | |
+| `model-high-poly-mend-files` | Faults of textures, pictures, broken files, export: ten commits, then one marked `wip` | cleanly |
+| `model-high-poly-mend-core` | Going between the ways to work after sculpting, pictures above 2 MB, the counts in the pane | cleanly |
+| `model-high-poly-mend-agent` | Long thin things can be baked, bolts and warts come through a bake, light versions keep to their number: three commits, then one marked `wip` | cleanly |
+| `model-high-poly-polish` | Stamps and brushes after a trial by a stranger: eight commits, then one marked `wip` | clashes in `geo/brush.js` and `geo/riding.js`, with the new smoothing brush. Keep both: notes in `notes/reports/smoothing-brush.md` |
+
+The commits marked `wip` were saved in the middle of a fault, untested. Read each first; go on with it or take it back.
+Join in the order of the table and run the tests of A4 after each. `skills/forge-model/references/*.md` is generated: on a clash take either side and make it anew.
+
+### A2. The faults
+
+`faults/*.json` has all of them, with the steps to see each and, where somebody confirmed it, the cause. All 51 that were looked at a second time were real.
+
+| List | Faults | State |
+|---|---|---|
+| `prop.json` (an agent made a crate and a sword) | 15 confirmed | mend-files has 3, 5, 10, 11, 12. mend-agent has 0, 2, 9, 13. Open: 4, 8, 14 (4 and 8 may be in its `wip`), and the stamps 1, 6, 7 |
+| `agent.json` (tools and files) | 23 confirmed | mend-files has 5, 15, 19, 20, 21. Open, in part in the `wip` of mend-agent: 0, 1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18. Stamps: 4, 9. Number 22 needs nothing, since sculpting was never released |
+| `core.json` (geometry) | 13 confirmed | mend-core has 3. Open: 2, 6, 8, 10, 11, and the brushes 0, 1, 4, 5, 7, 9, 12 |
+| `stamps.json` (a stranger tried stamps and `keep`) | 19, from the trial | the eight commits of polish mend most, their messages say which. Go through the list and see |
+| `flow.json` (edge flow over many bodies) | 10, not confirmed yet | open |
+| `creature.json` (an agent made the goblin) | 19, not confirmed yet | 0 was mended when the drawing by hand was joined (`geo/ops/flow.js`). 2, 3, 4 and 15 are the same as faults in the lists above. The others are open |
+| `older.json` (what worked before) | 6, not confirmed yet | 0 is mended. The others are open |
+
+"Has" is told by the messages of the commits, not checked by anybody: see each one yourself before you call it done.
+**All that "breaks" has to be mended before the pull request opens, and what "hinders" as well where it can be done.** What is left small is named in the pull request.
+Mend causes and not signs, and add a test that fails without the mending.
+
+### A3. Besides the lists
+
+- A test in `dash/web/src/extensions` that fails when `forge-extension.json` uses a word that the app does not take. `anyOf` was there, every page test passed, and **the app refused to load Model at all**. Only the Go tests see it today.
+- `dash/web/e2e/model.mjs` does not know the new parts yet: a stamp, `keep`, `light`, the edge flow by hand, in the real app.
+- Docs and site: `notes/reports/docs-and-site.md` says at its end what has to be done again now that the edge flow by hand is in (its buttons are in no picture and hardly in the docs).
+- The changelog: the tool that writes it is not in the repository; look at the fragments in `.changelog/unreleased/` and at `skipped.txt` there. Commits that mend what was never released are written into `skipped.txt` and get no fragment.
+
+### A4. The full check before it opens
+
+```bash
+cd dash/web && npx tsc --noEmit && for f in src/extensions/model-*.test.js; do npx vitest run "$f" --maxWorkers=2 || echo "FAILED $f"; done
+cd dash && npx --prefix web eslint --max-warnings 0 -c web/eslint.extensions.config.js extensions/model
+cd dash && go run . ext check extensions/model && go test ./internal/extensions ./internal/cli -run Ext
+cd dash && make build && node web/e2e/model.mjs          # the real app
+node dash/web/e2e/million.mjs                             # a million faces; its times count only with a graphics card
+```
+
+Then have fresh eyes try the whole once more, as an agent with only the skills and as a person in the page. The last three trials each found faults that no test had.
+
+### A5. Open it
+
+One pull request from `model-high-poly` into `dev`; the user merges it, never you. Say in plain English what is new, how it was proved, and what was not tried
+(Firefox; today's Safari, only an older WebKit was; a real pen; Godot, Unity and Unreal themselves). `dash/web/e2e/million.mjs` has the numbers for a million faces.
+End its text with the line that your own instructions ask for. Watch the checks on GitHub and mend what fails.
+When it is merged, the branches `model-high-poly*` can go: ask the user first.
+
+# Part B: the quality work
 
 ## 1. The job in short
 
@@ -15,7 +82,7 @@ forge has a dashboard app with an extension called **Model** (`dash/extensions/m
 above all for AI agents, who work in it by tools. The user wants it to be "the number one spot for any agent to make models and edit
 them".
 
-Agents can now go the whole way of a game asset with it: rough form, high-poly sculpt, light version, bake, texture, export. The user
+With the first pull request agents can go the whole way of a game asset with it: rough form, high-poly sculpt, light version, bake, texture, export. The user
 looked at what agents made and said it is "not super bad but still not our goal". They sent three pictures of what an agent **using
 this extension** should be able to achieve. **Your job is to close that gap**, in one pull request into `dev`.
 
@@ -81,7 +148,7 @@ are in `notes/study-*.md`, written as they went, so expect shorthand.
 become one mesh and one reduction, in which small parts go first. The more detail the sculpt has, the worse its light version. The
 way out that was planned: **build the light version anew** out of the same parts with few steps and without what is fine, instead of
 reducing the finished mesh; and give each small part a light form of its own, or let it go into the bumps as a whole.
-Bakes of single small parts were mended in the first pull request **[FILL IN: what exactly, and what is left]**.
+Bakes of what stands out (bolts, warts) are mended on `model-high-poly-mend-agent`, see Part A.
 
 ### Finding 3: the surface is soft because of its masks more than of its pixels
 
@@ -105,7 +172,7 @@ Take them as sketches.
 ### Living things: hardly studied
 
 The two studies of the goblin were stopped before they found anything. What agents reach today: `evidence/goblin-1-clay.png` and
-`goblin-2-textured.png`, about 900,000 faces. What an agent met on the way is in `notes/trial-goblin.md`.
+`goblin-2-textured.png`, about 900,000 faces. What an agent met on the way is in `notes/check-creature.md`.
 
 ## 5. What I would build, in this order
 
@@ -136,7 +203,7 @@ most of it, the rest gets smaller.
 
 ## 7. The first pull request, on which this stands
 
-**[FILL IN: number, link, whether it is merged, last commit. Which faults are known and were left.]**
+See Part A. Begin the quality work from `dev` once it is merged; if the user is away, begin from `model-high-poly` when it is finished, and say so in the pull request.
 
 What it brings, in the words of the file format (all of it told in `dash/extensions/model/skills/forge-model/references/format.md`):
 
@@ -195,7 +262,7 @@ has its targets from a Mac with a graphics card, and `FORGE_DASH_MILLION_SLACK` 
 
 - **`bevel` over a whole body fails as a whole** when one edge is too short, and the body is then shown without it. Order that works: inset, extrude, bevel of the panel, large outer bevels, boolean, then bevel of what is new.
 - **Sculpting a body with few large faces** can bend it far away from the stroke. Put `finer` before the sculpt.
-- **A missing picture that a stamp needs** gives an empty view without a word; only `check` tells. **[FILL IN: still so?]**
+- **A missing picture that a stamp needs** gives an empty view without a word; only `check` tells. A mending for it is on `model-high-poly-polish`.
 - `look` takes the names of views, or one free angle, not several free angles in one call.
 - Pictures from several objects at once hide what is wrong: look at each kind of part from near.
 - Too many browsers at a time bring a computer down: with ten helpers at work this Mac ran out of memory. Three at a time went well.
@@ -205,9 +272,10 @@ has its targets from a Mac with a graphics card, and `FORGE_DASH_MILLION_SLACK` 
 
 | Folder | What it is |
 |---|---|
+| `faults/` | All faults of the first pull request that were found, for Part A |
 | `references/` | The user's three pictures: the goal |
 | `evidence/` | What was reached so far, numbered in the order of the findings |
-| `notes/` | The studies, two trials by agents, and the rules that the extension was built to |
+| `notes/` | The studies, trials by agents, reports of the builders (`notes/reports/`), and the rules that the extension was built to |
 | `prototypes/` | Two unfinished patches (picture, surface), the script that wrote the better crate, and the measuring of detail |
 | `scenes/` | The crates as models, to open and look at |
 | `tools/shot.mjs` | Runs the extension's tools in a real browser and saves the pictures |

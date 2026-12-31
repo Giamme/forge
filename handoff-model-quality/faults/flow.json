@@ -1,0 +1,112 @@
+[
+ {
+  "number": 0,
+  "title": "Thin tapering limbs come out crumpled and inside out, with a number of faces far from what was asked",
+  "weight": "breaks",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow/grid.js, geo/flow/crowded.js (tubesOn)",
+  "steps": "In <old scratch folder>/highpoly/check/flow: node tubes.mjs and node tubepic.mjs (horn.png). By the tool: node shot2.mjs horn.json out.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Horn\",\"faces\":120}}]' --ext <check>/dash/extensions/model. Whole creature: node pic.mjs spider 100000 1500 out.png '{}' '[{\"turn\":30,\"lift\":35}]' (spider100k.png). Hair: node pic.mjs hair 20000 3000 out.png",
+  "seen": "One horn (tube of radius 0.02 to 0.002 m): 80 asked gives 195 faces, 47 folded; 120 asked gives 403 faces, 124 folded in Node, and in Chrome 140 faces with 66.8 mm missing at its end; 300 still has 6 folds; 500 is good. A clean spider sculpt of 100,000 faces at 1,500: several of its 8 legs are crumpled ribbons, 66 folds (46 with mirror x); at 3,000 it is good. 24 locks at 3,000: 60 folds. The tool still says that all faces have four corners. Only the check says that the surface runs through itself, and it advises remesh, which would take the edge flow away. The tool light makes the same horn with 240 triangles at 1.43 mm.",
+  "wanted": "Rings of four faces along such a limb, longer where there are few, or a plain refusal that says how many faces the form needs. The answer should tell of faces that look against the sculpt.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 1,
+  "title": "With mirror, bad triangles of the sculpt on its middle give a broken mesh, or work that does not end within 240 s",
+  "weight": "breaks",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow.js (half), geo/flow/grid.js (Gathered.put, both)",
+  "steps": "In the same folder: node pic.mjs sword 20000 2500 out.png '{\"mirror\":\"x\"}' ; the same with 3000 ; node shot2.mjs sword.json out.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Sculpt\",\"faces\":3000,\"mirror\":\"x\",\"look\":false}}]' --ext <check>/dash/extensions/model ; node run.mjs cup 8000 1000,2000,3000,4000 '{\"mirror\":\"z\"}'",
+  "seen": "Sword (blade, guard and grip joined, remesh to 20,000): at 2,500 faces 2 edges with more than two faces, 4 wrong windings, 2 pieces instead of 1, 55 folds. At 3,000 the tool answered after 240.6 s: \"what is done to it takes too long: have it work on fewer faces\", though the same sword from 15,000, 30,000 or 50,000 faces takes 2 to 6 s. In the profile about 80 % of the time was in put and both of grid.js. Cup from 8,000 faces, mirror z: at each of six numbers of faces a loose piece of tiny faces at the lip; without mirror it is one piece. A spider sculpt of 5,000 faces with mirror x did not end in 250 s either. The sword sculpt has a turned-over sliver just on x 0; that this is the cause is my reading, not proven.",
+  "wanted": "The half is cleaned of islands and slivers on its middle before it is worked on, so that it stays one closed piece. A limit on the work with a message that names the mirror or the rough place, not the number of faces.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 2,
+  "title": "At few faces, frames of bars get webs across their gaps and thin shells lose their rim",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow/grid.js, geo/flow/read.js",
+  "steps": "In the same folder: node pic.mjs chair 20000 200 out.png ; node pic.mjs wheel 20000 200 out.png ; node pic.mjs bowl 20000 200 out.png (chair200.png, wheel200.png, bowl200.png). More faces: node run.mjs chair 20000 300,500,800",
+  "seen": "Chair at 200: faces stretch from leg to leg under the seat and close the gap in the back, 14 folds, 30 bent-in faces, 10 triangles. At 300 and 500 it still has 5 to 6 folds; from 800 on it is good but for small steps. Wheel at 200: 279 faces, spokes inside out; at 400 good. Bowl with a 2 mm wall at 200: a torn zigzag rim, the tool says up to 36 mm off on a bowl 80 mm high; at 400 good.",
+  "wanted": "Either a sound mesh with more faces than asked and a word about it, or an error that says about how many faces this form needs.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 3,
+  "title": "The distance that the tool tells of is measured one way only, so faces that span a gap are not seen",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow/measure.js (awayFrom)",
+  "steps": "In the same folder: node away.mjs. By the tool: node shot2.mjs chair.json out.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Sculpt\",\"faces\":200}}]' --ext <check>/dash/extensions/model",
+  "seen": "Chair at 200: the tool says the sculpt lies 41.2 mm from it at most. Measured from the light mesh to the sculpt it is 138.4 mm, in the middle of the web under the seat. Wheel at 200: 27.6 against 60.5 mm. awayFrom asks only from the sculpt to the light mesh.",
+  "wanted": "Both ways, with the larger one and its place in the answer.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 4,
+  "title": "The tool reports broken lines, and rings that are none, as if they had been followed",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow/lines.js (round), dash/extensions/model/ai/flow.js (flowSay)",
+  "steps": "In the same folder: node shot2.mjs mask.json out.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Sculpt\",\"faces\":1500,\"mirror\":\"x\",\"lines\":[{\"round\":[0.042,0.02,0.11],\"radius\":0.03,\"rings\":1}]}}]' --ext <check>/dash/extensions/model (picture mask.png). For a path near the lip of a hole: node lined.mjs helmet 20000 1500 (helmetl.png)",
+  "seen": "Mask with cut-out eyes, place in the middle of an eye: the line is an arc from the lip of the eye to the middle of the face. The answer is \"1 ring about a place, 20 edges\". Without the mirror it is an error that the surface ends or folds there. Helmet: a path round the eye slot comes out in separate bits (24 edges, 6 loose ends, up to 1.5 edges off); the tool says only \"a path, 26 edges\".",
+  "wanted": "The answer says when a line has gaps, does not close, or how far it lies from what was drawn. round about a hole goes round the hole, or says that there is no surface at that place.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 5,
+  "title": "A light mesh over a group changes silently when a part of the group gets a light mesh of its own",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/geo/build.js (bodyAlone)",
+  "steps": "In the same folder: node shot2.mjs placed.json out.png calls4.json --ext <check>/dash/extensions/model. It lays \"Rig low\" over the group Rig, then a light mesh of 60 faces over its part Limb, then changes Rig low.",
+  "seen": "First \"495 faces … for the 73344 triangles of Rig\". After flow over Limb, which hides Limb and shows Limb light, Rig low is made \"for the 840 triangles of Rig\", so from the 70-face light mesh and not from the sculpt. The call that caused it says nothing of Rig low. bodyAlone leaves out what is hidden.",
+  "wanted": "A light mesh over a group is made of the high-poly parts in it, whichever of the two is shown, or the call that changes it says so.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 6,
+  "title": "The same file gives another light mesh in another browser engine",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow.js and geo/flow/*",
+  "steps": "In the same folder: node eng/dump.mjs, then node eng/go.mjs, and in eng: /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m go.mjs ; compare the lines. Chrome against Node: node horn.mjs and the horn call of the first fault.",
+  "seen": "From bit-equal sculpts, Node and Safari's engine (jsc) give: chair 300 asked: 294 and 319 faces; wolf 300: 311 and 309; gear 300: 288 and 293; cup 300: 523 and 524; head, chair, cup, knot and gear at 1,500 the same number but another list of faces. Horn at 120: 403 faces in Node, 140 in Chrome 159. After flow and unwrap the places on the picture differ by more than 0.01 for all of a torus, 13 % of a cup, 0 % of a head and a hand, so a picture baked in one browser may not fit in another. fewer and unwrap, which dev has already, also differ between the two engines. I used jsc, not Safari itself, and did not bake.",
+  "wanted": "The same mesh everywhere, as CONTRACT.md asks (the same file must always give the same body), or a light body that was baked on keeps its mesh in the file.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 7,
+  "title": "A path whose places are all the same gives a JavaScript error as its message",
+  "weight": "small",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow.js (drawnBy, distance of an empty line), geo/flow/lines.js (path)",
+  "steps": "Tool flow on any body with lines [{\"path\":[[0,0.1,0.1],[0,0.1,0.1]]}]; in the same folder it is the seventh call of calls1.json on head.json",
+  "seen": "\"Nothing was changed. Sculpt light: flow: Cannot read properties of undefined (reading '0')\"",
+  "wanted": "\"line 1: its places are one and the same\", as other wrong lines are told of.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 8,
+  "title": "dense at a place far off the body does nothing, and nobody says so",
+  "weight": "small",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow/fine.js, geo/flow.js",
+  "steps": "Tool flow on the head with dense [{\"at\":[3,3,3],\"radius\":0.02,\"times\":4}]; in the same folder it is the fifth call of calls1.json on head.json",
+  "seen": "The mesh is the same as before (1,478 faces, the same points without four edges), the entry stays in the scene, and the answer does not mention it. Lines with such a place are refused with a clear message.",
+  "wanted": "The same refusal as for lines, and a word when a dense place is smaller than a face and so changes nothing.",
+  "confirmed": "nobody saw it again yet"
+ },
+ {
+  "number": 9,
+  "title": "Open sheets where three faces share an edge are refused with a message that misleads",
+  "weight": "small",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/flow.js (meshOver, the skin round what is broken), geo/remesh.js",
+  "steps": "In the same folder: node shot2.mjs star.json out.png '[{\"tool\":\"flow\",\"input\":{\"object\":\"Card\",\"faces\":100}}]' --ext <check>/dash/extensions/model ; an open sheet wound both ways: node attack.mjs 'wound both'",
+  "seen": "\"it is open and has no inside: give it a wall, or a thickness\". Other open sheets work without a wall, so this is not what is wrong.",
+  "wanted": "A message that names the edge with three faces, or the faces wound the other way, and says split or outward.",
+  "confirmed": "nobody saw it again yet"
+ }
+]

@@ -45,3 +45,12 @@ Driver: node <old scratch folder>/check/creature/serve.mjs <ext> 42917 [scene] ;
 - FOLDS: flow with a line round the eye makes faces that are folded over (158-177 degrees between neighbours) beside the inner corner; no word from flow, light or check. In the final goblin at [0.0136,0.178,0.0864] (s029, s030); in Node on the 98k body at 1500, 3000, 4000 faces (flowtime3.mjs), none without lines.
 - (fold: with 3000 faces on scene4 the check does say "runs through itself at [0.013,0.176,0.087]"; for the final goblin, folded by 162 degrees, it said nothing. shot.mjs scene4.json x.png f-fold.json)
 - forms {smile:{value:1}} losing the strokes: the same in before/ (dev), so it was there before. shot.mjs ball.json x.png forms.json
+- texture costs on a 900k ball, size 2048 (load 20-57): first layer 27 s (laying flat), edges 4.7 s, hollows 29 s (100k ball: 6.0, 1.2, 2.6). Every stroke on a textured sculpt pays it anew.
+- first look (clay!) after opening scene9 (900k, painted): 174 s at load 35-62.
+- scene8 (same without textures), first clay look: 46 s at load 36-87. So 128 s of the 174 are the paint, which a clay picture does not show.
+- small cases made and seen: r-wart.json on ball.json (rw-2 default reach = scrambled, rw-3 reach .008 = right; also flat:true refused; stroke on hidden sculpt shows Low), r-group.json on group.json (rg-1 empty pictures).
+- 994,030 faces (ball): made+looked 14.7 s, stamp without detail refused, pattern+keep grab 6.2 s, fine. pattern file size 0.006 on 0.45 mm edges: no word that the mesh is too coarse for the picture (million-2).
+- bake's reach code (brush.js onto) is the same in before/.
+- displace file: the length "as short as the picture needs" is capped by the area without a word (deform.js pictured: max(leastFor, leastOn)): weave on 900k ball with and without detail 0 (weave-1.png, r-weave.json on t900.json).
+- My first four guide calls went by mistake to port 47811, which was the desk of "prop" (only reads of the guide; nothing changed there).
+- DONE; driver stopped, large files removed. Kept: scene4..20.json, r-*.json, f-*.json, d-*.json, stuck.mjs, serve.mjs, shots.

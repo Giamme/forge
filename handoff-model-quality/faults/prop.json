@@ -1,0 +1,272 @@
+[
+ {
+  "number": 0,
+  "title": "A sword, staff or any other long thin thing cannot be baked: `light` and `bake` always refuse it",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/ground.js:253 (isGood), message from out/textures.js:113",
+  "steps": "node .tools/shot.mjs '{\"objects\":[{\"name\":\"Blade high\",\"shape\":\"box\",\"size\":[0.05,0.8,0.008],\"bevel\":0.002,\"position\":[0,0.4,0]},{\"name\":\"Staff high\",\"shape\":\"cylinder\",\"radius\":0.015,\"height\":1.6,\"bevel\":0.004,\"position\":[0.5,0.8,0]}]}' t.png '[{\"tool\":\"light\",\"input\":{\"object\":\"Blade high\",\"triangles\":200}},{\"tool\":\"light\",\"input\":{\"object\":\"Staff high\",\"triangles\":300}}]' --ext check/dash/extensions/model. Longer version with unwrap, remesh and bake: check/prop/thin.json. My sword failed the same way: check/prop/sword-scene.json, light { object: 'Sword high', triangles: 2900, size: 2048 }.",
+  "seen": "'Blade cannot be laid flat, so no picture fits on it: remesh it first', and the same for the staff. With `bake: false` the body is made and has a proper layout of 3 pieces. Neither `unwrap` nor the advised `remesh` helps. By reading the code: isGood refuses a layout that fills less than 20 % of the square (once < LOOK * LOOK * 0.2), and a long thin body cannot fill more. I only got through by cutting the blade three times with `knife` and unwrapping with seams at the cuts. The rule and the message are in dev too, but now the main way of making a weapon runs into them.",
+  "wanted": "A layout without overlaps is accepted however little of the square it fills, or long pieces are cut or laid so that they fit. The message says what really helps.",
+  "confirmed": {
+   "index": 0,
+   "real": true,
+   "weight": "breaks",
+   "older": true,
+   "how": "Ran light on Blade high (0.05 x 0.8 x 0.008) and Staff high (r 0.015, h 1.6) in check: both refuse with 'cannot be laid flat ... remesh it first'. light with bake false gives a clean layout of 3 pieces; bake then still refuses, also after unwrap. In before, bake { from } onto a plain thin box and staff is refused with the same words, also after unwrap. 'Always' holds only for really long things: boxes 0.05 x 0.2, 0.3 and 0.4 m were baked, 0.05 x 0.8 m was not. how even and how soft do not help on the blade either ('thinner than ...').",
+   "cause": "paint/ground.js:253, isGood: a layout that covers less than 20 % of the square is refused (once < LOOK*LOOK*0.2). Logged in a private copy: no overlap, nothing lost, 14.1 % covered for the blade and 6.0 % for the staff. With 0.01 in place of 0.2 both were baked without any other change. bakedOn (out/textures.js:113) then adds an unwrap that lays it the same way and gives the misleading advice to remesh."
+  }
+ },
+ {
+  "number": 1,
+  "title": "A long picture stamped on one side of a thin body also prints scrambled marks on the back and eats the edges",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/geo/unroll.js, geo/stamp.js",
+  "steps": "node .tools/shot.mjs '{\"objects\":[{\"name\":\"Plate\",\"shape\":\"box\",\"size\":[0.05,0.6,0.008],\"position\":[0,0.3,0]}]}' r1.png check/prop/r1.json --file check/prop/runes.png=textures/runes.png --ext check/dash/extensions/model (remesh 0.002, then one stamp of a 2048 x 192 strip at [0,0.3,0.004], radius 0.17, turn 90, height -0.0007, no mirror; then a look from the front and from behind).",
+  "seen": "check/prop/r1-both.png: the front is right, the back is full of torn and folded pieces of the runes, and the narrow edges are wavy. The picture is only 32 mm wide on a plate of 50 mm, so it should not reach the edge at all. With `mirror: \"z\"`, for both sides of a blade, the two spoil each other (56-near.png). A mask { facing: 'front' } saves the back but not the edges, and with mirror both sides were scrambled again. Only a mask `box` as wide as the picture and two separate strokes gave a clean engraving. The answer says just 'one print'.",
+  "wanted": "The print stays where the picture lies: nothing beyond its narrow side, nothing on the other side of a thin body. An engraved blade with `mirror: \"z\"` works in one stroke.",
+  "confirmed": {
+   "index": 1,
+   "real": true,
+   "weight": "breaks",
+   "older": false,
+   "how": "Ran r1.json: the front is clean, the back is full of torn pieces of the runes and the narrow edges are wavy (doubt-prop/r1-1.png, r1-2.png). With mirror z both sides are scrambled (r1z-1.png, r1z-2.png). Even a small print (the logo, radius 0.02, in the middle of the plate) leaves a mark on the back (r1sq-1.png). The answer says only 'one print'.",
+   "cause": "Two causes, both in what is new. (a) geo/stamp.js lay() gives unrolled() a smoothing size of Math.max(...size) * 0.2, so of the LONGER half side: 34 mm for this strip on a plate 8 mm thick, and the smoothed form then has no sensible directions. With Math.min in a private copy the edges are clean and most of the back is too. (b) What remains: geo/unroll.js settle() averages the places of all neighbours that lie already. Where the peel meets itself on the back, +u and -u average to about 0, which is the middle of the picture. reach is a ball round the place, so it takes in the back of a thin body."
+  }
+ },
+ {
+  "number": 2,
+  "title": "`light` loses bolts that stand out further than the light body is off, and says that they are in its bumps",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/brush.js:328 (reach when left out), ai/light.js (the sentence)",
+  "steps": "node .tools/shot.mjs check/prop/case-scene.json r4.png check/prop/r4.json --ext check/dash/extensions/model: a bevelled case with two bolts that stand 15 mm out. Call 3 is light with triangles 300 (name C), call 5 the same with reach 0.02 (name D).",
+  "seen": "Answer: '2 loose parts no longer than a face of it are not in its form, only in its bumps'. The picture (r4-bolts.png, left) shows two dark smudges with a ring of specks and no bolt. With reach 0.02 (right) both bolts are there. My crate, whose bolts stand 9 mm out, had the same (25-nearlight.png, 26-normal.png). By reading: the reach left out is the distance from the light body to the nearest surface, which is the plate under the bolt, so the head of the bolt is never found.",
+  "wanted": "The reach left out covers the loose parts that were left out of the form. Otherwise the answer says that they are not in the bumps, and which reach would bring them in.",
+  "confirmed": {
+   "index": 2,
+   "real": true,
+   "weight": "breaks",
+   "older": false,
+   "how": "Ran r4.json: light with 300 triangles gives two dark smudges with specks and no bolt, while the answer says '2 loose parts ... only in its bumps'. With reach 0.02 both bolts are there (doubt-prop/m2.png). It happens where the light body lies close to the plate: at 100 triangles (soft, 20 mm off) the bolts are in, and in the skill's battery recipe (bolts 3 mm out) they are in as well. The bake of before loses the same bolts in the same way (m3.png), so the short reach is older. New are that light leaves loose parts out of the form, relies on that reach, and claims that they are in the bumps. The skill tells people to make bolts as bodies of their own.",
+   "cause": "paint/brush.js onto(), file unchanged: the reach left out is 1.3 times the largest distance from some 600 spots to the NEAREST surface, which is the plate or the foot of the bolt and never its head. out/lightened.js passes reach null although geo/ops/light.js withoutLoose knows which parts it left out, and formSay in ai/light.js states that they are in the bumps without looking."
+  }
+ },
+ {
+  "number": 3,
+  "title": "`texture` with a ready `base` and nothing else fails for most ready materials",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/fields.js:184, called by ai/paint.js texture",
+  "steps": "node .tools/shot.mjs '{\"objects\":[{\"name\":\"A\",\"shape\":\"box\",\"size\":[0.15,0.15,0.15],\"bevel\":0.02}]}' t.png '[{\"tool\":\"texture\",\"input\":{\"material\":\"Steel\",\"base\":\"scratched metal\",\"objects\":[\"A\"]}}]' --ext check/dash/extensions/model. 25 of them at once: check/prop/allmats.json.",
+  "seen": "'A: (layer.mask ?? []) is not iterable'. 15 of the 25 I tried fail, among them scratched metal, worn painted metal, rusty iron, hammered brass, worn leather, human skin, oak wood. With any `change` in the same call it works, and so do `material` and `shelf put`. These materials write a single mask as an object and not as a list. before/ fails in the same way for the two I tried there (scratched metal, verdigris brass).",
+  "wanted": "The call that the tool's own description recommends ('Begin from a ready one with base') works for every ready material.",
+  "confirmed": {
+   "index": 3,
+   "real": true,
+   "weight": "breaks",
+   "older": true,
+   "how": "Ran allmats.json in both folders: 16 of the 25 fail (the list says 15) with '(layer.mask ?? []) is not iterable', and exactly the same 16 fail in before. That it works together with a change I did not try separately, but worn painted metal with a change went through in the battery recipe, and verdigris brass with set and turn worked.",
+   "cause": "ai/paint.js:233 texture calls edit.made(scene, { base }) and puts the ready material into the scene as it is written in the ready ones (paint/ready.js), where a single mask is an object. paint/fields.js:184 coatedWith spreads layer.mask as a list. The reading that makes a list of it does not take place on this path."
+  }
+ },
+ {
+  "number": 4,
+  "title": "`export` for a program halves the pictures of a 2048 bake to 1024 without saying so",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/out/textures.js:106",
+  "steps": "node .tools/shot.mjs check/prop/case-scene.json r8.png check/prop/r8.json --ext check/dash/extensions/model: light with size 2048, then export { for: 'unreal' }, then the same with size 2048.",
+  "seen": "After light with size 2048 on the crate, T_Crate_BaseColor, _Normal and _ORM were 1024 x 1024, and so were the pictures in the .glb. The answer gives kilobytes but no pixels. The code takes object.paint.size or 1024 and not the size noted by the bake. The export tool's text does say '1024 when left out', but the skill, which tells you to take 2048 for sharp letters, does not mention it at step 8.",
+  "wanted": "Left out, the size is that of the bake. The answer says how many pixels each picture has.",
+  "confirmed": {
+   "index": 4,
+   "real": true,
+   "weight": "hinders",
+   "older": true,
+   "how": "light with size 2048, then export for unreal without size: the files are Normal 1024x1024 and ORM 1024x1024, the baked ones 2048x2048. With size 2048 the export has 2048. The answer gives kilobytes only. In before the same: bake with size 2048, then export for unreal gives a 1024x1024 normal picture. The manifest does say 'as the paint of each body says, or 1024, when left out', so it is documented, but the loss is silent.",
+   "cause": "out/textures.js:106 bakedOn: sizeFor(size ?? Math.min(most, object.paint?.size ?? 1024)). A baked body has no paint, and its baked.size, which this work now notes on the object, is not looked at."
+  }
+ },
+ {
+  "number": 5,
+  "title": "`look` on an exported .glb shows its bumps turned over in green, so a good export looks broken",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/in/files.js (lookOf and meshOf leave out the file's TANGENT)",
+  "steps": "check/prop/desk.mjs keeps a page open that also serves the files of the project: node desk.mjs 47811 <ext>, then putscene.sh sword-scene2.json sword, call.sh bake on Sword, export for unity, look at the light body and at models/sword/textures/unity/sword.glb, both { turn: 20, lift: 10, at: [0,0.4,0], wide: 0.2 }. Then take TANGENT out of the .glb and look again.",
+  "seen": "check/prop/glb-bumps-turned.png: left the light body, in the middle the exported file with a hard step across the blade and bright patches, right the same file without TANGENT, which looks like the first. So the export is right and the view of it is wrong. By reading: the loader turns the green round only for files without tangents, and Model then drops the tangents of those that have them. It should therefore concern any .glb with tangents. The same code is in dev.",
+  "wanted": "A .glb with tangents looks in Model as it does elsewhere, so that an agent can check what it exported.",
+  "confirmed": {
+   "index": 5,
+   "real": true,
+   "weight": "hinders",
+   "older": true,
+   "how": "Own small case: a box with a boss baked onto it, exported as .glb, that file and the same without TANGENT put into one model and looked at in the same place one by one (doubt-prop/m8.png). The exported file shows the boss and the edges lit from the other side; without TANGENT it looks like the light body. The picture of the bumps itself is the same in all three. before gives the same three pictures.",
+   "cause": "The GLTF loader in vendor/three.js turns normalScale.y only for a geometry without tangents. in/files.js keeps that material (look.three) but not the tangents of the mesh, so the shader reckons the tangents itself while the scale is not turned. One of the two ways of the bumps is therefore mirrored."
+  }
+ },
+ {
+  "number": 6,
+  "title": "A stamp on a panel made by inset, boolean and bevel comes out ragged, and a finer `detail` fails with 'more than 1000000 faces'",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/surface.js, geo/stamp.js; skills/form/SKILL.md, skills/game/SKILL.md",
+  "steps": "node .tools/shot.mjs check/prop/r7-scene.json r7.png check/prop/r7.json --file check/prop/logo.png=textures/logo.png --ext check/dash/extensions/model: the shell of the crate with ten usual mesh ops, then one stamp of 0.4 m with detail 0.002, with 0.0028, and without.",
+  "seen": "Without detail the walls of the letters are ragged (05-near.png, 06-top.png), since the long thin faces of the panel are cut into slivers (07-meshnear.png). With detail 0.002: 'makes more than 1000000 faces of it', although 0.0028 gives 121,558 faces and a print of that size needs about 60,000. The skill advises a remesh of 1 % of the size first, which is 1 cm here and would swallow the 3 mm bevels. What helped, and stands nowhere, is the op `finer` with 0.008 to 0.012 before the stroke (11-meshnear.png, 12-near.png).",
+  "wanted": "The brush evens out what lies under the print, so that detail costs what the area needs. The skill names `finer` for hard surfaces.",
+  "confirmed": {
+   "index": 6,
+   "real": true,
+   "weight": "hinders",
+   "older": false,
+   "how": "Ran r7.json: detail 0.002 fails with 'more than 1000000 faces', 0.0028 gives 121,558 faces, none gives 43,250 with ragged letters. After finer 0.01 the letters are clean, and detail 0.002 gives 303,464 faces (doubt-prop/m4.jpg). Not quite without a word: the check in the same answer says '17 % of the surface of Shell is long thin triangles: brushes leave marks there. remesh makes them even', but that advice costs the small bevels, and neither the form nor the game skill names the op finer. The runaway is older: in before a draw stroke of radius 0.28 with detail 0.002 on the same body fails with 'more than 250000 faces'. The ragged print is new.",
+   "cause": "geo/fit.js halves every edge that is too long, and on the slivers left by inset, boolean and bevel each cut makes new long edges. Logged in a private copy: the long edges grew from 4,258 to 345,316 in 7 passes, their median still 5.7 mm, until the limit was met. geo/stamp.js pressing() uses the same refitting without evening out what lies under the print first."
+  }
+ },
+ {
+  "number": 7,
+  "title": "A stamp of fine lines stays far too coarse without a word",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/stamp.js, ai/sculpt.js",
+  "steps": "putscene.sh s-something is not needed: create the sword from check/prop/s1.json, mesh Blade [{ kind: 'boolean', with: 'Fuller' }, { kind: 'remesh', edge: 0.0012 }], then sculpt Blade with one stamp of textures/runes.png at [0,0.41,0.0026], radius 0.17, turn 90, height -0.0007, mirror z.",
+  "seen": "'52260 faces (52260 before)': lines about 2 mm wide were pressed into edges of 1.2 mm and cannot be read (55-engrave.png, 56-near.png). For other brushes the tool says when the mesh is too coarse, but not here. With detail 0.0005 the lines are crisp, at 525,000 faces. The skill mentions a limit of about 20,000 triangles that a print adds by itself, but the answer does not say when it was reached.",
+  "wanted": "The answer says that the mesh is too coarse for this picture, and which `detail` would show it.",
+  "confirmed": {
+   "index": 7,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "Repeated on the sword's blade: 52,260 faces before and after, and no word about it; detail 0.0005 gives crisp lines with 535,323 faces. 'Cannot be read' is mostly the fault of index 1: with mirror z the two sides are scrambled, while the same stroke without mirror is soft but readable (doubt-prop/m5.jpg). The limit of about 20,000 triangles is meant and stands in the skill; that it was met is not said.",
+   "cause": "geo/stamp.js ALONE = 20,000 triangles for one print: for this strip that is an edge of 1.23 mm (logged), about what the blade had already, so nothing got finer. ai/sculpt.js coarsest() skips brushes with finer: true, so no note is ever made for a stamp."
+  }
+ },
+ {
+  "number": 8,
+  "title": "`loose` is named by the answer of `light` and by the skill, but `light` does not take it and ignores it silently",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/light.js, forge-extension.json (tool light), skills/game/SKILL.md",
+  "steps": "Last call of check/prop/r8.json: light { object: 'Case high', triangles: 300, size: 2048, loose: 0 }.",
+  "seen": "The answer is the same as without it, again ending in 'loose says from which length on'. The skill's table says 'more triangles, or loose: 0 so that they are form'. The field belongs to the modifier `lighter`, so it only works by mesh change [{ at: 1, set: { loose: 0 } }] on the light body. The manifest does not close the input of `light`, so by reading the app would let the field pass as well.",
+  "wanted": "`light` takes `loose`, or both texts say where it is set. A field the tool does not know is refused.",
+  "confirmed": {
+   "index": 8,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "Half of it holds. In shot.mjs light { loose: 0 } gives the same answer as without it. But that is the lab, which passes every field on: the app refuses it. I ran the app's own checkInput on the manifest (go test with an overlay, nothing written to the repository): 'there is no field loose (it takes bake, flow, for, how, look, model, name, object, occlusion, reach, size, triangles)'. So it is not ignored silently there. What remains: the answer of light ('loose says from which length on') and the skill's table ('or loose: 0') name a field that the tool does not have, and neither says that it is set on the modifier lighter.",
+   "cause": "ai/light.js formSay and skills/game/SKILL.md line 102 speak of the field of the modifier lighter (geo/ops/light.js) as if light took it; light's input in forge-extension.json has no loose."
+  }
+ },
+ {
+  "number": 9,
+  "title": "For a plain case with few triangles `light` picks a crumpled form 2 to 3 cm off, and `how: fewer` gives four times what was asked without a word",
+  "weight": "hinders",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/ops/light.js",
+  "steps": "node .tools/shot.mjs check/prop/case-scene.json r4.png check/prop/r4.json --ext check/dash/extensions/model (triangles 60 with how fewer, and 100 without how); triangles 60 without how: check/prop/r3.json.",
+  "seen": "A bevelled box of 0.4 m: at 60 triangles it takes `soft`, 27.2 mm off in the mean and 33 mm at most, dented and 7 mm into the ground (r3-1.png). At 100 it is 20.7 mm off (r4-2.png). With how fewer and 60 it has 244 triangles, although the field says 'at most'; the answer does not mention that it missed the number. The skill does say that a crate is better built by hand of 44 triangles, but the tool does not.",
+  "wanted": "Bevels are given up before the outline. When a number cannot be met, or the form is this far off, the answer says so and names what to do.",
+  "confirmed": {
+   "index": 9,
+   "real": true,
+   "weight": "hinders",
+   "older": false,
+   "how": "Measured on the case without how: at 60, 100, 150 and 200 triangles it takes soft and lies 27.2, 20.7, 16.2 and 9.1 mm off in the mean, reaching into the ground; from 250 on fewer, 0.2 mm off. how fewer with 60, 100, 200 and 240 gives 244 each time. Wrong in the list: the miss IS mentioned, as the check in the same answer says 'A has 244 triangles, more than its budget of 60: light with fewer triangles brings it there', only that this advice cannot work. The answer also gives the distance, but does not say that it is too much or what to do. The skill says that a crate is better built by hand.",
+   "cause": "geo/fewer.js, which is older, never draws two CORNER points together and keeps sharp lines, so a bevelled box stops early (348 faces for 60 asked, in before and check alike). geo/ops/light.js best() then drops the plain body as too heavy (more than 1.02 times what was asked) and takes the soft one however far off it is."
+  }
+ },
+ {
+  "number": 10,
+  "title": "The baked pictures of a light body cannot be looked at as they lie on the square",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sight.js:191",
+  "steps": "Fourth call of check/prop/r8.json: look { objects: ['Case light'], flat: true, map: ['normal'] } after light.",
+  "seen": "'Case light has no texture of its own: nothing on it has layers', although three pictures had just been baked onto it. The layout, the wasted room and the borders of a normal map are what one checks after a bake. I had to fetch the files by a script to see them.",
+  "wanted": "`flat` shows the baked pictures with the borders of their pieces.",
+  "confirmed": {
+   "index": 10,
+   "real": true,
+   "weight": "small",
+   "older": true,
+   "how": "look { objects: ['Case light'], flat: true, map: ['normal'] } after light: 'Case light has no texture of its own: nothing on it has layers'. In before the same words for a body after bake. The bumps can be seen on the body with map normal, and the layout with mode uv, but not the picture as it lies on the square.",
+   "cause": "ai/sight.js asks coats.flat(), which only knows textures made of layers. A baked body wears finished pictures by its material and has no layers."
+  }
+ },
+ {
+  "number": 11,
+  "title": "The near picture after a stroke that winds round a body shows nothing useful",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sculpt.js",
+  "steps": "node .tools/shot.mjs with check/prop/r6.json (scene: Grip, a cylinder of radius 0.015 and height 0.12 with remesh 0.0009; plus Hid and Ball as named there). On the sword: check/prop/s2.json.",
+  "seen": "'nearer, where the strokes were' was an empty ground for the leather wrap of the sword's grip (54-grip.png). In the small case it is so near that only one fold and the edge of the body are in it (r6-1.png).",
+  "wanted": "The view takes in the whole stroke, from a side on which the body can be seen.",
+  "confirmed": {
+   "index": 11,
+   "real": true,
+   "weight": "small",
+   "older": true,
+   "how": "Ran the winding crease on the small grip and on the sword's grip: 'nearer, where the strokes were' shows one fold and the edge of the body, far too near (doubt-prop/m6.png). I did not get the wholly empty picture myself, but the finder's 54-grip.png shows it. In before the pictures are the same, and the function is the same to the letter.",
+   "cause": "ai/sculpt.js shotsOf(): it aims at the one place of each stroke that moved most and makes the view as wide as 1.6 radii, whatever the length of the path. The side comes from the sum of the normals, which is about nothing for a stroke that goes all round."
+  }
+ },
+ {
+  "number": 12,
+  "title": "Parameters of a ready smart material are called broken although they work",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/words.js:106 (turnsSay)",
+  "steps": "node .tools/shot.mjs '{\"objects\":[{\"name\":\"Ball\",\"shape\":\"sphere\",\"radius\":0.05,\"position\":[0,0.05,0]}]}' t.png '[{\"tool\":\"texture\",\"input\":{\"material\":\"B\",\"base\":\"verdigris brass\",\"objects\":[\"Ball\"],\"set\":{\"scale\":0.5},\"turn\":{\"Green\":0.3}}}]' --ext check/dash/extensions/model",
+  "seen": "'turns Green (broken: there is no layer Verdigris: there are none yet), … Tarnish (broken: there is no layer Tarnish …)', and right below the list of layers with \"Verdigris\" and \"Tarnish\". Turning Green does work: 0.95 put it on 11 % of another body. The same in before/.",
+  "wanted": "The parameters with their values, as `shelf` lists them.",
+  "confirmed": {
+   "index": 12,
+   "real": true,
+   "weight": "small",
+   "older": true,
+   "how": "Ran it in both folders: the same sentence 'turns Green (broken: there is no layer Verdigris: there are none yet) ...' with the layers listed right below. Turning Green to 0.95 works (Verdigris on 11 %).",
+   "cause": "ai/paint.js:263: the answer of texture takes the field layers out of the material before it gives it to lookSay, and turnsSay (ai/words.js:106) then looks for the layers of the parameters in a material without any."
+  }
+ },
+ {
+  "number": 13,
+  "title": "The outlines of bolts in the baked bumps are stepped, as the bake takes one ray for each pixel",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/paint/brush.js (onto)",
+  "steps": "The battery recipe of skills/game/SKILL.md (check/prop/rb.json), then look { turn: 20, lift: 15, at: [-0.12,0.19,0.11], wide: 0.18 }. Also check/prop/r4.json, name D.",
+  "seen": "The hexagon of the bolt has stairs all round, also with sloped sides and at 2048 (rb-5.png, r4-bolts.png right, 33-nearlight.png). From two metres nobody sees it, near by it looks cheap. The file is the same as in dev.",
+  "wanted": "Several rays for each pixel where the surface under it changes, at least for the bumps.",
+  "confirmed": {
+   "index": 13,
+   "real": true,
+   "weight": "small",
+   "older": true,
+   "how": "Seen on the case at 2048 (doubt-prop/r13-check-1.png) and on the battery recipe at 1024 and 2048 (m9.png): stairs all along the slanted sides of the hexagon. The same bake in before gives the same picture to the byte. Seen only from near.",
+   "cause": "paint/brush.js onto(): one ray for each pixel, from its middle, and nothing evens out where the surface under it changes. The file is unchanged by this work."
+  }
+ },
+ {
+  "number": 14,
+  "title": "The light version of a group keeps faces that lie inside other parts of it",
+  "weight": "small",
+  "area": "flow",
+  "file": "dash/extensions/model/geo/ops/light.js",
+  "steps": "Export the crate (check/prop/crate-scene.json, bake Crate, export for unreal) and run node check/prop/hidden.mjs supply-crate.glb, which sends rays outwards from seven places of each triangle.",
+  "seen": "266 of 1,900 triangles, and 13 % of the used picture, cannot be seen from any side (measured with the bolts in the form): the inner halves of the corner guards and what they cover. An artist would delete them and spend the triangles on the outline. Neither the answer nor the skill mentions it.",
+  "wanted": "Faces that nobody can see are left out, or the answer says how many there are and how to be rid of them.",
+  "confirmed": {
+   "index": 14,
+   "real": true,
+   "weight": "small",
+   "older": false,
+   "how": "Baked the crate again from crate-scene.json in check, exported it for unreal and ran hidden.mjs on the .glb: 275 of 1,900 triangles (the list says 266), 13.6 % of the surface and 13.7 % of the used picture are seen from nowhere. With 600 directions in place of 40 it is still 274, so it is no fault of the measuring. Neither the answer nor the skill speaks of it.",
+   "cause": "geo/ops/light.js oneOf(): the parts of a group are only put together into one body (together()), not united, so the walls inside one another stay, are reduced along with the rest and get room on the picture. The function outside() is only used to measure the distance, not to leave such faces out."
+  }
+ }
+]

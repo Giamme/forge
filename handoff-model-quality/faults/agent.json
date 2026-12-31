@@ -1,0 +1,416 @@
+[
+ {
+  "number": 0,
+  "title": "Ungrouping a sculpt destroys its light version and puts the sculpt into the game file",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/edit.js (ungroup, line 326); ai/tools.js (ungroup)",
+  "steps": "node <old scratch folder>/highpoly/check/agent-a.mjs. Or: a group 'Case high' with Shell and Knob; light { object: 'Case high', triangles: 200 }; ungroup { object: 'Case high' }; check; export.",
+  "seen": "The light body 'Case' has no form any more: 'there is no object called Case high'. looksOf and baked are gone from it. Shell and Knob lose the high and hidden of their group. export then writes the sculpt's parts, not the light body, and says nothing of it.",
+  "wanted": "As remove does it: the light body is frozen first (leftWithout, frozenIn), or ungroup refuses in words. high and hidden go on to the parts.",
+  "confirmed": {
+   "index": 0,
+   "real": true,
+   "weight": "breaks",
+   "how": "Ran agent-a.mjs on check. After ungroup of 'Case high' the light body 'Case' has no form, its looksOf and baked are gone, and Shell and Knob have neither high nor hidden. export then writes 76 KB with the sculpt's parts and without Case, and says nothing. Milder than told in one point: the answer of ungroup itself says at once 'Case: there is no object called Case high', and undo brings it back. Older in part: on before, ungroup of a group that a boolean names leaves that body without a form in the same way (doubt-2.mjs). The loss of the light version and of the high mark is new.",
+   "cause": "doc/edit.js ungroup (326-336) moves the children out and calls remove() on the group. Only the tool remove and view/pairing.js ask leftWithout/frozenIn first. high and hidden of the group are not handed to the children, as material is. The page's command (view/commands.js:53) calls the same function.",
+   "older": false
+  }
+ },
+ {
+  "number": 1,
+  "title": "A light body wears the pictures of another one, since the names of its material and files are never checked",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/out/textures.js (dressedIn, lines 130-151); out/onto.js (wornOf); out/lightened.js line 74",
+  "steps": "Three ways. (a) agent-q.mjs: light 'Rock high'; rename Rock to Boulder and Rock high to Boulder high; add a red box 'Rock high'; light it. (b) agent-k.mjs: copy ['Rock high','Rock'], change 'Rock high 2', bake 'Rock 2' as the check asks. (c) agent-b.mjs: copy the light body, then light with name 'Rock 2' and fewer triangles.",
+  "seen": "(a) Boulder turns red and has the box's bumps: both wear 'Rock baked' and textures/rock-bumps.png was written over (agent-sheet3.png). (b) and (c) 'Rock baked' now names rock-2-bumps.png, so the first rock has the bumps of the copy on places that do not fit (agent-pair.png, agent-copy.png). check says nothing in all three. Two names with one file name ('Rock 1' and 'Rock-1') also write over one another; bake did that before this branch too.",
+  "wanted": "A material that another body wears is not changed: the body gets one of its own. A picture file that another material names gets another name, as frozenIn does with taken(path).",
+  "confirmed": {
+   "index": 1,
+   "real": true,
+   "weight": "breaks",
+   "how": "Ran all three ways (copies of agent-q, agent-k, agent-b) and looked at the pictures. (a) Boulder turns red after the box 'Rock high' got its light version: both wear 'Rock baked', and textures/rock-bumps.png was written over. (b) After a pair was copied and 'Rock 2' baked as the check asks, 'Rock baked' names rock-2-bumps.png and the first rock wears it. (c) The same with light under another name. check is silent in all three. The clash of 'Rock 1' and 'Rock-1' is there too, and that part alone is older: bake on before writes both to rock-1-colour.png (agent-r.mjs).",
+   "cause": "out/onto.js wornOf (15-19) takes back any material whose pictures lie in the model's folder, without asking whether another body wears it. out/lightened.js:74 falls back to `${name} baked` without asking whether that name is taken. out/textures.js dressedIn (134-146) builds the file name from slugOf(name) with no check whether it is taken, and overwrites the material by edit.made.",
+   "older": false
+  }
+ },
+ {
+  "number": 2,
+  "title": "A high-poly body inside a join is left out of the export, so the join is written wrong",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (forGame, line 218)",
+  "steps": "agent-c.mjs, first part: a join 'Cup' (subtract) of 'Body' with high: true and 'Hole', a box. export { model: 'joined' }, then read the .glb. Also agent-n.mjs [1] and [2]: two high bodies joined by group with join union.",
+  "seen": "The .glb has Cup with 12 triangles: only the box that was to cut. With high: true it has 1,354. The answer says 'Left out, as it is high-poly: Body'. Of the union nothing is left at all: 'nothing for a game yet'.",
+  "wanted": "What lies in a join is part of that one body and is not hidden by itself. Either the whole join counts as high-poly when a part does, or high on a part means nothing there and the check says so.",
+  "confirmed": {
+   "index": 2,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-c and agent-n on check. The join 'Cup' with a high part is written with 12 triangles, only the box that cuts; with high: true it has 1354. A union of two high bodies is refused with 'nothing for a game yet, as A, B are high-poly'. Less than 'breaks' because: the answer names what it left out; the tool light never makes this state (light on a part of a join is refused, 'it is hidden, or lies in a join', doubt-3.mjs); and light on the whole join, or high on a group round the join, exports rightly. It takes somebody who sets high on a part of a join.",
+   "cause": "doc/pair.js forGame (218-227) collects every object with high wherever it lies and hides it. A hidden part is no part of its join any more. It does not stop at joins, nor take the join as the body.",
+   "older": false
+  }
+ },
+ {
+  "number": 3,
+  "title": "A sculpt's file or stamp picture is replaced on disk: the check says nothing and the old bake no longer fits",
+  "weight": "breaks",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (told, line 242); geo/build.js (forget, line 278)",
+  "steps": "agent-d.mjs: a sculpt with shape 'file', art/rock.glb; light; another file is written to art/rock.glb; measure, check; start anew; measure, check, look. For a picture: agent-j.mjs, part '#### another picture at the same path'.",
+  "seen": "While the app runs the sculpt is new and the light body keeps its old form. After a restart it has the new form with the old pictures, and the bumps lie wrong on it (agent-file-3.png). check is silent each time. With a replaced stamp picture the light body changes at once (0.978 to 1.004 m wide) and check is silent too. That a body made out of a file keeps its old form was so before this branch (agent-e.mjs).",
+  "wanted": "The sign for the sculpt also goes by what is in its files, or by their date and size, so that check says 'bake again'. forget also drops what was made out of a file.",
+  "confirmed": {
+   "index": 3,
+   "real": true,
+   "weight": "breaks",
+   "how": "Ran agent-d and agent-j. After art/rock.glb is replaced, check says nothing, running or after a restart; after the restart the light body has the new form with the old bumps, which I saw on the picture. For a replaced stamp picture the light body goes from 0.978 to 1.004 m wide and check is silent. Worse than told (doubt-1.mjs): while the app runs, bake and light with the same numbers do not help. The form stays the old one and gets the new file's bumps ('82 % of Rock has nothing of Rock high before it'). Only another number of triangles or a restart takes the new form. That a body made out of a file stays old while the app runs is the same on before (agent-e.mjs).",
+   "cause": "doc/pair.js told/signsOf (242-281) goes by the words of scene.json, so only by the path of a file or picture and never by what is in it. geo/build.js forget (about 279) drops only bodies read from files, not those made out of them, and their key does not have the file's content.",
+   "older": false
+  }
+ },
+ {
+  "number": 4,
+  "title": "A palette PNG with a number beyond its colour table writes NaN into the body",
+  "weight": "breaks",
+  "area": "core",
+  "file": "dash/extensions/model/geo/picture.js (greysOf, line 97)",
+  "steps": "agent-g.mjs, art/palette.png: 64 x 64, colour kind 3, PLTE with 2 colours, some pixels 7. Brush pattern with it, or mesh with { kind: 'displace', file, height: 0.02, size: 0.2 }.",
+  "seen": "The change is written. The answers say 'edges of NaN m in the mean' and 'It is closed, and holds NaN cm³'. check finds nothing wrong with the body.",
+  "wanted": "Take such a pixel as black, as browsers do, or refuse the picture. A body with points that are no numbers should never be written.",
+  "confirmed": {
+   "index": 4,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-g.mjs. A pattern stroke with such a palette PNG is written and answers 'edges of NaN m in the mean'; displace answers 'holds NaN cm³'; check finds nothing wrong. stamp is refused, with the misleading words 'too coarse'. The weight is lower because such a PNG breaks the PNG standard and ordinary programs do not write one; undo takes it back.",
+   "cause": "geo/picture.js greysOf (about line 97): table[rows[i] * 3 + k] is undefined beyond the table, so the grey is NaN and goes on into the points. Nothing refuses points that are no numbers.",
+   "older": false
+  }
+ },
+ {
+  "number": 5,
+  "title": "After light the sculpt is hidden, and the tools then show the light body or an empty picture without saying so",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/sculpt.js (shotsOf), ai/mesh.js, ai/paint.js (texture, paint), ai/look.js",
+  "steps": "agent-p.mjs: light 'Rock high'; then on 'Rock high' one call each of sculpt, mesh, texture, paint, look with only, look with choose. Pictures: agent-sheet2.png.",
+  "seen": "sculpt and mesh show the light body with its old bumps, captioned 'nearer, where the strokes were'. paint, look with only and look with choose give an empty picture. texture says 'Nothing is made of it yet: objects puts it on some' though objects was given, and shows a sample ball. None of them says that the sculpt is hidden. This is the way the skill describes ('Changed the sculpt?').",
+  "wanted": "What a tool works on is shown in its picture even when it is hidden, as light does it for its three pictures; or at least one line: 'Rock high is hidden: the picture shows Rock'.",
+  "confirmed": {
+   "index": 5,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-p on check and looked at the pictures. sculpt and mesh show the light body under 'nearer, where the strokes were'; paint, look with only and look with choose are empty; texture says 'Nothing is made of it yet' and shows a sample ball and cube. No line says that the sculpt is hidden. The tools do the same with any hidden body on before (doubt-3.mjs: same answers of sculpt and texture). It is new that light hides the sculpt and that the skill then sends one to work on it, which makes this the usual way.",
+   "cause": "The tools take their pictures of the scene as it is, with hidden bodies left out: shotsOf in ai/sculpt.js, ai/mesh.js, ai/paint.js and ai/look.js. ai/light.js does it rightly by hiding(scene, [...], false) in its own shotsOf. texture counts only bodies that show.",
+   "older": false
+  }
+ },
+ {
+  "number": 6,
+  "title": "light with flow takes places in the body's own place, and its own example fails",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (formOver, line 126); ai/light.js; skills/game/SKILL.md line 78; forge-extension.json (light, flow)",
+  "steps": "agent-m.mjs [1]: 'Head high' at position [0, 1.6, 0]; light with flow { mirror: 'x', lines: [{ round: [0.03, 1.6, 0.1], radius: 0.02 }] }, word for word from the skill and the description. Then the same line with the tool flow.",
+  "seen": "light: 'line 1: the place [0.03,1.6,0.1] is 1.48 m off the surface'. The tool flow takes the same line and keeps it as [0.03, 0, 0.1]. light has no field places, and nothing says that it means another place than all other tools.",
+  "wanted": "light reads the lines as places in the scene, as flow does (tunedOf with the frame), with places: 'body' for the other.",
+  "confirmed": {
+   "index": 6,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-m.mjs. The example of the skill and of the tool's description, on a head at y 1.6, fails in light: 'the place [0.03,1.6,0.1] is 1.48 m off the surface, which is nearest at [0,0.118,0.0159]'. The tool flow takes the very same line and keeps it as [0.03, 0, 0.1]. light with [0.03, 0, 0.1] works. The manifest of light has no field places. CONTRACT.md says that AI tools take places as they are in the scene.",
+   "cause": "doc/pair.js formOver (line 126) spreads the said flow fields into the modifier as they are. ai/light.js never takes them into the body's place, as ai/flow.js does with its frame.",
+   "older": false
+  }
+ },
+ {
+  "number": 7,
+  "title": "The light version of a part of a sculpt group is put into that group: it stays out of the game and changes the group's own light version",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (withLight, line 90; highsIn)",
+  "steps": "agent-b.mjs, model 'part': group 'Set' with high: true and bodies A, B; light A; export. agent-n.mjs [5] and [6]: light the group 'Case high', then light its part 'Shell'.",
+  "seen": "light says 'A light is the light version of A now', but it lies in 'Set' and counts as high-poly: export says 'nothing for a game yet'. In the second case 'Case' is then made out of the coarse 'Shell light', as Shell is hidden and the new one lies in the group. A sculpt in a hidden group has the same: its light body shows nowhere and light does not say so.",
+  "wanted": "Put the light body outside of the outermost high-poly group, in the same place in the scene, or say why it cannot be.",
+  "confirmed": {
+   "index": 7,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-b (model part) and agent-n [5],[6]. 'A light' lies in the group 'Set' with high: true; export refuses with 'nothing for a game yet, as Set is high-poly: light makes the version for it', although light was just used. In the second case 'Shell light' comes to lie in 'Case high' while Shell is hidden, so 'Case' is made out of the coarse one; the check then says 'bake Case again', which would make that lasting. A sculpt in a hidden group (agent-k, model hid): its light body is in the hidden group too, export has only the floor, and light and check say nothing.",
+   "cause": "doc/pair.js withLight (line 90) inserts the light body with { after: high }, in the same group. highsIn and forGame count all that lies in a high group as high-poly.",
+   "older": false
+  }
+ },
+ {
+  "number": 8,
+  "title": "Copying a light body to another model leaves it without a form",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/tools.js (copy, line 456)",
+  "steps": "agent-b.mjs [6]: copy { objects: ['Rock'], to_model: 'other' }, where Rock is the light version of 'Rock high'.",
+  "seen": "'Rock: there is no object called Rock high'. The copy has no body. The check says so, but the copy is written all the same.",
+  "wanted": "As with remove: the copy is frozen as a file, or the sculpt comes along, and the answer says which.",
+  "confirmed": {
+   "index": 8,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-b [6]. The copy in the other model has no form. The answer of copy says so at once: 'Rock: there is no object called Rock high', and that looksOf names nobody. Copying sculpt and light body together to the other model works (doubt-2.mjs [7]), so there is an easy way and nothing is lost. The rule is older: on before a body with a boolean that names another one is copied in the same way, with the same message. The light body, and that remove freezes it while copy does not, are new.",
+   "cause": "ai/tools.js copy with to_model (about 456-467) takes the named objects alone. It does not look for what gives them their form, as remove does by leftWithout and frozenIn.",
+   "older": false
+  }
+ },
+ {
+  "number": 9,
+  "title": "A picture of one colour is refused with a wrong reason, or makes the mesh finer for nothing",
+  "weight": "hinders",
+  "area": "core",
+  "file": "dash/extensions/model/geo/stamp.js, geo/brush.js; geo/ops/deform.js (displace)",
+  "steps": "agent-g.mjs, art/white.png (all white) on a ball of 59,952 faces: stamp with radius 0.15; displace with height 0.02. Also 1 x 1 pixel in agent-f.mjs.",
+  "seen": "stamp: 'the mesh is too coarse for a radius of 0.15 m: not one point of it lies under the brush, as its edges are some 0.00745 m long. remesh makes it finer'. That is untrue, and an agent would remesh again and again. displace: 'Done to Ball', 238,656 faces, no change of form and no word about it.",
+  "wanted": "'art/white.png is one grey all over: there is nothing in it to press in', for both, with nothing changed.",
+  "confirmed": {
+   "index": 9,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-g.mjs. stamp with an all-white picture on 59,952 faces: 'the mesh is too coarse for a radius of 0.15 m … remesh makes it finer', which is untrue. displace: 'Done to Ball', 238,656 faces, the form unchanged, no word of it. The brush pattern does it too: 59,952 to 111,016 faces and 'it moved nothing, as what it does is there already'. Lower weight: a picture of one grey is a mistake of the user, but the reason given sends an agent the wrong way.",
+   "cause": "geo/brush.js missed() (414-417) says 'too coarse' whenever no point was touched and none was too far away; a stamp whose heights are all its ground touches none. geo/ops/deform.js displace/pictured makes the mesh finer before it knows whether the picture has anything in it.",
+   "older": false
+  }
+ },
+ {
+  "number": 10,
+  "title": "light says too large a distance from the sculpt for a mirrored or repeated body",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/light.js line 48",
+  "steps": "agent-k.mjs [16] and [19]: the same rock with 300 triangles, once alone, once with mirror 'x' and repeat of 2.",
+  "seen": "Alone: 4.477 mm in the mean, 21.43 mm at most. Mirrored and repeated: 13.108 mm and 62.741 mm. The box round all copies is taken for the size of one.",
+  "wanted": "The size of one copy, as frameOf(...).size has it and flow uses it.",
+  "confirmed": {
+   "index": 10,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-k [16],[19]. The same rock with 300 triangles: 4.477 and 21.43 mm alone, 13.108 and 62.741 mm with mirror x and repeat 2. It is wrong for a turned body as well (doubt-2.mjs): the same bar straight is told 8.438 mm, turned by 45 degrees 6.529 mm, so too small there.",
+   "cause": "ai/light.js line 48: larger = longest side of the box round all copies in the scene divided by the longest side of the body's own box. Copies and any turning change that quotient without the body being larger. It should be the scale of one copy, as frameOf has it.",
+   "older": false
+  }
+ },
+ {
+  "number": 11,
+  "title": "A light body can be moved into its own sculpt group and then has no form",
+  "weight": "hinders",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/edit.js (move); geo/build.js",
+  "steps": "agent-n.mjs [9] to [11]: light 'Case high' (a group); reparent { objects: ['Case'], into: 'Case high' }.",
+  "seen": "It is done. The check says 'Case: Maximum call stack size exceeded'.",
+  "wanted": "Refuse in words, as for 'cannot lie in itself', or at least say that Case takes its form from the group that it lies in.",
+  "confirmed": {
+   "index": 11,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-n [9]-[11]: reparent is done, and the answer and the check say 'Case: Maximum call stack size exceeded'. The same happens on before with a body whose boolean names a group and that is moved into that group, with the same message (doubt-2.mjs [3] on both). Rare, told at once though in the engine's words, and undo brings it back.",
+   "cause": "doc/edit.js move (263-297) refuses only to put an object into itself, not into a group from which it takes its form. geo/build.js then goes round in circles until the stack is full. The light body is one more way to get there.",
+   "older": true
+  }
+ },
+ {
+  "number": 12,
+  "title": "Answers and the skill name fields that the tool does not have: high for bake and light, loose for light",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/paint.js (given line 204, gameSay line 393); ai/light.js line 17; skills/game/SKILL.md line 102",
+  "steps": "agent-p.mjs [13]: bake { object: 'Rock high', for: 'unity' }. agent-o.mjs [29]: the answer of light. Then the fields of both tools in forge-extension.json.",
+  "seen": "bake: 'high true takes it as it is'; bake and light with for: 'high true takes it along'. light: 'loose says from which length on', and the skill says 'more triangles, or loose: 0'. Neither tool has that field in the manifest, and the app refuses unknown ones (tools.go, checkInput). loose works only by mesh with change on modifier 1.",
+  "wanted": "Name the tool that has it (export with high: true; mesh change), or give light the field loose.",
+  "confirmed": {
+   "index": 12,
+   "real": true,
+   "weight": "small",
+   "how": "The texts came in my runs: agent-p [13] 'high true takes it as it is' from bake; bake and light with for say 'high true takes it along'; light says 'loose says from which length on' (agent-r [5]); skills/game/SKILL.md line 102 says 'loose: 0'. In forge-extension.json bake and light have no field high, and light has no loose; only export has high. dash/internal/extensions/tools.go checkInput answers 'there is no field …' to unknown ones; that I read and did not run in the app. Called directly, light ignores loose: 0, while mesh with change at 1 and loose 0 works.",
+   "cause": "ai/paint.js given (line 204) and gameSay (line 393) are shared by export, bake and light and speak as if each had high. ai/light.js formSay (line 17) and the skill name loose, a field of the change lighter and not of the tool.",
+   "older": false
+  }
+ },
+ {
+  "number": 13,
+  "title": "The check calls a frozen sculpt changed after the model got another name",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (told)",
+  "steps": "agent-j.mjs [12] to [16]: light; bake 'Rock high' what: form; rename the model; check.",
+  "seen": "'Rock high is not as it was when Rock was baked: bake Rock again', though only the folder in its path is another.",
+  "wanted": "The path within the model's own folder counts, not the folder's name.",
+  "confirmed": {
+   "index": 13,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-j [12]-[16]: false 'Rock high is not as it was when Rock was baked' after the model got another name. It is wider than told (doubt-6.mjs): the same without freezing, when the sculpt's own material has pictures in the model's folder, for instance after a bake of the sculpt itself.",
+   "cause": "doc/pair.js told (242-257) puts the object's file path, the picture paths and the whole material with its map paths into the sign. Renaming the model rewrites those paths, so the sign is another one.",
+   "older": false
+  }
+ },
+ {
+  "number": 14,
+  "title": "how: 'even' gives more triangles than asked for",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/geo/ops/light.js line 108",
+  "steps": "agent-m.mjs: light { how: 'even', triangles: 300 } on a noisy ball.",
+  "seen": "336 triangles, though the field says 'at most'. The check then says it is over its budget of 300 and that light with fewer triangles mends that.",
+  "wanted": "Try again with fewer faces until it is within the number, or say 'about' for even.",
+  "confirmed": {
+   "index": 14,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-m: how even with 300 gives 336 triangles, and the check says 'more than its budget of 300: light with fewer triangles brings it there'. The manifest says 'at most'. Others came out below their number: 60 gave 48, 100 gave 80. fewer, soft and best keep to it.",
+   "cause": "geo/ops/light.js line 108: even is one call of remeshed with faces = triangles / 2, which meets the number only about, and at small numbers badly; there is no second try. isOver in doc/pair.js allows 2 %.",
+   "older": false
+  }
+ },
+ {
+  "number": 15,
+  "title": "The skill's crate of 44 triangles has 972 with the box's own bevel",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/skills/game/SKILL.md line 80",
+  "steps": "agent-s.mjs: measure a box with bevel: 0.01, and a box with the modifier bevel on { sharp: 30 }.",
+  "seen": "The field bevel gives 972 triangles, also with detail 'low'. Only the modifier gives 44. The skill says 'a box with a `bevel`: 44 triangles', which reads as the field.",
+  "wanted": "Say the modifier, with its line: mesh, { kind: 'bevel', select: { sharp: 30 }, steps: 1 }.",
+  "confirmed": {
+   "index": 15,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-s: a box with the field bevel 0.01 has 972 triangles, also with detail low; with the change bevel on { sharp: 30 } it has 44. Done as the skill's sentence reads (doubt-6.mjs, field bevel, budget 100), the check says '972 triangles, more than its budget of 100'.",
+   "cause": "skills/game/SKILL.md line 80, and the generated references/game.md: 'a box with a `bevel`: 44 triangles' does not say that the change of mesh is meant. A box has a field of the same name that makes it round in many steps.",
+   "older": false
+  }
+ },
+ {
+  "number": 16,
+  "title": "Export says there is no light version when only a picture of the sculpt is missing",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/ai/tools.js (gameOf, line 726)",
+  "steps": "agent-q.mjs [9] to [13]: a sculpt with a stamp of art/scar.png; light; delete the picture; export.",
+  "seen": "'pic has nothing for a game yet, as Rock high is high-poly: light makes the version for it'. The light version is there. What is missing is art/scar.png, which check names.",
+  "wanted": "Give the error of the light body or of its sculpt when it has one.",
+  "confirmed": {
+   "index": 16,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-q [9]-[16]: with art/scar.png gone, export says 'nothing for a game yet, as Rock high is high-poly: light makes the version for it', before and after a restart, although the light version is there. check, bake and light all name the true reason: 'Rock high: art/scar.png is not there'.",
+   "cause": "ai/tools.js gameOf (726-735): when nothing with a body is left it always says that a light version is missing. It does not look whether there is a light body that has an error.",
+   "older": false
+  }
+ },
+ {
+  "number": 17,
+  "title": "light keeps a name as it was typed, and the next call does not find it",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/doc/pair.js (withLight, line 86)",
+  "steps": "agent-n.mjs [12] to [18]: light with name 'My  rock' (two blanks), ' Boulder ' or 'constructor'.",
+  "seen": "The answer says 'My  rock is the light version'. The file is read as 'My rock', and 'constructor' as 'constructor 1'. measure with the answered name: 'there is no object called My  rock'.",
+  "wanted": "cleanName on the name, as rename does.",
+  "confirmed": {
+   "index": 17,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-n [12]-[18]: light with 'My  rock' answers with that name, the file is read as 'My rock', and measure with the answered name fails, though it asks 'do you mean My rock?'. 'constructor' becomes 'constructor 1'. A name of blanks alone is taken too and becomes 'Mesh', with a material 'baked'.",
+   "cause": "doc/pair.js withLight (line 86) takes want.name as it is, without cleanName and without the reserved names that rename and readScene go by.",
+   "older": false
+  }
+ },
+ {
+  "number": 18,
+  "title": "A body that is in its own looksOf goes round in circles",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/out/onto.js line 26; doc/pair.js; doc/check.js (paired)",
+  "steps": "agent-j.mjs [3] to [5]: object 'Me' with looksOf ['Me']; check, bake, light. A lamp with looksOf in scene.json is told of as a light version too.",
+  "seen": "check: 'Me is the light version of Me … bake puts the bumps on it'. bake: 'leave out from', though nobody said from. light: 'a light version itself, of Me: name that one'.",
+  "wanted": "Refuse it when it is set, or have check say that looksOf names the body itself.",
+  "confirmed": {
+   "index": 18,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-j [3]-[5]: check, bake and light answer as told. It can also be made by a tool: change with looksOf: ['Me'] on 'Me' is accepted (doubt-2.mjs [10]). The lamp with looksOf comes only from a scene.json written by hand; the tool change refuses it in words.",
+   "cause": "Nothing compares looksOf with the object's own name: not doc/scene.js or change, and not lightsIn in doc/pair.js. out/onto.js line 26 then says 'leave out from' though nobody said from. lightsIn does not look at the kind of the object either.",
+   "older": false
+  }
+ },
+ {
+  "number": 19,
+  "title": "Broken quads in a frozen .glb stop every tool on that model with a text of the browser",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/in/files.js line 369; geo/body.js (pairsOf, line 498)",
+  "steps": "agent-i.mjs: extras.quads = [5] or [null] in models/it/baked/ball.glb; measure, check.",
+  "seen": "Both answer '.for is not iterable', with no name of a file or an object. The same with extras.tags = { top: [5] }.",
+  "wanted": "Take only pairs of whole numbers and leave out the rest, as it does for all other wrong counts.",
+  "confirmed": {
+   "index": 19,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-i: extras.quads [5] or [null] gives '.for is not iterable' for measure and check, with no name of file or object. Only a .glb that was changed by hand or damaged has this. tags: { top: [5] } fails in the same way on before (doubt-3.mjs on both), so that half is older; quads are new.",
+   "cause": "in/files.js heldIn (line 369) checks only that quads is a list, not what is in it. geo/body.js pairsOf (line 498), and namesOf for tags, then take each entry apart as a pair.",
+   "older": false
+  }
+ },
+ {
+  "number": 20,
+  "title": "A small PNG that unpacks to 700 MB is unpacked whole",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/paint/png.js line 130",
+  "steps": "agent-h.mjs: a .png that says 64 x 64, whose packed part holds 700 MB of zeros; use it as a stamp.",
+  "seen": "The page's memory goes to 946 MB for a picture that needs 4 KB. A larger one was not tried.",
+  "wanted": "Stop reading once there are as many bytes as the picture's size asks for.",
+  "confirmed": {
+   "index": 20,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-h: 64 x 64 pixels, heap at 949 MB after the stamp. On before, readPicture in paint/png.js unpacks the same file whole as well: 924 MB (doubt-3.mjs). So it was there for pictures of materials; stamps are one more way to it.",
+   "cause": "paint/png.js unpacked (line 130; line 94 on before) reads the whole of the DecompressionStream into memory before it compares the length with what width and height ask for.",
+   "older": true
+  }
+ },
+ {
+  "number": 21,
+  "title": "export with for and objects: the .glb has all bodies, not these alone",
+  "weight": "small",
+  "area": "agent",
+  "file": "dash/extensions/model/out/textures.js (texturesFor, line 200); forge-extension.json (export, objects)",
+  "steps": "agent-m.mjs [15]: export { for: 'godot', objects: ['Head'] } in a model that also has 'Crate'; read the nodes of the .glb.",
+  "seen": "The nodes are Head and Crate, while the field says 'these bodies alone'. The pictures are of Head alone. It was so before this branch (agent-r.mjs on both).",
+  "wanted": "Only those bodies in the .glb, or a description that says the pictures alone are of them.",
+  "confirmed": {
+   "index": 21,
+   "real": true,
+   "weight": "small",
+   "how": "Ran agent-m [15] on check: the .glb of export for godot with objects ['Head'] has Head and Crate. Ran agent-r on both folders: with objects ['Crate'] the .glb has all three bodies on before too.",
+   "cause": "out/textures.js texturesFor (197-200): names choose only whose pictures are made; glbOf gets the whole scene. The description in forge-extension.json says 'these bodies alone'.",
+   "older": true
+  }
+ },
+ {
+  "number": 22,
+  "title": "An old file with a stroke of several radii gets another mesh than before",
+  "weight": "small",
+  "area": "core",
+  "file": "dash/extensions/model/geo/brush.js",
+  "steps": "agent-t.mjs with EXT set to before and to check: the old recipe 'Beast' of the skill form, stroke by stroke.",
+  "seen": "After draw with radius [0.01, 0.013, 0.01] there are 10,408 faces before and 10,428 now; at the end 22,094 and 22,208. Size, area and volume are the same. The first strokes and all other old recipes give the same mesh. It may be meant, but I found no word of it in the changelog fragments.",
+  "wanted": "The same mesh as before, or a line that says old strokes come out a little different.",
+  "confirmed": {
+   "index": 22,
+   "real": true,
+   "weight": "hinders",
+   "how": "Ran agent-t on both: 10,408 and 10,428 faces, at the end 22,094 and 22,208. The title is too narrow (doubt-4.mjs): every stroke that makes the mesh finer differs, also with one radius (11,389 and 11,387), a crease with detail (10,811 and 10,824) and a snake (11,322 and 11,456). Strokes without detail, grab and pattern have the same counts. Size, area and volume are the same. It can still change an old model: with an extrude of { faces: [9000] } after such a stroke the body is 1.078 m deep on before and 1.158 m now (doubt-5.mjs), as the number means another face. By view/choosing.js line 101 hand picks are stored by number where no words fit. The changelog fragment says 'Models that you have look as they did'; I found no word of this in it or in the commit messages.",
+   "cause": "Not geo/brush.js at first but geo/fit.js: commit c95862c7a changed how edges are cut and turned (loops, open, order of edges, 32 passes), which gives 10,428. Commit 5039443f8 (both sides of a mirror flow into one another) changed the result again, from 22,170 to 22,208.",
+   "older": false
+  }
+ }
+]

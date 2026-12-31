@@ -1,0 +1,42 @@
+# older: started gio 31 dic 2026 20:45:02 CET
+Harness: older/lib.mjs + older/scenes.mjs (Node, no page), older/diff.mjs compares. `node scenes.mjs <before|check> starters out.json`
+- Starters (lamp robot rocket cup island crate): every body's mesh/packed/box, scene.json, check, read, measure, .glb, .stl, 5 presets at 256 px: 1894 values the same, 0 other.
+- Recipes of the OLD skills (16) with both: only what sculpts differs (form 1 Beast), + words of 'heavy' (meant), + "light version of Drum" after bake from. 1476 same.
+- Generated scenes (cases.mjs + fuzz.mjs, seed -> shape + 1-3 changes, no sculpt): seeds 0-400: 4794 the same; only 163 differs: over 250,000 faces now allowed (meant).
+- !! seeds 485 505 641: `finer` (and displace, which calls it) on a body mostly of TRIANGLES gives another mesh (4824 -> 3704 triangles for cylinder arc 325.7 finer 0.129). Cause geo/fit.js (inTriangles in finer.js). No sculpting in it. New volume is exact, old was a bit off. HIGHPOLY says no body may get another mesh. `node one.mjs before|check '<object>'`
+- !! box, boolean subtract of a turned bevelled box, finer 0.06: before clean; check -> 18 faces without area, edges of length 0, the check complains (cut0.mjs). Cause likely `open()` in fit.js (cutFace of faces with > 4 corners).
+- finer.mjs: pure triangle bodies same; bodies with some faces of 4+ corners among triangles differ (arc cylinder, cut boxes, mirrored joins).
+- !!! BREAKS: the app refuses the extension: /tools/flow/input uses "anyOf", which the app does not check -> state "problems", Model cannot be allowed or opened at all. Seen with a binary built from check (older/app/dash/bin/forge-dash) in e2e (older/app/dash/web/e2e/only-model.mjs; log e2e-check.log). Before is fine (to confirm).
+- CONFIRMED: `forge-dash ext check` says "1 problem(s), the app would not run it" for check; for before "an extension the app takes". With anyOf mended in MY COPY (older/app) the page test (only-model.mjs) goes through all of model.mjs so far.
+- pics.mjs (Chrome, Metal; words + pictures + files): starter-lamp, svg, text, clips, own models: same to the pixel. sections: texts joins brought(own node) own rigs: same.
+- starters robot rocket cup island crate: 14 pictures each (all 11 modes, maps, names, png) + words + glb: same to the pixel. Brought draco.glb/crate.obj/hills.obj: same until `bake what form`: frozen bodies keep quads and uv now (before they LOST their uv: check said "wears a picture but has no places"): better, meant.
+- page test check (mended manifest copy): all parts of model() + modelAgain passed; modelLocked failed only because my script did not restart the app; script mended, to run again.
+- PAGE TEST: with the manifest mended in my copy all of model.mjs + modelAgain + modelLocked PASS (e2e-check.log, 160 s). Unmended: fails at the first step ("Model, just added": state problems).
+- shelf look of all 66 smart materials/masks/tips/stencils in Chrome: 66 pictures the same.
+- edits.mjs (random chains of tool calls on starters): before 18 chains in 61 s; check takes much longer? pid 47289, to look into.
+- edits.mjs (chains of copy/remove/rename/group/ungroup/reparent/place/change/boolean/wrap/motion/material/world/undo/measure/check/read on starters): 46 chains, 10,260 values the same.
+- smart shelf put+export on two bodies (Node): 621 the same.
+- SPEED Chrome (speed.mjs 4 rounds, load ~100): nothing slower; open 60k faces 1115 -> 631 ms; pointing at it 9.7 -> 1.0 ms; stroke in the model after 290 -> 115 ms (60k). Small body (6k) same or quicker. Same hits under the pointer.
+- SIZE: page main.js graph 232 -> 272 files, 3428 -> 3929 KB (+14.6 %), gzip 1102 -> 1273; background tools 1251 -> 1657 KB; geo worker 762 -> 1178 KB (+55 %). Folder 4.98 -> 5.57 MB.
+- `ready` materials (all READY, export glb + gltf set at 256 px): 813 the same.
+- MEMORY memory.mjs (270 strokes w/ undo+redo, then 52 models opened, twice more): before 405 MB in the end, now 665 MB (geo/build.js ROOM 128 -> 360 MB: meshes kept 166 -> 381 MB). Bounded in both: opening all twice more adds nothing.
+- strokes.mjs: 600 presses: same number lands in both (refused ones: "too coarse" where 130 strokes went over one place, as before). Memory after: before 244-274 MB, now 526-536 MB, levels off at the ROOM of build.js.
+- WebKit: playwright-core of <home>/dev/gdev/ironpenny-proj/ironpenny/pipeline fits webkit-2083 (read only).
+- WebKit 18 (webkit-2083): starters lamp crate, svg, text, crate.obj pictures same as before (but frozen uv, meant); speed.mjs: nothing slower, same hits.
+- mid.mjs: 24 larger bodies (remesh to 240k, sharp/soft/wall/open/thin/apart, fewer, smooth, displace, subdivide, unwrap, joins): bit for bit the same, and as quick or quicker. Only over-250k now allowed.
+- geo/bench.js LONGEST 60 -> 240 s: a body that takes minutes is given up after 4 min and not 1; reading tools have 120 s in the app -> late.mjs measures (log late.log)
+- fuzz seeds 1200-6000 without drape: 4435 compared, 53,186 values same. Others: over-250k (meant); finer on mixed bodies (known); TO LOOK AT: 1598 (icosphere noise+displace: other bits), 4384 (plane noise + fill grid: refused before, now made).
+- !! zero.mjs: box cut (boolean) by a turned box with bevel, then finer 0.06: check finds "faces have no area" in 38 of 90 cuts now, 4 of 90 before; displace 27 vs 3. HINDERS.
+- 4384 (fill grid) was a wrong refusal before (point numbers past the end); better now. 1598: only order of points.
+- CAUSE of the faces without area and of the other meshes of `finer`/`displace` on mixed bodies: `looped` (geo/loops.js), called by fit.js line 32 for all, though meant for brushes. With that line off in my copy the results are those of before (4 of 90).
+- late2.log: cloth 2 m, detail 0.0045: `check` answers after 60 s before ("takes too long: have it work on fewer faces"), after 134 s now; reading tools have 120 s in the app. Trying in the real app: late-app.mjs
+- frozen.mjs: models frozen/baked/painted by before open the same in both (28 values, pictures too).
+- old tests on new code: menu 2/2.. large 13/14 (room, meant), sculpt 89/91 (stamp needs a picture, meant), ai 59/60 (a recipe needs textures/scar.png, meant)
+- REAL APP: check on a model with a cloth detail 0.0045: 'forge dash: timeout: the page did not answer in 120 seconds' now (late-app-check.log); before see late-app-before.log
+- late-app: before: check code 0 after 60 s with the reason, then look and remove at once; now: check code 4 timeout after 120 s without a reason, look then after 18 s. HINDERS.
+- REAL APP opening (open-app.mjs, 9 reloads x 2 each): loaded middle 514/565 ms before, 552/574 ms now; wall pictured 0.6-2.3 s before, 2.7 s now (noisy, load 20-60); open robot 25-32 ms both.
+- cut-scene.json + shot.mjs shows the faces without area in one command (69 now, none before).
+- bake from: Low says looksOf + baked now; `look` with both showing draws Low as edges over Rock (meant). Bake's own picture and pictures of Low alone same to the byte.
+- in both (old fault): an object with material "mossy stone" that the file's materials do not have: export for gltf / bake from: "(layer.mask ?? []) is not iterable".
+- finished gio 31 dic 2026 22:08:07 CET
+- newest branch tip ee376af5e: manifest is mended there (type [array,null]); finer/displace fault still there (38 of 90); starters (5) and larger bodies the same as before.
