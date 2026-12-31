@@ -9,6 +9,7 @@ import { named } from '../doc/sizes.js'
 import { resolve, tokensOf } from '../doc/tokens.js'
 import { bytesIn } from './files.js'
 import './preview.js'
+import { ownLook } from './look.js'
 import { NAME } from '../doc/system.js'
 import { Shelf } from './shelf.js'
 import { begin, hasSystem } from './system.js'
@@ -20,6 +21,14 @@ function ago(at) {
   const by = (at - Date.now()) / 1000
   for (const [unit, size] of [['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3600], ['minute', 60]]) if (Math.abs(by) >= size) return SAID.format(Math.round(by / size), unit)
   return 'just now'
+}
+
+// looksLike is what a new board has its look from where it uses no design system: the project, or else another board.
+function looksLike(said, look, boards) {
+  const others = look.isOn ? [] : boards.filter((one) => !one.broken && !one.system)
+  return html`${look.row()}${others.length
+    ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name} ?selected=${one.name === said.like}>The ones of ${one.title}</option>`)}</select></fd-field>`
+    : nothing}`
 }
 
 export class Boards {
@@ -111,10 +120,10 @@ export class Boards {
   // start begins the project's design system and opens it.
   start = () =>
     this.studio.attempt(async () => {
-      const name = await begin(this.studio)
-      if (!name) return
-      await this.studio.list()
-      await this.go(name)
+      await begin(this.studio, async (name) => {
+        await this.studio.list()
+        await this.go(name)
+      })
     })
 
   menu(at, one) {
@@ -186,7 +195,7 @@ export class Boards {
     if (document.querySelector('dialog.ask')) return undefined
     const system = hasSystem(studio)
     const said = { title: '', about: '', size: 'laptop', like: '', system }
-    const others = studio.boards.filter((one) => !one.broken && !one.system)
+    const look = ownLook(studio, () => dialog.isConnected && show())
     const dialog = Object.assign(document.createElement('dialog'), { className: 'ask' })
     dialog.setAttribute('aria-label', 'New board')
     const make = (draws) => (event) => {
@@ -197,8 +206,9 @@ export class Boards {
         try {
           const { width, height } = named(said.size)
           const title = said.title.trim()
-          const like = !said.system && said.like && (await Board.peek(studio.own, said.like))
+          const like = !said.system && !look.isOn && said.like && (await Board.peek(studio.own, said.like))
           const name = await newBoard(studio.own, { title, about: said.about.trim(), system: said.system, ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
+          if (!said.system && !like) await look.take(name)
           dialog.close()
           studio.tab = 'layers'
           await this.go(name)
@@ -218,9 +228,7 @@ export class Boards {
             ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
           </div>
           ${system ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
-          ${others.length && !said.system
-            ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name}>The ones of ${one.title}</option>`)}</select></fd-field>`
-            : nothing}
+          ${said.system ? nothing : looksLike(said, look, studio.boards)}
           <footer>
             <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>Make the board</button>
             <button type="button" class="fd-key" ?disabled=${!said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>

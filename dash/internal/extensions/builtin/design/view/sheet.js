@@ -9,10 +9,17 @@ export function openSheet(studio, { title, body, foot, done, wide = false }) {
   dialog.setAttribute('aria-label', title)
   dialog.toggleAttribute('data-wide', wide)
   const close = () => dialog.close()
+  let isBusy = false
   const submit = (event) => {
     event.preventDefault()
+    if (isBusy) return
+    isBusy = true
     studio.attempt(async () => {
-      if (!(await done(event.submitter?.value))) close()
+      try {
+        if (!(await done(event.submitter?.value))) close()
+      } finally {
+        isBusy = false
+      }
     })
   }
   const draw = () =>

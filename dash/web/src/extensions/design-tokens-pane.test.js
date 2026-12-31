@@ -178,6 +178,7 @@ describe('the forms', () => {
   }
   it('to bring tokens in take what is chosen, in one step', async () => {
     await bringTokens(on.studio)
+    press(dialog(), 'Paste them instead')
     const words = dialog().querySelector('textarea')
     words.value = '--gap: 20px; --fresh: red; --more: 2px; --lost: var(--none)'
     words.dispatchEvent(new Event('input'))

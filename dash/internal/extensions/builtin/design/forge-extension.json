@@ -118,7 +118,13 @@
         "woff2",
         "woff",
         "ttf",
-        "otf"
+        "otf",
+        "md",
+        "css",
+        "scss",
+        "sass",
+        "less",
+        "tokens"
       ]
     }
   },
