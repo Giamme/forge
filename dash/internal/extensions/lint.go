@@ -123,6 +123,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 	warnings = append(warnings, placeWarnings(m)...)
 	warnings = append(warnings, iconWarnings(m)...)
 	warnings = append(warnings, skillWarnings(fsys, m)...)
+	warnings = append(warnings, broughtWarnings(fsys, m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
 }

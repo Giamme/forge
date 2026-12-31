@@ -12,6 +12,7 @@ it. Start from it: keep what you need, and put your own document where the notes
 | `background.html`, `background.js` | The page that runs with no panel open: it answers the AI's tools, and says what the mark on a run's row shows |
 | `agents/writer.md` | The instructions of the AI in its chat |
 | `skills/writing/` | A skill that loads for that chat only |
+| `skills/__ID__/` | The skill for your other agents, those in a terminal: how to work with its tools, and without them. The app offers it with the card |
 
 The pages import the kit from `./~kit/`, which the app serves: `forge` (the bridge to the app), the `fd-*`
 elements, `html.js` (templates), `history.js` (undo) and `stage.js` (a surface that pans and zooms).
