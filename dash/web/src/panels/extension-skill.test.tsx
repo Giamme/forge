@@ -31,7 +31,7 @@ function plan(holders: [SkillTarget['holder'], SkillTarget['holder']], over: Par
   return {
     digest: '0123456789abcdef', home: '/home/me', notes: [], targets,
     skills: [{ name: 'forge-github', description: 'Pull requests', text: '# Forge GitHub\nRead it twice.\u200b', files: ['SKILL.md', 'references/review.md'], allows: ['Read', 'Bash(forge dash ext call github__*)'], runs: [] }],
-    copies: targets.filter((t) => ['current', 'stale', 'changed'].includes(t.holder)).map((t) => ({ skill: t.skill, folder: t.folder, changed: t.holder === 'changed' ? ['SKILL.md'] : [] })),
+    copies: targets.filter((t) => ['current', 'stale', 'changed'].includes(t.holder)).map((t) => ({ skill: t.skill, folder: t.folder, changed: t.holder === 'changed' ? ['SKILL.md'] : [], brought: true })),
     ...over,
   }
 }
@@ -174,6 +174,26 @@ describe('the skill on the page of an extension that is on', () => {
   })
 })
 
+describe('a skill that an extension brings no more', () => {
+  it('is told on its page, and can be taken out', async () => {
+    const old = plan(['none', 'none'], { targets: [], skills: [], copies: [{ skill: 'forge-github', folder: CLAUDE, changed: [], brought: false }] })
+    const h = await show(extension({ state: 'on' }), old)
+    const skill = await screen.findByRole('region', { name: 'Skill for your agents' })
+    expect(skill).toHaveTextContent('GitHub brings it no more: ~/.claude/skills/forge-github.')
+    fireEvent.click(within(skill).getByRole('button', { name: 'Take it out…' }))
+    const key = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(key).toBeEnabled())
+    fireEvent.click(key)
+    await waitFor(() => expect(h.posted('/app/commands')).toEqual([{ kind: 'skills.remove', extension: 'user:github', root: '' }]))
+  })
+
+  it('shows nothing where there is none', async () => {
+    await show(extension({ state: 'on' }), plan(['none', 'none'], { targets: [], skills: [] }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.queryByRole('region', { name: 'Skill for your agents' })).toBeNull()
+  })
+})
+
 describe('an extension that goes', () => {
   const on = brings({ state: 'on' })
 
@@ -207,6 +227,7 @@ describe('an extension that goes', () => {
       const h = await show(on, plan(['current', 'none']), { fails })
       fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
       const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByRole('button', { name: 'Remove' })).toBeDisabled() // until it is known what goes with it
       await waitFor(() => expect(dialog).toHaveTextContent('Its skill goes from your agents too:~/.claude/skills/forge-github'))
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
       await waitFor(() => expect(h.posted('/app/extensions/remove')).toEqual([{ key: 'user:github' }]))
@@ -217,6 +238,6 @@ describe('an extension that goes', () => {
     await remove()
     expect(told).not.toHaveBeenCalled()
     await remove('the folder cannot be written')
-    expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The skill of GitHub is still with your agents', description: expect.stringMatching(/^The folder cannot be written\. forge skills remove --extension github/) }))
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The skill of GitHub may still be with your agents', description: expect.stringMatching(/^The folder cannot be written\. forge skills remove --extension github/) }))
   })
 })

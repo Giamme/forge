@@ -815,11 +815,7 @@ func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
 			fmt.Fprintf(c.stdout, "%s has a newer commit: %s, after %s. forge dash ext update %s puts it in.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), e.ID)
 		default:
 			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). %s\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), stands(e.Key))
-			if now, err := installed(""); err == nil {
-				if e, err := find(now, e.Key); err == nil {
-					c.saySkill(e)
-				}
-			}
+			c.saySkillNow(e.Key)
 		}
 		if err == nil {
 			results = append(results, r)
@@ -965,13 +961,6 @@ func (c *extCmd) setOn(name, project string, on bool) int {
 		}
 	}
 	return launcher.ExitOK
-}
-
-// saySkill prints what the person has to know of the extension's skill, if anything.
-func (c *extCmd) saySkill(e extensions.Extension) {
-	if said := skillStands(context.Background(), e); said != "" {
-		fmt.Fprintln(c.stdout, said)
-	}
 }
 
 func (c *extCmd) setOnCode(detail string) int {

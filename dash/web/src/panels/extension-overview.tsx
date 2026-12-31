@@ -56,12 +56,13 @@ export default function ExtensionPanel() {
   return <Overview key={here.extension.key} here={here} extension={here.extension} />
 }
 
-function Overview({ here, extension: e }: { here: ExtensionHere; extension: Extension }) {
+// useChanges is what its page does to an extension: allow it, turn it on or off, remove it, each with its skill where the person
+// said so. A skill that does not get there leaves the extension as it was turned, and its part of the page says why.
+function useChanges(here: ExtensionHere, e: Extension) {
   const store = useCommands()
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
-  const problems = useExtensionProblems(e)
-  const { off, scope, building } = here
+  const { scope } = here
   const desk = useSkillDesk(e, scope)
   const run = async (path: string, body: unknown): Promise<boolean> => {
     const way = fromHere(store)
@@ -78,22 +79,25 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
       setBusy(false)
     }
   }
-  // The card's one key: what it asks for, and with it its skill, unless that was left out. A skill that does not get there
-  // leaves the extension on, and its part of the page says why.
-  const allow = async (skill?: CommandRequest) => {
-    if ((await run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })) && skill) await desk.run(skill)
+  const turn = async (path: string, skill?: CommandRequest, more = {}) => {
+    if ((await run(path, { key: e.key, project: scope, ...more })) && skill) await desk.run(skill)
   }
-  const turn = async (path: string, skill?: CommandRequest) => {
-    if ((await run(path, { key: e.key, project: scope })) && skill) await desk.run(skill)
-  }
+  const allow = (skill?: CommandRequest) => turn('/app/extensions/allow', skill, { digest: e.digest })
   // Removed, it has no page: the list of the others takes its place, unless the person is on another page by then. Its skill
   // goes first, while the app still knows the extension; one that did not go is told, and keeps nothing here.
   const remove = async (skill?: CommandRequest) => {
     const way = fromHere(store)
     const left = skill && (await desk.run(skill))
-    if (left) toast.add({ title: `The skill of ${e.name} is still with your agents`, description: `${whyOf(left)} forge skills remove --extension ${e.id} takes it out.`, data: { lamp: 'red' } })
+    if (left) toast.add({ title: `The skill of ${e.name} may still be with your agents`, description: `${whyOf(left)} forge skills remove --extension ${e.id} takes it out.`, data: { lamp: 'red' } })
     if ((await run('/app/extensions/remove', { key: e.key })) && here.slug && way.here()) store.go('#/extensions/manage', { replace: true })
   }
+  return { failure, busy, desk, allow, turn, remove }
+}
+
+function Overview({ here, extension: e }: { here: ExtensionHere; extension: Extension }) {
+  const { off, scope, building } = here
+  const { failure, busy, desk, allow, turn, remove } = useChanges(here, e)
+  const problems = useExtensionProblems(e)
   const allowed = e.state === 'on' || e.state === 'off'
   const has = (values: object | undefined) => Object.keys(values ?? {}).length > 0
   return (
@@ -350,13 +354,13 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
 
 function Remove({ extension: e, scope, busy, off, onRemove }: { extension: Extension; scope: string; busy: boolean; off?: string; onRemove: (skill?: CommandRequest) => void }) {
   const [asking, setAsking] = useState(false)
-  const [skill, setSkill] = useState<CommandRequest>()
+  const [skill, setSkill] = useState<CommandRequest | null>() // undefined until it is known whether it goes too
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-3">
       <p className="m-0 min-w-0 flex-[1_1_280px] text-body text-pretty text-muted-foreground">
         {e.draft ? 'Removing it deletes its folder, with everything the AI wrote there.' : 'Removing it deletes its folder, your OK and the secrets you typed for it.'}
       </p>
-      <Button variant="destructive" size="sm" disabled={busy || !!off} title={off} onClick={() => setAsking(true)}>
+      <Button variant="destructive" size="sm" disabled={busy || !!off} title={off} onClick={() => (setSkill(undefined), setAsking(true))}>
         Remove…
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
@@ -369,14 +373,16 @@ function Remove({ extension: e, scope, busy, off, onRemove }: { extension: Exten
                 : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays on this computer: Settings, Storage lists its files.'}
             </AlertDialogDescription>
             {e.dir && <code className="wrap-anywhere mono-code text-ink-2"><PathWords text={e.dir} /></code>}
-            {asking && <SkillGoesToo extension={e} scope={scope} onPlan={setSkill} />}
+            {asking && <SkillGoesToo extension={e} scope={scope} onKnown={setSkill} />}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button
               variant="destructive"
+              disabled={skill === undefined}
+              title={skill === undefined ? 'Looking whether your agents have its skill' : undefined}
               onClick={() => {
                 setAsking(false)
-                onRemove(skill)
+                onRemove(skill ?? undefined)
               }}
             >
               Remove

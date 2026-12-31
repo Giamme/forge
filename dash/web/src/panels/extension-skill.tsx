@@ -11,7 +11,7 @@ import { Problem } from '@/components/problem'
 import { ScrollBox, ScrollPre } from '@/components/scroll-pre'
 import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { api } from '@/lib/api'
+import { api, RequestError } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import type { CommandRequest, CommandState } from '@/lib/commands'
 import {
@@ -29,7 +29,7 @@ import {
 } from '@/lib/extension-skill'
 import type { Extension } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
-import { counted, listed, sentence } from '@/lib/words'
+import { counted, listed, sentence, whyOf } from '@/lib/words'
 import { Section } from './extension-parts'
 import type { SkillDesk } from './use-extension-skill'
 
@@ -222,8 +222,8 @@ export function SkillDone({ state, home }: { state: CommandState; home?: string 
 // ExtensionSkill is its part of the page of an extension that was allowed.
 export function ExtensionSkill({ extension: e, scope, desk, off }: { extension: Extension; scope: string; desk: SkillDesk; off?: string }) {
   const ask = useAsk()
-  if (!bringsSkill(e)) return null
   const { value: plan, error } = desk.plan
+  if (!bringsSkill(e) && !plan?.copies.length) return null
   const stand = plan && standOf(plan)
   const on = e.state === 'on'
   const why = off ?? (desk.busy ? 'It is being changed now.' : undefined)
@@ -285,7 +285,7 @@ export function ExtensionSkill({ extension: e, scope, desk, off }: { extension: 
           Replace what is there…
         </Button>
       )}
-      {stand.there && (
+      {(stand.there || stand.left.length > 0) && (
         <Button size="sm" variant="ghost" disabled={!!why} title={why} onClick={remove}>
           Take it out…
         </Button>
@@ -300,6 +300,7 @@ export function ExtensionSkill({ extension: e, scope, desk, off }: { extension: 
           <p role="status" className="m-0 text-body text-pretty text-ink">
             {desk.busy ? 'It is being changed now.' : standWords(e, plan)}
           </p>
+          {stand!.left.length > 0 && <p className="m-0 text-body text-pretty text-warn-ink">{`${e.name} brings ${bringsSkill(e) ? 'that skill' : 'it'} no more: ${paths(stand!.left)}.`}</p>}
           <Folders plan={plan} />
           <Says plan={plan} differs={stand!.stale.length > 0} />
         </>
@@ -310,7 +311,8 @@ export function ExtensionSkill({ extension: e, scope, desk, off }: { extension: 
 }
 
 function standWords(e: Extension, plan: SkillPlan): string {
-  const { fresh, stale, there, changed, taken } = standOf(plan)
+  const { fresh, stale, there, changed, taken, left } = standOf(plan)
+  if (!there && left.length) return bringsSkill(e) ? 'Your agents have a skill of it from before.' : 'Your agents have its skill from before.'
   if (there && e.state !== 'on') return `Your agents still have it, and ${e.name} is off: it tells them of tools that are not there now.`
   if (stale.length) return 'An update changed it. Your agents have the one from before.'
   if (there && !fresh.length) return changed.length || taken.length ? 'Your agents have it, but for what is said below.' : 'Your agents have it.'
@@ -323,9 +325,10 @@ function standWords(e: Extension, plan: SkillPlan): string {
 // planNow is asked for as a key is pressed that turns an extension off or removes it, so that a list of many does not ask for each:
 // what there is of its skill with the person's agents, or undefined.
 async function planNow(e: Extension, scope: string): Promise<SkillPlan | undefined> {
-  // One that has problems has no manifest to say whether it brings one.
-  if (e.manifest && !bringsSkill(e)) return undefined
-  const plan = await api.get<SkillPlan>(planPath(e, scope)).catch(() => undefined)
+  const plan = await api.get<SkillPlan>(planPath(e, scope)).catch((error: unknown) => {
+    if (error instanceof RequestError && error.status === 404) return undefined // no extension that is known, and so no skill of it
+    throw error
+  })
   return plan?.copies?.length ? plan : undefined
 }
 
@@ -353,7 +356,7 @@ export function TurnOff({ extension: e, scope, disabled, title, onOff, children,
   const press = async () => {
     if (!bringsSkill(e)) return onOff()
     setLooking(true)
-    const plan = await planNow(e, scope)
+    const plan = await planNow(e, scope).catch(() => undefined) // its page says why, and it is turned off all the same
     if (!here.current) return
     setLooking(false)
     if (plan) setAsked(plan)
@@ -405,22 +408,27 @@ function Copies({ plan }: { plan: SkillPlan }) {
   )
 }
 
-// SkillGoesToo is what the question before a removal says of the skill, once that is known. onPlan hears it.
-export function SkillGoesToo({ extension: e, scope, onPlan }: { extension: Extension; scope: string; onPlan: (removal: CommandRequest | undefined) => void }) {
+// SkillGoesToo is what the question before a removal says of the skill. onKnown hears what takes it out, or null when there is
+// nothing to take: until then the removal waits, since nobody would find a copy that it left behind.
+export function SkillGoesToo({ extension: e, scope, onKnown }: { extension: Extension; scope: string; onKnown: (removal: CommandRequest | null) => void }) {
   const id = useId()
   const [plan, setPlan] = useState<SkillPlan>()
-  const tell = useRef(onPlan)
+  const [failure, setFailure] = useState('')
+  const tell = useRef(onKnown)
   useEffect(() => {
     let current = true
-    void planNow(e, scope).then((found) => {
-      if (!current || !found) return
+    const settle = (found?: SkillPlan, why = '') => {
+      if (!current) return
       setPlan(found)
-      tell.current(skillRemoval(e, scope))
-    })
+      setFailure(why)
+      tell.current(found || why ? skillRemoval(e, scope) : null)
+    }
+    planNow(e, scope).then(settle, (error: unknown) => settle(undefined, whyOf(error)))
     return () => {
       current = false
     }
   }, [e, scope])
+  if (failure) return <p className="m-0 text-body text-pretty text-warn-ink">Whether your agents have its skill could not be seen: {failure} If they do, it goes too, unless it was changed by hand.</p>
   if (!plan) return null
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-1">

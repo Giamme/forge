@@ -5,7 +5,7 @@ import type { CommandRequest, CommandState, LibraryRequest } from './commands'
 import { outputJSON, whyFailed } from './commands'
 import type { Extension } from './extensions'
 import { useFresh } from './fresh'
-import { arr, literal, nullable, obj, optional, str, unknown, type Infer } from './shape'
+import { arr, bool, literal, nullable, obj, optional, str, unknown, type Infer } from './shape'
 import { listed } from './words'
 
 // What holds a folder: nothing, the extension's skill as it is now or as it was before, a copy of it that somebody changed, or
@@ -36,7 +36,8 @@ export const SkillPlan = obj('the skill of an extension', {
   home: optional(str),
   skills: arr(Brought),
   targets: arr(Target),
-  copies: arr(obj('a copy of the skill', { skill: str, folder: str, changed: arr(str) })),
+  // brought is false for a copy of a skill that the extension had once and brings no more.
+  copies: arr(obj('a copy of the skill', { skill: str, folder: str, changed: arr(str), brought: bool })),
   notes: arr(str),
 })
 export type SkillPlan = Infer<typeof SkillPlan>
@@ -46,8 +47,9 @@ const pathOf = (e: Extension, scope: string) => `/app/extensions/skills?key=${en
 export const bringsSkill = (e: Extension) => (e.manifest?.skills ?? []).length > 0
 
 // useSkillPlan reads it anew when the extension's files changed, when the person comes back, and after each change of the app's.
+// One that brings no skill may have left one behind, from before an update.
 export function useSkillPlan(e: Extension, scope: string) {
-  const [plan] = useFresh(bringsSkill(e) ? pathOf(e, scope) : null, SkillPlan, e.hash)
+  const [plan] = useFresh(pathOf(e, scope), SkillPlan, e.hash)
   return plan
 }
 
@@ -61,11 +63,12 @@ export interface SkillStand {
   changed: SkillTarget[] // somebody changed it since: theirs now
   taken: SkillTarget[] // holds something else of that name
   there: boolean // any copy of it, in whatever folder
+  left: SkillPlan['copies'] // copies of a skill that it brings no more
 }
 
 export function standOf(plan: SkillPlan): SkillStand {
   const held = (...holders: SkillTarget['holder'][]) => plan.targets.filter((t) => holders.includes(t.holder))
-  return { fresh: held('none'), stale: held('stale'), current: held('current'), changed: held('changed'), taken: held('hand', 'market', 'other', 'link'), there: plan.copies.length > 0 }
+  return { fresh: held('none'), stale: held('stale'), current: held('current'), changed: held('changed'), taken: held('hand', 'market', 'other', 'link'), there: plan.copies.some((c) => c.brought), left: plan.copies.filter((c) => !c.brought) }
 }
 
 // holdsWords says of a folder what is in it, and so what becomes of it.

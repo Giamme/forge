@@ -15,15 +15,14 @@ import (
 	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
-// skillsHere asks the forge that this terminal has about skills; false when the extension brings none, or there is no forge.
-func skillsHere(e extensions.Extension) (app.ForgeSkills, bool) {
-	if e.Manifest == nil || len(e.Manifest.Skills) == 0 {
-		return app.ForgeSkills{}, false
-	}
+// skillsHere asks the forge that this terminal has about skills; false when there is none.
+func skillsHere() (app.ForgeSkills, bool) {
 	home, _ := os.UserHomeDir()
 	return app.SkillsOf(forgefind.Find(forgefind.Env{Hint: forgeHint(), Path: os.Getenv("PATH"), Home: home, GOOS: runtime.GOOS,
 		AppData: os.Getenv("APPDATA")}))
 }
+
+func bringsSkill(e extensions.Extension) bool { return e.Manifest != nil && len(e.Manifest.Skills) > 0 }
 
 // skillGone is what became of the skill of an extension that was just removed.
 type skillGone struct {
@@ -33,13 +32,17 @@ type skillGone struct {
 	Error string   `json:"error,omitempty"`
 }
 
-// removeSkill takes the skill of an extension that is gone out of the person's folders.
+// removeSkill takes the skill of an extension that is gone out of the person's folders, also one that it had brought before and
+// then no more. nil when there is nothing to say of it.
 func removeSkill(e extensions.Extension) *skillGone {
-	skills, ok := skillsHere(e)
+	skills, ok := skillsHere()
 	if !ok {
 		return nil
 	}
 	gone, kept, err := skills.Remove(context.Background(), e.ID)
+	if !bringsSkill(e) && len(gone)+len(kept) == 0 {
+		return nil
+	}
 	out := &skillGone{Removed: gone, Kept: kept}
 	if err != nil {
 		out.Error = err.Error()
@@ -65,8 +68,8 @@ func (g *skillGone) say(c *extCmd, id string) {
 // skillStands says of an extension that stays what its owner has to know of the skill: that the agents have the one of before an
 // update, or, once it is off, one for tools that are not there. "" when there is nothing to say.
 func skillStands(ctx context.Context, e extensions.Extension) string {
-	skills, ok := skillsHere(e)
-	if !ok {
+	skills, ok := skillsHere()
+	if !ok || !bringsSkill(e) {
 		return ""
 	}
 	m, err := local()
@@ -91,4 +94,22 @@ func skillStands(ctx context.Context, e extensions.Extension) string {
 		return "It brings another skill than before. Your agents keep the one they have until you take the new one, on its page in the app's Extensions."
 	}
 	return ""
+}
+
+// saySkill prints what the person has to know of the extension's skill, if anything.
+func (c *extCmd) saySkill(e extensions.Extension) {
+	if said := skillStands(context.Background(), e); said != "" {
+		fmt.Fprintln(c.stdout, said)
+	}
+}
+
+// saySkillNow says it of the extension as it is now, after an update.
+func (c *extCmd) saySkillNow(key string) {
+	list, err := installed("")
+	if err != nil {
+		return
+	}
+	if e, err := find(list, key); err == nil {
+		c.saySkill(e)
+	}
 }

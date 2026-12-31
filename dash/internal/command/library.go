@@ -750,11 +750,12 @@ func (r *Runner) planBroughtSkills(q *libraryRequest) (libraryPlan, error) {
 	case r.opts.Extensions == nil:
 		return libraryPlan{}, &Unavailable{Detail: "this app has no extensions"}
 	}
+	verb := strings.TrimPrefix(q.Kind, "skills.")
 	brought, err := r.opts.Extensions.Skills(q.Extension, q.Root)
-	if err != nil {
+	// What is taken out are the copies, which are there also when the skill they were made from can be read no more.
+	if err != nil && (verb != "remove" || brought.ID == "") {
 		return libraryPlan{}, err
 	}
-	verb := strings.TrimPrefix(q.Kind, "skills.")
 	args := []string{"skills", verb, "--extension", brought.ID}
 	if verb != "remove" {
 		if !brought.On {

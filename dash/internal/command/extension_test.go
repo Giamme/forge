@@ -51,6 +51,8 @@ func (f *fakeActs) Skills(key, project string) (BroughtSkills, error) {
 		return BroughtSkills{ID: "github", On: true, Folders: []string{"/data/github/skills/forge-github"}}, nil
 	case "user:off":
 		return BroughtSkills{ID: "off", Folders: []string{"/data/off/skills/off"}}, nil
+	case "user:broken":
+		return BroughtSkills{ID: "broken", On: true}, errors.New("its skill cannot be read")
 	case "user:bare":
 		return BroughtSkills{ID: "bare", On: true}, nil
 	case "project:board":
@@ -69,6 +71,7 @@ func TestTheSkillsOfAnExtensionAreForgesCommands(t *testing.T) {
 		`{"kind":"skills.update","extension":"user:github"}`:                              "forge skills update --extension github --from /data/github/skills/forge-github --json --as-saved",
 		`{"kind":"skills.update","extension":"user:github","expect":"0123456789abcdef"}`:  "forge skills update --extension github --from /data/github/skills/forge-github --expect 0123456789abcdef --json --as-saved",
 		`{"kind":"skills.remove","extension":"user:github"}`:                              "forge skills remove --extension github --yes --json --as-saved",
+		`{"kind":"skills.remove","extension":"user:broken"}`:                              "forge skills remove --extension broken --yes --json --as-saved",
 		`{"kind":"skills.remove","extension":"user:off","force":true}`:                    "forge skills remove --extension off --yes --force --json --as-saved",
 	} {
 		state := h.prepare(request)
@@ -88,6 +91,7 @@ func TestTheSkillsOfAnExtensionAreForgesCommands(t *testing.T) {
 		`{"kind":"skills.install","extension":"user:off"}`:                          "is not on",
 		`{"kind":"skills.update","extension":"user:off"}`:                           "is not on",
 		`{"kind":"skills.install","extension":"user:bare"}`:                         "brings no skill",
+		`{"kind":"skills.install","extension":"user:broken"}`:                       "cannot be read",
 		`{"kind":"skills.install","extension":"user:nobody"}`:                       "no such extension",
 		`{"kind":"skills.install","extension":"user:github","name":"pdf"}`:          "leave name",
 		`{"kind":"skills.install","extension":"user:github","expect":"--force"}`:    "not a digest",

@@ -179,13 +179,20 @@ describe('the page of an extension', () => {
     expect(await within(form).findByRole('status')).toHaveTextContent('Saved')
   })
 
+  // The dialog's key waits until it is known whether a skill of it is with the person's agents.
+  const removeIt = async () => {
+    const key = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' })
+    await waitFor(() => expect(key).toBeEnabled())
+    fireEvent.click(key)
+  }
+
   it('removes one only after asking, names its folder, and goes back to the list', async () => {
     const h = await showManage([extension({ state: 'off' })], { at })
     fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('/home/me/.config/forge/dash/extensions/github')
     expect(h.posted('/app/extensions/remove')).toEqual([])
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await removeIt()
     await waitFor(() => expect(h.posted('/app/extensions/remove')).toEqual([{ key: 'user:github' }]))
     await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage']))
   })
@@ -195,7 +202,7 @@ describe('the page of an extension', () => {
     const answer = new Promise<object>((resolve) => (removed = () => resolve({})))
     const h = await showManage([extension({ state: 'off' })], { at, routes: { 'POST /app/extensions/remove': () => answer } })
     fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+    await removeIt()
     await waitFor(() => expect(h.posted('/app/extensions/remove')).toHaveLength(1))
     act(() => void h.store.go('#/runs/all'))
     await act(async () => removed())

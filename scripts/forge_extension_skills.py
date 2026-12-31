@@ -100,21 +100,10 @@ def digest_of_all(sources) -> str:
 def copies(extension: str, env=None, home=None, repo=None) -> list:
     """The copies of this extension's skills in the folders the harnesses read: [{skill, folder, readers, manifest,
     changed}], changed the files that differ from what was installed."""
-    out = []
-    for root in forge_market.user_roots(env, home, repo):
-        try:
-            children = sorted(os.listdir(root['path']))
-        except OSError:
-            continue
-        for child in children:
-            folder = root['path'] / child
-            if folder.is_symlink() or not folder.is_dir():
-                continue
-            manifest = forge_market.read_manifest(folder, OF)
-            if manifest and manifest.get('extension') == extension:
-                out.append({'skill': child, 'folder': folder, 'readers': root['readers'], 'manifest': manifest,
-                            'changed': forge_market.changed_files(folder, manifest['files'])})
-    return out
+    return [{'skill': folder.name, 'folder': folder, 'readers': root['readers'], 'manifest': manifest,
+             'changed': forge_market.changed_files(folder, manifest['files'])}
+            for root, folder, manifest in forge_market.written(forge_market.user_roots(env, home, repo), OF)
+            if manifest.get('extension') == extension]
 
 
 def holder(folder: Path, extension: str, source: dict) -> tuple:

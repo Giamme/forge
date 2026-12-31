@@ -446,10 +446,9 @@ def read_manifest(folder: Path, of: str = 'forge_market') -> dict | None:
     return data if data.get(of) and isinstance(data.get('files'), list) else None
 
 
-def installed(env=None, home=None, names=None) -> list:
-    """Every marketplace copy in the harnesses' user folders: [{name, folder, root, readers, manifest}]."""
-    out = []
-    for root in user_roots(env, home):
+def written(roots: list, of: str = 'forge_market'):
+    """Each copy in these folders that says it is of that kind (read_manifest): (its root, its folder, its manifest)."""
+    for root in roots:
         try:
             children = sorted(os.listdir(root['path']))
         except OSError:
@@ -458,12 +457,17 @@ def installed(env=None, home=None, names=None) -> list:
             folder = root['path'] / child
             if folder.is_symlink() or not folder.is_dir():
                 continue
-            manifest = read_manifest(folder)
-            if not manifest or (names and manifest.get('name') not in names):
-                continue
-            out.append({'name': manifest.get('name') or child, 'folder': folder, 'root': root['path'],
-                        'readers': root['readers'], 'manifest': manifest})
-    return out
+            manifest = read_manifest(folder, of)
+            if manifest:
+                yield root, folder, manifest
+
+
+def installed(env=None, home=None, names=None) -> list:
+    """Every marketplace copy in the harnesses' user folders: [{name, folder, root, readers, manifest}]."""
+    return [{'name': manifest.get('name') or folder.name, 'folder': folder, 'root': root['path'],
+             'readers': root['readers'], 'manifest': manifest}
+            for root, folder, manifest in written(user_roots(env, home))
+            if not names or manifest.get('name') in names]
 
 
 def _manifest(entry: dict, index: dict, written_for: list, now: float) -> dict:
