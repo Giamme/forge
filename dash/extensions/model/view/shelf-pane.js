@@ -14,6 +14,12 @@ export const KINDS = {
   tips: { title: 'Tips', icon: 'paintbrush', one: 'tip' },
   stencils: { title: 'Stencils', icon: 'square-dashed', one: 'stencil' },
 }
+// To a brush that sculpts, tips and stencils are what it presses in: those of them that are pictures.
+const PRESSED = {
+  materials: KINDS.materials,
+  tips: { title: 'Stamps', icon: 'brush-stamp', one: 'stamp' },
+  stencils: { title: 'Patterns', icon: 'brush-pattern', one: 'pattern' },
+}
 const PLACES = { project: 'On the project’s shelf', mine: 'On my own shelf' }
 const MANY = 24 // things from which on there is a field to look for one
 
@@ -29,15 +35,20 @@ export class ShelfPane {
     this.find = ''
   }
 
+  // kinds are those that are of use now, or null where only materials are.
+  get kinds() {
+    return { paint: KINDS, sculpt: PRESSED }[this.studio.ways?.way] ?? null
+  }
+
   get paints() {
     return this.studio.ways?.way === 'paint'
   }
 
   draw() {
-    const { studio, paints } = this
-    const kind = paints ? this.kind : 'materials'
+    const { studio, paints, kinds } = this
+    const kind = kinds?.[this.kind] ? this.kind : 'materials'
     const { stock, readOnly } = studio
-    const all = stock.list(kind)
+    const all = stock.list(kind).filter((entry) => paints || kind === 'materials' || stock.pictureOf(entry))
     const wanted = this.find.trim().toLowerCase()
     const found = wanted ? all.filter(({ name, about = '', tags = [], group = '' }) => [name, about, group, ...tags].join(' ').toLowerCase().includes(wanted)) : all
     const groups = new Map()
@@ -46,16 +57,16 @@ export class ShelfPane {
       if (!groups.has(title)) groups.set(title, [])
       groups.get(title).push(one)
     }
-    const { one } = KINDS[kind]
+    const { one, title } = (kinds ?? KINDS)[kind]
     render(
-      html`${paints ? html`<div class="shelf-kinds"><fd-segmented label="What lies on the shelf" .options=${Object.entries(KINDS).map(([value, { title, icon }]) => ({ value, title, icon }))} .value=${live(kind)} @change=${({ detail }) => ((this.kind = detail.value), studio.draw('panes'))}></fd-segmented><b>${KINDS[kind].title}</b></div>` : nothing}
+      html`${kinds ? html`<div class="shelf-kinds"><fd-segmented label="What lies on the shelf" .options=${Object.entries(kinds).map(([value, { title, icon }]) => ({ value, title, icon }))} .value=${live(kind)} @change=${({ detail }) => ((this.kind = detail.value), studio.draw('panes'))}></fd-segmented><b>${title}</b></div>` : nothing}
         ${all.length >= MANY || this.find ? html`<div class="find"><fd-search placeholder=${`Find a ${one}`} .value=${this.find} @input=${({ detail }) => ((this.find = detail.value), studio.draw('panes'))}></fd-search></div>` : nothing}
         <div class="fd-scroll">
           ${kind === 'materials' && !wanted ? this.own() : nothing}
           ${readOnly ? nothing : [...groups].map(([title, list]) => html`<section class="fd-section balls"><h3>${title}</h3><div class="grid">${list.map((entry) => this.entry(entry))}</div></section>`)}
           ${found.length || readOnly ? nothing : html`<p class="fd-caption shelf-none">${wanted ? `No ${one} is called that. Ask your AI to make it.` : `No ${one} yet.`}</p>`}
         </div>
-        ${readOnly || !paints ? nothing : this.foot(kind)}`,
+        ${readOnly || !kinds ? nothing : this.foot(kind)}`,
       this.el,
     )
   }
@@ -81,7 +92,7 @@ export class ShelfPane {
 
   // isOn says of a tip and of a stencil that the brush has it.
   isOn(entry) {
-    return (entry.kind === 'tips' || entry.kind === 'stencils') && this.paints && this.studio.stock.has(entry)
+    return (entry.kind === 'tips' || entry.kind === 'stencils') && Boolean(this.kinds) && this.studio.stock.has(entry)
   }
 
   shot(entry) {
@@ -102,8 +113,8 @@ export class ShelfPane {
         ...(this.paints ? [{ title: 'Put it on as layers', icon: signFor('layers'), run: run(() => stock.layer(entry, texturing.above)) }] : []),
       ],
       masks: [{ title: texturing?.layer ? `Mask ${texturing.called} with it` : 'Pick a layer to mask', icon: signFor('square-dashed'), disabled: !texturing?.layer, run: run(() => stock.use(entry)) }],
-      tips: [{ title: 'Paint with it', icon: signFor('paintbrush'), run: run(() => stock.use(entry)) }],
-      stencils: [{ title: 'Paint through it', icon: signFor('paintbrush'), run: run(() => stock.use(entry)) }],
+      tips: [{ title: this.paints ? 'Paint with it' : 'Stamp with it', icon: signFor('paintbrush'), run: run(() => stock.use(entry)) }],
+      stencils: [{ title: this.paints ? 'Paint through it' : 'Lay it all over', icon: signFor('paintbrush'), run: run(() => stock.use(entry)) }],
     }[entry.kind]
     return [
       ...uses,
@@ -125,8 +136,8 @@ export class ShelfPane {
   foot(kind) {
     const { studio } = this
     const { texturing, stock } = studio
-    const { one } = KINDS[kind]
-    const asks = { materials: 'Make a smart material: ', masks: texturing.layer ? `Make a mask for the layer ${texturing.told.name}: ` : 'Make a smart mask for the shelf: ', tips: 'Make a brush tip for the shelf: ', stencils: 'Make a stencil for the shelf: ' }
+    const { one } = this.kinds[kind]
+    const asks = !this.paints && kind !== 'materials' ? { tips: 'Make a picture of heights to stamp with, a .png of 16 bits with light for high: ', stencils: 'Make a picture of heights that goes on into itself, for a pattern, a .png of 16 bits with light for high: ' } : { materials: 'Make a smart material: ', masks: texturing.layer ? `Make a mask for the layer ${texturing.told.name}: ` : 'Make a smart mask for the shelf: ', tips: 'Make a brush tip for the shelf: ', stencils: 'Make a stencil for the shelf: ' }
     const can = stock.keeps(kind)
     const { did } = stock
     return html`<div class="shelf-foot">
