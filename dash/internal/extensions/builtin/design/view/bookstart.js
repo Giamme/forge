@@ -33,7 +33,7 @@ export function startPage(book) {
   return html`<div class="head"><h2>At a glance</h2></div>
     <textarea class="note fd-words" rows="2" maxlength="2000" aria-label=${board.isSystem ? 'What the design system is about' : 'What the board is about'} placeholder="What it is for, and how it should feel. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, `${board.name} about`)} @change=${say}></textarea>
     <p class="told">${[count(tokens.list.length, 'token'), count(components.length, 'component'), ...(board.isSystem ? [users.names.length ? `used by ${count(users.names.length, 'board')}` : 'no board uses it yet'] : [])].join(', ')}. ${saysScore(book)}</p>
-    ${firsts.length ? html`<section class="firsts"><h3>What to do first</h3><ul>${firsts.map((one) => html`<li>${first(book, one)}</li>`)}</ul></section>` : nothing}
+    ${firsts.length ? html`<section class="firsts"><h3>What to do first</h3><ul>${firsts.map((one, i) => html`<li>${first(book, one, i ? nothing : 'primary')}</li>`)}</ul></section>` : nothing}
     ${colours.length ? html`<section class="glance"><h3>Colours${all('color', colours.length)}</h3><div class="tones" aria-hidden="true" @click=${() => book.show('color')}>${colours.slice(0, 48).map(({ name, shows }) => html`<i class="swatch" style="--of: ${shows}" data-tip=${name.slice(2)}></i>`)}</div></section>` : nothing}
     ${styles.length ? html`<section class="glance"><h3>Text styles${all('type', styles.length)}</h3><div class="types" style=${groundOf(book)} aria-hidden="true" @click=${() => book.show('type')}>${styles.slice(0, 5).map((style) => html`<span style=${speaks(tokens, style, studio.look)}>${wordsFor(book)}</span>`)}</div></section>` : nothing}
     ${components.length ? html`<section class="glance"><h3>Components</h3><div class="gallery wall">${repeat(components, ({ name }) => name, (one) => part(book, one))}</div></section>` : nothing}`
@@ -49,8 +49,8 @@ function part(book, one) {
   </button>`
 }
 
-// first is one thing to do, with what does it: a press on a name goes to where the word on it is missing.
-function first(book, { id, title, text, names = [] }) {
+// first is one thing to do, with what does it: a press on a name goes to where the word on it is missing. strong is how its key looks.
+function first(book, { id, title, text, names = [] }, strong) {
   const { studio } = book
   const key = (words, work, variant = nothing) => html`<button type="button" class="fd-key" data-size="small" data-variant=${variant} @click=${() => studio.attempt(work)}>${words}</button>`
   const goTo = (name) => {
@@ -63,8 +63,8 @@ function first(book, { id, title, text, names = [] }) {
     if (made) book.goToToken(made)
   }
   const keys = {
-    tokens: () => html`${key('Start with a set', () => begin(studio), 'primary')}${key('Bring in tokens', () => bringTokens(studio))}`,
-    components: () => key('New component', () => create(studio), 'primary'),
+    tokens: () => html`${key('Start with a set', () => begin(studio), strong)}${key('Bring in tokens', () => bringTokens(studio))}`,
+    components: () => key('New component', () => create(studio), strong),
     type: () => key('New text style', style),
     dark: () => key('Show the dark', () => ((studio.scheme = 'dark'), book.show('color'))),
   }[id]

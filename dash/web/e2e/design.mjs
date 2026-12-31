@@ -127,7 +127,7 @@ async function bookOf({ page, step, fail, frame }) {
   const wrong = []
   const entries = book.locator('.entry')
   for (let i = 0; i < (await entries.count()); i++) {
-    await entries.nth(i).click()
+    await entries.nth(i).evaluate((entry) => entry.click())
     wrong.push(...(await seriousIn(frame)).map((line) => `${i}: ${line}`))
   }
   await page.keyboard.press('Escape')

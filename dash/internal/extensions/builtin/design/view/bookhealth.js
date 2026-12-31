@@ -45,12 +45,12 @@ export function healthPage(book) {
   const isMany = boards.length > 1
   return html`<div class="head"><h2>Health</h2><span class="fd-spacer"></span>${got ? lamp(got.findings) : nothing}</div>
     ${got ? html`<p class="told"><b>${got.score.word}.</b> ${got.score.text}${isMany ? ` Of ${board.isSystem ? 'the design system and ' : ''}${boards.length - board.isSystem} ${boards.length - board.isSystem === 1 ? 'board' : 'boards'}.` : ''}</p>` : html`<p class="fd-reading">Looking it over</p>`}
-    ${lists.map(({ board: on, list }) => html`<section class="found">
+    ${lists.map(({ board: on, list }) => html`<section class="kept">
       ${isMany ? html`<h3>${on.title}<span class="fd-spacer"></span>${lamp(list)}</h3>` : nothing}
       ${rowsOf(book, on, list)}
     </section>`)}
     ${got && !lists.length ? html`<p class="told">Nothing is written out that a token says, nothing is used that is outdated, and nobody lacks a component.</p>` : nothing}
-    <section class="found">
+    <section class="kept">
       <h3>${board.isSystem ? 'Its components, as they are drawn' : 'Its frames, as they are drawn'}<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : lamp(checked)}</h3>
       ${checked.length ? pane.list('check', checked) : left ? nothing : html`<p class="told">Nothing sticks out, is hard to read or leads nowhere.</p>`}
       ${checked.length && !readOnly ? html`<div class="ways">${mendsAll(studio, checked, pane.act)}</div>` : nothing}

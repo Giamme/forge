@@ -3622,7 +3622,7 @@ dialog h2 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 8px 10px;
 }
-.leaf > .found {
+.leaf > .kept {
   max-width: 640px;
 }
 .leaf pre {
