@@ -401,12 +401,14 @@ document.addEventListener('cut', clipped(async () => {
 document.addEventListener('paste', clipped((data) => (studio.readOnly ? undefined : data.files.length ? takeIn(listed(data.files), inModel() ? into : alone) : files.paste(studio, data.getData('text/plain')))))
 
 const carries = (event) => event.dataTransfer?.types.includes('Files')
-// lands is where files come down that are carried over the view: { at }, or null. A ring shows it.
+// presses says whether what is carried is a picture for the hand that paints or sculpts: that comes onto the body.
+const presses = ({ dataTransfer: { items } }) => ['paint', 'sculpt'].includes(studio.ways.way) && items.length > 0 && [...items].every(({ type }) => type.startsWith('image/'))
+// lands is where files come down that are carried over the view: { at }, or null. A ring shows it, where they come to stand on something.
 function lands(event) {
   const over = event.type !== 'dragleave' && studio.doc && !studio.doc.problem && !studio.readOnly && stage.el.contains(event.target)
   const { x, y } = stage.hands.place(event)
   const spot = over ? pointed(stage, x, y) : null
-  const shown = event.type === 'drop' ? null : spot
+  const shown = event.type === 'drop' || presses(event) ? null : spot
   if (shown || stage.over.lands) stage.over.land(shown)
   return spot
 }
