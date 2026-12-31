@@ -119,7 +119,7 @@ export class FromApp {
       </fd-field>
       <div class="chips">
         ${LIKELY.map((one) => html`<button type="button" class="chip" aria-pressed=${!asked.starts && asked.address === one} ?disabled=${asked.starts} @click=${() => set({ address: one })}>${one}</button>`)}
-        <button type="button" class="chip" aria-pressed=${asked.starts} @click=${() => set({ starts: asked.starts ? false : 'copy' })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
+        <button type="button" class="chip" aria-pressed=${!!asked.starts} @click=${() => set({ starts: asked.starts ? false : 'copy' })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
       </div>
       ${asked.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(asked.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div>` : nothing}
       <fieldset class="widths"><legend>Widths</legend>

@@ -169,8 +169,8 @@ function lastOf(stdout = '') {
 
 // STARTS are the two ways to start the app for somebody. A copy leaves the project alone; its own folder has what git ignores.
 export const STARTS = [
-  { value: 'copy', label: 'A copy of the project' },
-  { value: 'here', label: 'The project itself' },
+  { value: 'copy', title: 'A copy of the project' },
+  { value: 'here', title: 'The project itself' },
 ]
 export const startsIn = (starts) => (starts === 'here' ? 'forge starts it in the project’s own folder, which has its .env.local, and ends it again.' : 'forge starts it in a copy of the project, by the command in package.json, and ends it again.')
 
