@@ -347,6 +347,7 @@ export const COMMANDS = [
   { id: 'paste-match', title: 'Paste to match this board', icon: 'clipboard-paste', keys: 'Ctrl Shift V', native: true, when: writes(isForeign), run: (s) => paste(s, null, null, { match: true }) },
   { id: 'paste-over', title: 'Paste in its place', icon: 'replace', keys: 'Ctrl Shift R', when: writes((s) => hasThings() && s.items.length > 0 && s.items.every(({ page, node }) => node.parent && !isRoot(page, node))), run: pasteOver },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicate },
+  { id: 'ask', title: 'Ask about this', icon: 'sparkles', keys: 'Shift Q', when: writes((s) => !!s.asks && s.picked.length === 1), run: (s) => s.asks.mark(s.picked[0]) },
   { id: 'delete', title: 'Delete', icon: 'trash', keys: 'Delete', also: 'Backspace', danger: true, when: writes(on.any), run: remove },
   { id: 'all', title: 'Pick everything beside it', keys: 'Ctrl A', when: () => true, run: selectAll },
   { id: 'none', title: 'Pick what it stands in', keys: 'Escape', also: 'Shift Enter', when: on.any, run: up },
@@ -422,6 +423,7 @@ export const TOOLS = [
   { id: 'ellipse', title: 'Ellipse', icon: 'circle', keys: 'O' },
   { id: 'text', title: 'Text', icon: 'type', keys: 'T' },
   { id: 'note', title: 'Note', icon: 'message-circle', keys: 'C' },
+  { id: 'ask', title: 'Ask about this', icon: 'sparkles', keys: 'Q' },
 ]
 
 // faint sets how much of what is picked shows, by the number keys: 4 is 40 %, 4 and 5 soon after it 45 %, 0 all of it, and

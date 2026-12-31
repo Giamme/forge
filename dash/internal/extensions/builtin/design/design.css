@@ -50,7 +50,7 @@
 [data-tool="hand"] > .surface {
   cursor: grab;
 }
-:is([data-tool="frame"], [data-tool="box"], [data-tool="ellipse"], [data-tool="note"]) > .surface {
+:is([data-tool="frame"], [data-tool="box"], [data-tool="ellipse"], [data-tool="note"], [data-tool="ask"]) > .surface {
   cursor: crosshair;
 }
 [data-tool="text"] > .surface {
@@ -441,6 +441,44 @@
 .pin[aria-pressed="true"] {
   outline: 2px solid var(--pick);
   outline-offset: 1px;
+}
+
+/* ---- what a person marks to ask the Designer about */
+.ask-box {
+  border: 2px solid var(--fd-lit-amber);
+  border-radius: 3px;
+}
+.ask-lines {
+  color: var(--fd-lit-amber);
+}
+.ask-lines path {
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  opacity: 1;
+}
+.ask-mark {
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 1.5px solid var(--fd-route-ink);
+  border-radius: 50%;
+  background: var(--fd-lit-amber);
+  color: var(--fd-glass);
+  font: 700 11px / 1 var(--fd-font-mono);
+}
+button.ask-mark {
+  cursor: var(--fd-hand, pointer);
+  pointer-events: auto;
+}
+.ask-mark[aria-pressed="true"] {
+  outline: 2px solid var(--pick);
+  outline-offset: 1px;
+}
+.strip b.ask-mark {
+  color: var(--fd-glass);
 }
 
 /* ---- rulers, and the guides pulled out of them */

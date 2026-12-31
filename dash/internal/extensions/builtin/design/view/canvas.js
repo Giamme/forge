@@ -305,6 +305,7 @@ export class Canvas {
     if (tool === 'hand') return surface.drag(event)
     if (studio.readOnly && tool !== 'move') return
     if (tool === 'note') return pinNote(this, event)
+    if (tool === 'ask') return studio.asks.down(this, event)
     if (tool !== 'move') return draw(this, event, tool)
 
     const spot = this.at(event)
@@ -489,6 +490,7 @@ export class Canvas {
         ${slots(this)}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
+        ${studio.asks?.draw(this) ?? nothing}
         ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
         ${studio.rulers ? rulers(this) : nothing}
         ${this.chosen.draw()}

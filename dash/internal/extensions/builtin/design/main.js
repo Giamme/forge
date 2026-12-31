@@ -1,6 +1,8 @@
 // Design's page: the project's boards, and the one that is open on a canvas, between what is on it and what a
 // person can say of the thing they picked. The board itself is doc/, what draws and changes it view/; the
 // AI's tools are in background.js.
+import { asked } from './ai/asks.js'
+import { contextOf } from './ai/context.js'
 import { chord, isTyping, keysBack, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
@@ -8,12 +10,13 @@ import { pictureOf, toBlob } from './~kit/picture.js'
 import { shows } from './~kit/show.js'
 import { cameLast } from './~kit/tabs.js'
 import { FOLDER, slug, SYSTEM } from './doc/board.js'
-import { nameOf, outerOf, refOf } from './doc/edit.js'
+import { nameOf } from './doc/edit.js'
 import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
 import { gridOf } from './doc/grid.js'
 import { libraryOf } from './doc/library.js'
 import { SCREENS } from './doc/sizes.js'
+import { Asks } from './view/ask.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
@@ -62,6 +65,8 @@ const swap = new Swap(studio)
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name) })
 const play = new Play(studio, $('play'), parts.app)
 const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
+// What a person marks on the canvas for the Designer goes with their words, until it has begun to answer.
+studio.asks = new Asks(studio, $('asks'), { sends: () => forge.chat.context({ chat: 'designer', items: about() }) })
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
 studio.onsystem = () => ownTab(SYSTEM)
@@ -112,6 +117,7 @@ async function save(one) {
 function draw(part) {
   const { board } = studio
   parts.app.toggleAttribute('data-home', !board)
+  studio.asks.about(board)
   canvas.draw()
   render(tools(), parts.float)
   if (part === 'canvas') return
@@ -174,7 +180,7 @@ function strip() {
       <p class="fd-caption">Or press F and draw one.</p>
     </div>`
   }
-  return theirs.line()
+  return studio.asks.bar() ?? theirs.line()
 }
 
 const tools = () => {
@@ -226,27 +232,7 @@ const tell = soon(() => {
 }, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
-const FEW = 3 // things picked that are told one by one; more of them come as one
-const MANY = 40 // of those, how many are named: a message has only so much room
-function about() {
-  const { board } = studio
-  if (!board) return []
-  const { items, frames } = studio
-  const where = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
-  const picked = [
-    ...frames.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
-    ...items.map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', ref: `${refOf(page, node)} in the frame ${frame.id} (${frame.file})`, node, page })),
-  ]
-  const saysOf = ({ node, page, text }) => text ?? outerOf(page, node).slice(0, 900)
-  const [first] = picked
-  const names = new Set(picked.map(({ title }) => title))
-  return [
-    { id: 'board', title: board.title, icon: 'pen-tool', text: `${where} is open in Design.${board.system ? ` It uses the project’s design system, ${SYSTEM}.` : ''}` },
-    ...(picked.length > FEW
-      ? [{ id: 'picked', title: names.size === 1 ? `${picked.length} × ${first.title}` : `${picked.length} things`, icon: first.icon, text: `Picked, ${picked.length} things${picked.length > MANY ? `, of which these are ${MANY}` : ''}:\n${picked.slice(0, MANY).map(({ ref }) => `- ${ref.slice(0, 160)}`).join('\n')}\nThe first of them:\n${saysOf(first)}` }]
-      : picked.map((one) => ({ id: one.id, title: one.title, icon: one.icon, text: `Picked: ${one.ref}:\n${saysOf(one)}` }))),
-  ]
-}
+const about = () => contextOf(studio, { isHeld: !!studio.board && pane.isHeld(studio.board), asked: studio.asks.sent })
 
 // toAll goes to all boards, which are at the page without a document.
 const toAll = () => (studio.alone ? studio.attempt(() => studio.alone.home()) : studio.close())
@@ -261,6 +247,15 @@ const run = (id) => {
 }
 forge.on('panel.action', ({ id }) => run(id))
 forge.on('command.run', ({ id }) => run(id))
+
+forge.on('chat.changed', ({ chat, running }) => {
+  if (chat !== 'designer' || !running || !studio.asks.sent) return
+  studio.asks.begun()
+  said.chat = null
+  tell()
+})
+// An AI asks for what is the person's to say yes to.
+asked(forge, hello, ({ project }) => project === studio.project?.id && !studio.readOnly && !play.at && !theirs.busy)
 
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && !!studio.boards && !play.at && !theirs.busy
@@ -447,10 +442,10 @@ async function grant() {
   if (studio.picked[0]) canvas.show(studio.picked[0])
 }
 
-// asked is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
+// wantedOf is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
 // {goal} names; the project's boards ({home}), with the form of a new one ({fresh}); or pictures of the project that go on
 // the open board ({put}, their paths).
-function asked(context) {
+function wantedOf(context) {
   if (!context || !('goal' in context)) return context ?? {}
   const found = boardIn(context.goal)
   return found ? { board: found.board, file: found.files.length === 1 ? found.files[0] : null } : {}
@@ -458,7 +453,7 @@ function asked(context) {
 
 async function begin(project, context = null) {
   const { alone } = studio
-  const { board = null, home = false, fresh = false, put = null, ...where } = asked(context)
+  const { board = null, home = false, fresh = false, put = null, ...where } = wantedOf(context)
   const wanted = alone?.name ?? board
   if (Array.isArray(put)) wish = { project: project?.id, paths: put.filter((path) => typeof path === 'string').slice(0, 40) }
   if (project?.id === studio.project?.id && studio.boards && !wanted && !home) {
