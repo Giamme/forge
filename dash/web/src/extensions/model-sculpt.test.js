@@ -604,6 +604,13 @@ describe('the tool sculpt', () => {
     { brush: 'pattern', path: [[0.04, 0.09, 0.0831], [0.052, 0.07, 0.0685]], radius: 0.018, height: 0.00025, pattern: 'pores', size: 0.0022, detail: 0.0011, mirror: ['x'] },
   ] // prettier-ignore
 
+  it('says of a fold that is deeper than half its radius that it comes out ragged', async () => {
+    const { sculpt } = desk({ name: 'Ball', shape: 'icosphere', radius: 0.1, steps: 5 })
+    const fold = (height) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius: 0.02, height }] })
+    expect(await fold(0.006)).not.toContain('ragged')
+    expect(await fold(0.013)).toContain('Stroke 2, crease, is deeper than half its radius: a fold that steep comes out ragged')
+  })
+
   it('makes a head of three balls with forty strokes: closed, the same on both sides, with a nose, ears and sockets', async () => {
     const skull = { name: 'Head', join: 'union', blend: 0.05, children: [{ name: 'Skull', shape: 'sphere', radius: 0.094, position: [0, 0.142, -0.008] }, { name: 'Jaw', shape: 'sphere', radius: 0.06, position: [0, 0.062, 0.03] }, { name: 'Neck', shape: 'capsule', radius: 0.048, height: 0.19, position: [0, 0, -0.02], rotation: [8, 0, 0] }] }
     const { sculpt, body, objectOf } = desk(skull)

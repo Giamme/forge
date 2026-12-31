@@ -60,7 +60,7 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       const at = frameOf(bench.space(doc), name)
       const head = []
       const met = metIn(own === null ? now : made.forms[own], list, first, ops.length)
-      if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one)}`))
+      if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one, at.size)}`))
       if (drop.length) head.push(`${drop.length === 1 ? 'Change' : 'Changes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone.`)
       for (const { at: n, stroke, set } of tuned) if (!drop.includes(n)) head.push(`Change ${n}, ${old[n - 1].kind}${stroke ? `, stroke ${stroke}` : ''}: ${Object.entries(set).map(([key, value]) => (value === null ? `${key} is what it is when left out` : `${key} ${clip(JSON.stringify(value), 80)}`)).join(', ')}.`)
       if (list.length > ops.length || drop.length) head.push(`It has ${list.length ? listOf(list) : 'no changes any more'}.`)
@@ -154,7 +154,7 @@ function metIn({ told = [] }, list, first, many) {
   return list.slice(first, first + many).map((one) => told[(at += steps(one)) - 1] ?? {})
 }
 
-function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned }) {
+function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned, thin }, size) {
   const met = [faces !== undefined && from === undefined && count(faces, 'face'), edges !== undefined && from === undefined && count(edges, 'edge'), points !== undefined && count(points, 'point'), rims !== undefined && count(rims, 'rim'), loops !== undefined && count(loops, 'loop')].filter(Boolean)
   const words = []
   if (met.length) words.push(`met ${met.join(', ')}${parts > 1 ? ` in ${parts} parts` : ''}`)
@@ -163,8 +163,12 @@ function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone,
   if (gone !== undefined) words.push(`${count(gone, 'point')} less`)
   if (made !== undefined) words.push(`${count(made, 'face')} of the other body in it`)
   if (turned !== undefined) words.push(turned ? `turned ${count(turned, 'face')} over` : 'found nothing to turn over')
+  if (thin) words.push(thinSay(thin, size))
   return words.length ? `: ${words.join('; ')}` : ''
 }
+
+// thinSay warns of a remesh that is too wide for the walls of a body (geo/remesh.js).
+export const thinSay = ({ wide, edge }, size) => `its walls are about ${plain(wide * size)} m thick, and with edges of ${plain(edge * size)} m their two sides and their rim come out torn: edges of ${plain((wide * size) / 3)} m would do, or remesh it before it is made hollow`
 
 const SHOWN = 3 // places that are told of one fault
 

@@ -440,6 +440,13 @@ describe('the check of a mesh', () => {
     expect([seam.kind, seam.say.includes('16 points of its open edges lie at the same place as others'), more]).toEqual(['seams', true, []])
   })
 
+  it('finds parts that are to run into one another and do not reach', async () => {
+    const head = (far) => [{ name: 'Head', join: 'union', blend: 0.02, children: [{ name: 'Skull', shape: 'sphere', radius: 0.5 }, { name: 'Ear', shape: 'sphere', radius: 0.1, position: [far, 0, 0] }] }]
+    const [apart] = await only('apart', head(0.8))
+    expect(apart.say).toMatch(/^Head joins its parts softly, and is of 2 pieces that do not hang together: the smallest is at \[0\.(799|8)/)
+    expect((await says(head(0.55))).map(({ kind }) => kind)).not.toContain('apart')
+  })
+
   it('finds bits that came off, and corners that are not flat', async () => {
     const bit = CORNERS.map((p) => [p[0] * 0.02 + 1.2, p[1] * 0.02 + 1, p[2] * 0.02])
     const [found] = await only('bits', [mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])
@@ -600,6 +607,27 @@ describe('the tools', () => {
     expect(choice).toContain('to pass on: {"object":"Wall","select":{"facing":"up"}}')
     expect(whose).toBe('5. Say of which object: a choice is about one body.')
     await expect(call('probe', { asks: [{}] })).rejects.toThrow('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
+  })
+
+  it('probe tells through which places the lines of chosen edges go, as a path for a tube or a stroke', async () => {
+    const { call } = desk()
+    const told = await call('probe', { asks: [{ select: { facing: 'up', outline: true }, as: 'edges', object: 'Wall' }] })
+    const [, long, path] = told.match(/way 1, ([\d.]+) m, closed, goes through (\[.*\])/)
+    expect(Number(long)).toBeCloseTo(4.4, 2)
+    const places = JSON.parse(path)
+    expect(places.length).toBeGreaterThanOrEqual(4)
+    for (const [, y] of places) expect(y).toBeCloseTo(1, 6)
+  })
+
+  it('probe is short about each of many places', async () => {
+    const { call } = desk()
+    const asks = Array.from({ length: 8 }, (_, i) => ({ from: [0.1 * i, 0.5, 5], way: 'back', object: 'Wall' }))
+    const told = await call('probe', { asks })
+    expect(told.split('\n').length).toBeLessThan(8 * 3 + 2)
+    expect(told).toContain('8. the ray from [0.7, 0.5, 5] along [0, 0, -1]: Wall, at [0.7, 0.5, 0.1]')
+    expect(told).toContain('0.2 m thick')
+    expect(told).toContain('Of more than 6 questions each has only its place')
+    expect(told).not.toContain('to pass on: {')
   })
 
   it('probe gives what a change can be told, on the first of several copies', async () => {

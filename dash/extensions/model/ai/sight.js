@@ -90,6 +90,7 @@ function hasSay(space, name, body, frame, near) {
 
 const WAYS_TOLD = 3 // lines of edges whose places are told
 const WAY_PLACES = 16 // and so many of each
+const BRIEF = 6 // questions of probe that are answered at length
 
 const manySay = (one, more = `${one}s`) => (n) => count(n, one, more)
 const [facesSay, edgesSay, pointsSay] = [manySay('face'), manySay('edge'), manySay('point')]
@@ -263,13 +264,15 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
           try {
             const name = ask.object === undefined ? own : known(scene, [ask.object])[0]
             const { lines, shot } = ask.select !== undefined ? chosenAt(bench, doc, pose, ask, name, places) : pointAt(bench, doc, pose, ask, name, places, { view, last })
-            answers.push(`${i + 1}. ${lines[0]}`, ...lines.slice(1))
+            // Of many questions each has its place, how thick it is there, and what warns: the rest is asked of one alone.
+            answers.push(`${i + 1}. ${lines[0]}`, ...(ask.select === undefined && asks.length > BRIEF ? lines.slice(1).filter((line) => /^ {2}(it goes|the place itself|the model was|this is of|on a copy)| m thick/.test(line)) : lines.slice(1)))
             shown.push({ ...shot, n: i + 1 })
           } catch (error) {
             failed++
             answers.push(`${i + 1}. ${error.message}`)
           }
         })
+        if (asks.length > BRIEF && asks.some(({ select }) => select === undefined)) answers.push(`Of more than ${BRIEF} questions each has only its place: ask one alone for its face, its nearest edge and what to pass on.`)
         if (failed === asks.length) throw new Error(answers.length === 1 ? answers[0].slice(3) : answers.join('\n'))
         if (!picture) return answers.join('\n')
         if (!bench.painter) return [...answers, blind(bench)].join('\n')

@@ -9,10 +9,12 @@ import { STROKE, begin, grainAt, stroke } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step as stepped } from '../geo/change.js'
 import { RAD, add, boxOf, boxSize, distance, length, mul, round, sub, unit } from '../geo/vec.js'
+import { thinSay } from './mesh.js'
 import { START } from '../view/eye.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { count, plain, point } from './words.js'
 
+const DEEP = 0.5 // of its radius: a crease that goes in further is ragged
 const LISTED = 12 // strokes that are told of by themselves
 const WANTED = 4 // edges within the radius of a brush, for it to work well
 const FINE = 5 // and so many where a stroke makes them itself
@@ -77,8 +79,11 @@ export const sculptTools = ({ desk, tell, known, nothing }) => ({
       let modifiers = asIs
       const evenly = async (edge) => {
         modifiers = [...asIs, { kind: 'remesh', edge }]
-        state = begin(bodyIn(await madeOf(modifiers)))
+        const even = await madeOf(modifiers)
+        state = begin(bodyIn(even))
         notes.push(`It has an even mesh first, a remesh with edges of ${plain(edge * frame.size)} m: ${state.whole} faces.`)
+        const { thin } = even.told?.at(-1) ?? {}
+        if (thin) notes.push(`Look at it: ${thinSay(thin, frame.size)}.`)
       }
       if (typeof remesh === 'number') await evenly(remesh / frame.size)
       else if (remesh) {
@@ -111,6 +116,7 @@ export const sculptTools = ({ desk, tell, known, nothing }) => ({
         if (off.length) one = work[n] = there
         for (const { place, far, near } of off) notes.push(`${toScene(place)} of s${which}, is ${plain(far * frame.size)} m off the surface, further than its radius: it is taken to the nearest place, ${toScene(near)}.`)
         if (lost.length && lost.length < placesOf(one).length) notes.push(`S${which}, does nothing at ${count(lost.length, 'place')} of its path, which ${lost.length === 1 ? 'is' : 'are'} too far off the surface: ${lost.slice(0, 3).map(toScene).join(', ')}${lost.length > 3 ? ' …' : ''}.`)
+        if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
         try {
           const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
           done.push({ ...stroke(state, one, { form: own !== null }), looks, n: skipped + n + 1, isTold: isTouched.has(n) })

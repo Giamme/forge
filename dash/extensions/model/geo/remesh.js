@@ -1,8 +1,9 @@
 // remesh.js: another mesh of the same form: an even one, nearly all of quads, out of the volume that a body fills.
-import { CREASE, areaVector, cut, finish, some } from './body.js'
+import { CREASE, areaVector, cut, finish, pointOf, some } from './body.js'
 import { netOf } from './net.js'
+import { say } from './told.js'
 import { Tree } from './tree.js'
-import { length, unit } from './vec.js'
+import { boxOf, boxSize, dot, length, unit } from './vec.js'
 import { Volume, closedUp, skinned } from './volume.js'
 
 const CRUMB = 60 // faces that a piece may have to be one that nobody made
@@ -41,11 +42,12 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   const solid = solidOf(wall > 0 ? walled(body, wall) : body)
   const { points, index, of } = solid
   // How many lines of a grid go through it, for steps of one metre: each is a face.
-  let [through, area] = [0, 0]
+  let [through, area, fills] = [0, 0, 0]
   for (let t = 0; t < index.length; t += 3) {
     const v = areaVector(points, index.subarray(t, t + 3))
     through += Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2])
     area += length(v)
+    fills += dot(v, pointOf(points, index[t]))
   }
   let step = faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area)
   let volume = new Volume(points, index, step)
@@ -56,6 +58,9 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
     volume = new Volume(points, index, step)
     skin = skinned(volume, edges)
   }
+  // A shell has no room for a mesh that is as wide as its wall: its two sides run into one another, and its rim comes out torn.
+  const wide = (fills / area) * (2 / 3)
+  if (!volume.lids && step > wide / 2 && wide < Math.max(...boxSize(boxOf(points))) / 12) say({ thin: { wide, edge: step } })
   skin = withoutCrumbs(skin, piecesOf(points.length / 3, triplesOf(index)).size)
   if (!skin.faces.length) throw new Error(volume.lids ? 'it is open and has no inside: give it a wall, or a thickness' : `it is thinner than ${Number(step.toPrecision(2))} m: take shorter edges, or more faces`)
   const tree = new Tree(points, index)

@@ -805,6 +805,15 @@ describe('the tool mesh', () => {
     expect(healthOf(await body()).volume).toBeCloseTo(8 - 2 * healthOf(make('cylinder', { radius: 0.25, height: 1 })).volume, 3)
   })
 
+  it('says so when a remesh is too wide for the walls of a hollow body, and which would do', async () => {
+    const objects = [{ name: 'Bowl', shape: 'sphere', radius: 0.1, modifiers: [{ kind: 'knife', at: [0, 0.02, 0], way: 'up', keep: 'behind', close: false }, { kind: 'solidify', by: 0.005 }] }]
+    const { call } = desk(objects)
+    const said = await call('mesh', { model: 'it', object: 'Bowl', ops: [{ kind: 'remesh', edge: 0.004 }] })
+    expect(said).toMatch(/- 3 remesh: its walls are about 0\.00[45]\d* m thick, and with edges of 0\.00[345]\d* m their two sides and their rim come out torn: edges of 0\.001\d* m would do/)
+    const { call: again } = desk(objects)
+    expect(await again('mesh', { model: 'it', object: 'Bowl', ops: [{ kind: 'remesh', edge: 0.0015 }] })).not.toContain('torn')
+  })
+
   it('says of what has no mesh what has', async () => {
     const { mesh } = desk([{ name: 'All', children: [{ name: 'Inner', shape: 'box' }] }])
     await expect(mesh({ ops: [{ kind: 'mirror' }] })).rejects.toThrow('All is a group, which has no mesh of its own. Name one of the bodies in it: Inner')
