@@ -219,6 +219,7 @@ class Live {
       Object.assign(this.p, said)
       Object.assign(this.said, said)
       if (own.holds === 'strength') this.much = this.p.strength * own.usual
+      this.dirty = [] // it is told what goes along
       this.hold()
       return this.told()
     }

@@ -122,7 +122,10 @@ export class Ways {
     if (!this.on || this.busy) return
     const { studio } = this
     if (!studio.doc || studio.place !== 'edit' || this.why()) return this.leave()
-    if (this.held.name !== studio.picked[0] || (this.held.form !== null && !this.held.object.forms?.[this.held.form])) this.go(this.way)
+    const { name, form, object } = this.held
+    if (name !== studio.picked[0]) return this.go(this.way)
+    // Where the form is gone that somebody worked into, what comes next would land in the body itself.
+    if (form !== null && !object.forms?.[form]) this.leave()
   }
 
   leave() {
