@@ -1140,6 +1140,8 @@ one lacks some of what a browser of today has. The WebKit of macOS 15 does not k
 | `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
 | `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and `.fd-no-scrollbar` on what has no bar |
 | `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+| `canvas.toBlob()` and `toDataURL()` of a WebP, which make a PNG | look at the `type` that came, and take JPEG |
+| the things in a `<button>` that is a grid or a column stretching to its width | `align-items: stretch` |
 
 None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
 window of an older system, or ask with `CSS.supports()`.
@@ -1427,6 +1429,7 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Save as** (Ctrl Alt E): frames, sections or elements as PNG, JPG, WebP or SVG in the size you say, several in a zip, and
   frames as one PDF whose words stay words (Chrome, Edge, Brave or Chromium prints it). **Copy as** gives HTML and CSS that
   stand alone, the CSS, or an SVG. A page saved as SVG is for browsers: most drawing programs do not show the HTML in it.
+  Forge's own window on a Mac writes no WebP, so it does not offer it.
 - **Paste** takes a piece of a web page with its look, SVG, and CSS, also what Figma copies as SVG or CSS. Pictures from the web
   stay behind, for a board loads nothing from there.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a

@@ -14,6 +14,7 @@ import { zipOf } from '../doc/zip.js'
 import { FrameView } from './frame.js'
 import { openSheet } from './sheet.js'
 import { tops } from './studio.js'
+import { writesWebp } from './webp.js'
 
 const KINDS = [
   { value: 'png', title: 'PNG', type: 'image/png' },
@@ -134,6 +135,7 @@ export function openExport(studio) {
   if (!things.length) return null
   const { board, bridge } = studio
   const canPrint = things.some(({ frames }) => frames.length)
+  const kinds = KINDS.filter(({ value }) => value !== 'webp' || writesWebp())
   if (last.kind === 'pdf' && !canPrint) last.kind = 'png'
   const isPicture = () => !['svg', 'pdf'].includes(last.kind)
   let isBusy = false
@@ -145,7 +147,7 @@ export function openExport(studio) {
   }
   const sheet = openSheet(studio, {
     title: things.length === 1 ? `Save ${things[0].name}` : `Save ${things.length} things`,
-    body: () => html`<fd-segmented label="As what" .options=${KINDS.map(({ value, title }) => ({ value, title, disabled: value === 'pdf' && !canPrint }))} .value=${live(last.kind)} @change=${({ detail }) => set({ kind: detail.value })}></fd-segmented>
+    body: () => html`<fd-segmented label="As what" .options=${kinds.map(({ value, title }) => ({ value, title, disabled: value === 'pdf' && !canPrint }))} .value=${live(last.kind)} @change=${({ detail }) => set({ kind: detail.value })}></fd-segmented>
       ${isPicture() ? html`<fd-segmented label="How large" .options=${SCALES} .value=${live(last.scale)} @change=${({ detail }) => set({ scale: detail.value })}></fd-segmented>` : nothing}
       <ul class="saves">${things.slice(0, 6).map((thing) => html`<li><span>${thing.name}</span>${isPicture() ? html`<small>${size(thing)}</small>` : nothing}</li>`)}${things.length > 6 ? html`<li><span>and ${things.length - 6} more</span></li>` : nothing}</ul>
       ${about(things, last) ? html`<p class="fd-caption">${about(things, last)}</p>` : nothing}`,

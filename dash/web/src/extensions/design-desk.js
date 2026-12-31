@@ -12,6 +12,7 @@ export function drawsInJsdom() {
   document.adoptedStyleSheets = []
   Range.prototype.getBoundingClientRect ??= () => document.head.getBoundingClientRect()
   Range.prototype.getClientRects ??= () => []
+  HTMLCanvasElement.prototype.toDataURL = (type) => `data:${type};base64,` // it says no more than that it writes that kind
 }
 
 // deskOf answers {project, call, tools, use, text, steps, sent, page}: use calls a tool as an AI does, text reads a file of

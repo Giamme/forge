@@ -1,8 +1,11 @@
 // captures.js: the screens of an app that runs, as `forge screens capture` takes them for Design: asked for, watched as they
 // come, and read out of design/captures. What goes wrong is said in words of a person, with what to do about it.
 import { CAPTURES, readAbout } from '../doc/capture.js'
+import { writesWebp } from './webp.js'
 
-const PICTURE = { most: 1600, tall: 12_000, quality: 0.75 } // px of a picture that is kept, and how fine
+const PICTURE = { most: 1600, tall: 12_000 } // px of a picture that is kept
+const WEBP = { type: 'image/webp', quality: 0.75, ending: '.webp' }
+const JPEG = { type: 'image/jpeg', quality: 0.8, ending: '.jpg' } // where the browser writes no WebP
 const LOOKS = 1200 // ms between two looks at how far it is
 
 const placeOf = (name, path = '') => ({ folder: CAPTURES, path: path ? `${name}/${path}` : name })
@@ -21,17 +24,18 @@ export async function captureAt(bridge, name) {
     const answer = hrefs.has(path) ? await fetch(hrefs.get(path)) : null
     return answer?.ok ? new Uint8Array(await answer.arrayBuffer()) : null
   }
-  return { name, read, bytes, href: (path) => hrefs.get(path) ?? null, picture: async (path) => small(await bytes(path)), ending: '.webp' }
+  const kind = writesWebp() ? WEBP : JPEG
+  return { name, read, bytes, href: (path) => hrefs.get(path) ?? null, picture: async (path) => small(await bytes(path), kind), ending: kind.ending }
 }
 
-async function small(data) {
+async function small(data, { type, quality }) {
   if (!data) return null
   const drawn = await createImageBitmap(new Blob([data]))
   const scale = Math.min(1, PICTURE.most / drawn.width, PICTURE.tall / drawn.height)
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(drawn.width * scale)), height: Math.max(1, Math.round(drawn.height * scale)) })
   canvas.getContext('2d').drawImage(drawn, 0, 0, canvas.width, canvas.height)
   drawn.close()
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', PICTURE.quality))
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality))
   return new Uint8Array(await blob.arrayBuffer())
 }
 
