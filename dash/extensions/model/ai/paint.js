@@ -410,9 +410,9 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         ...(skin ? { skin: skin.from ? skin : { ...skin, ...Object.fromEntries(['rigid', 'adjust'].filter((key) => skin[key]).map((key) => [key, skin[key].map((one) => goes(SKIN[key].item, one))])) } } : {}),
         ...(paint ? { paint: goes(PAINT, paint) } : {}),
       }))
-      const { marks, tags } = bodyIn(made)
+      const { faces, marks, tags } = bodyIn(made)
       const kept = [marks && Object.keys(marks).length ? `the marks ${listed(Object.keys(marks))}` : '', tags?.some((one) => one?.length) ? `the names ${listed([...new Set(tags.flat().filter(Boolean))])}` : ''].filter(Boolean)
-      told = `${name} stands for ${path} now, ${sized(bytes.length)}, with ${count(made.mesh.index.length / 3, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} Its faces are triangles.`
+      told = `${name} stands for ${path} now, ${sized(bytes.length)}, with ${count(made.mesh.index.length / 3, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} ${faces.some((face) => face.length === 4) ? 'Its faces of four corners stay so here, all others' : 'Its faces'} are triangles.`
       return next
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing

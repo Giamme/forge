@@ -53,7 +53,7 @@ const address = `http://127.0.0.1:${server.address().port}/ext/million.html`
 const browser = await chromium.launch({
   headless: !args.includes('--headed'),
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
-  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'],
+  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--enable-blink-features=ForceEagerMeasureMemory'],
 })
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
 page.setDefaultTimeout(280_000)
@@ -77,8 +77,12 @@ const told = (name, ms, more = '') => {
   if (may && ms > may * SLACK) fail(`${name} takes ${Math.round(ms)} ms, more than ${may * SLACK}`)
 }
 const memory = async (when) => {
-  const { bytes, own } = await page.evaluate(async () => ({ bytes: (await performance.measureUserAgentSpecificMemory?.())?.bytes ?? 0, own: performance.memory?.usedJSHeapSize ?? 0 }))
-  console.log(`${`memory ${when}`.padEnd(28)} ${`${Math.round(bytes / 1e6)} MB`.padStart(10)}  with the workers; the page itself ${Math.round(own / 1e6)} MB`)
+  // A browser may take its time to count: it is asked for no longer than some seconds.
+  const { bytes, own } = await page.evaluate(async () => {
+    const counted = performance.measureUserAgentSpecificMemory?.().then(({ bytes }) => bytes, () => 0)
+    return { bytes: await Promise.race([counted, new Promise((done) => setTimeout(done, 8000, 0))]), own: performance.memory?.usedJSHeapSize ?? 0 }
+  })
+  console.log(`${`memory ${when}`.padEnd(28)} ${bytes ? `${Math.round(bytes / 1e6)} MB`.padStart(10) : '         ?'}  with the workers; the page itself ${Math.round(own / 1e6)} MB`)
 }
 
 // The scene: a ball of a metre with some form to it, which a remesh gives all its faces.
