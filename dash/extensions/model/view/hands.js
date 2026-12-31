@@ -310,7 +310,12 @@ export class Hands {
     studio.gesture?.cancel()
     const at = this.at ?? { x: stage.width / 2, y: stage.height / 2 }
     const gesture = this.ways?.on ? this.ways.gesture(kind, at) : new Gesture(stage, studio, kind, at)
-    if (!gesture?.names.length) return
+    if (!gesture) return
+    if (!gesture.names.length) {
+      const [name, ...more] = studio.tops
+      studio.say(more.length ? 'All of these are locked or hidden' : `${name} is ${stage.world.isLocked(name) ? 'locked' : 'hidden'}`, 'A hand takes only what can be seen and is free', 'amber')
+      return
+    }
     gesture.loose = true
     studio.gesture = gesture
     studio.draw('view')

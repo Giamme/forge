@@ -642,6 +642,12 @@ export class World {
     return !!found && [found.object, ...found.path].some((one) => one.locked)
   }
 
+  // isHidden says whether the picture leaves an object out: for itself, or with a group that it is in.
+  isHidden(name) {
+    const found = find(this.scene, name)
+    return !!found && [found.object, ...found.path].some((one) => one.hidden || (this.seen && !this.seen(one)))
+  }
+
   count() {
     let triangles = 0
     this.root.traverseVisible((one) => {

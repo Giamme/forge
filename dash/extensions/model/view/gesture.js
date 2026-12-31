@@ -40,11 +40,11 @@ export class Gesture {
   // take finds out what is moved, where the handles stand and how they lie. at is where on it the hand is.
   take(at, copy) {
     const { stage, studio, kind } = this
-    this.names = studio.tops.filter((name) => !stage.world.isLocked(name))
+    this.names = freeOf(stage, studio)
     if (copy) Object.assign(this, (({ scene, names }) => ({ base: scene, names }))(duplicate(this.base, this.names)))
     const { world } = stage
     // Copies stand where what they were made of does.
-    const sources = copy ? studio.tops.filter((name) => !world.isLocked(name)) : this.names
+    const sources = copy ? freeOf(stage, studio) : this.names
     this.items = this.names.map((name, i) => ({
       name,
       object: find(this.base, name).object,
@@ -297,6 +297,9 @@ export function anglesNear(angles, last) {
   const off = (list) => list.reduce((sum, n, k) => sum + Math.abs(n - last[k]), 0)
   return off(other) < off(one) - 1e-6 ? other : one
 }
+
+// freeOf are those of what is picked that a hand can take: not what is locked, nor what nobody sees.
+export const freeOf = ({ world }, { tops }) => tops.filter((name) => !world.isLocked(name) && !world.isHidden(name))
 
 // pivotOf is what the handles stand at: where an object has its own middle, or the middle of several.
 export function pivotOf(stage, names) {
