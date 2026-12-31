@@ -1,6 +1,7 @@
 // tips.js: what a brush can leave and what it can be painted through, as things to choose from: the forms of tips
 // (paint/tips.js), the patterns that make a stencil (paint/masks.js), and the pictures of the project for either.
 import { filled } from '../doc/fields.js'
+import { stemOf } from '../doc/library.js'
 import { PATTERNS } from '../paint/masks.js'
 import { TIP, isPlain } from '../paint/tips.js'
 
@@ -24,14 +25,13 @@ export function tipOf(tip) {
 export const plain = (tip) => isPlain(tip)
 
 // nameOf is what a tip or a stencil is called: by what on the shelf it is, by its picture, or by its form.
-const base = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
-export const nameOfTip = (tip) => (tip ? (tip.from ?? (tip.file ? base(tip.file) : cap(tip.form ?? TIP.form.of))) : 'Round')
-export const nameOfStencil = (one) => (one ? (one.from ?? (one.file ? base(one.file) : (PATTERNS[one.kind]?.label ?? one.kind))) : null)
+export const nameOfTip = (tip) => (tip ? (tip.from ?? (tip.file ? stemOf(tip.file) : cap(tip.form ?? TIP.form.of))) : 'Round')
+export const nameOfStencil = (one) => (one ? (one.from ?? (one.file ? stemOf(one.file) : (PATTERNS[one.kind]?.label ?? one.kind))) : null)
 
 const FORMS = TIP.form.from.map((form) => ({ kind: 'tips', place: 'ready', group: 'Forms', name: cap(form), about: SAID[form], thing: form === TIP.form.of ? null : { form } }))
 const THROUGH = Object.entries(PATTERNS).filter(([, { fields }]) => !Object.values(fields).some((field) => field.needed)).map(([kind, { label, about }]) => ({ kind: 'stencils', place: 'ready', group: 'Patterns', name: label, about, thing: { kind } }))
 
-const pictured = (images, kind, thing) => (images ?? []).slice(0, 120).map((file) => ({ kind, place: 'ready', group: 'Pictures of the project', name: base(file), about: file, thing: thing(file) }))
+const pictured = (images, kind, thing) => (images ?? []).slice(0, 120).map((file) => ({ kind, place: 'ready', group: 'Pictures of the project', name: stemOf(file), about: file, thing: thing(file) }))
 
 export const tipsFor = (images) => [...FORMS, ...pictured(images, 'tips', (file) => ({ file }))]
 export const stencilsFor = (images) => [...THROUGH, ...pictured(images, 'stencils', (file) => ({ kind: 'picture', file }))]

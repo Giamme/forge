@@ -13,7 +13,7 @@ import { LAYERS } from '../paint/patterns.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
 import { followed } from '../paint/smart.js'
 import { adopt, give } from './about-look.js'
-import { DRAWS, GOES_THROUGH } from './painting.js'
+import { DRAWS, GOES_THROUGH } from './paint-tools.js'
 import { stencilsFor, tipOf, tipsFor } from './tips.js'
 
 const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && !Object.values(fields).some((field) => field.needed))

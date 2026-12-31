@@ -57,16 +57,18 @@ export class AboutObject {
     const painted = own ? this.paint(first) : nothing
     // What a hand is at work on in the view stands uppermost: its paint, or what was done to it last.
     const { way } = this.studio.ways ?? {}
-    // Whoever paints works with the layers. The material itself is one of them; all else of the body waits below.
-    if (way === 'paint' && one) {
-      const { one: at } = this.studio.texturing
-      return html`${this.tree.page()}${!at || at.path ? nothing : look}${at ? nothing : html`<details class="fd-section rest"><summary>Its material</summary>${look}</details>`}
-        <details class="fd-section rest"><summary>The body itself</summary>${this.place(objects)}${kinds}${done}</details>`
-    }
+    if (way === 'paint' && one) return this.painting(look, html`${this.place(objects)}${kinds}${done}`)
     const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
     return html`${parts}
       ${one && bodies ? this.copies(first) : nothing}
       ${one ? this.note(first) : nothing}`
+  }
+
+  // painting is the pane of whoever paints: the layers. The material itself is one of them; all else of the body waits below.
+  painting(look, rest) {
+    const { one: at } = this.studio.texturing
+    return html`${this.tree.page()}${!at || at.path ? nothing : look}${at ? nothing : html`<details class="fd-section rest"><summary>Its material</summary>${look}</details>`}
+      <details class="fd-section rest"><summary>The body itself</summary>${rest}</details>`
   }
 
   // ---- where it stands

@@ -13,8 +13,8 @@ import { LAYER, readLayer } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { STROKES } from '../paint/strokes.js'
 import { followed } from '../paint/smart.js'
-import { at, change as reworked, drop, duplicate, group, hide, move, named, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
-import { looksAs } from './painting.js'
+import { at, change as reworked, drop, duplicate, group, hide, move, named, pathOf, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
+import { looksAs } from './paint-tools.js'
 
 const samePlace = (one, other) => one.look === other.look && `${one.path}` === `${other.path}`
 export const listOf = (value) => [value ?? []].flat()
@@ -109,6 +109,20 @@ export class Texturing {
     const { name: object } = this.held
     if (!one) return { object }
     return { object, look: one.look, ...(layer ? { layer: saidOf(one.path), name: titleOf(layer), mask: this.masks } : {}) }
+  }
+
+  // show picks what told says of somebody else, and has it be seen in the tree, whatever is closed there.
+  show({ look = null, layer = null, mask = false }) {
+    const list = this.listOf(look)
+    if (!layer || !list.length) return this.pick(look ? [{ look, path: null }] : [])
+    let path
+    try {
+      path = pathOf(list, layer)
+    } catch {
+      return this.pick([]) // somebody took it away meanwhile
+    }
+    for (let deep = look === null ? 1 : 0; deep < path.length; deep++) this.folded.delete(this.idOf({ look, path: deep ? path.slice(0, deep) : null }))
+    return this.pick([{ look, path }], { masks: mask })
   }
 
   pick(places, { masks = false } = {}) {

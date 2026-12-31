@@ -8,7 +8,7 @@ import { MASKS, PLACED } from '../paint/masks.js'
 import { parametersOf, letGo, withParameter } from '../paint/smart.js'
 import { rowsOf, titleOf } from '../paint/stack.js'
 import { choice, control, labelOf, number, row } from './fields.js'
-import { fieldsOfLayer, layerSays } from './layers.js'
+import { fieldsOfLayer, layerSays, pictureFor } from './layers.js'
 import { signFor } from './menu.js'
 import { listOf } from './texturing.js'
 import { needs } from './wide-fields.js'
@@ -168,10 +168,8 @@ export class LayerTree {
 
   async add(kind, title) {
     const { studio, works } = this
-    if (kind !== 'picture') return works.add([{ kind, ...needs(PAINTS[kind].fields) }], title)
-    await studio.findImages()
-    if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
-    return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => studio.attempt(() => works.add([{ kind, file }], 'A picture')) })))
+    if (kind === 'picture') return pictureFor(studio, (layers, called) => works.add(layers, called))
+    return works.add([{ kind, ...needs(PAINTS[kind].fields) }], title)
   }
 
   // menuToMask is every way to say where a layer is: by hand, or by a rule.

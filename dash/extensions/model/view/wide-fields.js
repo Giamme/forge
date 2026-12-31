@@ -120,12 +120,8 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
     case 'text':
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
-    case 'profile': {
-      if (name !== 'curve') return undefined
-      if (!value) return disabled ? undefined : more('Bend it', () => set([[0, 0], [0.25, 0.18], [0.75, 0.82], [1, 1]])) // prettier-ignore
-      if (!curves.has(own)) curves.set(own, new Outline(draw))
-      return html`<div class="wide-field">${curves.get(own).view({ points: value, curve: true, label, disabled, of: own, set })}${disabled ? nothing : away('Straight again', () => set(null))}</div>`
-    }
+    case 'profile':
+      return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
     case 'ramp':
       return ramp(value, { set, disabled })
     case 'kinds': {
@@ -183,6 +179,13 @@ function formula(field, { value, set, disabled, label, own, draw }) {
   return html`<div class="wide-field formula"><textarea class="words" rows="4" spellcheck="false" autocomplete="off" aria-label=${label} aria-invalid=${wrong ? 'true' : nothing} ?disabled=${disabled} .value=${typing(wrong?.words ?? value ?? '', own)} @change=${take} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.target.blur())}></textarea>
     ${wrong ? html`<p class="wrong" role="alert">${wrong.why[0].toUpperCase() + wrong.why.slice(1)}</p>` : nothing}
     <details class="more"><summary>What it can say</summary><ul>${SAYS.map((one) => html`<li>${one}</li>`)}</ul></details></div>`
+}
+
+// curve is a line from dark to light that somebody bends.
+function curve(value, { set, disabled, label, own, draw }) {
+  if (!value) return disabled ? undefined : more('Bend it', () => set([[0, 0], [0.25, 0.18], [0.75, 0.82], [1, 1]])) // prettier-ignore
+  if (!curves.has(own)) curves.set(own, new Outline(draw))
+  return html`<div class="wide-field">${curves.get(own).view({ points: value, curve: true, label, disabled, of: own, set })}${disabled ? nothing : away('Straight again', () => set(null))}</div>`
 }
 
 // ramp is colours from dark to light: a bar that shows them, and each with its place.

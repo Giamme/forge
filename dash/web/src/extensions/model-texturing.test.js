@@ -7,6 +7,7 @@ import { html, render } from '../../../internal/extensions/kit/html.js'
 import { LayerTree } from '../../../extensions/model/view/layer-tree.js'
 import { fieldsOfLayer } from '../../../extensions/model/view/layers.js'
 import { readThing } from '../../../extensions/model/paint/shelf.js'
+import { Theirs } from '../../../extensions/model/view/theirs.js'
 import { Stock } from '../../../extensions/model/view/stock.js'
 import { opened } from './model-hand-kit.js'
 
@@ -220,6 +221,26 @@ describe('the tree of layers', () => {
   })
 })
 
+describe('what an AI shows of a texture', () => {
+  it('is open before the person: the body, its layer or the mask of that, whatever was closed, and one map alone', async () => {
+    const { studio, works, ways } = await textured([{ kind: 'group', name: 'Dirt', layers: [FILL, { ...FILL, name: 'Dust', mask: { by: 'edges' } }] }])
+    studio.showMap = (map) => (studio.map = map)
+    works.folded.add('paint/0')
+    ways.go('objects')
+    const theirs = new Theirs(studio)
+    theirs.texture({ object: 'Plate', look: null, layer: '1.2', mask: true }, 'roughness')
+    expect([ways.way, works.layer.name, works.masks, works.folded.size, studio.map]).toEqual(['paint', 'Dust', true, 0, 'roughness'])
+    theirs.texture({ object: 'Plate', look: 'steel' }, null)
+    expect([works.one, studio.map]).toEqual([expect.objectContaining({ look: 'steel', path: null }), null])
+    // A layer that somebody took away meanwhile is none to pick, and a body that is gone opens nothing.
+    theirs.texture({ object: 'Plate', look: null, layer: '4' }, null)
+    expect(works.one).toBeNull()
+    ways.go('objects')
+    theirs.texture({ object: 'Nobody', look: null }, null)
+    expect(ways.way).toBe('objects')
+  })
+})
+
 describe('what is taken off the shelf', () => {
   const find = (stock, kind, name) => stock.list(kind).find((one) => one.name === name)
 
@@ -306,7 +327,7 @@ describe('what is put on the shelf', () => {
   })
 
   it('is the whole look of a body where nothing is picked, or its material alone, and the mask of a layer', async () => {
-    const { studio, pick } = await textured([{ ...FILL, name: 'Dust', mask: { by: 'edges' } }], [{ ...FILL, name: 'Rust' }])
+    const { studio, pick } = await textured([{ ...FILL, name: 'Dust', mask: { by: 'edges' } }], { material: [{ ...FILL, name: 'Rust' }] })
     const stock = new Stock(studio)
     const names = () => stock.keeps('materials').thing.layers.map(({ name }) => name)
     expect([names(), stock.keeps('masks')]).toEqual([['Rust', 'Dust'], null])

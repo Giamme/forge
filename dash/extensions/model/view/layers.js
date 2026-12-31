@@ -86,7 +86,7 @@ export class Layers {
       this.open.add(`${of}\n${list.length + layers.length - 1}`)
       return set([...list, ...layers], title)
     })
-    const kinds = Object.entries(LAYERS).map(([kind, { label }]) => ({ title: label ?? cap(kind), run: () => (kind === 'picture' ? this.picture(add) : add([{ kind }], label ?? kind)) }))
+    const kinds = Object.entries(LAYERS).map(([kind, { label }]) => ({ title: label ?? cap(kind), run: () => (kind === 'picture' ? studio.attempt(() => pictureFor(studio, add)) : add([{ kind }], label ?? kind)) }))
     const hand = own ? Object.entries(PLACED).map(([kind, tool]) => ({ title: PAINTS[kind].label, run: () => studio.attempt(() => (studio.ways.go('paint'), studio.ways.change({ tool }))) })) : []
     return [
       ...hand,
@@ -96,10 +96,11 @@ export class Layers {
     ]
   }
 
-  async picture(add) {
-    const { studio } = this
-    await studio.findImages()
-    if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
-    return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => add([{ kind: 'picture', file }], 'A picture') })))
-  }
+}
+
+// pictureFor has somebody choose one of the project's pictures, and gives add the layer that shows it.
+export async function pictureFor(studio, add) {
+  await studio.findImages()
+  if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
+  return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => studio.attempt(() => add([{ kind: 'picture', file }], 'A picture')) })))
 }
