@@ -32,7 +32,7 @@ var ErrRootSandbox = errors.New("the browser does not run as root with its sandb
 
 // unseen is what every browser is told that works without a window in a profile deleted after. Such a profile has no password to
 // keep, so it asks no store of them for a key: where that does not answer (a Mac's keychain that is locked, or that is not in the
-// home folder), the browser waits ten seconds for it before it ends.
+// home folder), the browser waits for it.
 var unseen = []string{
 	"--headless=new",
 	"--disable-gpu",
@@ -122,7 +122,7 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work)
+	defer removeSoon(work)
 	written := filepath.Join(work, name)
 	page, more, err := ask(work)
 	if err != nil {
@@ -141,11 +141,13 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 		"--virtual-time-budget=2000",
 		how+written,
 	)
-	cmd := exec.CommandContext(ctx, c.Program(m.OS), append(append(args, more...), address)...)
-	cmd.WaitDelay = 2 * time.Second
-	out, runErr := cmd.CombinedOutput()
+	// It says so once the file is there. What is left for it is to put its profile away, which is deleted: on a busy computer
+	// that alone can take it ten seconds.
+	done := make(chan struct{})
+	said := &heard{words: "written to file", on: func() { close(done) }}
+	_, runErr := c.attend(ctx, exec.Command(c.Program(m.OS), append(append(args, more...), address)...), said, done, 300*time.Millisecond)
 	if info, err := os.Stat(written); err != nil || info.Size() == 0 {
-		text := string(out)
+		text := said.String()
 		if strings.Contains(text, "--no-sandbox") {
 			return ErrRootSandbox
 		}

@@ -106,7 +106,7 @@ export class Canvas {
   scrolled(el) {
     const { scrollLeft: left, scrollTop: top } = el
     if ((el !== this.el && el !== this.layer) || (!left && !top)) return
-    el.scrollTo(0, 0)
+    Object.assign(el, { scrollLeft: 0, scrollTop: 0 })
     this.stage.set({ x: this.stage.at.x - left, y: this.stage.at.y - top })
   }
 

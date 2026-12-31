@@ -10,8 +10,7 @@ it('has the whole canvas go there, and not what lies over the frames alone', asy
   const canvas = (studio.canvas = new Canvas(studio, document.body.appendChild(document.createElement('div'))))
   canvas.stage.set({ x: 10, y: 20 })
   for (const el of [canvas.layer, canvas.el]) {
-    el.scrollTo = (x, y) => Object.assign(el, { scrollLeft: x, scrollTop: y })
-    el.scrollTo(100, 5)
+    Object.assign(el, { scrollLeft: 100, scrollTop: 5 })
     el.dispatchEvent(new Event('scroll'))
     expect([el.scrollLeft, el.scrollTop]).toEqual([0, 0])
   }
