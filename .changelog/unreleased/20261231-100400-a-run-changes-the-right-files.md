@@ -1,5 +1,5 @@
 ---
-type: improved
+type: changed
 breaking: false
 audience: user
 commits: 

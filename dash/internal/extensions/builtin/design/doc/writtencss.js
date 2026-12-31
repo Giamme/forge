@@ -7,9 +7,25 @@ import { classFor } from './edit.js'
 import { isSpot } from './home.js'
 import { SHEET } from './links.js'
 import { classes, value, walk } from './markup.js'
-import { classesIn, classText, held, lasting } from './selector.js'
+import { isLook } from './properties.js'
+import { classesIn, classText, held, isPlainName, lasting } from './selector.js'
 import { namesIn } from './tokens.js'
 import { catalogue } from './utility.js'
+
+const MANY = 8 // utility classes of a page that is dressed by them
+const FEW = 6 // things that one of them says at most
+const BARE = /^(border|transition|shadow|rounded|ring|blur|outline|resize|grow|shrink|filter|container|antialiased|isolate|visible|invisible|static|fixed|sticky)$/
+// wordsOf says of a class whether the project's own CSS makes it, as Tailwind does, and the markup only has to wear it. Where most
+// are such, one with a name that nobody gives a thing is one too, whatever it says: border-black/10, hover:bg-brand/90, transition.
+function wordsOf(known) {
+  const isDressed = [...known.values()].filter(({ isUtility }) => isUtility).length >= MANY
+  const isSmall = ({ says }) => says.reduce((sum, { decls }) => sum + decls.length, 0) <= FEW
+  return (name) => {
+    const one = known.get(name)
+    if (known.asides.has(name) || one?.isUtility) return true
+    return isDressed && !!one && (!isPlainName(name) || BARE.test(name) || (name.includes('-') && isLook(name) && isSmall(one)))
+  }
+}
 
 const ATTRIBUTE = /\[\s*(data-[\w-]+)/g
 
@@ -23,7 +39,7 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
   const { page } = view
   const all = nodes.flatMap((node) => [...walk(node)]).filter((node) => node.type === 'element')
   const known = catalogue(view)
-  const isWord = (name) => !!known.get(name)?.isUtility || known.asides.has(name)
+  const isWord = wordsOf(known)
   const isOnlyWords = (text) => classesIn(text).length > 0 && classesIn(text).every(isWord)
   const taken = new Set([...[...walk(page.root)].filter((node) => node.type === 'element').flatMap(classes), ...known.keys()])
   const root = unique(slug(called, 24) || 'page', (name) => taken.has(name))
@@ -86,7 +102,7 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
     root: isRooted ? root : null,
     given,
     asked: new Set([...text.matchAll(ATTRIBUTE)].map(([, name]) => name)),
-    tokens: [...new Set(namesIn(text + all.map((node) => node.attrs.map(({ value }) => value).join(' ')).join(' ')))].filter((name) => !says.has(name)),
+    tokens: [...new Set(namesIn(text + all.map((node) => node.attrs.map(({ value }) => value).join(' ')).join(' ')))].filter((name) => !says.has(name) && !name.startsWith('--tw-')),
   }
 }
 

@@ -16,6 +16,7 @@ import { libraryOf } from './doc/library.js'
 import { SCREENS } from './doc/sizes.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
+import { openBuilt } from './view/built.js'
 import { Canvas } from './view/canvas.js'
 import { copy, paste, pictures } from './view/clipboard.js'
 import { command, COMMANDS, press, remove, TOOLS } from './view/commands.js'
@@ -395,8 +396,8 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 
 // ---- which board
 
-// toBoard shows a board, and a thing on it if one is named. In the tab of one board, any other opens in a tab too.
-async function toBoard(name, { frame: id = null, file = null, element = null } = {}) {
+// toBoard shows a board, and a thing on it if one is named, beside what a run built of it if that is. In the tab of one board, any other opens in a tab too.
+async function toBoard(name, { frame: id = null, file = null, element = null, run = null } = {}) {
   const { alone } = studio
   if (alone && !alone.is(name)) {
     if (!alone.on.find(name)) await studio.list() // it was just made: its tab says what it is called
@@ -416,6 +417,7 @@ async function toBoard(name, { frame: id = null, file = null, element = null } =
   const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
   if (frame) studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
   else if (back.length) studio.pick(back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element))).map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+  if (run) studio.attempt(() => openBuilt(studio, { run, frame }))
   return grant()
 }
 const openBoard = (name, where) => studio.attempt(() => toBoard(name, where))
@@ -447,7 +449,7 @@ async function grant() {
   if (studio.picked[0]) canvas.show(studio.picked[0])
 }
 
-// asked is what the page was opened to show: {board}, with a frame or an element of it; the board that a run's
+// asked is what the page was opened to show: {board}, with a frame or an element of it, and a {run} that built it; the board that a run's
 // {goal} names; the project's boards ({home}), with the form of a new one ({fresh}); or pictures of the project that go on
 // the open board ({put}, their paths).
 function asked(context) {

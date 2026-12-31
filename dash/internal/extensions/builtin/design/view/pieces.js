@@ -1,6 +1,6 @@
-// pieces.js: Design in the app's own pages, each time as pictures: the frames a run builds, on the run; a
-// project's boards, on the project; and the frames to attach to a message, over its text box. A press opens
-// Design there, or puts the frame on the message.
+// pieces.js: Design in the app's own pages, each time as pictures: the frames a run builds, on the run, beside what it built of
+// them once there are pictures of that (built.js); a project's boards, on the project; and the frames to attach to a message, over its
+// text box. A press opens Design there, or puts the frame on the message.
 import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
@@ -8,6 +8,7 @@ import { boardShot, frameShot, lightBlob, loaded } from '../ai/look.js'
 import { Board, boardsOf, FOLDER, SYSTEM } from '../doc/board.js'
 import { aboutBoard, aboutFrame, boardIn } from '../doc/goal.js'
 import { shownIn } from '../doc/modes.js'
+import { Built, isScreen } from './built.js'
 import { FrameView } from './frame.js'
 import './preview.js'
 import { Shelf } from './shelf.js'
@@ -15,6 +16,7 @@ import { Shelf } from './shelf.js'
 const MOST = 16 // pictures in a section
 const ROOM = { height: 306, key: 33 } // px that a section has for them at most, and what the key for all of them takes
 const CARD = { width: 112, height: 113, gap: 8 } // as pieces.css has them
+const PAIR = 232 // px that a frame and its screen take
 const CUT = 2000 // characters of a goal the app gives: a longer one may name more frames than it shows
 const PICTURES = 4 // that a message takes, of 8 things at most
 const THINGS = 8
@@ -27,9 +29,11 @@ let list = null // the project's boards, once they were read
 let wrong = null // why they could not be
 const shelf = new Shelf((name) => Board[slot === 'project.sections' ? 'peek' : 'open'](forge, name), draw)
 
+const built = new Built(forge, draw, attempt)
+
 // show brings Design before the person. A board that has a tab of its own shows there.
 const show = (about) => forge.ui.open({ panel: 'design', ...(about.board && { document: about.board, tab: false }), context: about })
-const attempt = async (work) => {
+async function attempt(work) {
   try {
     await work()
   } catch (error) {
@@ -53,26 +57,41 @@ const coming = (n) => html`<div class="shots" aria-busy="true">${Array.from({ le
 
 // fitting is how many of n pictures a section shows: whole rows of them, and below them the key for all where there are
 // more. One that is higher would scroll inside a panel that scrolls itself.
-function fitting(n) {
-  const columns = Math.max(1, Math.floor((app.clientWidth + CARD.gap) / (CARD.width + CARD.gap)))
+function fitting(n, width = CARD.width) {
+  const columns = Math.max(1, Math.floor((app.clientWidth + CARD.gap) / (width + CARD.gap)))
   const rows = (height) => Math.max(1, Math.min(Math.floor((height + CARD.gap) / (CARD.height + CARD.gap)), Math.floor(MOST / columns)))
   return n <= columns * rows(ROOM.height) ? n : columns * rows(ROOM.height - ROOM.key)
 }
 
 // ---- on a run: the frames its goal names, or the board's when it names no other
 
-function ofRun() {
+// framesOf are the frames that the run which the page is about builds, with their board: null for a run that names none.
+function framesOf() {
   const asked = boardIn(context.goal)
   const one = asked && list.find(({ name }) => name === asked.board)
-  if (!one) return nothing
+  if (!one) return null
   const board = shelf.get(one)
+  const named = board && context.goal.length < CUT ? board.frames.filter((frame) => asked.files.includes(frame.file)) : []
+  return { one, board, frames: named.length ? named : (board?.frames ?? []) }
+}
+
+function ofRun() {
+  const asked = framesOf()
+  if (!asked) return nothing
+  const { one, board, frames } = asked
   if (!board) return coming(fitting(one.frames))
-  const named = context.goal.length < CUT ? board.frames.filter((frame) => asked.files.includes(frame.file)) : []
-  const frames = named.length ? named : board.frames
+  const all = (n) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ board: board.name })}>All ${n} frames</button>`
+  if (built.isAny) {
+    const screens = frames.filter(isScreen)
+    const larger = (frame) => html`<button type="button" class="fd-key" data-variant="ghost" data-size="icon" aria-label="See it larger" data-tip="See it larger" @click=${() => show({ board: board.name, frame: frame.id, run: context.run })}><fd-icon name="maximize-2" size="14"></fd-icon></button>${toDesign(board, frame)}`
+    const most = fitting(screens.length, PAIR)
+    return built.held(board, screens, larger) ?? html`${built.grid(board, screens.slice(0, most))}${screens.length > most ? all(screens.length) : nothing}`
+  }
   const most = fitting(frames.length)
   return html`<div class="shots">${repeat(frames.slice(0, most), (frame) => frame.id, (frame) => card({ face: picture(board, frame), title: frame.title || frame.id, label: `Open ${frame.title || frame.id} in Design`, press: () => show({ board: board.name, frame: frame.id }) }))}</div>
-    ${frames.length > most ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show({ board: board.name })}>All ${frames.length} frames</button>` : nothing}`
+    ${frames.length > most ? all(frames.length) : nothing}`
 }
+const toDesign = (board, frame) => html`<button type="button" class="fd-key" data-variant="ghost" data-size="icon" aria-label="Open it in Design" data-tip="Open it in Design" @click=${() => show({ board: board.name, frame: frame.id })}><fd-icon name="pen-tool" size="14"></fd-icon></button>`
 
 // ---- on a project: its boards
 
@@ -200,6 +219,7 @@ async function read() {
   try {
     list = (await boardsOf(forge)).filter((one) => !one.system)
     wrong = null
+    if (slot === 'run.sections') built.about(context.run ?? null, boardIn(context.goal)?.board ?? null)
   } catch (error) {
     wrong = error.message
   }
@@ -212,8 +232,14 @@ if (slot === 'project.sections' && !hello.read_only) {
   forge.on('panel.action', () => show({ home: true, fresh: true }))
 }
 forge.on('context.changed', (now) => {
-  context = now.context
+  context = now.context ?? {}
   return read()
+})
+let again = 0
+forge.on('runs.changed', ({ run }) => {
+  if (!run || run !== built.run) return
+  clearTimeout(again)
+  again = setTimeout(() => built.read(), 500)
 })
 forge.on('project.changed', read)
 let reading = 0

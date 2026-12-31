@@ -38,6 +38,7 @@ import type { Socket } from '@/lib/socket'
 import { takeGoal, type Goal } from '@/panels/take-goal'
 import { appMethods, askedOf, goTo, pickFor, projectFor, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
+import { pictureMethods } from './extension-pictures'
 import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
@@ -329,6 +330,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
 
     'runs.get': (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal),
+
+    ...pictureMethods(env.data, (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal)),
 
     'runs.follow': (params, call: CallContext) => {
       const run = params.run === undefined || params.run === null ? null : runKey(params)

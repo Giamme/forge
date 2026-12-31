@@ -119,6 +119,11 @@ import, and which prop says what of a copy (`codeOf`, `propFor`). The tests run 
 (`imported/`, through `cameAs` of `doc/since.js`), says what is another by now (`sinceOf`), and has `goalOf` write it, with less of
 each thing until it fits. `goalOf` alone reads nothing, and leaves those lines out.
 
+**What a run built.** `view/built.js` stands the frames that a run builds beside the pictures that forge took of its pages, which the
+bridge gives (`runs.pictures`, `runs.picture`): on the run's page (`view/pieces.js`), and over Design where that page's key opens it
+(`openBuilt`). `doc/built.js` says which picture goes with which frame (`matched`); what a person picked instead is in the store of the
+project under `built:<board>`.
+
 `doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
 rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
 they are one, on all frames, without drawing any; `makeOfAll` in `doc/making.js` makes one of such a group.

@@ -1423,7 +1423,9 @@ change those, and what the board has otherwise by now: what a text says, what is
 component whose code the board knows it gives the import, the props, and that it is not to be drawn again; for tokens that came
 from the project, the files that keep them. Where a goal has no room for all of it, it names the files that do. A run starts from your last commit: while the board is not in it, Start a run says so and
 types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
-Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
+Design** leads to them. Once forge has [pictures of its pages](decomposed-runs.md), each frame stands there beside the screen that
+was built of it: the one of its route, in the window nearest to its size, or the one that you pick for it. A press holds the two
+against each other side by side, one over the other with an edge to pull, or as what is another in them. **Attach from** in a message takes a frame, or a whole board, with its picture.
 
 **From a terminal**, with no app open:
 
@@ -1954,6 +1956,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
+| `runs.pictures` | runs | the page | The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages |
+| `runs.picture` | runs | the page | One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |

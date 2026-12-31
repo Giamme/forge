@@ -256,11 +256,13 @@ describe('what dresses it', () => {
 
   it('is nothing where utility classes say it all', async () => {
     const says = { 'p-4': 'padding: 16px', 'm-2': 'margin: 8px', 'gap-2': 'gap: 8px', 'text-sm': 'font-size: 14px', 'bg-red': 'background: red', 'rounded-md': 'border-radius: 6px', 'flex-1': 'flex: 1', 'items-center': 'align-items: center', flex: 'display: flex', 'w-4': 'width: 16px' }
-    const css = `@layer utilities {\n${Object.entries(says).map(([name, decl]) => `.${name} { ${decl}; }`).join('\n')}\n.md\\:p-8 { @media (min-width: 768px) { padding: 32px; } }\n}\n`
-    await open('<div id="a" class="flex p-4 md:p-8"><b class="text-sm">One</b></div>', css)
+    const css = `@layer utilities {\n${Object.entries(says).map(([name, decl]) => `.${name} { ${decl}; }`).join('\n')}\n.md\\:p-8 { @media (min-width: 768px) { padding: 32px; } }\n}\n.border { border-style: solid; border-width: 1px; }\n.border-black\\/10 { border-color: #0001; @supports (color: color-mix(in lab, red, red)) { border-color: color-mix(in oklab, black 10%, transparent); } }\n.transition { transition-property: all; transition-duration: 1ms; }\n.order { padding: 4px; }\n`
+    await open('<div id="a" class="flex p-4 md:p-8 border border-black/10 transition"><b class="text-sm">One</b></div><i id="c" class="order p-4">Two</i>', css)
     const { files, text } = written('react', 'a')
     expect(files.map(({ name }) => name)).toEqual(['Flex.jsx'])
-    expect(text).toMatch(/<div className="flex p-4 md:p-8" id="a">\s*<b className="text-sm">One<\/b>\s*<\/div>/)
+    expect(text).toMatch(/<div className="flex p-4 md:p-8 border border-black\/10 transition" id="a">\s*<b className="text-sm">One<\/b>\s*<\/div>/)
+    // What the project calls so itself is no utility, and comes along.
+    expect(written('react', 'c').text).toContain('className={`${styles.order} p-4`}')
   })
 })
 
