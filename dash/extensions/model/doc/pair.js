@@ -31,17 +31,17 @@ const takenIn = (modifiers = []) => modifiers.findIndex(({ kind, over }) => type
 export const formOf = ({ modifiers }) => modifiers?.[takenIn(modifiers)]?.over ?? null
 export const aloneIn = ({ modifiers }, name) => Boolean(modifiers?.flatMap(namedBy).some((one) => one.own && one.name === name))
 
-// follows are the changes of a form with which a body goes along with another one (geo/ops/follow.js).
-const follows = ({ modifiers = [] }) => modifiers.filter(({ kind }) => kind === 'follow')
+// likes are the changes of a form with which a body goes along with another one (geo/ops/like.js).
+const likes = ({ modifiers = [] }) => modifiers.filter(({ kind }) => kind === 'like')
 // isBrought says of a form that what it does comes from a file or from another body, and not from what is said of it here.
-export const isBrought = (form) => Boolean(form.from || follows(form).length)
+export const isBrought = (form) => Boolean(form.from || likes(form).length)
 
 // leftWithout are the bodies that would have no form any more once some objects are gone, as they take it from those.
 export function leftWithout(scene, names) {
   const gone = new Set()
   for (const name of names) walk({ objects: [find(scene, name).object] }, (one) => void gone.add(one.name))
   const out = []
-  walk(scene, (object) => void (!gone.has(object.name) && [formOf(object), ...Object.values(object.forms ?? {}).flatMap(follows).map(({ over }) => over)].some((one) => gone.has(one)) && out.push(object.name)))
+  walk(scene, (object) => void (!gone.has(object.name) && [formOf(object), ...Object.values(object.forms ?? {}).flatMap(likes).map(({ over }) => over)].some((one) => gone.has(one)) && out.push(object.name)))
   return out
 }
 
@@ -149,7 +149,7 @@ export function goesAlong(scene, name, high, without = []) {
   const own = find(scene, name).object.forms ?? {}
   const all = Object.entries(sculptedIn(scene, high)).filter(([form]) => !own[form] && !without.includes(form))
   if (!all.length) return { scene, forms: [] }
-  const more = Object.fromEntries(all.map(([form, { value }]) => [form, { ...(value ? { value } : {}), modifiers: [{ kind: 'follow', over: high, form }] }]))
+  const more = Object.fromEntries(all.map(([form, { value }]) => [form, { ...(value ? { value } : {}), modifiers: [{ kind: 'like', over: high, form }] }]))
   const clips = Object.fromEntries(Object.entries(scene.clips).map(([key, clip]) => {
     const tracks = all.flatMap(([form, { owners }]) => {
       const keys = owners.map((one) => clip.tracks[one]?.[`form ${form}`]).find(Boolean)

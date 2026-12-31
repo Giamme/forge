@@ -161,7 +161,7 @@ export class Builder {
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
-          const goes = all.filter((change) => change.kind === 'follow' && change.over === name).map(({ form }) => form)
+          const goes = all.filter((change) => change.kind === 'like' && change.over === name).map(({ form }) => form)
           others[key] = parts.map(({ made, matrix, material }) => (alone ? itself(made, matrix, goes) : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
         } finally {
           this.making.delete(object.name)

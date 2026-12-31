@@ -8,8 +8,8 @@ import { LARGEST } from './limits.js'
 import { CREASE, areaVector, pointOf, refine, slice, subdivide } from './body.js'
 import { DEFORM } from './ops/deform.js'
 import { EDITS } from './ops/edit.js'
-import { FOLLOW } from './ops/follow.js'
 import { LIGHTER } from './ops/light.js'
+import { LIKE } from './ops/like.js'
 import { MARKS } from './ops/marks.js'
 import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
@@ -72,7 +72,7 @@ export const CHANGES = {
   ...SCULPT,
   ...REMESH,
   ...LIGHTER,
-  ...FOLLOW,
+  ...LIKE,
   ...UNWRAP,
 }
 for (const [kind, change] of Object.entries(CHANGES)) Object.assign(change, { kind, group: change.group ?? 'whole' })

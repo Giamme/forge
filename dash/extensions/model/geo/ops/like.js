@@ -1,4 +1,4 @@
-// follow.js: a body that moves as another one does: a light version that smiles as its sculpt smiles. Each of its points goes as far
+// like.js: a body that moves as another one does: a light version that smiles as its sculpt smiles. Each of its points goes as far
 // as the place of the other body goes that lies nearest to it, whatever makes that go, brushes, moved points or a 3D file. So it stays
 // right when the form of the other is worked on later.
 import { areaVector } from '../body.js'
@@ -7,20 +7,20 @@ import { aimed, determinant, inverse, moved } from '../vec.js'
 
 const WITHIN = 1.5 // times as far as a point lies off the other body, how far inside of itself it looks for its place there
 
-export const FOLLOW = {
-  follow: {
-    label: 'As another body goes',
-    about: 'moves as another object does in one of its forms, each point as far as the place of that object goes that is nearest to it. It is for the forms of a light version: "forms": { "smile": { "modifiers": [{ "kind": "follow", "over": "Head high", "form": "smile" }] } }. The tool light makes them',
+export const LIKE = {
+  like: {
+    label: 'As another body',
+    about: 'moves as another object does in one of its forms, each point as far as the place of that object goes that is nearest to it. It is for the forms of a light version: "forms": { "smile": { "modifiers": [{ "kind": "like", "over": "Head high", "form": "smile" }] } }. The tool light makes them',
     heavy: true,
     fields: {
       over: { kind: 'object', of: null, needed: true, own: true, about: 'the object that it goes along with, or a group: as it is by itself, wherever the two stand' },
       form: { kind: 'text', of: null, needed: true, about: 'which form of that object, all of it' },
     },
-    make: follow,
+    make: like,
   },
 }
 
-function follow(of, { over, form }, { others = {} } = {}) {
+function like(of, { over, form }, { others = {} } = {}) {
   const parts = others[`${over} by itself`] ?? []
   if (!parts.some(({ rest }) => rest?.forms[form])) {
     const has = [...new Set(parts.flatMap(({ rest }) => rest?.names ?? []))]

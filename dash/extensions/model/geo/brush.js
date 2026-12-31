@@ -40,6 +40,7 @@
 // A stroke with `keep` works on the large form of the body, and all that is smaller than that rides on it (riding.js). A stroke
 // that names a picture needs options.pictures, { [file]: … } as picture.js reads them (stamp.js).
 import { filled, readStrictly } from '../doc/fields.js'
+import { dragged } from './drag.js'
 import { fitting, ran } from './fit.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
@@ -61,6 +62,8 @@ const RISE = 0.15 // of its radius: how far a horn is out of the body before it 
 const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
 const LOOKS = 24 // places of a long edge at which it is asked how near a brush comes to it
+const CHANCE = 1e-3 // of an edge: how far two points that mirror one another may be apart by rounding alone
+const PARTS = 0.7 // of its radius: how far the sides of a mirror are apart for them to be two brushes and not one
 const TILE = 12_000 // triangles that one time of a picture is worth in a pattern of one's own,
 const DAB = 40_000 // and those under one place of its brush
 const KEEPS = 0.35 // of how wide a body is: what is larger than that is no detail of it
@@ -526,6 +529,8 @@ class Live {
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
+    const now = hits.length > 1 ? new Map() : null // how strongly all sides together have a point
+    const parting = now && fade(1 - Math.hypot(...hits[0].at.map((n, k) => n - hits[1].at[k])) / (r * PARTS))
     hits.forEach((hit, g) => {
       const list = this.around(hit, r, lines[g])
       const { sign, at: c } = hit
@@ -554,11 +559,13 @@ class Live {
         work(i, was, looks)
         if (!most[i]) this.list.push(i)
         if (f > most[i]) most[i] = f
+        now?.set(i, bothOf(now.get(i) ?? 0, f, parting))
         sum[i] += f
         for (let k = 0; k < 3; k++) way[i * 3 + k] += OUT[k] * f
         moved.push(i)
       })
     })
+    if (now) for (const [i, f] of now) if (f > most[i]) most[i] = f
     this.settleAt(moved)
     this.turned(moved)
   }
@@ -712,26 +719,38 @@ class Live {
       sum[i] = 0
       way.fill(0, i * 3, i * 3 + 3)
     }
-    const by = p.by ?? [0, 0, 0]
-    for (const { sign, list, strong, N, far } of held) {
+    if (p.brush === 'grab') this.drag()
+    else for (const { sign, list, strong, N, far } of held) {
       // Across a mirror a turn goes the other way round.
       const hand = sign[0] * sign[1] * sign[2]
       list.forEach((i, l) => {
         const f = strong[l]
         if (!f) return
         const at = [was[i * 3], was[i * 3 + 1], was[i * 3 + 2]]
-        let to
-        if (p.brush === 'grab') to = at.map((n, k) => n + by[k] * sign[k] * f)
-        else {
-          const c = far.at(...at)
-          const off = at.map((n, k) => n - c[k])
-          to = p.brush === 'grow' ? at.map((n, k) => n + off[k] * Math.max(much * f, -0.95)) : spin(turnAbout(N, p.angle * f * hand), off).map((n, k) => n + c[k])
-        }
+        const c = far.at(...at)
+        const off = at.map((n, k) => n - c[k])
+        const to = p.brush === 'grow' ? off.map((n) => n * (1 + Math.max(much * f, -0.95))) : spin(turnAbout(N, p.angle * f * hand), off)
         sum[i] += f
-        for (let k = 0; k < 3; k++) way[i * 3 + k] += (to[k] - at[k]) * f
+        for (let k = 0; k < 3; k++) way[i * 3 + k] += (to[k] - off[k]) * f
       })
     }
     for (const i of this.list) for (let k = 0; k < 3; k++) points[i * 3 + k] = was[i * 3 + k] + (sum[i] ? way[i * 3 + k] / sum[i] : 0)
+  }
+
+  // drag is what a grab does (drag.js): on a long way it comes to points that it did not hold at first.
+  drag() {
+    const { p, held, fall } = this
+    const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
+    const r = this.radii[0]
+    const sides = held.map(({ line, list, strong, hit, sign }) => ({ at: line[0], by: (p.by ?? [0, 0, 0]).map((n, k) => n * sign[k]), list, strong, hit }))
+    const reach = ({ hit }, from, to) => this.around(hit, r, lineOf(from, to))
+    const { ids, by, much } = dragged(sides, { was, looks, fall, r, mask, axes: this.axes, reach })
+    ids.forEach((i, n) => {
+      if (!most[i]) this.list.push(i)
+      if (much[n] > most[i]) most[i] = much[n]
+      sum[i] = 1
+      for (let k = 0; k < 3; k++) way[i * 3 + k] = by[n * 3 + k]
+    })
   }
 
   // ---- those that go on from where it is
@@ -845,10 +864,13 @@ class Live {
     return more > 0 ? place.map((n, k) => n + look[k] * more) : place
   }
 
-  // alike has points that mirror one another do so to the last bit.
+  // alike has points that mirror one another do so to the last bit. Where the two sides are not the same, pores for one, some points
+  // have another one across by chance, and that has gone elsewhere: those stay beside the points that they were beside.
   alike(list) {
     const { state, axes } = this
     const at = state.points
+    this.isEven ??= axes.every((axis) => isSameAcross(state, axis))
+    const most = this.isEven ? Infinity : (state.edge * CHANCE) ** 2
     for (const axis of axes) {
       for (const i of list) {
         const j = state.twin(axis, i)
@@ -856,7 +878,8 @@ class Live {
         if (j === i || j < 0) continue
         // The brush may have come to one of them alone, by a hair at its rim.
         const [from, to] = at[i * 3 + axis] > at[j * 3 + axis] ? [i, j] : [j, i]
-        for (let k = 0; k < 3; k++) at[to * 3 + k] = k === axis ? -at[from * 3 + k] : at[from * 3 + k]
+        const over = [0, 1, 2].map((k) => (k === axis ? -at[from * 3 + k] : at[from * 3 + k]))
+        if (farFrom(at, to, over) ** 2 <= most) at.set(over, to * 3)
       }
     }
   }
@@ -987,6 +1010,10 @@ function rounded(off, way, r) {
   return side.map((n, k) => n * thick + way[k] * top)
 }
 
+// bothOf is how strongly two sides of a mirror have a point together. The stronger one alone would leave a crease in the middle, where
+// the one takes over from the other. parting says how far they are two: where they are in one place they count once.
+const bothOf = (a, b, parting) => Math.max(a, b) + parting * (Math.min(a, b) - a * b)
+
 // lineOf gives how far a place is from the line through some others, as a function; its at() is the place of the line
 // that is nearest.
 function lineOf(...places) {
@@ -1014,6 +1041,12 @@ function lineOf(...places) {
   return line
 }
 const square = (x, y, z) => x * x + y * y + z * z
+
+// isSameAcross says whether each point of a body has another one across the middle.
+function isSameAcross(state, axis) {
+  for (let i = 0; i < state.count; i++) if (!state.gone[i] && state.twin(axis, i) < 0) return false
+  return true
+}
 
 // maskOf is how strongly the brush may work at each point. A name alone is that of a mark where there is one.
 function maskOf(state, choice) {
