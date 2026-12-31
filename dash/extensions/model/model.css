@@ -1822,7 +1822,7 @@ dialog h2 {
 .filming .quiet {
   margin: 4px 0 12px;
 }
-.filming footer {
+:is(.filming, .handing) footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1833,6 +1833,52 @@ dialog h2 {
   .filming .halves {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* textures for another program */
+.handing {
+  width: min(640px, 94vw);
+}
+.handing .wishes {
+  display: grid;
+  gap: 8px;
+  padding: 8px 20px 14px;
+}
+.handing .outcome {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 8px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid var(--fd-rule);
+}
+.handing .outcome p {
+  margin: 0;
+  font: 13px / 1.5 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.handing .outcome h3 {
+  margin: 8px 0 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+}
+.handing .outcome .wrong {
+  display: flex;
+  gap: 8px;
+  color: var(--fd-ink-strong);
+}
+.handing .outcome dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.handing .outcome dt {
+  color: var(--fd-ink-strong);
+  font: 12px / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.handing .outcome dd {
+  margin: 0;
+  font: 12px / 1.4 var(--fd-font-sans);
 }
 
 /* every key */

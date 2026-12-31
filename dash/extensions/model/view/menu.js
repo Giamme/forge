@@ -6,6 +6,7 @@ import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
 import { openFilming } from './filming.js'
+import { openHanding } from './handing.js'
 import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
 import { WAY_COMMANDS } from './way-commands.js'
@@ -134,6 +135,7 @@ function bodied({ scene }) {
 export const exportMenu = (studio) => [
   { title: 'Into the project, as .glb', icon: 'package', keys: 'Ctrl E', disabled: studio.readOnly, run: run(studio, () => files.exportInto(studio)) },
   { title: 'Into another folder of it…', icon: 'folder-input', disabled: studio.readOnly, run: run(studio, () => files.exportTo(studio)) },
+  { title: 'Textures for Unity, Unreal, Godot or the web…', icon: 'layers', disabled: studio.readOnly || !bodied(studio), run: () => openHanding(studio) },
   { title: 'Download .glb', icon: 'download', run: run(studio, () => files.save(studio, 'glb')) },
   { title: 'Download .stl, to print', icon: 'download', run: run(studio, () => files.save(studio, 'stl')) },
   null,

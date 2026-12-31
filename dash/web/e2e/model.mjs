@@ -510,7 +510,7 @@ async function onOneBody({ page, step, fail, picture, read, frame, studio, view,
 // onItsTexture paints on a body and on its flat texture, and works with its layers as whoever knows a painting program would:
 // the one shows at once what was done on the other, a mask is rubbed out by hand, layers go into a group, a material is
 // dragged off the shelf between two of them. Undo takes all of it back, to the byte.
-async function onItsTexture({ page, step, fail, picture, read, dir, frame, studio, view, keys, drag, corner }) {
+async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, studio, view, keys, drag, corner }) {
   const file = 'models/buoy/scene.json'
   const before = read(file)
   await studio(() => window.model.studio.open('models/buoy'))
@@ -599,6 +599,22 @@ async function onItsTexture({ page, step, fail, picture, read, dir, frame, studi
   const gone = await until(() => !existsSync(join(dir, 'models/shelf/materials/buoy-red.json')), 10)
   if (!printed || !kept || !gone) fail(`the shelf beside whoever paints: ${JSON.stringify({ printed: !!printed, kept: !!kept, gone: !!gone })}`)
   else step('a tip and a stencil come off the shelf into the brush, and a material goes on it and off again')
+  // Its looks go to another program as pictures that are called and packed as that wants them.
+  await page.getByRole('button', { name: /^Export/ }).click()
+  await page.getByRole('menuitem', { name: /^Textures for/ }).click()
+  const dialog = frame.getByRole('dialog', { name: 'Textures for another program' })
+  await dialog.getByRole('radio', { name: 'Unreal', exact: true }).click()
+  const found = await serious(frame, axe)
+  await dialog.getByRole('button', { name: 'Make them' }).click()
+  await dialog.getByRole('button', { name: 'Done' }).waitFor({ timeout: 60_000 })
+  await picture('model-textures')
+  const unreal = ['T_Body_BaseColor.png', 'T_Body_ORM.png', 'buoy.glb'].filter((name) => !existsSync(join(dir, 'models/buoy/textures/unreal', name)))
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await view.focus()
+  await keys('Control+KeyZ')
+  const taken = await until(() => !existsSync(join(dir, 'models/buoy/textures/unreal/buoy.glb')), 20)
+  if (unreal.length || found.length || !taken) fail(`textures for Unreal: not there ${unreal}; axe ${found}; undo takes them away ${!!taken}`)
+  else step('its textures go to Unreal, packed as that wants them, with a .glb that has the places for them; undo takes all of it away')
   await studio(() => window.model.studio.showMap('roughness'))
   await drawn(frame)
   await picture('model-roughness')
