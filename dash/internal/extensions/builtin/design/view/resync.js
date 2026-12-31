@@ -81,7 +81,7 @@ export class Again {
       <p class="fd-caption">What you changed on the board stays. Where the app changed the same thing, you choose.</p>
       <fd-field label="Where it runs"><input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" ?disabled=${this.starts} .value=${live(this.starts ? '' : this.address)} @input=${(event) => set({ address: event.target.value })} /></fd-field>
       <fd-switch label="Start it for me" ?checked=${live(!!this.starts)} @change=${({ detail }) => set({ starts: detail.value && 'copy' })}></fd-switch>
-      ${this.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div><p class="fd-caption">${startsIn(this.starts)}</p>` : nothing}
+      ${this.starts ? html`<div class="row"><span>Start it in</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div><p class="fd-caption">${startsIn(this.starts)}</p>` : nothing}
       <fd-switch label="I have to sign in first" ?checked=${live(this.signs)} @change=${({ detail }) => set({ signs: detail.value })}></fd-switch>
       <footer><button type="button" class="fd-key" data-variant="primary" ?disabled=${!this.starts && !addressIn(this.address)} @click=${() => this.take()}>Look at the app</button></footer>`
   }

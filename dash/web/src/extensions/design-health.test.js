@@ -91,6 +91,13 @@ describe('the health of a design system', () => {
     expect(one.text('frames/home.html')).toContain('padding: var(--space-6)')
   })
 
+  it('asks no name for a colour that is none, however it is written', async () => {
+    const one = await board(three('p { box-shadow: 0 0 #0000; background: rgb(0 0 0 / 0); color: #123456 }\n'))
+    expect(of('off', one).concat(of('written', one)).flatMap(({ text, title }) => [title, text]).join(' ')).not.toMatch(/#0000|rgb\(0 0 0/)
+    expect(health(one, { strict: true }).findings.map(({ text }) => text).join(' ')).toContain('#123456')
+    expect(health(one, { strict: true }).findings.map(({ text }) => text).join(' ')).not.toMatch(/#0000|rgb\(0 0 0/)
+  })
+
   it('never deletes what nobody uses without being asked, and leaves the steps of a scale out', async () => {
     const one = await board(three('p { padding: var(--space-2) }\n'))
     const [unused] = of('unused', one)

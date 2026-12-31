@@ -180,6 +180,8 @@ const AFAR = 0.15 // apart: no colour that somebody would take for the other
 export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
   const none = (token = null, says = null) => ({ how: 'none', token, says })
   if (kind === 'color') {
+    // #0000, as Tailwind says for no shadow, is the word transparent.
+    if (colour[3] === 0) return { how: null, token: null, says: null }
     const wants = roleIn(name)
     const ranked = scale.colours
       .filter(({ role }) => fitsRole(wants, role))

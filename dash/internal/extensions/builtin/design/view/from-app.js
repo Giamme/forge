@@ -121,11 +121,11 @@ export class FromApp {
         ${LIKELY.map((one) => html`<button type="button" class="chip" aria-pressed=${!asked.starts && asked.address === one} ?disabled=${asked.starts} @click=${() => set({ address: one })}>${one}</button>`)}
         <button type="button" class="chip" aria-pressed=${!!asked.starts} @click=${() => set({ starts: asked.starts ? false : 'copy' })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
       </div>
-      ${asked.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(asked.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div>` : nothing}
+      ${asked.starts ? html`<div class="row"><span>Start it in</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(asked.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div>` : nothing}
       <fieldset class="widths"><legend>Widths</legend>
         ${WIDTHS.map(({ width, title, icon }) => html`<label class="chip" data-on=${asked.widths.includes(width) || nothing}><input type="checkbox" .checked=${live(asked.widths.includes(width))} @change=${(event) => set({ widths: WIDTHS.map((one) => one.width).filter((one) => (one === width ? event.target.checked : asked.widths.includes(one))) })} /><fd-icon name=${icon} size="13"></fd-icon>${title}<small>${width}</small></label>`)}
       </fieldset>
-      <div class="row"><span id="from-app-scheme">In</span><fd-segmented label="Light, dark or both" .options=${SCHEMES} .value=${live(asked.schemes)} @change=${({ detail }) => set({ schemes: detail.value })}></fd-segmented></div>
+      <div class="row"><span id="from-app-scheme">Colours</span><fd-segmented label="Light, dark or both" .options=${SCHEMES} .value=${live(asked.schemes)} @change=${({ detail }) => set({ schemes: detail.value })}></fd-segmented></div>
       <fd-field label="Which screens" help="Nothing here, and it follows the links of your app, up to twenty screens."><input name="routes" type="text" autocomplete="off" spellcheck="false" placeholder="/, /orders, /settings" .value=${live(asked.routes)} @input=${(event) => (asked.routes = event.target.value)} /></fd-field>
       <fd-switch label="Replace personal data" data-tip="Names, addresses, amounts and people’s pictures become others of the same shape" ?checked=${live(asked.replaces)} @change=${({ detail }) => set({ replaces: detail.value })}></fd-switch>
       <fd-switch label="I have to sign in first" ?checked=${live(asked.signs)} @change=${({ detail }) => set({ signs: detail.value })}></fd-switch>
