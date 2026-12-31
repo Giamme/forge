@@ -98,6 +98,7 @@ attribute vec4 tint;
 attribute float wide;
 uniform vec2 size;
 uniform float fades;
+uniform float near;
 varying vec4 vTint;
 varying vec2 vRound;
 void main() {
@@ -116,6 +117,13 @@ void main() {
   vec2 off = ( vec2( - way.y, way.x ) * end.x - way * end.y ) * half_;
   a.xy += off / size * 2.0 * a.w;
   a.z -= 0.00004 * a.w;
+  // One that is to be seen through what lies before it is as deep as a place nearer to the eye.
+  if ( near > 0.0 ) {
+    vec4 before = modelViewMatrix * vec4( position, 1.0 );
+    before.xyz += projectionMatrix[ 2 ][ 3 ] < 0.0 ? - normalize( before.xyz ) * near : vec3( 0.0, 0.0, near );
+    vec4 there = projectionMatrix * before;
+    a.z = there.z / there.w * a.w;
+  }
   vTint = vec4( tint.rgb, tint.a * min( wide, 1.0 ) * ( far > 1e-4 ? mix( 1.0, smoothstep( 1.0, 7.0, far ), fades ) : 1.0 ) );
   vRound = far > 1e-4 ? vec2( 0.0 ) : vec2( end.x, end.y );
   gl_Position = a;
@@ -131,7 +139,8 @@ const four = (colour, alpha) => [...new Color(colour).toArray(), alpha]
 
 // linesOf draws lines of so many dots wide: groups are [{ list, colour, alpha, wide }], six numbers a line. One that ends
 // where it begins is a dot. fades says that short ones are drawn weaker: a fine mesh seen from afar is no black spot then.
-export function linesOf(groups, { fades = false } = {}) {
+// near has them seen through what lies up to so many metres before them.
+export function linesOf(groups, { fades = false, near = 0 } = {}) {
   const count = groups.reduce((sum, { list }) => sum + list.length / 6, 0)
   const [position, other, end, tint, wide] = [new Float32Array(count * 12), new Float32Array(count * 12), new Float32Array(count * 8), new Float32Array(count * 16), new Float32Array(count * 4)]
   const index = new Uint32Array(count * 6)
@@ -155,14 +164,14 @@ export function linesOf(groups, { fades = false } = {}) {
   const form = new BufferGeometry()
   for (const [name, list, size] of [['position', position, 3], ['other', other, 3], ['end', end, 2], ['tint', tint, 4], ['wide', wide, 1]]) form.setAttribute(name, new BufferAttribute(list, size))
   form.setIndex(new BufferAttribute(index, 1))
-  const look = new ShaderMaterial({ vertexShader: LINE, fragmentShader: LINED, uniforms: { size: { value: new Vector2(1, 1) }, fades: { value: fades ? 1 : 0 } }, side: DoubleSide, ...OVER })
+  const look = new ShaderMaterial({ vertexShader: LINE, fragmentShader: LINED, uniforms: { size: { value: new Vector2(1, 1) }, fades: { value: fades ? 1 : 0 }, near: { value: near } }, side: DoubleSide, ...OVER })
   const lines = new Mesh(form, look)
   lines.onBeforeRender = (renderer) => {
     const target = renderer.getRenderTarget()
     if (target) look.uniforms.size.value.set(target.width, target.height)
     else renderer.getDrawingBufferSize(look.uniforms.size.value)
   }
-  return over(lines, { groups, fades })
+  return over(lines, { groups, fades, near })
 }
 
 // Colours of the lines of a mesh: of the usual ones, of open rims, and of the seams of a picture.

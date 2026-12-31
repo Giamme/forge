@@ -9,6 +9,8 @@
 //   live.flush()                              hands what has changed to the card, once a picture. It answers whether the
 //                                             geometry itself is another one, as the old one had no more room
 //   live.form                                 the geometry
+//   live.plain = places                       draws the points where these have them, as the form without its fine detail does; null
+//                                             where they are. follow says for which points that is looked at anew
 import { heldIn, triangles } from '../geo/body.js'
 import { finish } from '../geo/brush.js'
 import { Places } from '../geo/links.js'
@@ -87,6 +89,7 @@ export class Live {
     }
     if (this.runs.length > 1) this.sortRuns(mesh.faces)
     this.held = state.cut ? null : heldIn(state.of)
+    this.plain = null
     this.now = 0
     this.seen = new Int32Array(state.faces) // of a face, when it was last asked where it looks,
     this.looks = new Float64Array(state.faces * 4) // and that: a unit vector, and twice its area
@@ -109,6 +112,11 @@ export class Live {
     runs.forEach(({ start, count }, r) => {
       for (let t = start / 3; t < (start + count) / 3; t++) if (faces[t] >= 0) this.runOf.set(state.from[faces[t]], r)
     })
+  }
+
+  // places are where the points are drawn.
+  get places() {
+    return this.plain ?? this.state.points
   }
 
   // make gives it a geometry of its own, with all that it has now.
@@ -138,8 +146,7 @@ export class Live {
 
   // mask puts more of it about a place, or takes some away, fading out from six tenths of the radius on.
   mask([x, y, z], radius, less) {
-    const { marks, from, lists, state } = this
-    const { points } = state
+    const { marks, from, lists, places: points } = this
     const near = radius * radius
     for (let i = 0; i < this.count; i++) {
       const p = from[i] * 3
@@ -243,7 +250,7 @@ export class Live {
     if (this.seen[f] === this.now) return o
     this.seen[f] = this.now
     const { state, looks } = this
-    const [x, y, z] = state.areaOf(f, state.points)
+    const [x, y, z] = state.areaOf(f, this.places)
     const size = Math.sqrt(x * x + y * y + z * z)
     const by = size > 0 ? 1 / size : 0
     looks[o] = x * by
@@ -256,8 +263,8 @@ export class Live {
   // place puts the corners at a point where that is now. Those whose faces hang together smoothly there have one normal, and
   // are one corner where their places on a picture are the same too.
   place(i) {
-    const { state, looks, held, shift } = this
-    const { corners, owner, next, head, points, first, sides } = state
+    const { state, looks, held, shift, places: points } = this
+    const { corners, owner, next, head, first, sides } = state
     let many = 0
     for (let c = head[i]; c >= 0; c = next[c]) {
       const f = owner[c]
@@ -412,7 +419,8 @@ export class Live {
     const { state } = this
     const n = state.sides[f]
     if (n < 3 || !(this.looks[this.look(f) + 3] >= 1e-14)) return
-    const { corners, first, points } = state
+    const { corners, first } = state
+    const points = this.places
     const o = first[f]
     let order = THREE
     if (n === 4) order = this.across(o) ? FIRST : SECOND
@@ -442,7 +450,8 @@ export class Live {
 
   // across says whether a face of four corners is cut from its first to its third, as triangles (geo/body.js) has it.
   across(o) {
-    const { corners, points: p } = this.state
+    const { corners } = this.state
+    const p = this.places
     const [a, b, c, d] = [corners[o] * 3, corners[o + 1] * 3, corners[o + 2] * 3, corners[o + 3] * 3]
     // Where the face looks: the half of what its two ways across span.
     const [ex, ey, ez] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]

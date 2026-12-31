@@ -8,6 +8,7 @@ import { find } from '../doc/scene.js'
 import { begin, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step } from '../geo/change.js'
+import { formOf } from '../geo/riding.js'
 import { isAspect } from '../paint/coats.js'
 import { STILL, add, aimed, boxOf, boxSize, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
 import { SHEETS } from './flat.js'
@@ -33,6 +34,8 @@ export class Held {
     this.made = null // what that was made of
     this.dirty = false // whether a hand has changed it since
     this.veiled = false // whether it shows where the mask is
+    this.plain = null // of what size all is left out that is smaller, where the view shows the form alone,
+    this.shows = null // and that as it is drawn now
     this.stroke = null // the brush that is down
     this.gone = false
   }
@@ -105,6 +108,7 @@ export class Held {
     Object.assign(this, { key, raw, body, state, touch, coming: null, awaited: null })
     if (this.form !== null) this.wear()
     this.veil()
+    this.plainly()
     this.stage.update()
   }
 
@@ -238,6 +242,7 @@ export class Held {
     live.dispose()
     this.live = null
     this.made = null
+    this.shows = null
   }
 
   // before is told that the view is about to show the scene: it may only take the builder's mesh in place of the one here
@@ -267,6 +272,7 @@ export class Held {
   // exchanges says whether what the builder has can take the place of what is drawn here: with its texture, once that is
   // there. What shows a mask is drawn from here also then.
   exchanges(world, made) {
+    if (this.shows !== null) return false
     const shown = this.shown()
     if (shown !== made && shown.key === made.key && world.mode === 'material' && !this.studio.coats.wrongs.get(this.name)) return false
     return !this.veiled || this.dirty || shown !== this.made
@@ -304,6 +310,19 @@ export class Held {
       if (old) Object.assign(old, { geometry: live.form, visible: true })
       else mesh.add(Object.assign(veilOf(live.form), { userData: { over: {}, veil: true } }))
     }
+  }
+
+  // plainly has the view show the form alone, without what is smaller than a size; null shows all of it again.
+  plainly(size = this.plain) {
+    this.plain = size
+    const { state } = this
+    if (!state || this.stroke || size === this.shows) return
+    const live = this.wear()
+    live.plain = size === null ? null : formOf(state, size).at
+    this.shows = size
+    live.follow({ points: Array.from({ length: state.count }, (_, i) => i), faces: null })
+    live.flush()
+    this.stage.update()
   }
 
   // ---- the mask
@@ -346,6 +365,7 @@ export class Held {
     const live = this.wear()
     this.worked = worked
     this.stroke = stroke
+    if (live.plain && stroke.riding) live.plain = stroke.riding.now
     const round = live.soften()
     if (round.length) live.follow({ points: round, faces: null })
   }
@@ -377,6 +397,7 @@ export class Held {
     if (stroke.anew) return this.drop()
     const list = worked ? live.round(stroke.list) : Array.from({ length: state.count }, (_, i) => i)
     cancel(stroke)
+    if (live.plain && stroke.riding) live.plain = stroke.riding.at
     state.worked = worked
     live.follow({ points: list, faces: null })
     live.flush()

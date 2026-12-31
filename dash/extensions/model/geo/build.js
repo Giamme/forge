@@ -1,17 +1,18 @@
 // build.js: from a scene to what is drawn, measured and written: the mesh of each object, once for all that are
 // alike, and where each of them and each of its copies stands.
 import { SHAPES, shaped } from './shapes.js'
-import { CHANGES, changed } from './change.js'
-import { closed, edges, finish, unpack, weld } from './body.js'
+import { CHANGES, changed, namedBy } from './change.js'
+import { closed, edges, finish, pack, unpack, weld } from './body.js'
 import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
+import { saidIn } from '../doc/refs.js'
 import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
 import { Bends, pointsAs } from '../rig/bend.js'
 import { brought, fleshIn } from '../rig/bring.js'
 import { skinOf } from '../rig/rest.js'
 import { solved } from '../rig/solve.js'
-import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
+import { NOTHING, SAME, STILL, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
 
 // ---- where things stand --------------------------------------------------------------------------------------
 
@@ -73,10 +74,10 @@ const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(
 
 // Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, files
 // by `load(path, part)`, a promise of a mesh with its materials, and what takes long by `make(name, order)`, a promise of
-// what make.js says. Until those are there an object has the mesh it had before, or none; changed() is called when one
-// arrives.
+// what make.js says; pictures (Heights in picture.js) has those that changes name. Until those are there an object has the
+// mesh it had before, or none; changed() is called when one arrives.
 export class Builder {
-  constructor({ join, load, make, changed = () => {} } = {}) {
+  constructor({ join, load, make, pictures = null, changed = () => {} } = {}) {
     this.known = new Map() // key -> what was made; that which was asked for last is at the end
     this.last = new Map() // an object's name -> what it had last, which shows while the next is made
     this.wanted = new Map() // the same -> the key of the next
@@ -87,6 +88,7 @@ export class Builder {
     this.join = join
     this.load = load
     this.make = make ?? ((_, order) => (this.maker ??= new Maker()).make(order))
+    this.pictures = pictures
     this.changed = changed
   }
 
@@ -152,26 +154,31 @@ export class Builder {
     }
     const changes = saidOf(modifiers)
     const others = {}
+    const pictures = {}
     const place = find(scene, object.name)
     let skin
     try {
       skin = skinOf(object, scene)
       const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
-      for (const name of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
+      for (const { name, own: alone, key } of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
         const found = find(scene, name)
         if (!found) throw new Error(`${object.name}: there is no object called ${name}`)
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
-          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true, scene).filter(({ made }) => made)
+          const parts = (alone ? bodyAlone(scene, this, found.object) : placed({ ...scene, objects: [found.object] }, this, null, () => true, scene)).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
-          others[name] = parts.map(({ made, matrix, material }) => ({ key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+          others[key] = parts.map(({ made, matrix, material }) => (alone ? packedIn({ made, matrix }) : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
         } finally {
           this.making.delete(object.name)
         }
+      }
+      for (const file of saidIn(object, 'picture')) {
+        pictures[file] = this.picture(file, object.name)
+        if (!pictures[file]) return wait()
       }
     } catch (error) {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
@@ -188,9 +195,24 @@ export class Builder {
         return this.keep(slot, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
       }
     }
-    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
-    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
+    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, pictures, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
+    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])]), Object.entries(pictures).map(([file, one]) => [file, one.key])])
     return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
+  }
+
+  // picture is one of the project as heights, for a change of an object that names it: null while it is read.
+  picture(file, name) {
+    if (!this.pictures) throw new Error(`${file} cannot be read here`)
+    const found = this.pictures.of(file)
+    if (found?.wrong) throw new Error(`${name}: ${found.wrong}`)
+    const key = `picture ${file}`
+    if (!found && !this.waiting.has(key)) {
+      this.waiting.set(key, this.pictures.bring(file).then(() => {
+        this.waiting.delete(key)
+        this.changed(name)
+      }))
+    }
+    return found
   }
 
   shape(object) {
@@ -315,8 +337,16 @@ export function linesFor(made) {
   return made.lines
 }
 
-// namedIn are the objects that changes name.
-const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field])).filter(Boolean))
+// namedIn are the objects that changes name, each once (namedBy in change.js).
+const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name }) => name).map((one) => [one.key, one])).values()]
+
+// bodyAlone lists the bodies of an object as placed does, but as it is by itself: at rest in its own place, there once, and seen.
+export function bodyAlone(scene, builder, { position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) {
+  return placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene)
+}
+
+// packedIn is one of those as a change gets it that names an object by itself: { key, packed, matrix }.
+export const packedIn = ({ made, matrix }) => ({ key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])) })
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
 // its faces and points say (weld).

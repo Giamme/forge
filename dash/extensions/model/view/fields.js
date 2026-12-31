@@ -9,7 +9,7 @@ const LABELS = {
   arc: 'Arc', bevel: 'Round edge', bevelSteps: 'Steps', blend: 'Softness', clearcoat: 'Varnish', closed: 'Closed', color: 'Colour', detail: 'Detail',
   emissive: 'Glow', emissiveIntensity: 'Strength', flat: 'Flat faces', fov: 'Sees', ior: 'Bends light', map: 'Picture', metalness: 'Metal', part: 'Part', radius: 'Radius',
   roughness: 'Roughness', sides: 'Sides', smooth: 'Smooth', thickness: 'Thickness', top: 'Top', transmission: 'Glass', tube: 'Tube', wall: 'Wall', soft: 'Soft edge',
-  color2: 'Other colour', roughness2: 'Other rough.', from: 'From', facing: 'Seen from', file: 'Picture', out: 'Outwards', about: 'About', select: 'Which',
+  color2: 'Other colour', keep: 'Keeps', lay: 'Laid', vary: 'Varies', follow: 'Follows', roughness2: 'Other rough.', from: 'From', facing: 'Seen from', file: 'Picture', out: 'Outwards', about: 'About', select: 'Which',
   shadow: 'Throws shadows', intensity: 'Strength', distance: 'Reaches', turn: 'Turned', strength: 'Strength', exposure: 'Exposure', ground: 'Ground', background: 'Behind it', light: 'Light',
 } // prettier-ignore
 export const labelOf = (name) => LABELS[name] ?? name[0].toUpperCase() + name.slice(1).replace(/([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`)
@@ -130,6 +130,7 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
       return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, placeholder: field.of === null ? 'by itself' : null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
     case 'point':
     case 'turn':
+      if (typeof value === 'number') return number({ ...one, unit: '°', step: 5, digits: 1, set: (n, now) => n !== null && set(n, now) })
       if (value) return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
       return html`<button type="button" class="fd-key wide-key" data-size="small" aria-label=${`Say ${label.toLowerCase()}`} ?disabled=${disabled} @click=${() => set([0, 0, 0])}>By itself</button>`
     default: {

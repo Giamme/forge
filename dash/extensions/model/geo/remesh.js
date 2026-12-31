@@ -276,7 +276,7 @@ export function taken(made, of, tree) {
     }
     const mixed = (list, wide) => Array.from({ length: count * wide }, (_, n) => {
       const [i, k] = [Math.floor(n / wide), n % wide]
-      return [0, 1, 2].reduce((sum, j) => sum + list[of.faces[from[i]][j] * wide + k] * at[i * 3 + j], 0)
+      return [0, 1, 2].reduce((sum, j) => sum + list[tree.index[from[i] * 3 + j] * wide + k] * at[i * 3 + j], 0)
     })
     if (of.colours) out.colours = mixed(of.colours, 3)
     if (of.marks) out.marks = Object.fromEntries(Object.entries(of.marks).map(([name, list]) => [name, mixed(list, 1)]))

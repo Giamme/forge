@@ -1,12 +1,14 @@
 // menu.js: what the menus offer: in the view for what is picked or for the view itself, on the wall for models and
 // files, and the ways to have a model as something else.
 import { MOTIONS } from '../anim/motions.js'
+import { highsIn } from '../doc/pair.js'
 import { walk } from '../doc/scene.js'
 import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
 import { openFilming } from './filming.js'
 import { openHanding } from './handing.js'
+import { game } from './pairing.js'
 import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
 import { WAY_COMMANDS } from './way-commands.js'
@@ -67,8 +69,12 @@ export function viewsMenu(studio) {
     entry(studio, 'flat'),
     entry(studio, 'grid'),
     entry(studio, 'follow'),
+    ...(studio.objects.length ? [] : ((own) => (own.length ? [null, ...own] : []))(there(studio, ['see-light', 'see-high', 'see-both']))),
   ]
 }
+
+// pairMenu is about high-poly bodies and their light versions.
+const pairMenu = (studio) => tidy([...there(studio, ['light', 'bake-again']), null, ...there(studio, ['see-light', 'see-high', 'see-both']), null, ...there(studio, ['high'])])
 
 // objectMenu is for what is picked.
 export function objectMenu(studio, { ask, rename, paste }) {
@@ -81,6 +87,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     ...there(studio, ['group', 'ungroup']),
     ...under('One body of them', 'squares-unite', there(studio, ['union', 'subtract', 'intersect', 'hull', 'apart'])),
     ...there(studio, ['unpack', 'separate']),
+    ...under('For a game', 'feather', pairMenu(studio)),
     ...(studio.readOnly ? [] : [...under('Line up', 'ruler', linesMenu(studio)), ...under('Have it move', 'play', motionsMenu(studio))]),
     ...there(studio, ['ground', 'pivot', 'pivot-foot']),
     null,
@@ -125,7 +132,7 @@ function viewMenu(studio, { ask, paste }) {
 
 // blind says that there is no view to take a picture of, bodied that the model has something to be seen in one.
 const blind = ({ stage }) => !!stage.problem
-function bodied({ scene }) {
+function bodied(scene) {
   let bodies = 0
   walk(scene, (object) => (object.hidden ? false : void (object.shape && bodies++)))
   return bodies > 0
@@ -135,13 +142,14 @@ function bodied({ scene }) {
 export const exportMenu = (studio) => [
   { title: 'Into the project, as .glb', icon: 'package', keys: 'Ctrl E', disabled: studio.readOnly, run: run(studio, () => files.exportInto(studio)) },
   { title: 'Into another folder of it…', icon: 'folder-input', disabled: studio.readOnly, run: run(studio, () => files.exportTo(studio)) },
-  { title: 'Textures for Unity, Unreal, Godot or the web…', icon: 'layers', disabled: studio.readOnly || !bodied(studio), run: () => openHanding(studio) },
+  { title: 'Textures for Unity, Unreal, Godot or the web…', icon: 'layers', disabled: studio.readOnly || !bodied(game(studio.scene).scene), run: () => openHanding(studio) },
   { title: 'Download .glb', icon: 'download', run: run(studio, () => files.save(studio, 'glb')) },
+  ...(highsIn(studio.scene).size ? [{ title: 'Download .glb with the high-poly bodies', icon: 'download', run: run(studio, () => files.save(studio, 'glb', { high: true })) }] : []),
   { title: 'Download .stl, to print', icon: 'download', run: run(studio, () => files.save(studio, 'stl')) },
   null,
   { title: 'Picture of the view', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio)) },
   { title: 'Picture, see-through behind', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio, { clear: true })) },
-  { title: 'Picture that moves', icon: 'film', disabled: blind(studio) || !bodied(studio), run: () => openFilming(studio) },
+  { title: 'Picture that moves', icon: 'film', disabled: blind(studio) || !bodied(studio.scene), run: () => openFilming(studio) },
   null,
   { title: 'Copy it as JSON', icon: 'code', run: run(studio, () => studio.bridge.ui.copy({ text: studio.doc.text })) },
 ]

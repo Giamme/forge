@@ -529,7 +529,7 @@ const unit = ([x, y, z]) => {
 }
 
 // cot is how wide a corner is, at b between a and c, as its cotangent.
-function cot(p, a, b, c) {
+export function cot(p, a, b, c) {
   const [ux, uy, uz] = [p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]]
   const [vx, vy, vz] = [p[c * 3] - p[b * 3], p[c * 3 + 1] - p[b * 3 + 1], p[c * 3 + 2] - p[b * 3 + 2]]
   return (ux * vx + uy * vy + uz * vz) / Math.max(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), 1e-30)

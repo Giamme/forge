@@ -10,6 +10,7 @@ import { Builder, colourIn } from '../../../extensions/model/geo/build.js'
 import { joined } from '../../../extensions/model/geo/join.js'
 import { Maker } from '../../../extensions/model/geo/make.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
+import { Studio } from '../../../extensions/model/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
 
 // Whole bodies and textures are made in the tests that have this, which takes seconds where the machine is slow or busy.
@@ -102,4 +103,15 @@ export function serve(lab) {
     const { text, data } = await lab.bridge.files.read({ folder: '.', path: decodeURIComponent(pathname.slice(1)) })
     return new Response(text ?? data)
   })
+}
+
+// studioOf has a model of these objects open in a studio whose stage draws nothing.
+export async function studioOf(objects) {
+  const lab = project({ 'models/it/scene.json': JSON.stringify({ forge_model: 1, objects }) })
+  serve(lab)
+  const stage = Object.fromEntries(['begin', 'end', 'update', 'changed', 'bring', 'fit'].map((name) => [name, vi.fn()]))
+  const studio = Object.assign(new Studio(lab.bridge), { stage: { ...stage, eye: { state: {} } } })
+  await studio.start({ id: 'shop', name: 'Shop', root: '/' })
+  await studio.open('models/it')
+  return studio
 }

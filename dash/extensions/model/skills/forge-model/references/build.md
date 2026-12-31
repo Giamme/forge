@@ -57,10 +57,10 @@ the thickness of the thinner one. `hull` wraps parts tightly: a bar of soap from
 
 ## For a game or the web
 
-Keep it light: `read` says how many triangles there are. A prop has 500 to 5,000, a hero 10,000 to 30,000. `detail:
-"low"` on round things that stay small, `sides: 6` to `12` and `flat: true` for a low-poly look, no `subdivide` above
-2. Few materials: each is one more thing to draw. A fine body becomes a light one that looks the same
-by `fewer` and `bake` (skill `model-looks`).
+Keep it light: `read` says how many triangles there are. A prop has 500 to 3,000, a hero 15,000 to 60,000, a figure on a
+phone 3,000 to 10,000. `detail: "low"` on round things that stay small, `sides: 6` to `12` and `flat: true` for a low-poly
+look, no `subdivide` above 2. Few materials: each is one more thing to draw. A sculpted body becomes a light one that looks
+the same by `light`: skill `model-game` has the whole way, with budgets for everything.
 
 ## Parts to start from
 
