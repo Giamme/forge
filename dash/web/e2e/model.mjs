@@ -510,7 +510,7 @@ async function onOneBody({ page, step, fail, picture, read, frame, studio, view,
 // onItsTexture paints on a body and on its flat texture, and works with its layers as whoever knows a painting program would:
 // the one shows at once what was done on the other, a mask is rubbed out by hand, layers go into a group, a material is
 // dragged off the shelf between two of them. Undo takes all of it back, to the byte.
-async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, studio, view, keys, drag, corner }) {
+async function onItsTexture({ page, step, fail, picture, bin, env, read, dir, axe, frame, studio, view, keys, drag, corner }) {
   const file = 'models/buoy/scene.json'
   const before = read(file)
   await studio(() => window.model.studio.open('models/buoy'))
@@ -626,6 +626,20 @@ async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, 
   await view.focus()
   await keys('Escape', ...Array(8).fill('Control+KeyZ'))
   if (!(await until(() => read(file) === before, 20))) fail(`after all steps back the buoy is ${read(file).slice(0, 600)}`)
+
+  // An AI is in the same place: what it keeps on the shelf lies there at once, it opens a texture, and knows what is picked.
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  await studio(() => window.model.studio.pick([]))
+  const saved = await call('shelf', { do: 'save', kind: 'material', name: 'salty red', about: 'red paint with salt on its edges', thing: { color: '#c2402a', layers: [{ kind: 'fill', name: 'Salt', color: '#e9e6df', mask: { by: 'edges' } }] }, parameters: { Salt: { sets: 'Salt/opacity' } }, look: false })
+  const brought = await call('show', { model: 'buoy', objects: ['Body'], material: 'red', map: 'roughness' })
+  const row = await tree.locator('[aria-selected=true]').innerText({ timeout: 10_000 }).catch(() => '')
+  const tile = await until(() => shelf.getByRole('button', { name: 'salty red', exact: true }).count(), 10)
+  const told = await until(async () => /They are painting on Body/.test((await call('selection', {})).text), 10)
+  const off = await call('shelf', { do: 'remove', kind: 'material', name: 'salty red' })
+  const bare = await until(async () => !(await shelf.getByRole('button', { name: 'salty red', exact: true }).count()), 10)
+  if ([saved, brought, off].some(({ code }) => code) || !/^red/.test(row) || !tile || !told || !bare || read(file) !== before) fail(`an AI beside whoever paints: ${JSON.stringify({ saved, brought, off, row, tile: !!tile, told: !!told, bare: !!bare })}`)
+  else step('what an AI keeps on the shelf lies there at once, it opens the texture of a body on one map, and is told what is picked in it')
+  await studio(() => (window.model.studio.showMap(null), window.model.studio.ways.go('objects')))
 }
 
 // fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
