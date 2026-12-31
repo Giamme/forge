@@ -2,6 +2,7 @@
 // are as people have them: Tailwind 4, shadcn's variables with Tailwind 3, Sass, several apps in one, and one with nothing.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { give } from '../../../internal/extensions/builtin/design/doc/bringing.js'
 import { begin, beginWith, besides, fontsFor, fromProject, inOrder, lookAgain, lookIn, lookOf } from '../../../internal/extensions/builtin/design/doc/project.js'
 import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { readCss, resolve, tokensOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
@@ -84,6 +85,17 @@ describe('what is found', () => {
   })
   it('is the variables of Sass before those of one part, whatever takes them in', async () => {
     expect(await looked(SASS)).toEqual([['src/styles/abstracts/_variables.scss', 7, true], ['src/styles/components/_card.scss', 1, false]])
+  })
+  it('is a resolver with the files that it names, whose modes the look has', async () => {
+    const { files } = give('files', { tokens: readCss(':root { --color-ink: #111111; --color-paper: #ffffff }\n@media (prefers-color-scheme: dark) { :root { --color-ink: #eeeeee } }'), name: 'shop' })
+    const { bridge } = project(Object.fromEntries(files.map(({ name, text }) => [`tokens/${name}`, text])))
+    const found = (await lookIn(bridge)).filter(({ take }) => take)
+    const { tokens } = await lookOf(bridge, inOrder(found))
+    expect(tokens.map(({ name, value, modes }) => [name, value.toLowerCase(), Object.values(modes).map((one) => one.toLowerCase())])).toEqual([['--color-ink', '#111111', ['#eeeeee']], ['--color-paper', '#ffffff', []]])
+    // Without one, a file for the dark is known by its name.
+    const plain = project(Object.fromEntries(['light', 'dark'].map((mode, i) => [`tokens/${mode}.tokens.json`, `{"ink": {"$type": "color", "$value": "#${i}${i}${i}"}}`])))
+    const both = (await lookIn(plain.bridge)).filter(({ take }) => take)
+    expect((await lookOf(plain.bridge, inOrder(both))).tokens).toMatchObject([{ name: '--ink', value: '#000', modes: { dark: '#111' } }])
   })
   it('is nothing in a project that says none, or whose files are something else', async () => {
     expect(await looked(NONE)).toEqual([])

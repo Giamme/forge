@@ -32,7 +32,7 @@ const mixed = (one, other, n = '50%') => share(n) && `color-mix(in srgb, ${one} 
 const [tint, shade] = ['white', 'black'].map((ground) => (colour, n) => mixed(ground, colour, n))
 const COLOURS = { darken: moved('-'), lighten: moved('+'), rgba: clear, fade: clear, mix: mixed, tint, shade, 'tint-color': tint, 'shade-color': shade }
 const made = (value) => {
-  const [, name, inside] = /^([\w-]+)\(((?:[^()]|\([^()]*\))*)\)$/.exec(value) ?? []
+  const [, name, inside] = /^([\w-]+)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)$/.exec(value) ?? []
   if (!Object.hasOwn(COLOURS, name ?? '')) return null
   const now = COLOURS[name](...css.split(inside).map((part) => made(part.trim()) ?? part.trim()))
   return now && !isCounted.test(now) ? now : null

@@ -44,6 +44,7 @@ const NAMED = /(^|[/._-])(design-?tokens?|tokens?|variables?|vars|themes?|colou?
 const ENTRY = /(^|\/)(globals?|app|index|main|styles?|application|site|base|root|theme|tailwind)\.(css|scss|sass|less)$/i
 
 const deep = (path) => path.split('/').length - 1
+const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1)
 const isDesign = (path) => /(^|\/)DESIGN\.md$/i.test(path)
 const isTokens = (path) => !new RegExp(`\\.(${SHEETS.join('|')}|md)$`, 'i').test(path)
 // promise is how likely a file is to say tokens, by its name: what promises most is read first.
@@ -129,8 +130,12 @@ function told({ path, size, modified }, text) {
   } catch {
     // It is something else by that name, or does not read: then it says nothing here.
   }
+  if (about.form !== 'dtcg') return about
+  // A resolver says no token itself: it names the files that do, and when each of them holds.
+  about.isResolver = /"resolutionOrder"\s*:/.test(text)
+  about.leads = [...text.matchAll(/"\$ref"\s*:\s*"([^"#]+)/g)].map(([, address]) => address)
   // Design tokens may be made of those in another file: alone they say nothing, and count all the same.
-  if (about.form === 'dtcg' && !about.tokens.length) about.tokens = [...text.matchAll(/"\$value"\s*:/g)].map((_, i) => ({ name: `${path} ${i}`, value: null, modes: {} }))
+  if (!about.tokens.length) about.tokens = [...text.matchAll(/"\$value"\s*:/g)].map((_, i) => ({ name: `${path} ${i}`, value: null, modes: {} }))
   return about
 }
 
@@ -178,6 +183,7 @@ export async function lookIn(bridge, { time = 1500 } = {}) {
 function ranked(all) {
   const from = new Map() // path -> those that take it in
   for (const one of all) for (const path of one.on) from.set(path, [...(from.get(path) ?? []), one.path])
+  for (const one of all) if (one.isResolver) one.tokens = [...new Map(all.filter(({ path }) => one.on.includes(path)).flatMap(({ tokens }) => tokens).map((token) => [token.name, token])).values()]
   const said = new Set(all.flatMap(({ uses }) => [...uses.keys()]))
   const names = new Set(all.flatMap(({ tokens }) => tokens.map(({ name }) => name)))
   const found = all.flatMap((one) => {
@@ -191,14 +197,14 @@ function ranked(all) {
       n += some
       sheets += some > 0
     }
-    const [isLeft, isEntry, by] = [LEFT.test(one.path), ENTRY.test(one.path), from.get(one.path) ?? []]
+    const [isLeft, isEntry, by] = [LEFT.test(one.path), ENTRY.test(one.path) || !!one.isResolver, from.get(one.path) ?? []]
     // A sheet that says a few things of its own beside its rules is no file of tokens.
     const rules = isSheet(one.form) ? (one.text.match(/\{/g)?.length ?? 0) : 0
     const isAside = own.length < 4 && !n && !NAMED.test(one.path) && rules > own.length * 2
     const score = 12 * Math.log2(1 + own.length) + 6 * Math.log2(1 + n) + (WEIGHS[one.form] ?? 0) + (isEntry ? 12 : 0) + (by.length ? 8 : 0) - 3 * deep(one.path) - (isLeft ? 50 : 0) - (isAside ? 30 : 0)
     const why = [
       n ? `its names are used ${n === 1 ? 'once' : count(n, 'time')} in ${sheets === 1 ? 'another sheet' : count(sheets, 'other sheet')}` : '',
-      by.length ? `${by[0]} takes it in` : isEntry && isSheet(one.form) ? 'the styles begin there' : '',
+      by.length ? `${by[0]} takes it in` : isEntry && isSheet(one.form) ? 'the styles begin there' : one.isResolver ? 'it says when each of the others holds' : '',
       isLeft ? 'by its name an example, or an old one' : '',
     ].filter(Boolean).join(', ')
     return [{ ...one, own, count: own.length, score, isLeft, isAside, why }]
@@ -226,7 +232,8 @@ function isWith(one, best, taken, reaches) {
   const isLinked = reaches(one, best.path) || reaches(best, one.path)
   const isKin = one.form === best.form || (isSheet(one.form) && isSheet(best.form)) || (one.form === 'tailwind' && isSheet(best.form))
   if (!isKin || !(isLinked || homeOf(one.path) === homeOf(best.path))) return false
-  if (isLinked) return true
+  // Token files of one folder are the modes of one another, such as light.tokens.json and dark.tokens.json.
+  if (isLinked || (one.form === 'dtcg' && folderOf(one.path) === folderOf(best.path))) return true
   const has = new Map(taken.flatMap(({ own }) => own.map(({ name, value }) => [name, value])))
   const both = one.own.filter(({ name }) => has.has(name))
   return both.filter(({ name, value }) => has.get(name) !== value).length <= both.length / 5
@@ -492,7 +499,7 @@ export async function keep(bridge, name, { files, tokens }, { but = [], step = n
   const old = Object.entries(all[0]?.said ?? {}).filter(([one, { from }]) => isLater(one) || !files.includes(from))
   const now = tokens.filter((token) => !isLater(token.name)).map(({ name: one, value, modes, from }) => [one, { value, modes, from }])
   const one = { files: [...new Set([...(all[0]?.files ?? []), ...files])], said: Object.fromEntries([...old, ...now]), step: step && { id: step.id, when: step.when, on } }
-  await bridge.store.set({ ...place(name), value: { takes: [one, ...all].slice(0, TAKES) } })
+  await bridge.store.update(place(name), () => ({ takes: [one, ...all].slice(0, TAKES) }))
 }
 export const forget = ({ store }, name) => store.remove(place(name)).catch(() => {})
 
