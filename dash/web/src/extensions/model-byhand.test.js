@@ -516,6 +516,18 @@ describe('the pane', () => {
     expect(own().modifiers).toEqual(WORKED.modifiers)
   })
 
+  it('says how many points and faces a mesh has after all that is done to it, and not those that it began with', async () => {
+    const high = { name: 'Stone high', shape: 'icosphere', radius: 0.5, detail: 4, high: true, hidden: true }
+    const light = { name: 'Stone', shape: 'mesh', looksOf: ['Stone high'], modifiers: [{ kind: 'lighter', over: 'Stone high', triangles: 600 }] }
+    for (const object of [light, { name: 'Roof', shape: 'mesh', modifiers: [{ kind: 'subdivide', levels: 2 }] }, { name: 'Tent', shape: 'mesh' }]) {
+      const { el, studio } = await pane([object, high])
+      const { points, faces } = bodyIn(studio.builder.of(studio.scene.objects[0], studio.scene))
+      const said = [...el.querySelectorAll('.fd-caption')].map((one_) => one_.textContent).filter((text) => /points,/.test(text))
+      expect(said).toEqual([`${points.length / 3} points, ${faces.length} faces`])
+      expect(faces.length === 5).toBe(object.name === 'Tent')
+    }
+  })
+
   it('changes every field of every change there is, or says it in words', async () => {
     const some = Object.keys(CHANGES).filter((kind) => !Object.values(CHANGES[kind].fields).some((field) => field.needed && field.kind !== 'select'))
     const modifiers = some.map((kind) => ({ kind, ...(CHANGES[kind].fields.select?.needed ? { select: { facing: 'up' } } : {}) }))
