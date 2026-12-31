@@ -1045,9 +1045,10 @@ def cmd_agent(args):
         problems = ss.keep(ss.freeze_agent, found, name, plan, args.task)   # before the lock: it may scan
         if problems:
             raise Invalid('; '.join(problems))
-        if not forge_agents.for_role(found['agents'][name], args.role):
-            raise Invalid(f'agent {name} is meant for {", ".join(found["agents"][name]["roles"])}, not {args.role}')
-        frozen = {name: found['agents'][name]}
+        agent = ss.kept(found, 'agents', name, forge_repos.own(plan, args.task))
+        if not forge_agents.for_role(agent, args.role):
+            raise Invalid(f'agent {name} is meant for {", ".join(agent["roles"])}, not {args.role}')
+        frozen = ss.every(found, name)
 
     def work():
         current = ss.read_task_agents(plan, args.task)
@@ -1095,10 +1096,11 @@ def cmd_agents(args):
             problems = ss.keep(ss.freeze_agent, found, name, plan)   # before the lock: it may scan
             if problems:
                 raise Invalid('; '.join(problems))
-            frozen[name] = found['agents'][name]
+            frozen.update(ss.every(found, name))
         for role, name in wanted.items():
-            if name in frozen and not forge_agents.for_role(frozen[name], role):
-                raise Invalid(f'agent {name} is meant for {", ".join(frozen[name]["roles"])}, not {role}')
+            for agent in ss.every(found, name).values():
+                if not forge_agents.for_role(agent, role):
+                    raise Invalid(f'agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
     changed, kept = [], {}
 
     def rewrite(prefix, here, rows):
@@ -1118,6 +1120,7 @@ def cmd_agents(args):
                 changed.append(dict(task=prefix + task, **{role: [before.get(role), current.get(role)] for role in wanted}))
         if frozen:
             data = ss.load_plan(here)
+            ss.drop(data, names)
             data['agents'].update(frozen)
             ss.save_plan(here, data)
 

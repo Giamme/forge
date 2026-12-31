@@ -306,6 +306,13 @@ class RecordTests(Several):
         self.assertEqual(reader._outside(reader._Read(self.plan), 'tasks/b')[0]['repo'], 'api')
         self.assertEqual([(row['location'], row['repo']) for row in run['sweep']['dropped']], [('a.txt:3', 'api')])
 
+    def test_an_agent_of_a_name_that_both_use_is_the_one_of_the_tasks_own(self):
+        kept = {name: {'mode': mode, 'skills': []} for name, mode in (('house', 'additive'), ('api/house', 'isolated'))}
+        self.write({'agents.json': {'version': 1, 'roles': {'dwarf': {'any': 'house'}}, 'agents': kept, 'skills': {}}})
+        for task, mode in (('a', 'isolated'), ('b', 'additive')):
+            told = reader.task_detail(self.plan, task)['agents']
+            self.assertEqual((told['dwarf']['agent'], told['agents']['house']['mode']), ('house', mode))
+
     def test_an_issue_is_one_of_the_tasks_own_repository(self):
         for name in ('web', 'api'):
             self.git(name, 'remote', 'add', 'origin', f'https://github.com/shop/{name}.git')

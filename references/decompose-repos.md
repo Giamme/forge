@@ -45,8 +45,10 @@ run forge/gift-cards   2 repositories
 - A goal for several repositories always gets a planner, whatever its size: one task changes one repository, so
   `auto --plan never` is refused, and `forge-solo.sh` takes one `--repo` alone.
 - The profile and the decision-model settings are the user's or those of the first repository, and `.forge/decide.json`
-  with `"privacy": "never-send"` in any of them keeps the whole run's text to itself. Agents and skills
-  come from the first repository that has one of that name, the task's own before the others.
+  with `"privacy": "never-send"` in any of them keeps the whole run's text to itself.
+- An agent or a skill that you name is, for each task, the one that its own repository calls so, else the one of
+  the first repository that has the name. The approval table shows both where two of them use it, as `NAME` and
+  `REPOSITORY/NAME`.
 
 ## Tasks
 

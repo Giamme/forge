@@ -32,6 +32,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_skillset as ss  # noqa: E402
 import forge_utf8  # noqa: E402
 
@@ -64,9 +65,9 @@ def cmd_freeze(args) -> int:
             if found:
                 problems += found
                 continue
-            agent = data['agents'][value]
-            if not forge_agents.for_role(agent, role):
-                problems.append(f'agent {value} is meant for {", ".join(agent["roles"])}, not {role} '
+            other = next((agent for agent in ss.every(data, value).values() if not forge_agents.for_role(agent, role)), None)
+            if other:
+                problems.append(f'agent {value} is meant for {", ".join(other["roles"])}, not {role} '
                                 f'(--{role}-agent{"" if tier == "any" else "-" + tier})')
                 continue
             roles.setdefault(role, {})[tier] = value
@@ -91,8 +92,9 @@ def cmd_freeze(args) -> int:
             if found:
                 problems += found
                 continue
-            if not forge_agents.for_role(data['agents'][name], role):
-                problems.append(f'agent {name} is meant for {", ".join(data["agents"][name]["roles"])}, not {role}')
+            agent = ss.kept(data, 'agents', name, forge_repos.own(plan, task))
+            if not forge_agents.for_role(agent, role):
+                problems.append(f'agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
                 continue
             current[role] = name
         task_agents[task] = current

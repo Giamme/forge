@@ -357,6 +357,10 @@ def agent_for(plan, task: str, role: str, data: dict | None = None, row: dict | 
     return (name, 'role') if name and name != '-' else (None, None)
 
 
+class Unknown(str):
+    """The problem of a name that nothing here has: another repository of the run may have it."""
+
+
 def freeze_agent(data: dict, name: str, repo, cat: dict | None = None) -> list:
     """Resolve, check and keep agent `name` in the plan data. Returns the problems (none: kept)."""
     agent = forge_agents.get(name, repo)
@@ -364,8 +368,8 @@ def freeze_agent(data: dict, name: str, repo, cat: dict | None = None) -> list:
         names = list(forge_agents.load_all(repo))
         import difflib
         near = difflib.get_close_matches(name, names, 3, 0.6)
-        return [f'no agent named {name}' + (f' (did you mean {", ".join(near)}?)' if near else
-                                            ' (forge agents list shows them)')]
+        return [Unknown(f'no agent named {name}' + (f' (did you mean {", ".join(near)}?)' if near else
+                                                    ' (forge agents list shows them)'))]
     checked = forge_agents.check(agent, cat, repo=repo)
     if checked['errors']:
         return [f'agent {name}: {e}' for e in checked['errors']]
@@ -382,28 +386,61 @@ def freeze_skill(data: dict, ref: str, repo, cat: dict | None = None) -> list:
         cat = forge_agents.catalogue(refresh=True, repo=repo)
         entry, problem = forge_agents.resolve_skill(ref, cat)
     if problem:
-        return [problem]
+        return [problem if forge_skills.find(cat, ref) else Unknown(problem)]
     data['skills'][ref] = {'name': entry['name'], 'id': entry['id'], 'path': entry['paths'][0], 'hash': entry['hash']}
     return []
 
 
 def keep(freeze, data: dict, name: str, plan, task=None, repo=None, cats: dict | None = None) -> list:
-    """freeze_agent or freeze_skill (`freeze`) for a plan. A run in several repositories takes it from the first of them that has
-    it, the task's own before the others; a run in one from there (`repo`, where the caller names it). `cats`, where given, keeps
-    the catalogue of each for the next call. The problems are those of the one that was asked first."""
-    repos = [repo or forge_repos.all_of(plan)[0].path or None]
-    if forge_repos.several(plan):
-        own = forge_repos.of_task(plan, task).path if task else None
-        repos = sorted((one.path for one in forge_repos.all_of(plan)), key=lambda path: path != own)
-    said = None
-    for one in repos:
-        if cats is not None and one not in cats:
-            cats[one] = forge_agents.catalogue(repo=one)
-        problems = freeze(data, name, one, cats and cats[one])
-        if not problems:
+    """freeze_agent or freeze_skill (`freeze`) for a plan, for one task or for all. In a run of several repositories a task has what
+    its own one calls so, else what the first of the others does: where the name is something else in a second one, that is kept as
+    `<repository>/<name>`, and `kept` reads it back. A run of one has what is there (`repo`, where the caller names it). `cats`,
+    where given, keeps the catalogue of each for the next call. Returns the problems (none: kept)."""
+    cats = {} if cats is None else cats
+
+    def ask(where, into):
+        if where not in cats:       # as this repository has them: the saved catalogue may be another one's
+            cats[where] = forge_agents.catalogue_now(where)
+        return freeze(into, name, where, cats[where])
+
+    repos, own = forge_repos.all_of(plan), forge_repos.own(plan, task) if task else ''
+    if len(repos) < 2 and not own:
+        return ask(repo or repos[0].path or None, data)
+    kind, said, found = 'agents' if freeze is freeze_agent else 'skills', [], False
+    if not task:
+        drop(data, [name])
+    for one in sorted(repos, key=lambda one: one.name != own):
+        fresh, place = {'agents': {}, 'skills': {}}, one.name or own
+        if task and place != own and name in data[kind]:                # that is what `kept` gives a task whose own has none
             return []
-        said = said or problems
-    return said
+        if kind == 'skills' and f'{place}/{name}' in data[kind]:        # a skill stays as it was approved
+            return []
+        problems = ask(one.path, fresh)
+        if not problems:
+            new, now, found = fresh[kind][name], kept(data, kind, name, place), True
+            if new != now and not (kind == 'skills' and now and now['path'] == new['path']):
+                data[kind][f'{place}/{name}' if name in data[kind] else name] = new
+        elif not isinstance(problems[0], Unknown):
+            return problems
+        said += problems
+        if found and task:
+            break
+    return [] if found else said[:1]
+
+
+def kept(data: dict, kind: str, name: str, own: str = '') -> dict | None:
+    """The agent or skill (`kind`: agents, skills) that a plan keeps under this name, for a task of the repository `own`."""
+    return (own and data[kind].get(f'{own}/{name}')) or data[kind].get(name)
+
+
+def every(data: dict, name: str) -> dict:
+    """The agents that a plan keeps under this name, by their keys: one, but where two repositories call two of them so."""
+    return {key: agent for key, agent in data['agents'].items() if key.rpartition('/')[2] == name}
+
+
+def drop(data: dict, names) -> None:
+    """Takes the agents of these names out of a plan's, to keep them anew."""
+    data['agents'] = {key: agent for key, agent in data['agents'].items() if key.rpartition('/')[2] not in names}
 
 
 def plan_harnesses(row: dict, role: str, plan) -> list:
@@ -432,6 +469,7 @@ def check_plan(plan, repo=None) -> dict:
     errors, notes, tasks = [], [], {}
     for row in tasks_of(plan):
         task = row['id']
+        own = forge_repos.own(plan, task)
         try:
             entries = read_task_skills(plan, task)
         except ValueError as exc:
@@ -442,7 +480,7 @@ def check_plan(plan, repo=None) -> dict:
             forced, blocked = skill_changes(entries, role)
             if not name and not forced and not blocked:
                 continue
-            agent = data['agents'].get(name) if name else None
+            agent = kept(data, 'agents', name, own) if name else None
             if name and agent is None:
                 errors.append(f'{task} {role}: agent {name} is not part of this plan (set it with --{role}-agent '
                               'or forge control agent)')
@@ -451,7 +489,7 @@ def check_plan(plan, repo=None) -> dict:
                 errors.append(f'{task}: agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
                 continue
             for ref in forced:
-                if ref not in data['skills']:
+                if not kept(data, 'skills', ref, own):
                     errors.append(f'{task} {role}: forced skill {ref} is not resolved in this plan')
             mode = agent['mode'] if agent else 'additive'
             fallback = agent['fallback'] if agent else 'refuse'
@@ -477,12 +515,14 @@ def spec(plan, task: str, role: str) -> dict | None:
     forced, blocked = skill_changes(read_task_skills(plan, task), role)
     if not name and not forced and not blocked:
         return None
-    agent = data['agents'].get(name) if name else None
+    own = forge_repos.own(plan, task)
+    agent = kept(data, 'agents', name, own) if name else None
     if name and agent is None:
         raise Refused(f'agent {name} is not part of this plan')
+    skills = {r: kept(data, 'skills', r, own) for r in forced}
     return {'version': VERSION, 'task': task, 'role': role, 'agent': agent, 'agent_from': where,
-            'force': [dict(data['skills'][r], asked=r) for r in forced if r in data['skills']],
-            'force_missing': [r for r in forced if r not in data['skills']], 'block': blocked}
+            'force': [dict(skill, asked=r) for r, skill in skills.items() if skill],
+            'force_missing': [r for r, skill in skills.items() if not skill], 'block': blocked}
 
 
 def has_skillsets(plan) -> bool:
@@ -493,7 +533,8 @@ def has_skillsets(plan) -> bool:
 def plan_view(plan) -> dict | None:
     """The plan's agents for `forge control show --json` and forge-ui: roles (role -> tier -> name), the
     frozen agents ({name: {mode, fallback, roles, level, skills: [names]}}) and every task's agent per
-    role (with where it comes from) and skill changes. None for a plan without agents.json."""
+    role (with where it comes from, and `kept`, its key in those agents, where that is not its name) and
+    skill changes. None for a plan without agents.json."""
     if not has_skillsets(plan):
         return None
     data = load_plan(plan)
@@ -504,11 +545,13 @@ def plan_view(plan) -> dict | None:
             entries = read_task_skills(plan, task)
         except ValueError:
             entries = []
-        item = {}
+        item, own = {}, forge_repos.own(plan, task)
         for role in ROLES:
             name, where = agent_for(plan, task, role, data, row)
             forced, blocked = skill_changes(entries, role)
             item[role] = {'agent': name, 'from': where, 'forced': forced, 'blocked': blocked}
+            if own and f'{own}/{name}' in data['agents']:
+                item[role]['kept'] = f'{own}/{name}'
         item['skills'] = [f'{r + ":" if r else ""}{sign}{ref}' for r, sign, ref in entries]
         tasks[task] = item
     agents = {name: {'mode': a['mode'], 'fallback': a['fallback'], 'roles': a.get('roles') or [],

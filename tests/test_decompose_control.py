@@ -330,8 +330,8 @@ class BudgetTests(unittest.TestCase):
                                (sub / 'tasks.tsv', 'a\n'), (plan / 'self.sh', 'printf "%s " "$@" > "${2%/tasks/*}/told"\n'),
                                *((plan / name, value) for name, value in files.items())):
                 path.write_text(text + '\n')
-            script = ('note() { :; }; all_ids() { :; }; source "$1/scripts/forge-lib-decompose.sh"; git() { :; }; '
-                      'forge_git() { return 1; }; forge_decompose_py() { :; }; SELF="$2/self.sh"; '
+            script = ('note() { :; }; all_ids() { :; }; for lib in repos decompose; do source "$1/scripts/forge-lib-$lib.sh"; done; '
+                      'git() { :; }; forge_git() { return 1; }; forge_decompose_py() { :; }; SELF="$2/self.sh"; '
                       'run_split_task "$2" x "$2/tasks/x" "$2" base 1')
             subprocess.run(['bash', '-c', script, 'bash', str(ROOT), tmp], timeout=60,
                            env=dict(os.environ, FORGE_TREE_CAP='4', FORGE_RUN_RETRY_FAILED='1', FORGE_RUN_INFRA_RETRIES='3'))

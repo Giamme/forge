@@ -2073,8 +2073,9 @@ difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `
 pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
-fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
-skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent) and
+fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked, kept?}, qa: {...},
+skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent, and `kept` is the key in `agents`, such as `api/ui`,
+of a task whose repository calls another agent so than the run's first one that has the name does) and
 `registry` ({alias: [[harness, model], ...]}, the first row the alias's default), from which the page
 resolves a spec typed in a picker before it is applied). No token
 is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `null`), `infra_backoff`

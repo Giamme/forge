@@ -258,6 +258,74 @@ class PlanTests(SkillHome):
         self.assertEqual(json.loads(out.read_text())['agent']['name'], 'ui')
 
 
+class SeveralRepositoriesTests(PlanTests):
+    """The same plan in `repo` and `api`: a and c change the first, b the second."""
+
+    def setUp(self):
+        super().setUp()
+        self.api = self.root / 'api'
+        subprocess.run(['git', 'init', '-q', str(self.api)], check=True)
+        (self.plan / 'repos.tsv').write_text(f'repo\t{self.repo}\napi\t{self.api}\n', encoding='utf-8')
+        for task in 'abc':
+            (self.plan / 'tasks' / task).mkdir()
+            (self.plan / 'tasks' / task / 'repo.name').write_text('api\n' if task == 'b' else 'repo\n', encoding='utf-8')
+
+    def agent(self, repo, name, instructions, **more):
+        forge_agents.write(forge_agents.new(name, instructions=instructions, mode='additive', **more), forge_agents.repo_dir(repo))
+
+    def told(self, role='dwarf'):
+        """What the agent of each task says it is."""
+        return [ss.spec(self.plan, task, role)['agent']['instructions'].strip() for task in 'abc']
+
+    def test_an_agent_and_a_skill_are_those_of_the_tasks_own_repository(self):
+        for repo in (self.repo, self.api):
+            self.agent(repo, 'house', f'Rules of {repo.name}.')
+            skill(repo / '.claude' / 'skills' / 'checks', 'checks', f'checks of {repo.name}')
+        skill(self.api / '.claude' / 'skills' / 'schema', 'schema')
+        done = self.freeze('--dwarf-agent', 'house', '--task-skills', 'a=+checks,+pdf', '--task-skills', 'b=+checks,+schema',
+                           '--task-skills', 'c=+schema')
+        # A name that means two things in every one of them is refused as ever.
+        self.assertEqual((done.returncode, done.stderr.count('names 2 different skills')), (2, 1), done.stderr)
+        done = self.freeze('--dwarf-agent', 'house', '--task-skills', 'a=+checks', '--task-skills', 'b=+checks,+schema',
+                           '--task-skills', 'c=+schema')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(ss.check_plan(self.plan)['errors'], [])
+        self.assertEqual(self.told(), ['Rules of repo.', 'Rules of api.', 'Rules of repo.'])
+        forced = {task: {one['asked']: Path(one['path']).resolve().parents[2].name for one in ss.spec(self.plan, task, 'dwarf')['force']}
+                  for task in 'abc'}
+        self.assertEqual(forced, {'a': {'checks': 'repo'}, 'b': {'checks': 'api', 'schema': 'api'}, 'c': {'schema': 'api'}})
+        # The table names both, and each task's says which of them it has where that is not the first.
+        self.assertIn('  agent api/house (additive, repo): no skills', ss.table_lines(self.plan))
+        view = ss.plan_view(self.plan)['tasks']
+        self.assertEqual((view['a']['dwarf'].get('kept'), view['b']['dwarf'].get('kept')), (None, 'api/house'))
+
+    def test_named_again_it_is_read_again_in_each_of_them(self):
+        self.agent(self.repo, 'house', 'One.')
+        self.agent(self.api, 'house', 'Two.')
+        self.assertEqual(self.freeze('--dwarf-agent', 'house').returncode, 0)
+        self.agent(self.api, 'house', 'Three.')
+        self.assertEqual(self.told(), ['One.', 'Two.', 'One.'])        # a plan keeps what it was approved with
+        self.assertEqual(self.freeze('--task-agent', 'b=house').returncode, 0)
+        self.assertEqual(self.told(), ['One.', 'Three.', 'One.'])
+        # The same in both is one again; what only the second one has serves the first one's tasks too.
+        (forge_agents.repo_dir(self.api) / 'house.md').unlink()
+        self.assertEqual(self.freeze('--dwarf-agent', 'house', '--task-agent', 'b=house').returncode, 0)
+        self.assertEqual((self.told(), sorted(ss.load_plan(self.plan)['agents'])), (['One.'] * 3, ['house']))
+        self.agent(self.api, 'schema', 'Four.', roles=['qa'])
+        self.assertEqual(self.freeze('--qa-agent', 'schema').returncode, 0)
+        self.assertEqual(self.told('qa'), ['Four.'] * 3)
+        self.assertIn('agent schema is meant for qa, not dwarf', self.freeze('--task-agent', 'a=schema').stderr)
+        self.assertIn('no agent named nobody', self.freeze('--dwarf-agent', 'nobody').stderr)
+
+    def test_one_that_cannot_be_used_in_its_repository_is_not_replaced_by_anothers(self):
+        self.agent(self.repo, 'house', 'One.')
+        self.agent(self.api, 'house', 'Two.', skills=['nothing-like-it'])
+        done = self.freeze('--dwarf-agent', 'house')
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('agent house: unknown skill nothing-like-it', done.stderr)
+        self.assertFalse((self.plan / 'agents.json').exists())
+
+
 class PrepareTests(SkillHome):
     def test_claude_isolated_stages_links_and_hides_the_rest(self):
         record = self.prepare(self.spec(skills=['impeccable', 'loose'], instructions='Be careful.'), 'claude')

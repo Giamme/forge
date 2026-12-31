@@ -219,7 +219,8 @@ def _add(found: list, text, placeholder: str) -> None:
 def _branches(plan: Path) -> list:
     """Branch names the plan recorded: integration.base, results.tsv, and the run's own names."""
     found = []
-    _add(found, _first_line(plan / 'integration.base'), '<branch>')
+    for home in (plan, *(repo.home for repo in forge_repos.all_of(forge_repos.run_of(plan)[0])[1:])):
+        _add(found, _first_line(home / 'integration.base'), '<branch>')
     run_id = _first_line(plan / 'run_id')
     if run_id:
         _add(found, 'forge/%s-integration' % run_id, '<branch>')

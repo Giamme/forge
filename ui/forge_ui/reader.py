@@ -4420,7 +4420,7 @@ def task_detail(path, task_id, source='plan'):
         task = _plan_task(reader, _tasks(reader), task_id)
         if task is None:
             return None
-        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'))
+        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'), task.get('repo'))
         base, wanted = f'tasks/{task_id}/', [field for field, _ in _TEXTS]
         execs = _task_execs(reader, task)
         shadows = _shadows(reader, task_id, execs)
