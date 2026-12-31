@@ -10,6 +10,7 @@ import { PICTURE } from '../doc/library.js'
 import * as paint from '../doc/paint.js'
 import { namesIn, valueIn } from '../doc/tokens.js'
 import { aliasOf, UNITS } from './fields.js'
+import { focus } from './finer.js'
 import { askFiles, takeIn } from './files.js'
 import { seen } from './ground.js'
 import { Library } from './library.js'
@@ -383,8 +384,12 @@ export class Paints {
     const spot = paint.spotOf(layer)
     const tile = /^([\d.]+)px$/.exec(layer.size)?.[1]
     const another = () => this.open(name, i, { gallery: true })
+    const [{ view, key }] = this.fields.items
+    const box = view.box(key)
+    // The part that shows is dragged on the picture itself, where there is one and it covers its box.
+    const pad = fit === 'cover' && layer.address && box?.width ? focus(studio, { src: /url\("?([^")]+)/.exec(this.loads(layer.text))?.[1], box, text: layer.position, set: (to, moving) => say('Choose the part that shows', { ...layer, position: to ?? 'center' }, moving) }) : null
     return html`
-      <button type="button" class="paint-picture" aria-label="Take another picture" data-tip="Take another picture" ?disabled=${studio.readOnly} @click=${another}><i style=${`background: ${this.loads(layer.text)} center / contain no-repeat`}></i></button>
+      ${pad ?? html`<button type="button" class="paint-picture" aria-label="Take another picture" data-tip="Take another picture" ?disabled=${studio.readOnly} @click=${another}><i style=${`background: ${this.loads(layer.text)} center / contain no-repeat`}></i></button>`}
       <fd-segmented label="How it fits" .options=${FITS} ?disabled=${studio.readOnly} .value=${live(fit)} @change=${({ detail }) => say('Fit a picture', paint.fitted(layer, detail.value))}></fd-segmented>
       <div class="fd-props">
         <div class="matrix" data-way="none" role="group" aria-label="Where it stands">

@@ -15,11 +15,20 @@ import (
 //	{forge: 'away', href}          a link out of them was pressed; it is not followed
 //	{forge: 'press'}               a press on nothing that answers
 //	{forge: 'escape'}              Escape, which the page had no use for
+//	{forge: 'go', path, way, …}    a link that says how it goes was pressed, and it is not followed: see 'moves'
 //
-// and takes {forge: 'links'} from it, to show for a moment where its links are, and {forge: 'wear', words: [{name, value}]},
-// what the root of the page wears: a class or a data- attribute, as a script of the product sets one for the dark. A frame
-// that is called "wears " and that list as JSON has it from its first picture on. What such a page says is as little to be
-// trusted as the page.
+// and takes from it
+//
+//	{forge: 'links'}               to show for a moment where its links are
+//	{forge: 'wear', words}         what the root of the page wears, [{name, value}]: a class or a data- attribute, as a
+//	                               script of the product sets one for the dark. A frame that is called "wears " and that
+//	                               list as JSON has it from its first picture on
+//	{forge: 'moves', all}          to leave the links that say how they go (data-motion and the like, or all of
+//	                               them) to the page around it: before it is told so, it follows them itself
+//	{forge: 'scroll', x, y}        to be scrolled that far
+//	{forge: 'from', boxes, time, ease}  to have what was on the page before move from its box there
+//
+// What such a page says is as little to be trusted as the page.
 
 //go:embed live.js
 var liveScript string

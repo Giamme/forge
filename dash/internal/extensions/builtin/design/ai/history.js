@@ -1,8 +1,9 @@
 // history.js: the steps of a board, for an AI: who did what, what became another of it since, element by element, and back to how
 // it was. An AI takes its own steps back at once; for those of a person it asks them.
 import { between } from '../doc/between.js'
-import { isAside } from '../doc/board.js'
+import { isAside, isShared } from '../doc/board.js'
 import { backTo, doneOf, touchedBy } from '../doc/past.js'
+import { bringBack, readVersion, saveVersion, versionsIn } from '../doc/versions.js'
 import { cut, framesOf, said } from './told.js'
 import { clip, count, quoted } from './words.js'
 
@@ -35,6 +36,23 @@ function becameSay(sheet, paths, was, now, most = LINES) {
   return [...lines, left ? `… and ${count(left, 'thing')} more: say frame for those of one.` : '']
 }
 
+// A version that somebody kept under a name goes for a step wherever one is said: version:before-the-rebrand.
+export const VERSION = /^version:/
+const calledIn = (path) => path.replace(/^versions\/(.*)\.json$/, 'version:$1')
+export async function versionOf(board, id) {
+  const all = versionsIn(board).map(({ path }) => path)
+  const path = all.find((one) => calledIn(one) === id)
+  if (!path) throw new Error(`There is no ${id}. ${all.length ? `There are ${all.map(calledIn).join(', ')}.` : 'No version was kept yet: history with do "keep" keeps one.'}`)
+  return readVersion(board, path)
+}
+// versionSay is what a board says now that it did not say in a version.
+function versionSay(sheet, version, frame) {
+  const { board } = sheet
+  const now = [...board.texts.keys()].filter((path) => !isShared(path) && !isAside(path) && path !== 'comments.json')
+  const paths = [...new Set([...now, ...Object.keys(version.files)])].filter((path) => !frame || path === sheet.frame(frame).file)
+  return becameSay(sheet, paths, (path) => version.files[path] ?? null, (path) => board.text(path))
+}
+
 export function pasting(desk, { ask }) {
   // stepIn finds a step that is done by what an AI calls it.
   function stepIn(sheet, id) {
@@ -58,8 +76,13 @@ export function pasting(desk, { ask }) {
   }
 
   const DO = {
-    list(sheet, { since, step, frame }) {
+    async list(sheet, { since, step, frame }) {
       const { board } = sheet
+      if (VERSION.test(since ?? step ?? '')) {
+        const version = await versionOf(board, since ?? step)
+        const lines = versionSay(sheet, version, frame).filter(Boolean)
+        return cut(said(`Since the version “${version.title}”, kept by ${whoSay(version.by, sheet.by)}, ${timeSay(version.at)}:`, lines.length ? lines : 'Nothing is another.'), 'Say frame for one alone.')
+      }
       if (since) {
         const { done, i } = stepIn(sheet, since)
         const later = done.slice(i + 1)
@@ -79,11 +102,13 @@ export function pasting(desk, { ask }) {
         return cut(said(`“${done[i].title}”, by ${whoSay(done[i].by, sheet.by)}, ${timeSay(done[i].when)}:`, becameSay(sheet, only(sheet, touchedBy([done[i]]), frame), was.said, now.said), assetsSay([done[i]])), 'Say frame for one alone.')
       }
       const { list, at } = board.steps
-      if (!list.length) return 'Nothing was done on this board yet that the app knows of.'
+      const kept = versionsIn(board).toSorted((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).slice(0, MOST).map(({ path }) => calledIn(path))
+      const keptSay = kept.length ? `Versions kept under a name: ${kept.join(', ')}. Each goes in step or since as a step does.` : ''
+      if (!list.length) return said('Nothing was done on this board yet that the app knows of.', keptSay)
       const file = frame ? sheet.frame(frame).file : null
       const all = list.map((one, i) => ({ ...one, isDone: i < at })).filter((one) => !file || one.files.some(({ path }) => path === file))
       const lines = all.slice(-MOST).reverse().map((one) => `- ${one.id} ${quoted(one.title, 80)}, ${whoSay(one.by, sheet.by)}, ${timeSay(one.when)}${one.isDone ? '' : ', taken back'}: ${clip(whereSay(sheet, one.files.filter(({ asset }) => !asset).map(({ path }) => path)) || 'pictures', 120)}`)
-      return said(`The ${lines.length < all.length ? `last ${lines.length} of ${all.length} steps` : 'steps'}${file ? ` that changed ${frame}` : ''}, the newest first:`, lines, 'step tells what one changed, since all that came after one; do "to" goes back to one, and do "restore" has some frames be as they were then.')
+      return said(`The ${lines.length < all.length ? `last ${lines.length} of ${all.length} steps` : 'steps'}${file ? ` that changed ${frame}` : ''}, the newest first:`, lines, 'step tells what one changed, since all that came after one; do "to" goes back to one, and do "restore" has some frames be as they were then.', keptSay)
     },
 
     async undo(sheet, { steps = 1 }) {
@@ -111,8 +136,33 @@ export function pasting(desk, { ask }) {
       return turned(sheet, `Redo ${done.length > 1 ? count(done.length, 'step') : done[0]}`, `Done again: ${done.map((title) => quoted(title)).join(', ')}.`)
     },
 
-    async to(sheet, { step }, call) {
+    // keep has a version of the board as it is stand beside it, for when a step has gone from the list.
+    async keep(sheet, { title }) {
+      if (!title?.trim()) throw new Error('Say in title what the version is called.')
+      const path = await saveVersion(sheet.board, { title, by: sheet.by })
+      return `The board as it is now is kept as ${calledIn(path)}. do "to" and "restore" bring it back, and compare holds a frame against it.`
+    },
+
+    async to(sheet, { step, title }, call) {
       if (!step) throw new Error('Say in step which one is to be the last that is done.')
+      if (VERSION.test(step)) {
+        const { board } = sheet
+        const version = await versionOf(board, step)
+        const theirs = doneOf(board).filter(({ by, when }) => by !== sheet.by && Date.parse(version.at) < new Date(when).getTime())
+        if (theirs.length) {
+          const yes = await ask(call, {
+            project: sheet.project.id,
+            title: `Bring back “${version.title}” of ${board.title}?`,
+            text: `${sheet.by} asks for the whole board as it was then. ${count(theirs.length, 'step is', 'steps are')} not its own since: ${theirs.slice(-4).map((one) => `“${one.title}”`).join(', ')}${theirs.length > 4 ? ' and more' : ''}. Undo brings them back.`,
+            confirm: 'Bring it back',
+          })
+          if (!yes) return 'The user said no: the board stays as it is.'
+        }
+        const draft = board.draft()
+        bringBack(draft, version)
+        if (!(await sheet.commit(draft, title ?? `Back to ${version.title}`, [], true))) return 'Nothing changed: the board is as it was then.'
+        return `The board is as in the version “${version.title}”, in a step of its own.`
+      }
       const { done, i } = stepIn(sheet, step)
       const away = done.slice(i + 1)
       if (!away.length) return 'That is the last step already.'
@@ -134,9 +184,10 @@ export function pasting(desk, { ask }) {
     // restore has some frames say again what they did, in a step of its own: what came after stays everywhere else.
     async restore(sheet, { step, frames, title }) {
       if (!step || !frames?.length) throw new Error('Say in step when they were as they are to be, and in frames which.')
-      const { done, i } = stepIn(sheet, step)
       const { board } = sheet
-      const { said: was, lost } = reads(sheet, i + 1)
+      const version = VERSION.test(step) ? await versionOf(board, step) : null
+      const { done, i } = version ? { done: [version], i: 0 } : stepIn(sheet, step)
+      const { said: was, lost } = version ? { said: (path) => version.files[path] ?? null, lost: [] } : reads(sheet, i + 1)
       const then = JSON.parse(was('board.json') ?? '{}').frames ?? []
       const draft = board.draft()
       const touched = []

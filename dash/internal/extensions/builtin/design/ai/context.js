@@ -3,6 +3,7 @@
 // pictures at most, and sends them all with every message: it does not say which one begins a chat.
 import { SYSTEM } from '../doc/board.js'
 import { nameOf, outerOf, refOf } from '../doc/edit.js'
+import { framesIn } from '../doc/leaves.js'
 import { briefOf, MOST } from './brief.js'
 
 const FEW = 3 // things picked that are told one by one; more of them come as one
@@ -26,15 +27,18 @@ function briefly(board, isHeld) {
 // contextOf lists it for a page that has a board open. asked are the marks that go along, as items, in place of what is picked,
 // and look is what the project has that the board does not use yet, in words.
 export function contextOf(studio, { isHeld = false, asked = null, look = '' } = {}) {
-  const { board } = studio
+  const { board, past = null } = studio
   if (!board) return []
-  const text = [briefly(board, isHeld).slice(0, MOST), look, `It is open in Design, before the user.${board.isSystem ? ` The tools call it ${SYSTEM}.` : ''}`]
+  // An earlier version can only be looked at: the tools go on with the board as it is.
+  const seen = past ? `The user looks at an earlier version of it in Design, “${past.version.title}”: the tools change the board as it is now.` : 'It is open in Design, before the user.'
+  const text = [briefly(board, isHeld).slice(0, MOST), look, `${seen}${board.isSystem ? ` The tools call it ${SYSTEM}.` : ''}`]
   return [{ id: 'board', title: board.title, icon: 'pen-tool', text: text.filter(Boolean).join('\n') }, ...(asked ?? pickedOf(studio))]
 }
 
-function pickedOf({ items, frames }) {
+function pickedOf({ board, items, frames, standing = frames, sections = [] }) {
   const picked = [
-    ...frames.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
+    ...sections.map((one) => ({ id: `section ${one.id}`, title: one.title, icon: 'square-dashed', ref: `the section ${one.title}`, text: `It has the frames ${framesIn(board, one).map(({ id }) => id).join(', ') || 'none yet'}.` })),
+    ...standing.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
     ...items.map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', ref: `${refOf(page, node)} in the frame ${frame.id} (${frame.file})`, node, page })),
   ]
   const saysOf = ({ node, page, text }) => text ?? outerOf(page, node).slice(0, 900)

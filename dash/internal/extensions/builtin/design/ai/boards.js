@@ -7,6 +7,7 @@ import { PICTURE } from '../doc/library.js'
 import { doneOf } from '../doc/past.js'
 import { makeSystem, NAME, needsOf, newSystem, share, useSystem } from '../doc/system.js'
 import { bytesIn } from '../view/files.js'
+import { setAreas } from './areas.js'
 import { tokensBrief } from './brief.js'
 import { beginsWith } from './own.js'
 import { said } from './told.js'
@@ -84,14 +85,15 @@ export function boarding(desk, { ask }) {
       })
     },
 
-    set: ({ board, title, about }, call) =>
+    set: ({ board, title, about, pages, sections }, call) =>
       desk.on(call, board, async (sheet) => {
-        if (title === undefined && about === undefined) throw new Error('Say title, about, or both.')
+        if ([title, about, pages, sections].every((one) => one === undefined)) throw new Error('Say title, about, pages or sections.')
         const draft = sheet.board.draft()
         if (title !== undefined) draft.set(null, { name: title })
         if (about !== undefined) draft.set(null, { about: about.trim() || undefined })
+        const says = setAreas(draft, { pages, sections })
         if (!(await sheet.commit(draft, 'Set the board', [], true))) return 'Nothing changed: the board says this already.'
-        return `The board ${sheet.board.name} is called ${quoted(sheet.board.title)}${sheet.board.data.about ? `. ${clip(String(sheet.board.data.about), 200)}` : ''}`
+        return said(says, title === undefined && about === undefined ? '' : `The board ${sheet.board.name} is called ${quoted(sheet.board.title)}${sheet.board.data.about ? `. ${clip(String(sheet.board.data.about), 200)}` : ''}`)
       }),
 
     // pictures come from the project, by their paths, or are drawings that the AI gives as SVG.

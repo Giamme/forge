@@ -227,6 +227,35 @@
         "user.name"
       ],
       "cwd": "project"
+    },
+    "print": {
+      "title": "Print frames of a board into a PDF",
+      "run": [
+        "forge",
+        "dash",
+        "board",
+        "shot",
+        "{board}",
+        "--pdf",
+        "--frames={frames}",
+        "--looks={looks}",
+        "--out=-"
+      ],
+      "fields": {
+        "board": {
+          "title": "The board's folder",
+          "pattern": "^design/(boards/[a-z0-9][a-z0-9-]{0,63}|system)$"
+        },
+        "frames": {
+          "title": "Which frames, with commas between",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*$"
+        },
+        "looks": {
+          "title": "Which are in the dark, or wear something at their root, as JSON",
+          "pattern": "^\\{[ -~]*\\}$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [
@@ -240,11 +269,11 @@
       "agent": "designer",
       "hello": "Say what to design, or pick something on the canvas and say what should change. It draws on the board before you: each change is one step, and you can take it back.",
       "starters": [
-        "Design a settings screen for this project, in its own style",
         "Set up the design system from this project’s code",
-        "Draw three takes on the open screen, side by side",
-        "Make a phone version of the open screen",
-        "Look at this board as a strict reviewer and mend what is wrong"
+        "Design a settings screen for this project, in its own style",
+        "Show me three directions for one of my screens, side by side",
+        "Draw the phone versions that my screens still need",
+        "Look at my board as a strict reviewer and mend what is wrong"
       ]
     }
   ],
@@ -392,6 +421,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "page": {
+            "type": "string",
+            "description": "Without a frame: this page of the board"
           },
           "element": {
             "type": "string",
@@ -644,7 +677,7 @@
     },
     "history": {
       "title": "History, undo and restore",
-      "description": "The steps of a board, who made them and what they changed. since \"mine\" is what the user changed by hand after you, element by element. undo and redo go over your own steps; \"to\" goes back to a step, asking the user where it takes back theirs; restore has frames be as they were after a step, and leaves the rest.",
+      "description": "The steps of a board, who made them and what they changed. since \"mine\" is what the user changed by hand after you, element by element. undo and redo go over your own steps; \"to\" goes back to a step, asking the user where it takes back theirs; restore has frames be as they were after a step, and leaves the rest. keep saves the board under a title; version:<name> then goes for a step.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -659,7 +692,8 @@
               "undo",
               "redo",
               "to",
-              "restore"
+              "restore",
+              "keep"
             ]
           },
           "step": {
@@ -748,6 +782,10 @@
             "minimum": 16,
             "maximum": 20000
           },
+          "page": {
+            "type": "string",
+            "description": "The page of the board, by its title; a new one is made"
+          },
           "below": {
             "type": "string",
             "description": "The frame it stands under"
@@ -763,6 +801,10 @@
           "start": {
             "type": "boolean",
             "description": "The prototype starts here"
+          },
+          "section": {
+            "type": "string",
+            "description": "A titled section round the new ones, in a row of it"
           },
           "frames": {
             "type": "array",
@@ -957,6 +999,48 @@
                     "null"
                   ],
                   "description": "The frame a press on it opens"
+                },
+                "goes": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "How it goes there in Play; null takes all of it away. alike moves what stands on both. opens lays the frame over this one",
+                  "additionalProperties": false,
+                  "properties": {
+                    "way": {
+                      "enum": [
+                        "none",
+                        "fade",
+                        "slide-left",
+                        "slide-right",
+                        "slide-up",
+                        "alike"
+                      ]
+                    },
+                    "opens": {
+                      "enum": [
+                        "none",
+                        "dialog",
+                        "sheet",
+                        "menu"
+                      ]
+                    },
+                    "back": {
+                      "type": "boolean",
+                      "description": "It leads back, or closes what lies over"
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "250ms, or a token"
+                    },
+                    "ease": {
+                      "type": "string"
+                    },
+                    "keep_scroll": {
+                      "type": "boolean"
+                    }
+                  }
                 },
                 "component": {
                   "type": "string",
@@ -1350,6 +1434,10 @@
             "type": "boolean",
             "description": "The prototype starts here"
           },
+          "page": {
+            "type": "string",
+            "description": "The page of the board it goes to, by its title"
+          },
           "source": {
             "type": "object",
             "description": "What it is in the code: {\"files\": [\"src/Bag.tsx\"], \"route\": \"/bag\"}. Also url, state and export; null takes one away"
@@ -1381,6 +1469,13 @@
           "rest": {
             "type": "boolean",
             "description": "All others go to a last row"
+          },
+          "sections": {
+            "type": "array",
+            "description": "What the section round each row is called, \"\" for none. Left out: those there are stay round their frames",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -1546,7 +1641,7 @@
     },
     "board": {
       "title": "Make and manage boards",
-      "description": "do: new board; copy one; set its title and about; delete one, asking the user unless you made it; restore what was deleted; pictures: bring some to its folder. Of the design system that boards share: new_system, make_system of this board's look, use_system.",
+      "description": "do: new board; copy one; set its title, about, pages and sections; delete one, asking the user unless you made it; restore what was deleted; pictures: bring some to its folder. Of the design system that boards share: new_system, make_system of this board's look, use_system.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1577,6 +1672,26 @@
           "tokens_from": {
             "type": "string",
             "description": "Of new: a board to look like, or \"plain\". Left out: the design system, or else the look that the project's code has"
+          },
+          "pages": {
+            "type": "object",
+            "description": "Of set: titles to new ones; null deletes the page with its frames",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "sections": {
+            "type": "object",
+            "description": "Of set: titles to new ones; null takes a section from round its frames",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "pictures": {
             "type": [

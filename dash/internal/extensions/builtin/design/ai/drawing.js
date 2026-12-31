@@ -5,6 +5,7 @@ import { inCss, led } from '../doc/addresses.js'
 import { colorsIn, recolor } from '../doc/colors.js'
 import { fits, markupOf } from '../doc/components.js'
 import { addFrame, removeAll, spotFor } from '../doc/edit.js'
+import { pageOf } from '../doc/leaves.js'
 import { calledGuise } from '../doc/guise.js'
 import { nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
@@ -14,6 +15,7 @@ import { named, sheetOf } from '../doc/sizes.js'
 import { addCss, settle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { checkFrame } from '../view/check.js'
+import { pageCalled, putInSection, spotIn } from './areas.js'
 import { change, linkTokens, mindRules, partIn, place, unknownClasses, valuesOf } from './change.js'
 import { besides, ofSystem, tidied } from './review.js'
 import { fill, ready } from './rows.js'
@@ -26,22 +28,25 @@ const NEW = 'frames/new.html' // a page that has no file yet stands with the oth
 
 export function drawing(desk) {
   // begin puts one new frame into a draft, and answers {id, file, parts, lost, says, html, css}.
-  async function begin(sheet, draft, one) {
-    const { title, html = '', css, size = 'laptop', width, height, below, beside, note, start } = one
+  async function begin(sheet, draft, one, { at = null } = {}) {
+    const { title, html = '', css, size = 'laptop', width, height, below, beside, page, note, start } = one
     const { html: whole, lost } = await drawn(html)
     const { parts, says } = await brought(sheet, NEW, whole, css)
     const box = { width: width ?? named(size).width, height: height ?? named(size).height }
+    const findIn = (name) => draft.data.frames.find(({ id, title: words }) => id === name || words === name) ?? sheet.frame(name, { placed: true })
+    const near = below ?? beside ? findIn(below ?? beside) : null
+    const there = page === undefined ? pageOf(draft, near ?? {}) : pageCalled(draft, page)
+    const next = near && pageOf(draft, near) === there ? near : null
     const { frames } = draft.data
-    const findIn = (name) => frames.find(({ id, title: words }) => id === name || words === name) ?? sheet.frame(name, { placed: true })
-    const next = below ?? beside ? findIn(below ?? beside) : null
-    const id = addFrame(draft, { title, ...box, x: 0, y: 0, note, html: parts.whole ? parts.html : undefined })
+    const id = addFrame(draft, { title, ...box, x: 0, y: 0, note, page: there ?? undefined, html: parts.whole ? parts.html : undefined })
     const { file } = draft.data.frames.find((f) => f.id === id)
     if (!parts.whole && parts.html) place(draft, file, null, 'inside', parts.html)
     if (parts.css) addCss(draft, file, parts.css)
     linkTokens(draft, file)
     // Without a height it is as high as what it holds, and as its size at least; a slide is as high as a slide.
     if (height === undefined && !sheetOf(box)) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
-    draft.set(id, { ...spotFor({ data: { frames } }, box, next, { under: !!below }), height: box.height })
+    const all = { data: { ...draft.data, frames } }
+    draft.set(id, { ...(at ? at(all, there) : spotFor(all, box, next, { under: !!below, page: there })), height: box.height })
     if (start || frames.length === 0) draft.set(null, { start: id })
     return { id, file, parts, lost, says, html, css }
   }
@@ -57,13 +62,19 @@ export function drawing(desk) {
   }
 
   return {
-    add_frame({ board, frames, title: step, ...single }, call) {
+    add_frame({ board, frames, title: step, section, ...single }, call) {
       return desk.on(call, board, async (sheet) => {
         const list = frames?.length ? frames : [{ ...single, title: step }]
         if (!list.every(({ title }) => title)) throw new Error('Say in title what each frame is called.')
         const draft = sheet.board.draft()
         const made = []
-        for (const one of list) made.push(await begin(sheet, draft, one))
+        // Those of a section stand in a row of it, one beside the other.
+        for (const one of list) {
+          const last = section && made.length && !one.below ? { beside: made.at(-1).id } : {}
+          const isFirst = section && !made.length && !one.below && !one.beside
+          made.push(await begin(sheet, draft, { page: single.page, ...last, ...one }, isFirst ? { at: (all, page) => spotIn(all, section, page) } : {}))
+        }
+        if (section) putInSection(draft, section, made.map(({ id }) => id))
         await sheet.commit(draft, frames?.length ? (step ?? `New frames ${list.map(({ title }) => title).join(', ')}`) : `New frame ${step}`, made.map(({ id, file }) => ({ frame: { id, file } })))
         const says = []
         for (const { id, parts, lost, says: more, html, css } of made) {

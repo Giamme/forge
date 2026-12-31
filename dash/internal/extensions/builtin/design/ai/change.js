@@ -9,6 +9,7 @@ import { componentOf, componentsOf, markIn } from '../doc/home.js'
 import { leadFrom, linkTo } from '../doc/linking.js'
 import { linkSheet, linkSystem } from '../doc/links.js'
 import { classes, cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
+import { senderOf, setMotion } from '../doc/motion.js'
 import { classesIn, classText, compounds, isGround, lasting } from '../doc/selector.js'
 import { nearProperty, nearValue } from '../doc/slips.js'
 import { addCss, addRule, envOf, ofPart, onElement, ownRule, rulesOf, said, setClasses, setState, setStyle } from '../doc/style.js'
@@ -87,9 +88,9 @@ export function partIn(selector) {
 // to lost.
 export function change(draft, view, frame, keys, one, board, icons, lost = () => {}) {
   const { file } = view
-  const { style, state = null, text, attributes, name, leads_to: to, variant, component, classes: worn } = one
+  const { style, state = null, text, attributes, name, leads_to: to, goes, variant, component, classes: worn } = one
   const { selector, part } = partIn(one.element)
-  if (part && [text, attributes, name, to, variant, component, worn].some((other) => other !== undefined)) throw new Error(`${part} of ${selector} is drawn by CSS alone: it takes style, and its words are the content of that.`)
+  if (part && [text, attributes, name, to, goes, variant, component, worn].some((other) => other !== undefined)) throw new Error(`${part} of ${selector} is drawn by CSS alone: it takes style, and its words are the content of that.`)
   if (component !== undefined) {
     if (style) throw new Error('A copy of a component looks as that does. Give it a style of its own in another call, once it is one.')
     const { name: other } = wantedComponent(draft, component)
@@ -125,7 +126,19 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
       if (component === undefined) linkTo(draft, view, key, address)
       else leadFrom(draft, file, key, address)
     }
+    if (goes !== undefined) go(draft, file, key, goes, selector)
   }
+}
+
+// go has a link, or a form, say how it goes. What leads back has to be no link.
+function go(draft, file, key, goes, selector) {
+  const page = draft.page(file)
+  const link = senderOf(page, page.node(key)) ?? (goes === null || goes.back ? page.node(key) : null)
+  if (!link) throw new Error(`${selector} leads nowhere: say leads_to as well.`)
+  if (goes === null) return setMotion(draft, file, link.key, { way: '', time: '', ease: '', opens: '', back: false, scroll: '' })
+  const { way, opens, back, time, ease, keep_scroll: keeps } = goes
+  const said = { way: way && (way === 'none' ? '' : way), opens: opens && (opens === 'none' ? '' : opens), back, time, ease, scroll: keeps === undefined ? undefined : keeps ? 'keep' : '' }
+  return setMotion(draft, file, link.key, Object.fromEntries(Object.entries(said).filter(([, to]) => to !== undefined)))
 }
 
 // valuesOf reads a style as an AI writes one: names as CSS has them, a number of px where a length is meant, and a value

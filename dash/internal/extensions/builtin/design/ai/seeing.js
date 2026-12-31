@@ -7,7 +7,9 @@ import { isPlain } from '../doc/guise.js'
 import { componentOf, nameIn, rootOf } from '../doc/home.js'
 import { libraryOf, meant, pathIn, PICTURE } from '../doc/library.js'
 import { ABOUT } from '../doc/landing.js'
+import { on, pageOf, pagesOf, sectionOf } from '../doc/leaves.js'
 import { backTo, doneOf } from '../doc/past.js'
+import { bringBack } from '../doc/versions.js'
 import { sheetOf, wantedSize } from '../doc/sizes.js'
 import { guisesOf } from '../doc/variants.js'
 import { inside } from '../doc/markup.js'
@@ -15,14 +17,17 @@ import { hasDark } from '../view/check.js'
 import { SAYS } from '../view/states.js'
 import { against, measured, whereOf } from './against.js'
 import { apartOf, boardShots, frameShot, lightBlob, loadPicture, planOf, sayScale, sheetShot, tableShot } from './look.js'
+import { pageNamed, putInSection, spotIn } from './areas.js'
+import { VERSION, versionOf } from './history.js'
 import { said, sizeSay, tell } from './told.js'
 import { guiseSay, wantedGuise } from './variants.js'
-import { boxOf, count } from './words.js'
+import { boxOf, count, quoted } from './words.js'
 import { statesPage } from './states.js'
 
 const PICTURES = 7 // of one answer: the app takes eight parts, and one is the words
 const MANY = 24 // variants of a component in one picture
 const STATES = ['hover', 'focus', 'active', 'disabled']
+const SHEETS = 'States' // the section that has the sheets of all states
 const FEW = 2 // frames that a change which is only tried shows
 
 export function seeing(desk, { picture }) {
@@ -56,11 +61,15 @@ export function seeing(desk, { picture }) {
     return { parts, says: `${about}${cut}, at ${sayScale(at)} dots a pixel.${rest.length ? ` Not shown for lack of room: from y ${Math.round(part.y + rest[0].y)}. look with area {"y": ${Math.round(part.y + rest[0].y)}} goes on there.` : ''}${scale && at < scale ? ` More than that is too large for one picture: element, or area {x, y, width, height}, shows a part closer.` : ''}` }
   }
 
-  async function overviewOf(sheet, { scheme }) {
+  async function overviewOf(sheet, { scheme, page: title }) {
     const { board } = sheet
+    const there = pageNamed(board, title)
     if (!board.frames.length) return 'The board has no frames yet: add_frame makes one.'
-    const { sheets, left } = await boardShots(groupsOf(board), (one) => sheet.draw(one, { scheme }), (one) => `${one.id}, ${one.width}×${one.height}`, { dark: scheme === 'dark', most: PICTURES })
-    const text = said(`The board ${board.name}, ${count(board.frames.length, 'frame')}, ${scheme}, small, each by its id${sheets.length > 1 ? `, in ${sheets.length} pictures` : ''}. A frame with … goes on below. look with frames shows some of them to be read.`, left.length ? `Not shown: ${left.map(({ id }) => id).join(', ')}.` : '')
+    const pages = pagesOf(board)
+    const frames = on(board, board.frames, there?.id)
+    if (!frames.length) return `The page ${quoted(there.title)} has no frames yet.`
+    const { sheets, left } = await boardShots(groupsOf({ data: board.data, frames }), (one) => sheet.draw(one, { scheme }), (one) => `${one.id}, ${one.width}×${one.height}`, { dark: scheme === 'dark', most: PICTURES })
+    const text = said(`The board ${board.name}${there ? `, its page ${quoted(there.title)}` : ''}, ${count(frames.length, 'frame')}, ${scheme}, small, each by its id${sheets.length > 1 ? `, in ${sheets.length} pictures` : ''}. A frame with … goes on below. look with frames shows some of them to be read.`, left.length ? `Not shown: ${left.map(({ id }) => id).join(', ')}.` : '', pages.length > 1 ? `Its pages are ${pages.map((one) => quoted(one.title)).join(', ')}: page looks at another.` : '')
     return { content: [text, ...(await Promise.all(sheets.map(({ canvas }) => partOf(canvas))))] }
   }
 
@@ -97,13 +106,13 @@ export function seeing(desk, { picture }) {
 
   return {
     look(input, call) {
-      const { board, frame, frames, element, elements, area, scheme = 'light', modes, state, scale, variant } = input
+      const { board, frame, frames, page, element, elements, area, scheme = 'light', modes, state, scale, variant } = input
       return desk.on(call, board, async (sheet) => {
         const names = frames ?? (frame === undefined ? [] : [frame])
         const selectors = elements ?? (element === undefined ? [] : [element])
         if (!names.length) {
           if (selectors.length) throw new Error('Say which frame the element is in.')
-          return overviewOf(sheet, { scheme })
+          return overviewOf(sheet, { scheme, page })
         }
         const things = names.flatMap((name) => (selectors.length ? selectors.map((selector) => ({ name, selector })) : [{ name, selector: null }]))
         const [says, parts] = [[], []]
@@ -170,10 +179,10 @@ export function seeing(desk, { picture }) {
       })
     },
 
-    compare({ board, frame, element, step, version, other, picture: path, imported = false, capture, scheme = 'light' }, call) {
+    compare({ board, frame, element, step, other, picture: path, imported = false, capture, scheme = 'light' }, call) {
       return desk.on(call, board, async (sheet) => {
-        const ways = [step, version, other, path, imported || undefined, capture].filter((one) => one !== undefined)
-        if (ways.length !== 1) throw new Error('Say one thing to compare it with: step, version, other (a frame), picture, imported or capture.')
+        const ways = [step, other, path, imported || undefined, capture].filter((one) => one !== undefined)
+        if (ways.length !== 1) throw new Error('Say one thing to compare it with: step, other (a frame), picture, imported or capture.')
         const one = sheet.frame(frame)
         const read = async (at) => {
           const view = await sheet.draw(at, { scheme })
@@ -187,9 +196,9 @@ export function seeing(desk, { picture }) {
         if (other !== undefined) {
           what = `the frame ${sheet.frame(other).id}`
           was = await read(sheet.frame(other))
-        } else if (step !== undefined || version !== undefined) {
+        } else if (step !== undefined) {
           const draft = sheet.board.draft()
-          what = await earlier(sheet, draft, one, { step, version })
+          what = await earlier(sheet, draft, one, step)
           sheet.board.show(draft)
           try {
             const then = sheet.board.frame(one.id) ?? one
@@ -266,7 +275,10 @@ export function seeing(desk, { picture }) {
     if (there) draft.write(there.file, html)
     setHeight(draft, id, Math.max(120, await sheet.heightIn(draft, id)))
     const now = draft.data.frames.find((frame) => frame.id === id)
-    if (!there) draft.set(id, spotFor({ data: { frames } }, now, null, {}))
+    if (!there) {
+      draft.set(id, spotIn({ data: { ...draft.data, frames } }, SHEETS, pageOf(draft, now)))
+      putInSection(draft, SHEETS, [id])
+    }
     const done = await sheet.commit(draft, title ?? `Show every state of ${own}`, [{ frame: { id } }])
     if (!done) return `The frame ${id} shows them as they are already.`
     const one = sheet.frame(id)
@@ -297,19 +309,29 @@ async function seenIn(view, key, state, work, { all = false } = {}) {
 }
 
 // groupsOf are the frames of a board as they stand, row by row: [name, frames].
-function groupsOf({ frames }) {
+function groupsOf(board) {
   const rows = []
-  for (const frame of frames.toSorted((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const frame of board.frames.toSorted((a, b) => a.y - b.y || a.x - b.x)) {
     const row = rows.find(({ at }) => frame.y < at.y + at.height / 2)
     if (row) row.list.push(frame)
     else rows.push({ at: frame, list: [frame] })
   }
-  return rows.map(({ list }) => ['', list.toSorted((a, b) => a.x - b.x)])
+  // A row that stands in one section goes by its title.
+  const titleOf = ([first, ...others]) => {
+    const section = sectionOf(board, first)
+    return section && others.every((one) => sectionOf(board, one)?.id === section.id) ? section.title : ''
+  }
+  return rows.map(({ list }) => [titleOf(list), list.toSorted((a, b) => a.x - b.x)])
 }
 
 // earlier has a draft say what a board did at some moment, and answers how that is called.
-async function earlier(sheet, draft, one, { step }) {
+async function earlier(sheet, draft, one, step) {
   const { board } = sheet
+  if (VERSION.test(step)) {
+    const version = await versionOf(board, step)
+    bringBack(draft, version)
+    return `the version “${version.title}”`
+  }
   const done = doneOf(board)
   const at = step === 'mine' ? done.findLastIndex(({ by }) => by === sheet.by) : done.findIndex(({ id }) => id === step)
   if (at < 0) throw new Error(step === 'mine' ? 'You have made no step on this board yet.' : `There is no step ${step}: history lists them.`)

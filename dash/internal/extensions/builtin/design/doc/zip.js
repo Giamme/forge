@@ -6,7 +6,7 @@ const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
 })
 const sumOf = (bytes) => (bytes.reduce((sum, byte) => TABLE[(sum ^ byte) & 255] ^ (sum >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0
 
-// zipOf makes the bytes of a zip of files, [{name, text}].
+// zipOf makes the bytes of a zip of files, [{name, text}], or [{name, data}] where one is no text.
 export function zipOf(files) {
   const words = new TextEncoder()
   const parts = []
@@ -20,8 +20,8 @@ export function zipOf(files) {
     return new Uint8Array(view.buffer)
   }
   const put = (to, ...all) => all.forEach((bytes) => to.push(bytes))
-  for (const { name, text } of files) {
-    const [title, data] = [words.encode(name), words.encode(text)]
+  for (const { name, text, data = words.encode(text) } of files) {
+    const title = words.encode(name)
     // The names are UTF-8, and all are of the first day that a zip can say.
     const same = [[20, 2], [0x0800, 2], [0, 2], [0, 2], [0x21, 2], [sumOf(data), 4], [data.length, 4], [data.length, 4], [title.length, 2], [0, 2]]
     const first = head([[0x04034b50, 4], ...same])

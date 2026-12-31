@@ -3,6 +3,7 @@
 // comes first, and what has no room is counted.
 import { isOutdated, contractOf } from '../doc/contract.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
+import { framesIn, sectionsOf } from '../doc/leaves.js'
 import { notesOf } from '../doc/notes.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
 import { flowOf } from './flow.js'
@@ -73,13 +74,13 @@ export function briefOf(board, { isHeld = false, most = MOST } = {}) {
   const { data } = board
   const open = notesOf(board).filter((note) => !note.done).length
   const pages = Array.isArray(data.pages) && data.pages.length > 1 ? data.pages.map(({ id, title }) => title || id) : []
-  const sections = (Array.isArray(data.sections) ? data.sections : []).map(({ id, title }) => title || id)
+  const sections = sectionsOf(board).map((one) => `${one.title} (${framesIn(board, one).slice(0, 6).map(({ id }) => id).join(', ') || 'empty'})`)
   const head = [
     `${board.isSystem ? 'The project’s design system' : `The board ${board.name}, "${clip(board.title, 60)}"`} (${board.place})${data.about ? `: ${clip(data.about, 260)}` : ''}`,
     board.isSystem ? 'What changes here changes on every board that uses it.' : board.system ? 'It uses the project’s design system (design/system): a change of a token or component from there holds on every board.' : '',
     isHeld ? 'Our system only is on: every colour, size and typeface comes from a token, and what a component does is a copy of it.' : '',
     listed('Pages: ', pages, 160),
-    listed('Sections: ', sections, 200),
+    listed('Sections: ', sections, 260),
     open ? `${open === 1 ? 'One open note' : `${open} open notes`}: read with of "notes".` : '',
   ].filter(Boolean)
   const foot = 'This is the board as it is now: no need to read it as a whole first. Dark values stand behind a slash.'
