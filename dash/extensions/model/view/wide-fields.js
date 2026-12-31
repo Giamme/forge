@@ -129,7 +129,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       // Of some there is only one.
       const put = (next, now) => set(field.single ? (next[0] ?? null) : nullable(next), now)
       const add = (event) => studio.bridge.menu(event.currentTarget, adds?.() ?? Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => put([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
-      return items(list, { of: own, disabled, draw, label, add: field.single && list.length ? null : add, full: field.single && list.length > 0, titleOf: (one) => field.table[one[field.by]]?.label ?? one[field.by], set: put, page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
+      return items(list, { of: own, disabled, draw, label, add: field.single && list.length ? null : add, full: field.single && list.length > 0, titleOf: (one) => one.name ?? field.table[one[field.by]]?.label ?? one[field.by], set: put, page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
     }
     default:
       return undefined
@@ -209,7 +209,7 @@ const away = (title, run) => html`<button type="button" class="fd-key wide-key" 
 export const folder = (title, open, turn, about = '') => html`<button type="button" class="folder" aria-expanded=${open} @click=${turn}><b>${title}</b>${about ? html`<small>${about}</small>` : nothing}</button>`
 
 // summaryOf tells the first few things that something says besides its kind.
-export function summaryOf(one, { skip = ['kind', 'by', 'select'], most = 2 } = {}) {
+export function summaryOf(one, { skip = ['kind', 'by', 'select', 'name', 'from'], most = 2 } = {}) {
   const say = (key, value) => {
     if (typeof value === 'number') return `${labelOf(key).toLowerCase()} ${round(value, 3)}`
     if (typeof value === 'string') return /^#/.test(value) ? null : value

@@ -16,7 +16,7 @@ const cap = (words) => words[0].toUpperCase() + words.slice(1)
 export function layerSays(layer) {
   const masks = [layer.mask ?? []].flat()
   const strokes = layer.strokes?.length ?? (layer.kind === 'stroke' ? 1 : null)
-  return [strokes === null ? null : `${strokes} stroke${strokes === 1 ? '' : 's'}`, layer.text ?? layer.file?.slice(layer.file.lastIndexOf('/') + 1), layer.select && saysChoice(layer.select).toLowerCase(), masks.length && `by ${[...new Set(masks.map(({ by }) => (by === 'strokes' ? 'hand' : by)))].slice(0, 3).join(', ')}`].filter(Boolean).join(', ')
+  return [strokes === null ? null : `${strokes} stroke${strokes === 1 ? '' : 's'}`, layer.text ?? layer.file?.slice(layer.file.lastIndexOf('/') + 1), layer.select && saysChoice(layer.select).toLowerCase(), masks.length && `by ${[...new Set(masks.map(({ by, name }) => (by === 'strokes' ? 'hand' : by === 'group' ? (name ?? 'several') : by)))].slice(0, 3).join(', ')}`].filter(Boolean).join(', ')
 }
 
 // fieldsOfLayer are the controls of all that a layer says: first what is told most. own is whether it is paint on one body, and

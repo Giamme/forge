@@ -225,7 +225,11 @@ export class LayerTree {
     const { one, layer } = works
     if (works.places.length > 1) return html`<section class="fd-section"><p class="fd-caption">${works.places.length} layers are picked: group them, move them, or take them away.</p></section>`
     if (!one) return nothing
-    if (!layer) return html`${this.turns(studio.scene.materials[one.look], MATERIAL, (thing, title, now) => studio.edit(title, (scene) => ({ ...scene, materials: { ...scene.materials, [one.look]: thing } }), { live: now }), one.look)}`
+    if (!layer) {
+      const look = studio.scene.materials[one.look]
+      const set = (thing, title, now) => studio.edit(title, (scene) => ({ ...scene, materials: { ...scene.materials, [one.look]: thing } }), { live: now })
+      return look?.parameters ? html`<section class="fd-section" aria-label=${`What one turns of ${one.look}`}>${this.turns(look, MATERIAL, set, one.look)}</section>` : nothing
+    }
     const masked = works.isMasked(one)
     const which = [{ value: 'layer', title: 'The layer' }, { value: 'mask', title: 'Its mask' }]
     return html`<section class="fd-section of-layer" aria-label=${titleOf(layer)}><h3><span>${titleOf(layer)}</span><span class="fd-spacer"></span><fd-segmented label="What the brush goes on" .options=${which} .value=${live(works.masks ? 'mask' : 'layer')} @change=${({ detail }) => works.pick([one], { masks: detail.value === 'mask' })}></fd-segmented></h3>
@@ -247,7 +251,7 @@ export class LayerTree {
     const all = parametersOf(thing, material)
     return html`<div class="turns">${all.map(({ name, about, field, value, wrong }) => wrong
         ? html`<p class="wrong">${name}: ${wrong}</p>`
-        : row(name, control(field, { name, value, disabled: studio.readOnly, of: `${title} ${name}`, studio, set: (next, now) => studio.attempt(() => set(withParameter(thing, name, next, material), `${name} of ${title}`, now)) }), about))}
+        : row(name, control({ ...field, of: field.of ?? value }, { name, value, disabled: studio.readOnly, of: `${title} ${name}`, studio, set: (next, now) => studio.attempt(() => set(withParameter(thing, name, next, material), `${name} of ${title}`, now)) }), about))}
       ${studio.readOnly ? nothing : html`<p class="fd-caption with-key">${thing.from ? `From the shelf: ${thing.from}` : 'It has names for what one turns'} <button type="button" class="fd-key" data-size="small" data-variant="ghost" data-tip="Its layers stay as they are, and nothing says any more what it came from" @click=${() => studio.attempt(() => set(letGo(thing), `${title} is its own`, false))}>Let go of it</button></p>`}</div>`
   }
 
@@ -258,8 +262,7 @@ export class LayerTree {
     const { own, byHand } = works.masksOf(place)
     const field = (place.look === null ? PAINTED : LAYER).mask
     const set = (next, now) => studio.attempt(() => works.mask(place, listOf(next), `Mask of ${titleOf(layer)}`, now))
-    const smart = own.length === 1 && own[0].parameters ? own[0] : null
-    return html`${smart ? this.turns(smart, null, (thing, title, now) => works.mask(place, [thing], title, now), smart.name ?? 'Mask') : nothing}
+    return html`${own.map((mask, i) => this.turns(mask, null, (thing, title, now) => works.mask(place, own.with(i, thing), title, now), mask.name ?? 'Mask'))}
       ${own.length || byHand ? nothing : html`<p class="fd-caption">All of it shows. Rub some of it out, or add a mask: by hand, or by a rule such as edges.</p>`}
       ${own.length ? control(field, { name: 'mask', value: own, disabled: readOnly, of: `${works.held.name}\n${works.idOf(place)}`, studio, set, adds: () => this.menuToMask() }) : nothing}
       ${byHand ? html`<p class="fd-caption with-key">${byHand.strokes.length} stroke${byHand.strokes.length === 1 ? '' : 's'} by hand, on this body alone <button type="button" class="fd-key" data-size="small" data-variant="ghost" ?disabled=${readOnly} @click=${() => studio.attempt(() => works.paintMasks(place, () => null, `Without the painted mask of ${titleOf(layer)}`))}>Take it away</button></p>` : nothing}
