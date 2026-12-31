@@ -335,14 +335,14 @@ Another mesh of the same form:
 **remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not
 
 - `edge` (metres): how long its edges are, in metres: a quarter of the narrowest brush, and less than half of its thinnest part
-- `faces` (a whole number, from 50 to 250000): or about how many faces it has; when neither is said as many as it had, and 5000 at least
+- `faces` (a whole number, from 50 to 1000000): or about how many faces it has; when neither is said as many as it had, and 5000 at least
 - `sharp` (true or false; when left out true): keeps its sharp edges; false rounds them off by the width of a face
 - `wall` (metres; when left out 0): of a body that is not closed: makes a wall of this thickness of it. 0 closes its holes
 
 **fewer**: takes faces away where that shows least, for a game or a web page. Open rims, sharp edges, borders of materials and tags and the seams of its uv stay
 
 - `part` (0 to 1, from 0.001; when left out 0.5): how many stay, as a part of its triangles
-- `to` (a whole number, from 4 to 250000): or how many triangles stay
+- `to` (a whole number, from 4 to 1000000): or how many triangles stay
 
 **finer**: cuts faces in smaller ones, evenly, and leaves its form as it is: so that a part of it can bend, or be sculpted
 

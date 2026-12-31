@@ -5,13 +5,61 @@ import { onTriangle } from './select.js'
 import { add, cross, dot, moved, mul, sub, unit } from './vec.js'
 
 const LEAF = 6 // triangles that are not divided any more
+const PIECE = 16 // of them that are put in order one by one
+
+// Sorter puts the numbers of triangles in the order of their middles along an axis. Those that lie at one place stay in the
+// order that they had.
+class Sorter {
+  constructor(count) {
+    this.keys = new Float64Array(count)
+    this.others = new Float64Array(count)
+    this.spare = new Uint32Array(count)
+  }
+
+  sort(order, from, to, middle, axis) {
+    const many = to - from
+    const { keys } = this
+    for (let i = 0; i < many; i++) keys[i] = middle[order[from + i] * 3 + axis]
+    // Small pieces one by one, then two pieces side by side made one, and again.
+    for (let low = 0; low < many; low += PIECE) {
+      for (let i = low + 1; i < Math.min(many, low + PIECE); i++) {
+        const [key, own] = [keys[i], order[from + i]]
+        let at = i
+        for (; at > low && keys[at - 1] > key; at--) {
+          keys[at] = keys[at - 1]
+          order[from + at] = order[from + at - 1]
+        }
+        keys[at] = key
+        order[from + at] = own
+      }
+    }
+    let [a, b, x, y] = [keys, this.others, order.subarray(from, to), this.spare]
+    for (let wide = PIECE; wide < many; wide *= 2) {
+      for (let low = 0; low < many; low += wide * 2) {
+        const [middle_, high] = [Math.min(many, low + wide), Math.min(many, low + wide * 2)]
+        for (let i = low, j = middle_, n = low; n < high; n++) {
+          const one = i < middle_ && (j >= high || a[i] <= a[j]) ? i++ : j++
+          b[n] = a[one]
+          y[n] = x[one]
+        }
+      }
+      ;[a, b, x, y] = [b, a, y, x]
+    }
+    if (x === this.spare) order.set(x.subarray(0, many), from)
+  }
+}
 
 export class Skin {
   // positions and index are a mesh's; matrix puts it in the scene.
   constructor({ positions, index }, matrix) {
     const count = index.length / 3
     const at = new Float64Array(positions.length)
-    for (let i = 0; i < positions.length; i += 3) at.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = moved(matrix, [positions[i], positions[i + 1], positions[i + 2]])
+      at[i] = x
+      at[i + 1] = y
+      at[i + 2] = z
+    }
     const [low, high, middle] = [new Float64Array(count * 3), new Float64Array(count * 3), new Float64Array(count * 3)]
     for (let t = 0; t < count; t++) {
       for (let k = 0; k < 3; k++) {
@@ -21,42 +69,52 @@ export class Skin {
         middle[t * 3 + k] = (a + b + c) / 3
       }
     }
-    const order = Uint32Array.from({ length: count }, (_, i) => i)
-    this.nodes = [] // { min, max, from, to } and, where it is divided, left and right
-    this.top = count ? this.divide(order, 0, count, { low, high, middle }) : null
+    const order = new Uint32Array(count)
+    for (let i = 0; i < count; i++) order[i] = i
+    // { min, max, from, to } and, where it is divided, left and right
+    this.top = count ? this.divide(order, 0, count, { low, high, middle, sorter: new Sorter(count) }) : null
     this.count = count
     this.corners = new Float64Array(count * 9)
     this.ends = new Float64Array(count * 6) // the box of each triangle: its low corner and its high one
     this.planes = new Float64Array(count * 4) // its normal, and how far along that it lies
-    order.forEach((t, i) => {
-      for (let j = 0; j < 3; j++) this.corners.set(at.subarray(index[t * 3 + j] * 3, index[t * 3 + j] * 3 + 3), i * 9 + j * 3)
-      this.ends.set(low.subarray(t * 3, t * 3 + 3), i * 6)
-      this.ends.set(high.subarray(t * 3, t * 3 + 3), i * 6 + 3)
+    for (let i = 0; i < count; i++) {
+      const t = order[i] * 3
+      for (let k = 0; k < 3; k++) {
+        for (let j = 0; j < 3; j++) this.corners[i * 9 + j * 3 + k] = at[index[t + j] * 3 + k]
+        this.ends[i * 6 + k] = low[t + k]
+        this.ends[i * 6 + 3 + k] = high[t + k]
+      }
       const [a, b, c] = this.triangle(i)
       const normal = unit(cross(sub(b, a), sub(c, a)))
-      this.planes.set([...normal, dot(normal, a)], i * 4)
-    })
+      for (let k = 0; k < 3; k++) this.planes[i * 4 + k] = normal[k]
+      this.planes[i * 4 + 3] = dot(normal, a)
+    }
     this.points = at
     this.order = order // which triangle of the mesh each of these is
   }
 
   divide(order, from, to, of) {
-    const node = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], from, to, left: null, right: null }
-    const [least, most] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
-    for (let i = from; i < to; i++) {
-      for (let k = 0; k < 3; k++) {
+    const node = { min: [0, 0, 0], max: [0, 0, 0], from, to, left: null, right: null }
+    const [least, most] = [[0, 0, 0], [0, 0, 0]]
+    for (let k = 0; k < 3; k++) {
+      let [low, high, first, last] = [Infinity, -Infinity, Infinity, -Infinity]
+      for (let i = from; i < to; i++) {
         const j = order[i] * 3 + k
-        node.min[k] = Math.min(node.min[k], of.low[j])
-        node.max[k] = Math.max(node.max[k], of.high[j])
-        least[k] = Math.min(least[k], of.middle[j])
-        most[k] = Math.max(most[k], of.middle[j])
+        low = Math.min(low, of.low[j])
+        high = Math.max(high, of.high[j])
+        first = Math.min(first, of.middle[j])
+        last = Math.max(last, of.middle[j])
       }
+      node.min[k] = low
+      node.max[k] = high
+      least[k] = first
+      most[k] = last
     }
     if (to - from <= LEAF) return node
     const wide = sub(most, least)
     const axis = wide[0] >= wide[1] && wide[0] >= wide[2] ? 0 : wide[1] >= wide[2] ? 1 : 2
     if (!(wide[axis] > 0)) return node // all in one place: nothing to divide by
-    order.subarray(from, to).sort((a, b) => of.middle[a * 3 + axis] - of.middle[b * 3 + axis])
+    of.sorter.sort(order, from, to, of.middle, axis)
     const middle = (from + to) >> 1
     node.left = this.divide(order, from, middle, of)
     node.right = this.divide(order, middle, to, of)
