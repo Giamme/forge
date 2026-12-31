@@ -135,12 +135,24 @@ describe('a board of it', () => {
   })
 
   it('goes by the files of the project where these say the same token', async () => {
-    const own = [{ name: '--ink', value: '#111111', about: 'Text', outdated: null, instead: null, modes: { 'contrast=more': '#000' } }, { name: '--else', value: '1px', about: null, modes: {} }]
-    const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop', own })
+    project.put('src/old.css', ':root { --ink: #999; /* Not this one */ }')
+    project.put('src/styles/theme.css', ':root { --ink: #111111; /* Text */ --else: 1px; }\n@media (prefers-contrast: more) { :root { --ink: #000; } }')
+    const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop' })
     const text = flat(project.text(`design/boards/${name}/tokens.css`))
     expect(text).toContain('Text')
     expect(text).toMatch(/contrast.*--ink: #000/)
     expect(text).not.toContain('--else')
+    expect(text).not.toContain('Not this one')
+  })
+
+  it('comes all the same where the app does not let Design read those files', async () => {
+    const { list } = project.bridge.files
+    project.bridge.files.list = async (place) => {
+      if (place.folder === '.') throw Object.assign(new Error('css is no kind'), { kind: 'invalid' })
+      return list(place)
+    }
+    const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop' })
+    expect(project.text(`design/boards/${name}/tokens.css`)).toContain('--ink: #111')
   })
 
   it('gives its tokens to the design system where a person wants that, and says itself what that one says otherwise', async () => {

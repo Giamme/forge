@@ -51,7 +51,15 @@ export async function capturesOf(bridge) {
   return all.filter(Boolean).sort((a, b) => (a.about.at < b.about.at ? 1 : -1))
 }
 
-export const dropCapture = (bridge, name) => bridge.files.remove({ ...placeOf(name), gone: true }).catch(orNone)
+// dropCapture puts one into the app's trash. Where that cannot be it says so: what an app showed is not to stay behind unseen.
+export async function dropCapture(bridge, name) {
+  try {
+    await bridge.files.remove(placeOf(name))
+  } catch (error) {
+    if (error.kind === 'unavailable') return
+    await bridge.ui.toast({ title: `What was taken of the app is still in ${CAPTURES}/${name}`, description: `It could not be deleted: ${error.message}`, lamp: 'amber' }).catch(() => {})
+  }
+}
 
 // ---- taking them
 
@@ -95,20 +103,29 @@ const KINDS = {
   busy: ['The app is busy with another command', 'Wait for it to end, then try again.', 'again'],
 }
 
-// take asks for the screens, which the app asks the person about first. tell(about) is told each time that another one is
-// there, as capture.json has it by then. It answers what the command says in the end, null where the person said no.
+// take asks for the screens, which the app asks the person about first. tell(about) is told once the command has begun, with
+// null, and each time that another one is there, as capture.json has it by then. It answers what the command says in the end, null
+// where the person said no.
 export async function take(bridge, fields, tell = () => {}) {
   const { name, url } = fields
   let isOver = false
   let n = -1
+  const now = async () => {
+    const said = await bridge.files.read(placeOf(name, 'capture.json')).catch(orNone)
+    if (said) return readAbout(async () => said.text)
+    const { entries } = await bridge.files.list(placeOf(name))
+    return entries.length ? null : undefined
+  }
   const look = async () => {
     while (!isOver) {
       await new Promise((done) => setTimeout(done, LOOKS))
       try {
-        const about = await readAbout(async (path) => (await bridge.files.read(placeOf(name, path)).catch(orNone))?.text ?? null)
-        const now = about.screens.reduce((sum, { views }) => sum + views.length, 0)
-        if (!isOver && now !== n) tell(about)
-        n = now
+        const about = await now()
+        const sum = about?.screens.reduce((all, { views }) => all + views.length, 0) ?? 0
+        if (!isOver && about !== undefined && sum !== n) {
+          n = sum
+          tell(about)
+        }
       } catch {
         // Not a one is there yet, or the file is being written.
       }

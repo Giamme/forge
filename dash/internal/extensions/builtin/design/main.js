@@ -165,8 +165,8 @@ function switcher(at) {
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
     { title: 'Bring in your app', icon: 'app-window', disabled: readOnly, run: () => fromApp.open() },
     null,
-    ...(board.isSystem ? [] : [{ title: 'Bring in more screens', icon: 'images', disabled: readOnly, run: () => fromApp.open(board) }]),
-    ...(cameFromApp(board) ? [{ title: 'Bring all of them in again', icon: 'refresh-cw', disabled: readOnly, run: () => again.open() }] : []),
+    ...(board.isSystem ? [] : [{ title: 'Bring in more screens of your app', icon: 'images', disabled: readOnly, run: () => fromApp.open(board) }]),
+    ...(cameFromApp(board) ? [{ title: 'Bring the app’s screens in again', icon: 'refresh-cw', disabled: readOnly, run: () => again.open() }] : []),
     ...(hasOften(board) ? [{ title: 'See what comes back often', icon: 'copy-plus', disabled: readOnly, run: () => openOften(studio) }] : []),
     ...(board.isSystem ? [] : [null]),
     ...(canUse(studio) ? [{ title: 'Use the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => use(studio)) }, null] : []),
@@ -233,7 +233,7 @@ const tell = soon(() => {
   const { board, alone } = studio
   once('title', { title: board?.title ?? null, home: !!board, dirty: studio.unsaved.size > 0, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
-  const more = studio.boards && !studio.readOnly ? [{ id: 'bring', title: board && !board.isSystem ? 'Bring in more screens of your app' : 'Bring in your app' }, ...(board && cameFromApp(board) ? [{ id: 'again', title: 'Bring the screens in again' }] : [])] : []
+  const more = studio.boards && !studio.readOnly ? [{ id: 'bring', title: board && !board.isSystem ? 'Bring in more screens of your app' : 'Bring in your app' }, ...(board && cameFromApp(board) ? [{ id: 'again', title: 'Bring the app’s screens in again' }] : [])] : []
   const can = board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : more.length ? [{ id: 'new', title: 'New board' }, ...more] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   // What is only shown, such as an icon that is pointed at, is not on the board.

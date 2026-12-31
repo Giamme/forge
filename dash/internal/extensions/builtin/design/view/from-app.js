@@ -157,9 +157,9 @@ export class FromApp {
       this.so = { name, about: null, source: null }
       this.to('taking')
       const told = await take(studio.own, fieldsOf({ name, url, routes, widths: asked.widths, schemes: asked.schemes.split(','), keeps: !asked.replaces, starts: asked.starts, look }), async (about) => {
-        const source = await captureAt(studio.own, name)
+        const source = about && (await captureAt(studio.own, name))
         if (this.so?.name !== name || this.step !== 'taking') return
-        this.so = { name, about, source }
+        this.so = { name, about, source, isOn: true }
         this.show()
       })
       if (!told) return void (this.dialog === dialog && this.to('where')) // the person said no
@@ -174,7 +174,7 @@ export class FromApp {
     const { so, asked } = this
     const screens = so.about?.screens ?? []
     return html`
-      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${many(screens.length, 'screen')} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
+      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${many(screens.length, 'screen')} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : so.isOn && !asked.signs ? 'forge is looking at the first screen.' : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
       ${screens.length ? html`<div class="shots" aria-hidden="true">${screens.slice(-6).map((screen) => html`<span class="shot"><img src=${so.source.href(screen.views[0].picture) ?? ''} alt="" loading="lazy" /></span>`)}</div>` : nothing}
       <footer><button type="button" class="fd-key" @click=${() => this.dialog.close()}>Close</button><span class="fd-caption">It goes on without this window. What came is here when you come back.</span></footer>
     `
@@ -232,7 +232,7 @@ export class FromApp {
       await new Promise((done) => setTimeout(done, 30)) // for that to show
       const options = { only, how, into: asked.into }
       const made = board ? await bringOn(board, so.source, options) : await bringNew(studio.own, so.source, { ...options, title: asked.title.trim() })
-      if (!keeps) await dropCapture(studio.own, so.name).catch(() => {})
+      if (!keeps) await dropCapture(studio.own, so.name)
       this.how = null
       this.dialog?.close()
       if (board) {

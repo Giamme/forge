@@ -38,7 +38,12 @@ beforeEach(() => {
   project = fakeBridge({}, { rooted: true })
   app = appOf()
   forge.mockClear()
-  const bridge = { ...project.bridge, act: forge, ui: { toast: vi.fn(async () => {}), openers: async () => ({ openers: [] }) }, menu: vi.fn() }
+  // As the app does: of a project's files none is deleted for good.
+  const remove = (place) => {
+    if (place.gone) throw Object.assign(new Error('only the extension\'s own files are deleted for good'), { kind: 'invalid' })
+    return project.bridge.files.remove(place)
+  }
+  const bridge = { ...project.bridge, files: { ...project.bridge.files, remove }, act: forge, ui: { toast: vi.fn(async () => {}), openers: async () => ({ openers: [] }) }, menu: vi.fn() }
   studio = { bridge, own: bridge, project: { id: 'p', name: 'Harbour' }, readOnly: false, boards: [], board: null, scheme: 'light', draw() {}, pick: vi.fn(), canvas: { oncopy() {} }, fail: vi.fn((error) => { throw error }), attempt: async (work) => work() }
 })
 afterEach(() => document.querySelectorAll('dialog').forEach((one) => one.remove()))
@@ -76,6 +81,20 @@ describe('Bring in your app', () => {
     expect(frames.map(({ id }) => id)).toEqual(['orders'])
     expect(project.paths().filter((path) => path.startsWith('design/captures/'))).toEqual([])
     expect(dialog()).toBe(null)
+  })
+
+  it('says so where what was taken cannot be deleted', async () => {
+    const { remove } = studio.own.files
+    studio.own.files.remove = async (place) => {
+      if (place.folder === 'design/captures') throw new Error('it is locked')
+      return remove(place)
+    }
+    await new FromApp(studio, { go() {} }).open()
+    type('address', 'localhost:4000')
+    press('Take the screens')
+    await step('pick')
+    press('Bring in 2 screens')
+    await vi.waitFor(() => expect(studio.bridge.ui.toast.mock.calls.map(([{ description }]) => description).join()).toContain('it is locked'))
   })
 
   it('goes back to where it was when the person says no to the command', async () => {

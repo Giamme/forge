@@ -33,11 +33,8 @@ export function openOften(studio, { quiet = false } = {}) {
   const dialog = Object.assign(document.createElement('dialog'), { className: 'ask often' })
   dialog.setAttribute('aria-label', 'These come back often')
   let busy = false
-  const pictureOf = (one) => {
-    const [{ file, key }] = one.items
-    const frame = board.frames.find((it) => it.file === file)
-    return { board, file, key, width: frame.width, height: frame.height, scheme: studio.scheme }
-  }
+  const seen = seenOf(studio, list)
+  const pictureOf = (one) => ({ board, scheme: studio.scheme, ...seen.get(one) })
   const make = async () => {
     const chosen = list.filter((one) => one.on && one.title.trim())
     if (!chosen.length || busy) return
@@ -62,10 +59,10 @@ export function openOften(studio, { quiet = false } = {}) {
         <header><h2>These come back often</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
         <p class="fd-caption">As a component, a thing is changed once and all of its copies follow.</p>
         <ul class="list">
-          ${list.map((one, i) => html`<li>
+          ${list.map((one) => html`<li>
             <input type="checkbox" aria-label=${`Make ${one.title} a component`} .checked=${live(one.on)} @change=${(event) => ((one.on = event.target.checked), show())} />
             <design-view .what=${pictureOf(one)} aria-hidden="true"></design-view>
-            <span><input class="name" aria-label="What it is called" maxlength="40" ?autofocus=${i === 0} .value=${live(one.title)} @input=${(event) => ((one.title = event.target.value), show())} />
+            <span><input class="called" aria-label="What it is called" maxlength="40" .value=${live(one.title)} @input=${(event) => ((one.title = event.target.value), show())} />
               <small>${many(one.count, 'time')}, on ${many(one.frames.length, 'frame')}</small><small>${differsIn(one)}</small></span>
           </li>`)}
         </ul>
@@ -77,6 +74,29 @@ export function openOften(studio, { quiet = false } = {}) {
   dialog.addEventListener('close', (event) => event.target === dialog && dialog.remove())
   document.body.append(dialog)
   dialog.showModal()
+  dialog.querySelector('.called').focus()
+}
+
+// seenOf finds a copy of each that shows, as {file, key, width, height}: the first one may be hidden at the width of its frame, as a
+// phone's menu is on a desktop.
+function seenOf({ board, scheme }, list) {
+  const seen = new Map()
+  const view = spareView()
+  for (const { id, file, width, height } of board.frames) {
+    const left = list.filter((one) => !seen.has(one) && one.frames.includes(id))
+    if (!left.length) continue
+    view.draw(board, file, { width, height, scheme })
+    for (const one of left) {
+      const shown = one.items.find((item) => item.file === file && view.box(item.key)?.width > 0)
+      if (shown) seen.set(one, { file, key: shown.key, width, height })
+    }
+  }
+  away(view)
+  return seen
+}
+const away = (view) => {
+  view.stop()
+  view.root.host.closest('.spare')?.remove()
 }
 
 // makeAll makes components of some suggestions, in one step, and answers those that could not be: [{title, why}].
@@ -108,10 +128,7 @@ export async function makeAll(studio, chosen) {
     }
   } finally {
     board.show(null)
-    for (const view of views.values()) {
-      view.stop()
-      view.root.host.closest('.spare')?.remove()
-    }
+    for (const view of views.values()) away(view)
   }
 }
 

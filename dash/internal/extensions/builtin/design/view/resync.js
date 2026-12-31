@@ -41,7 +41,7 @@ export class Again {
   shut() {
     this.dialog.remove()
     this.dialog = null
-    if (this.name && this.step !== 'taking') dropCapture(this.studio.own, this.name).catch(() => {})
+    if (this.name && this.step !== 'taking') dropCapture(this.studio.own, this.name)
     this.name = this.step === 'taking' ? this.name : null
   }
 
@@ -84,12 +84,12 @@ export class Again {
       <footer><button type="button" class="fd-key" data-variant="primary" ?disabled=${!this.starts && !addressIn(this.address)} @click=${() => this.take()}>Look at the app</button></footer>`
   }
 
-  taking = () => html`<p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n ? `${many(this.n, 'screen')} of ${this.pages.length} so far.` : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
+  taking = () => html`<p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n ? `${many(this.n, 'screen')} of ${this.pages.length} so far.` : this.isOn && !this.signs ? 'forge is looking at the first screen.' : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
 
   take = (more = {}) =>
     this.attempt(async () => {
       const { studio, pages, run, dialog, board } = this
-      Object.assign(this, more, { n: 0 })
+      Object.assign(this, more, { n: 0, isOn: false })
       const here = (await capturesOf(studio.own)).map(({ name }) => name)
       const name = (this.name = unique('again', (one) => here.includes(one)))
       const url = this.starts ? 'http://localhost' : addressIn(this.address)
@@ -97,7 +97,8 @@ export class Again {
       this.to('taking')
       const look = this.signs ? 'visible' : (run.look ?? null)
       const told = await take(studio.own, fieldsOf({ name, url, routes: [...new Set(pages.filter(({ state }) => !state).map(({ route }) => route).filter(Boolean))], widths, schemes: (run.schemes ?? 'light').split(','), keeps: run.replaces === false, starts: this.starts, look }), (about) => {
-        this.n = about.screens.length
+        this.n = about?.screens.length ?? 0
+        this.isOn = true
         this.show()
       })
       if (!told) return void (this.dialog === dialog && this.to('where'))

@@ -1508,7 +1508,7 @@ in `data-href`. Design makes no page of more than about 1 MB of HTML; it names t
   or a component. What you changed stays. Where both changed the same thing it shows you the two, one after the other, and you
   choose. All of it is one step to take back.
 
-What was taken lies in `design/captures/` until the board is there, and goes then unless you keep it. Git leaves that folder out.
+What was taken lies in `design/captures/` until the board is there, and goes to the app's trash then unless you keep it. Git leaves that folder out.
 
 ### One design system for every board
 

@@ -3074,7 +3074,7 @@ dialog h2 {
   color: var(--fd-muted);
   font: 11px / 1.4 var(--fd-font-sans);
 }
-.often .name {
+.often .called {
   width: 100%;
 }
 /* The picture of the app over the frame, up to a line. */

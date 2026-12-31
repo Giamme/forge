@@ -12,6 +12,7 @@ import { readCapture } from './capture.js'
 import { addressOf } from './edit.js'
 import * as json from './json.js'
 import { setAttr, value, walk } from './markup.js'
+import { ownTokens } from './own.js'
 import { putRules } from './sheeting.js'
 import { newSystem } from './system.js'
 import { tokensIn, tokensOf } from './tokens.js'
@@ -200,19 +201,18 @@ function settle(draft, sheet, made, own) {
   if (made.rows.length) takeIn(draft, made.rows.map((row) => ({ ...row, token: { ...row.token, value: inSheet(row.token.value), modes: Object.fromEntries(Object.entries(row.token.modes).map(([mode, value]) => [mode, inSheet(value)])) } })), sheet)
   goBy(draft, sheet, own, new Set(made.rows.map(({ token }) => token.name)))
 }
-// ownTokens are the tokens that the project's own files say, as readTokens of bringing.js answers them: [{name, value, about, modes}].
-// This is the place for what looks in the project's stylesheets and token files; until then a page is all there is to go by.
-export const ownTokens = async (_bridge) => []
-
 // goBy has tokens that came with a page be those of the project's files (own), where both say the same by one name: these know
 // what one is for, and the modes that the page was not seen in. What they say otherwise is not what the app showed.
 function goBy(draft, sheet, own, came) {
   const now = tokensIn(draft, sheet)
-  const same = own.flatMap((token) => {
-    const [row] = came.has(token.name) ? compare(now, [token]) : []
-    return row?.was && row.state === 'changed' && compare(now, [{ ...token, about: null, outdated: null, modes: {} }])[0].state === 'same' ? [row] : []
-  })
-  if (same.length) takeIn(draft, same, sheet)
+  const same = new Map()
+  for (const token of own) {
+    if (!came.has(token.name) || same.has(token.name)) continue
+    const [row] = compare(now, [token])
+    const [bare] = compare(now, [{ ...token, about: null, outdated: null, modes: {} }])
+    if (row.was && row.state === 'changed' && bare.state === 'same') same.set(token.name, row)
+  }
+  if (same.size) takeIn(draft, [...same.values()], sheet)
 }
 const namesOf = (rules) => new Set(rules.flatMap(({ decls }) => decls.map(({ name }) => name)))
 
