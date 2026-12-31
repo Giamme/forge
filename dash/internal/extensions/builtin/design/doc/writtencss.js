@@ -12,7 +12,7 @@ import { namesIn } from './tokens.js'
 import { catalogue } from './utility.js'
 
 const MANY = 8 // utility classes of a page that is dressed by them
-const BARE = /^(border|transition|shadow|rounded|ring|blur|outline|resize|grow|shrink|filter|container|antialiased|isolate|visible|invisible|static|fixed|sticky)$/
+const BARE = /^(border|transition|shadow|rounded|ring|blur|backdrop-blur|outline|resize|grow|shrink|filter|container|antialiased|isolate|visible|invisible|static|fixed|sticky)$/
 // wordsOf says of a class whether the project's own CSS makes it, as Tailwind does, and the markup only has to wear it. Where most
 // are such, one with a name that nobody gives a thing is one too, whatever it says: border-black/10, hover:bg-brand/90, transition.
 function wordsOf(known) {

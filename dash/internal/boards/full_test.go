@@ -83,6 +83,10 @@ func TestTheFullCheckSaysWhatThePageFound(t *testing.T) {
 	if got := full.Findings[0].Problem(b).String(); got != "frames/home.html .lead (on home, dark): Hard to read. 2 to 1." {
 		t.Errorf("%q", got)
 	}
+	// One of the page itself names no frame, and none is told.
+	if got := (Finding{File: "frames/home.html", At: []string{".row"}, Title: "Drawn again", Text: "3 times."}).Problem(b).String(); got != "frames/home.html .row: Drawn again. 3 times." {
+		t.Errorf("a finding with no frame says %q", got)
+	}
 }
 
 func TestAFullCheckThatComesToNothingSaysWhy(t *testing.T) {

@@ -41,7 +41,7 @@ func (f Finding) Problem(b *Board) extensions.Problem {
 		}
 	}
 	var more []string
-	if len(f.Frames) < shown {
+	if len(f.Frames) > 0 && len(f.Frames) < shown {
 		more = append(more, "on "+some(f.Frames, 3))
 	}
 	if f.As != "" {
