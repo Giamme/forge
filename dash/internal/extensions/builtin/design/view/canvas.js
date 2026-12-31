@@ -85,7 +85,6 @@ export class Canvas {
     this.layer = make('over')
     el.replaceChildren(this.floor, this.world, this.surface, this.layer)
     this.kept = new Kept(studio, this.world) // the frames that are drawn
-    this.marksOf = () => nothing // what else stands beside a frame's name, set by the page (source.js)
     // The frames' names stand over them.
     this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: (_, glides) => this.moved(glides) })
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
@@ -489,6 +488,11 @@ export class Canvas {
       `,
       this.layer,
     )
+  }
+
+  // marksOf is what else stands beside a frame's name. The page sets it (source.js).
+  marksOf() {
+    return nothing
   }
 
   // hint says over an empty frame how to begin, and over one without its page which that is.

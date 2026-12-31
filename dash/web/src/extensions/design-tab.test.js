@@ -66,7 +66,7 @@ it('has its board alone: every other one, and all of them, are at pages of their
   const tab = await page({ document: 'tea' }, LOOK)
   await until(() => expect([open(tab), tab.app.title, tab.app.document]).toEqual(['tea', 'Tea', 'tea']))
   press('The board Tea')
-  expect(titles(tab)).toEqual(['Coffee', 'Tea', '-', 'All boards', 'New board', '-', 'Make its look the design system', '-', 'Rename this board', 'Copy where it is'])
+  expect(titles(tab)).toEqual(['Coffee', 'Tea', '-', 'All boards', 'New board', 'Bring in your app', '-', 'Bring in more screens of your app', '-', 'Make its look the design system', '-', 'Rename this board', 'Copy where it is'])
   await choose(tab, 'Coffee')
   await choose(tab, 'All boards')
   expect(lab.opened).toEqual([

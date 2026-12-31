@@ -66,7 +66,7 @@ const pane = new Pane(studio)
 const again = new Again(studio, { done: () => studio.attempt(() => code.look(true)) })
 const code = new Code(studio, { again: again.open }) // what the frames stand for in the project
 canvas.marksOf = code.mark
-const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), code: (frame) => code.part(inspector, frame) })
+const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), source: (frame) => code.part(inspector, frame) })
 const swap = new Swap(studio)
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), bring: (said) => fromApp.open(null, said) })
 const fromApp = new FromApp(studio, { go: (name) => toBoard(name), often: () => studio.attempt(() => (code.look(true), openOften(studio, { quiet: true }))) })
