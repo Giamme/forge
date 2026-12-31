@@ -57,7 +57,8 @@ const AXES = ['x', 'y', 'z']
 const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth
-const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller than that
+const BENDS = 0.3 // of its radius: a smoothing has gone out what is smaller than that,
+const ROUNDS = 36 // in so many rounds at the most: what a dab has the time for on a body of a million faces
 const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
 const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
@@ -221,7 +222,7 @@ class Live {
     add('was', 3, riding?.at ?? state.points.slice(0, count * 3))
     add('looks', 3, riding?.looks ?? state.normals.slice(0, count * 3))
     add('most', 1)
-    if (!own.moves && p.brush !== 'smooth') {
+    if (!own.moves) {
       add('sum', 1)
       add('way', 3)
       if (riding) add('stood', 3, riding.was)
@@ -534,7 +535,7 @@ class Live {
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
     const now = hits.length > 1 ? new Map() : null // how strongly all sides together have a point
-    const parting = now && fade(1 - Math.hypot(...hits[0].at.map((n, k) => n - hits[1].at[k])) / (r * PARTS))
+    const parting = this.partingOf(hits, r)
     hits.forEach((hit, g) => {
       const list = this.around(hit, r, lines[g])
       const { sign, at: c } = hit
@@ -564,6 +565,11 @@ class Live {
     now?.forEach((f, i) => (most[i] = Math.max(most[i], f)))
     this.settleAt(moved)
     this.turned(moved)
+  }
+
+  // partingOf says how far the sides of a mirror are two brushes, for bothOf: 0 where they are one.
+  partingOf(hits, r) {
+    return hits.length > 1 ? fade(1 - Math.hypot(...hits[0].at.map((n, k) => n - hits[1].at[k])) / (r * PARTS)) : 0
   }
 
   // fits is the mesh that a picture asks for under a brush so wide, where nobody has said one: only finer than it is, never coarser.
@@ -751,39 +757,41 @@ class Live {
 
   // ---- those that go on from where it is
 
+  // soften takes each point toward where it lies once what is small under the brush is smoothed out. It is found from where the surface
+  // was before the stroke: smoothed again at each place, on top of the place before, the way would show a dot for each of them.
   soften(place, r) {
-    const { state, fall, riding } = this
+    const { state, fall } = this
     const hits = this.hits(place, r)
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
     this.finer(hits, r, lines)
-    const [most, mask] = ['most', 'mask'].map(this.layer)
-    const { at } = this
-    const part = new Map()
+    const [was, most, sum, way, mask] = ['was', 'most', 'sum', 'way', 'mask'].map(this.layer)
+    const parting = this.partingOf(hits, r)
+    const list = []
+    const strong = []
+    const slot = slotsOf(state)
     hits.forEach((hit, g) => {
       for (const i of this.around(hit, r, lines[g])) {
-        const f = fall(Math.min(1, lines[g](at[i * 3], at[i * 3 + 1], at[i * 3 + 2]) / r)) * (mask ? mask[i] : 1) * this.much
-        if (f > (part.get(i) ?? 0)) part.set(i, f)
+        const f = fall(Math.min(1, lines[g](was[i * 3], was[i * 3 + 1], was[i * 3 + 2]) / r)) * (mask ? mask[i] : 1)
+        if (slot[i] < 0) {
+          slot[i] = list.push(i) - 1
+          strong.push(f)
+        } else strong[slot[i]] = bothOf(strong[slot[i]], f, parting)
       }
     })
-    const list = [...part.keys()]
-    const smooth = faired(state, list, BENDS * r, SMOOTHEST, at)
+    for (const i of list) slot[i] = -1
+    const smooth = melted(state, list, BENDS * r, was)
     const moved = []
     list.forEach((i, l) => {
-      const f = part.get(i)
-      if (!(f > most[i])) return
-      // What it has of the smooth surface already counts: after the whole stroke each point has as much of it as the brush
-      // came near.
-      const now = (f - most[i]) / (1 - most[i] || 1)
+      const f = strong[l]
+      if (!(f > 1e-6)) return
       if (!most[i]) this.list.push(i)
-      most[i] = f
-      for (let k = 0; k < 3; k++) at[i * 3 + k] += (smooth[l * 3 + k] - at[i * 3 + k]) * now
+      most[i] = Math.max(most[i], f * this.much)
+      sum[i] += f
+      for (let k = i * 3, o = l * 3; o < l * 3 + 3; k++, o++) way[k] += (smooth[o] - was[k]) * f
       moved.push(i)
     })
-    if (!riding) {
-      for (const i of moved) state.place(i)
-      this.alike(moved)
-    }
+    this.settleAt(moved)
     this.turned(moved)
   }
 
@@ -1083,8 +1091,31 @@ const marksSay = ({ layers }) => {
 // faired gives where some points go when all that is smaller than `size` is smoothed out, with those round them held: the
 // heat of a surface that cools for a while. The mesh may be fine or coarse, it comes to about the same.
 export function faired(state, list, size, times = SMOOTHEST, points = state.points) {
+  const { start, beside, heat, most, places } = besideOf(state, list, size, points)
+  let now = places
+  let old = now.slice()
+  let to = now.slice()
+  const own = now.slice()
+  const reach = most / (1 + most)
+  let step = 1
+  const rounds = Math.min(times, Math.ceil(2.2 * Math.sqrt(most)) + 3)
+  for (let round = 0; round < rounds; round++) {
+    // Chebyshev's way: each round goes a little beyond where it would, so that a wide smoothing needs few of them.
+    step = round === 0 ? 1 : round === 1 ? 1 / (1 - (reach * reach) / 2) : 1 / (1 - (reach * reach * step) / 4)
+    cooled({ start, near: beside, heat, own, step, now, old, to })
+    ;[old, now, to] = [now, to, old]
+  }
+  return now
+}
+
+// slotsOf has a number for each point, -1: who writes on it leaves it so again.
+const slotsOf = (state) => (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
+
+// besideOf is whom each of some points has beside it, how much heat goes to them (most is what the finest place of the mesh has),
+// and where they are, with those that are held behind them.
+function besideOf(state, list, size, points) {
   const { corners, head, next, rim } = state
-  const slot = (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
+  const slot = slotsOf(state)
   const n = list.length
   list.forEach((i, l) => (slot[i] = l))
   // Whom each has beside it, by where its three numbers begin: those that move by their place in the list, and those that are
@@ -1118,27 +1149,14 @@ export function faired(state, list, size, times = SMOOTHEST, points = state.poin
     heat[l] = many ? (size * size * 2) / Math.max(long / many, 1e-30) : 0
     if (heat[l] > most) most = heat[l]
   }
-  let now = new Float64Array((n + held.length) * 3)
+  const places = new Float64Array((n + held.length) * 3)
   for (const some of [list, held]) {
     for (const i of some) {
-      for (let k = 0; k < 3; k++) now[slot[i] * 3 + k] = points[i * 3 + k]
+      for (let k = 0; k < 3; k++) places[slot[i] * 3 + k] = points[i * 3 + k]
       slot[i] = -1
     }
   }
-  let old = now.slice()
-  let to = now.slice()
-  const own = now.slice()
-  const reach = most / (1 + most)
-  let step = 1
-  const rounds = Math.min(times, Math.ceil(2.2 * Math.sqrt(most)) + 3)
-  const beside = Int32Array.from(near)
-  for (let round = 0; round < rounds; round++) {
-    // Chebyshev's way: each round goes a little beyond where it would, so that a wide smoothing needs few of them.
-    step = round === 0 ? 1 : round === 1 ? 1 / (1 - (reach * reach) / 2) : 1 / (1 - (reach * reach * step) / 4)
-    cooled({ start, near: beside, heat, own, step, now, old, to })
-    ;[old, now, to] = [now, to, old]
-  }
-  return now
+  return { start, beside: Int32Array.from(near), heat, most, places }
 }
 
 // cooled is one round of that. It has a function of its own, and the points with four neighbours, as nearly all have, are
@@ -1172,5 +1190,71 @@ function cooled({ start, near, heat, own, step, now, old, to }) {
     to[o] = step * ((own[o] + x * k) / (1 + h) - old[o]) + old[o]
     to[o + 1] = step * ((own[o + 1] + y * k) / (1 + h) - old[o + 1]) + old[o + 1]
     to[o + 2] = step * ((own[o + 2] + z * k) / (1 + h) - old[o + 2]) + old[o + 2]
+  }
+}
+
+// melted is what the smoothing brush does: as faired, but it goes by the time that the heat takes, and not by one long step. So less
+// is left of what is small, and where the mesh is so fine that the rounds do not suffice, nothing comes out turned round, a pit
+// where a bump was: the smoothing is a little narrower there, and no more.
+function melted(state, list, size, points) {
+  const { start, beside, heat, most, places } = besideOf(state, list, size, points)
+  const out = places.slice(0, list.length * 3)
+  if (!(most > 0)) return out
+  const parts = roundsOf(most, Math.min(ROUNDS, Math.ceil(2 * Math.sqrt(most)) + 3))
+  for (let o = 0; o < out.length; o++) out[o] *= parts[0]
+  const share = heat.map((h) => h / most)
+  let [old, now, to] = [places.slice(), places, places.slice()]
+  for (let round = 1; round < parts.length; round++) {
+    spread({ start, near: beside, share, gain: round === 1 ? 1 : 2, now, old, to, out, part: parts[round] })
+    ;[old, now, to] = [now, to, old]
+  }
+  return out
+}
+
+// roundsOf is how much of each round goes into a surface that has cooled for so long: the numbers of Bessel, by Miller's way from the
+// last one down, so that they fade out toward it. Together they are 1.
+function roundsOf(long, times) {
+  const parts = new Float64Array(times + 2)
+  parts[times] = 1
+  for (let k = times; k > 0; k--) parts[k - 1] = parts[k + 1] + ((2 * k) / long) * parts[k]
+  const all = parts.reduce((sum, n, k) => sum + (k ? n * 2 : n), 0)
+  return parts.subarray(0, times + 1).map((n, k) => (k ? n * 2 : n) / all)
+}
+
+// spread is one round of that: each point goes toward the middle of those beside it, twice as far as it would and back from where it
+// was a round before. Its points with four neighbours are written out as those of cooled.
+function spread({ start, near, share, gain, now, old, to, out, part }) {
+  const back = gain - 1
+  for (let l = 0; l < share.length; l++) {
+    const from = start[l]
+    const end = start[l + 1]
+    let x = 0
+    let y = 0
+    let z = 0
+    if (end - from === 4) {
+      const a = near[from]
+      const b = near[from + 1]
+      const c = near[from + 2]
+      const d = near[from + 3]
+      x = 0 + now[a] + now[b] + now[c] + now[d]
+      y = 0 + now[a + 1] + now[b + 1] + now[c + 1] + now[d + 1]
+      z = 0 + now[a + 2] + now[b + 2] + now[c + 2] + now[d + 2]
+    } else {
+      for (let e = from; e < end; e++) {
+        const o = near[e]
+        x += now[o]
+        y += now[o + 1]
+        z += now[o + 2]
+      }
+    }
+    const s = share[l]
+    const k = end > from ? s / (end - from) : 0
+    const o = l * 3
+    to[o] = gain * (now[o] * (1 - s) + x * k) - back * old[o]
+    to[o + 1] = gain * (now[o + 1] * (1 - s) + y * k) - back * old[o + 1]
+    to[o + 2] = gain * (now[o + 2] * (1 - s) + z * k) - back * old[o + 2]
+    out[o] += part * to[o]
+    out[o + 1] += part * to[o + 1]
+    out[o + 2] += part * to[o + 2]
   }
 }
