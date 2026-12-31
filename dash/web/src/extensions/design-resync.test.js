@@ -124,6 +124,8 @@ describe('a screen that is brought in again', () => {
     await again({ body: BODY.replace('</ul>', `${row('Dee')}${row('Eve', '<i>late</i>')}</ul>`), commit: 'b'.repeat(40) })
     expect(text(FILE)).toContain(of('Dee'))
     expect(text(FILE)).toContain(row('Eve', '<i>late</i>')) // it is built another way
+    await again({ body: BODY.replace('</ul>', `${row('Dee')}${row('Eve', '<i>late</i>')}</ul>`).replace(row('Dee'), '').replace(row('Ann'), row('Dee') + row('Ann')), commit: 'c'.repeat(40) })
+    expect(text(FILE)).toContain(`<ul class="list">${of('Dee')}${of('Ann')}${of('Bob')}`)
   })
 
   it('takes a thing where the app has moved it, unless a person did so already', async () => {

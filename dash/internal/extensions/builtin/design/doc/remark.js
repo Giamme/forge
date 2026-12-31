@@ -226,7 +226,7 @@ export function remark(draft, file, base, changes, decide) {
         if (!near || near.parent !== parent) return null
         return spot.isPart ? place(near)?.node : near
       }
-      if (!spot || (kind === 'moved' && (spot.isPart || copyIn(node) || inside(parent, node)))) continue
+      if (!spot || (kind === 'moved' && (spot.isPart || copyIn(node.parent) || inside(parent, node)))) continue
       const [after, before] = [of(change.after), of(change.before)]
       if (kind === 'moved' && node.parent === parent) {
         // A person has put it there already.
