@@ -20,51 +20,23 @@ const LISTED = 24 // changes of a body that are named
 const TRIED = 80 // changes that are looked through for the one that fails
 
 export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) => ({
-  mesh({ model, object, ops = [], before, drop = [], change: tuned = [], form, places = 'scene', look = true }, call) {
+  mesh({ model, object, look = true, ...asked }, call) {
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
       const [name] = known(doc.scene, [object])
-      const { object: was } = find(doc.scene, name)
-      if (!hasBody(was)) throw new Error(noBody(was, 'mesh'))
-      if (!ops.length && !drop.length && !tuned.length) throw new Error('Say ops, what is to be done to it, change, other fields for a change that is there, or drop, the numbers of changes that go.')
-      const own = form === undefined ? null : cleanName(form)
-      if (own === '') throw new Error('A form has a name of at least one letter.')
-      const old = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
-      for (const n of [...drop, ...tuned.map(({ at }) => at), ...(before === undefined ? [] : [before])]) if (n > old.length) throw new Error(`There is no change ${n}: ${own === null ? name : `the form ${own}`} has ${old.length ? listOf(old) : 'none yet'}.`)
-      const frame = (ops.length || tuned.length) && places === 'scene' ? placeOf(bench, doc, name) : null
-      const said = ops.map((op) => (frame && CHANGES[op?.kind] ? intoBody(CHANGES[op.kind].fields, op, frame) : op))
-      const { list, first } = joined(tuned.reduce((all, one) => tunedIn(all, one, frame), old), said, { before, drop })
-      const has = bench.builder.of(was, doc.scene)
+      const order = orderOf(bench, doc, name, asked)
+      const { own } = order
+      const has = bench.builder.of(order.was, doc.scene)
       const body = has && !has.error && has.mesh.index.length ? bodyIn(has) : null
-      const hides = []
-
-      const done = await bench.change(doc, title(name, ops, drop, own, tuned), async (scene) => {
-        let next = change(scene, name, own === null ? { modifiers: list.length ? list : null } : { forms: { ...was.forms, [own]: { ...was.forms?.[own], modifiers: list } } })
-        // What a body is cut or joined with would stand in the way of what comes of it.
-        for (const op of ops) {
-          const other = op.kind === 'boolean' ? find(next, op.with)?.object : null
-          if (!other || other.hidden) continue
-          next = change(next, other.name, { hidden: true })
-          hides.push(other.name)
-        }
-        await bench.made(next)
-        const { error } = bench.builder.of(find(next, name).object, next)
-        if (error) throw new Error(await whyNot(bench, next, name, own, error, list.length > old.length && first === old.length))
-        return next
-      }, { names: () => [name] }) // prettier-ignore
+      const { done, hides } = await carriedOut(bench, doc, name, order)
       if (!done) return nothing
 
       const { scene } = doc
       const made = bench.builder.of(find(scene, name).object, scene)
       const now = bodyIn(made)
       const at = frameOf(bench.space(doc), name)
-      const head = []
-      const met = metIn(own === null ? now : made.forms[own], list, first, ops.length)
-      if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one, at.size)}`))
-      if (drop.length) head.push(`${drop.length === 1 ? 'Change' : 'Changes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone.`)
-      for (const { at: n, stroke, set } of tuned) if (!drop.includes(n)) head.push(`Change ${n}, ${old[n - 1].kind}${stroke ? `, stroke ${stroke}` : ''}: ${Object.entries(set).map(([key, value]) => (value === null ? `${key} is what it is when left out` : `${key} ${clip(JSON.stringify(value), 80)}`)).join(', ')}.`)
-      if (list.length > ops.length || drop.length) head.push(`It has ${list.length ? listOf(list) : 'no changes any more'}.`)
-      if (hides.length) head.push(`${hides.join(', ')} ${hides.length === 1 ? 'is' : 'are'} hidden now, as ${hides.length === 1 ? 'it' : 'they'} would stand in the way of what came of it: change with hidden false shows ${hides.length === 1 ? 'it' : 'them'}.`)
+      const met = metIn(own === null ? now : made.forms[own], order.list, order.first, order.ops.length)
+      const head = [...doneSay(name, order, met, at.size), ...hidesSay(hides)]
       if (own === null) head.push(...stateSay(now, at, bench.space(doc).where(name).box), ...(met.some((one) => one.fresh) ? newSay(now, at) : []))
       else head.push(formSay(own, made.forms[own], made.mesh, at))
       const shows = look && bench.painter
@@ -79,6 +51,57 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
     })
   },
 })
+
+// orderOf is what a call asks for, with the changes that come of it: list is all of them, for the body `was` or for its form
+// own, first where the new ones, ops, begin in it, and old what was there.
+function orderOf(bench, doc, name, { ops = [], before, drop = [], change: tuned = [], form, places = 'scene' }) {
+  const { object: was } = find(doc.scene, name)
+  if (!hasBody(was)) throw new Error(noBody(was, 'mesh'))
+  if (!ops.length && !drop.length && !tuned.length) throw new Error('Say ops, what is to be done to it, change, other fields for a change that is there, or drop, the numbers of changes that go.')
+  const own = form === undefined ? null : cleanName(form)
+  if (own === '') throw new Error('A form has a name of at least one letter.')
+  const old = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
+  for (const n of [...drop, ...tuned.map(({ at }) => at), ...(before === undefined ? [] : [before])]) if (n > old.length) throw new Error(`There is no change ${n}: ${own === null ? name : `the form ${own}`} has ${old.length ? listOf(old) : 'none yet'}.`)
+  const frame = (ops.length || tuned.length) && places === 'scene' ? placeOf(bench, doc, name) : null
+  const said = ops.map((op) => (frame && CHANGES[op?.kind] ? intoBody(CHANGES[op.kind].fields, op, frame) : op))
+  return { was, own, old, ops, drop, tuned, ...joined(tuned.reduce((all, one) => tunedIn(all, one, frame), old), said, { before, drop }) }
+}
+
+// carriedOut makes the body with its changes, and writes them down where that can be done: { done, hides }, hides being the
+// objects that it is cut or joined with, which would stand in the way of what comes of it.
+async function carriedOut(bench, doc, name, { was, own, old, ops, drop, tuned, list, first }) {
+  const hides = []
+  const done = await bench.change(doc, title(name, ops, drop, own, tuned), async (scene) => {
+    let next = change(scene, name, own === null ? { modifiers: list.length ? list : null } : { forms: { ...was.forms, [own]: { ...was.forms?.[own], modifiers: list } } })
+    for (const op of ops) {
+      const other = op.kind === 'boolean' ? find(next, op.with)?.object : null
+      if (!other || other.hidden) continue
+      next = change(next, other.name, { hidden: true })
+      hides.push(other.name)
+    }
+    await bench.made(next)
+    const { error } = bench.builder.of(find(next, name).object, next)
+    if (error) throw new Error(await whyNot(bench, next, name, own, error, list.length > old.length && first === old.length))
+    return next
+  }, { names: () => [name] }) // prettier-ignore
+  return { done, hides }
+}
+
+// doneSay tells what was done, what each new change met, and which there are now.
+function doneSay(name, { own, old, ops, drop, tuned, list, first }, met, size) {
+  const head = []
+  if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one, size)}`))
+  if (drop.length) head.push(`${drop.length === 1 ? 'Change' : 'Changes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone.`)
+  for (const { at: n, stroke, set } of tuned) if (!drop.includes(n)) head.push(`Change ${n}, ${old[n - 1].kind}${stroke ? `, stroke ${stroke}` : ''}: ${Object.entries(set).map(([key, value]) => (value === null ? `${key} is what it is when left out` : `${key} ${clip(JSON.stringify(value), 80)}`)).join(', ')}.`)
+  if (list.length > ops.length || drop.length) head.push(`It has ${list.length ? listOf(list) : 'no changes any more'}.`)
+  return head
+}
+
+function hidesSay(hides) {
+  if (!hides.length) return []
+  const [are, they, them] = hides.length === 1 ? ['is', 'it', 'it'] : ['are', 'they', 'them']
+  return [`${hides.join(', ')} ${are} hidden now, as ${they} would stand in the way of what came of it: change with hidden false shows ${them}.`]
+}
 
 const title = (name, ops, drop, form, tuned) => {
   const labels = [...new Set(ops.map((op) => CHANGES[op?.kind]?.label).filter(Boolean))]
