@@ -196,7 +196,7 @@ export const WAY_COMMANDS = [
   { id: 'pick-less', ways: ['mesh'], title: 'Leave its rim out', keys: '-', when: some, run: (s) => hand(s).more(-1) },
   { id: 'pick-next', ways: ['mesh'], title: 'Pick the next', keys: 'N', when: mesh, run: pickNext(1) },
   { id: 'pick-before', ways: ['mesh'], title: 'Pick the one before', keys: 'Shift N', when: mesh, run: pickNext(-1) },
-  { id: 'fit-mesh', ways: ['mesh'], title: 'What is picked of it', keys: 'F', when: some, run: (s) => s.ways.fit() },
+  { id: 'fit-mesh', ways: ['mesh'], title: 'Look at what is picked', keys: 'F', when: some, run: (s) => s.ways.fit() },
   { id: 'extrude', ways: ['mesh'], title: 'Extrude', icon: 'op-extrude', keys: 'E', when: isKind('faces', 'edges'), run: amount('extrude') },
   { id: 'inset', ways: ['mesh'], title: 'Inset', icon: 'op-inset', keys: 'I', when: isKind('faces'), run: amount('inset') },
   { id: 'bevel', ways: ['mesh'], title: 'Bevel', icon: 'op-bevel', keys: 'Ctrl B', when: cutting, run: amount('bevel') },

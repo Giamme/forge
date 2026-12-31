@@ -109,9 +109,9 @@ export class AboutLook {
     if (this.of !== of) for (const [title, is] of this.shown) if (!is) this.shown.delete(title)
     this.of = of
     return html`${FIRST.map(line)}
-      <details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
+      ${this.studio.readOnly && !look.layers?.length ? nothing : html`<details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
         ${this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
-        ${look.layers?.length ? LAID.map(line) : nothing}</details>
+        ${look.layers?.length ? LAID.map(line) : nothing}</details>`}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`
   }
