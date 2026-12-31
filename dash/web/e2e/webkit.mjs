@@ -388,11 +388,12 @@ try {
   await webkit.clickApart(...(await pointOn('design', card))) // in a tab of its own
   if (!(await until(() => webkit.script(`return document.activeElement?.title === 'Coffee bar, Design'`)))) fail('a board did not open in a tab of its own')
   await press('[role=tab]', 'Design')
-  await wait(300)
+  // It has them once it is drawn. That takes a busy machine a second, and a key typed before is the tab's.
+  await until(() => webkit.script(`return document.activeElement?.title === 'Design'`))
   await webkit.type('q')
-  const heard = await until(() => inside('design', () => webkit.script('return window.keyWas ?? null')), 2)
-  if (heard === 'q') step('a press on the tab of a page that was behind gives that page the keys')
-  else fail(`a page that was behind heard ${heard ?? 'nothing'} of a key that was typed after a press on its tab`)
+  const heard = () => inside('design', () => webkit.script('return window.keyWas ?? null'))
+  if (await until(async () => (await heard()) === 'q', 2)) step('a press on the tab of a page that was behind gives that page the keys')
+  else fail(`a page that was behind heard ${(await heard()) ?? 'nothing'} of a key that was typed after a press on its tab`)
 
   // --- The hostile extension of the Chrome pass tries its ways out of its frame here too: this engine is another one to hold it
   // there. ---
