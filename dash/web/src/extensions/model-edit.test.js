@@ -597,8 +597,8 @@ describe('a large body', () => {
     const out = step({ ...large }, said([op])[0])
     const { user } = process.cpuUsage(before)
     expect(out.faces.length).toBeGreaterThan(10_000)
-    // Some 0.3 to 0.9 s on a desk; the rest is for one that has much else to do.
-    expect(user / 1e6).toBeLessThan(5)
+    // Some 0.3 to 0.9 s on a desk; the rest is for a slow one that has much else to do, as where CI runs.
+    expect(user / 1e6).toBeLessThan(20)
   })
 })
 

@@ -12,6 +12,9 @@ import { Maker } from '../../../extensions/model/geo/make.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { fakeBridge } from './fake-bridge.js'
 
+// Whole bodies and textures are made in the tests that have this, which takes seconds where the machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 })
+
 let ready
 export function solids() {
   ready ??= Module({ wasmBinary: readFileSync(join(import.meta.dirname, '../../../extensions/model/vendor/manifold.wasm')) }).then((kit) => {

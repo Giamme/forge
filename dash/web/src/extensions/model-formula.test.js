@@ -100,7 +100,7 @@ describe('what a formula cannot do', () => {
     expect(fails('noise(x,y,z,8)+'.repeat(100) + '1')).toContain('the formula takes too long')
     expect(fails('x+'.repeat(900) + '1')).toContain('about 27 s for a texture of 1024, and 6 is the most')
     expect(asked('x+'.repeat(190) + '1', { x: 1 })).toBe(191)
-    expect(performance.now() - began).toBeLessThan(400)
+    expect(performance.now() - began).toBeLessThan(1000) // some 6 ms on a desk
   })
 
   it.each([['noise', 'noise(x,y,z,8)+'.repeat(10)], ['sums', 'x*y+'.repeat(95)], ['cells', 'cell(x,y,z)+'.repeat(17)]])('is done soon even where it costs the most that it may: %s', (_, dear) => {

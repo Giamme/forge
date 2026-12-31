@@ -2,7 +2,7 @@
 // Bones: which of them each point of a body holds on to, where they are found in a body, what they do by themselves, how
 // they walk, and that a file with them comes back as it went out. All of it by numbers.
 import validator from 'gltf-validator'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { ACTS, keysOf } from '../../../extensions/model/anim/acts.js'
 import { copied, delayed, mirrored, posed, repeated, reversed } from '../../../extensions/model/anim/poses.js'
 import { faced, performed } from '../../../extensions/model/anim/ready.js'
@@ -19,9 +19,6 @@ import { fingersIn } from '../../../extensions/model/rig/fit.js'
 import { begun, solidsOf } from '../../../extensions/model/rig/setup.js'
 import { built, sceneOf } from './model-kit.js'
 import { JOINTS, cornersOf, dog, person, rigged } from './model-rig-kit.js'
-
-// Whole bodies are made here, which takes seconds where the machine is slow or busy.
-vi.setConfig({ testTimeout: 60_000 })
 
 const MM = 0.001
 const at = (scene, name, clip = null, time = 0) => new Stand(scene, poseOf(scene, clip, time)).of(name)

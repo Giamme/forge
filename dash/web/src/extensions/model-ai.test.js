@@ -13,9 +13,6 @@ import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { built, project, serve, slow, worker } from './model-kit.js'
 
-// Whole bodies are made here, which takes seconds where the machine is slow or busy.
-vi.setConfig({ testTimeout: 60_000 })
-
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
 const model = (objects, more = {}) => `${JSON.stringify({ forge_model: 1, objects, ...more }, null, 2)}\n`

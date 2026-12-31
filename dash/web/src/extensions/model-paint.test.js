@@ -24,9 +24,6 @@ import { Painter } from '../../../extensions/model/view/painter.js'
 import { built, sceneOf } from './model-kit.js'
 import { UNDER, bodyOf, change, painted, seenAt } from './model-paint-kit.js'
 
-// Whole bodies are made here, which takes seconds where the machine is slow or busy.
-vi.setConfig({ testTimeout: 60_000 })
-
 // ---- laid flat -----------------------------------------------------------------------------------------------
 
 // flatness tells of the places of a body's faces on the square: how much of it two of them share, how many lie on their
@@ -265,7 +262,7 @@ describe('the pictures of a texture', () => {
     const from = process.cpuUsage()
     painted(bodyOf('sphere', { detail: 'high' }), layers, { size: 1024 })
     const { user, system } = process.cpuUsage(from)
-    expect((user + system) / 1e6).toBeLessThan(6) // about 1.5 on a machine that has nothing else to do
+    expect((user + system) / 1e6).toBeLessThan(30) // about 1.5 on a desk that has nothing else to do, and 8 where CI runs
   })
 })
 

@@ -23,9 +23,6 @@ import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
-// Whole bodies are made here, which takes seconds where the machine is slow or busy.
-vi.setConfig({ testTimeout: 60_000 })
-
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
 const volume = (of) => volumeOf(meshOf(of))
