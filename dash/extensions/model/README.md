@@ -10,7 +10,7 @@ bones and have them move, and take them out as a `.glb` that browsers, game engi
 
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
-- **You and your AI work on the same thing.** It has your means, in 37 tools. What it does shows before your eyes, in
+- **You and your AI work on the same thing.** It has your means, in 38 tools. What it does shows before your eyes, in
   its name, as one step that you can take back. It also looks at its work: it takes pictures from any side, and is
   told what hangs in the air.
 - **It is all on your computer.** Model needs no account and no download, and works with the network off.
@@ -61,11 +61,16 @@ brushes and stencils. Drag one onto a body, a layer or between two of them; save
 yours. What can be turned of a smart material is a slider. `Ask for a material…` opens the chat with what you have picked.
 `Export` has textures for Unity, Unreal, Godot, glTF or the web, called and packed as each wants them.
 
-**Take a sculpt into a game.** Sculpt as finely as you like, and mark the body as high-poly: nobody tells you then that it is
-too heavy. `Make the light version…` gives it a twin of a few thousand triangles that looks the same: its bumps, colours and
-hollows are pictures on it. Look at the one, the other, or both, the edges of the light one over the sculpt. Change the
-sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you export has the light one
-alone. A sculpt that can smile has a light version that smiles along. Your AI does all of it with one call, and knows how many triangles a crate, a sword or a hero may have.
+**Take a sculpt into a game.** Sculpt as finely as you like, a body may have a million faces, and mark it as high-poly:
+nobody tells you then that it is too heavy. `Make the light version…` gives it a twin of a few thousand triangles that looks
+the same: its bumps, colours and hollows are pictures on it. Look at the one, the other, or both, the edges of the light one
+over the sculpt. Change the sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you
+export has the light one alone. A sculpt that can smile has a light version that smiles along. Your AI does all of it with
+one call, and knows how many triangles a crate, a sword or a hero may have.
+
+<p align="center">
+  <img src="../../docs/media/ext-model-sculpt.webp" width="880" alt="Model with an old diving helmet open: the hammered brass of its sculpt with green in the hollows, the edges of its light version over it in rings round the windows, and on the right which of the two shows, the triangles of the sculpt and the budget of the light one.">
+</p>
 
 **Draw the edge flow of a light body.** What bends and speaks needs its edges in the right places. Pick the sculpt and press
 `Draw the edge flow…`: a mesh of four-cornered faces lies on it, the same on both sides, and a line over the view says what comes
@@ -229,7 +234,7 @@ below:
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`), the looks of a sculpt on its light version (`onto.js`, `lightened.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
-| `ai/` | The 37 tools, what they say, and the pictures they take |
+| `ai/` | The 38 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `draped.js` for the picture that lies there before it is pressed in, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions, `flow-start.js`, `flowing.js`, `laying.js` and `beneath.js` for a light mesh that is drawn over one, `lying.js` for how that shows on it, and `covering.js` for what is picked of it, told by where it lies), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The six starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
