@@ -141,6 +141,19 @@ describe('Bring in your app', () => {
   })
 })
 
+describe('the focus', () => {
+  it('stays in the dialog when a step has gone that had it, also where the next has no key to press yet', async () => {
+    for (const [path, text] of app.files) project.put(`design/captures/before/${path}`, text)
+    await new FromApp(studio, { go() {} }).open()
+    press('Look at them')
+    await step('pick')
+    expect(document.activeElement).toBe(dialog().querySelector('.screen input'))
+    press('Take others')
+    await step('where')
+    expect(document.activeElement.name).toBe('address')
+  })
+})
+
 describe('what the command answers', () => {
   it('is told apart by what can be done about it', () => {
     const does = (answer) => { const { title, does } = troubleOf(answer, 'http://localhost:3000'); return [title, does] }
