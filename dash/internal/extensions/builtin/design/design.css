@@ -594,8 +594,9 @@ button.ask-mark {
   overflow: hidden;
   padding: 0 5px;
   border-radius: 3px;
-  background: var(--measure);
-  color: #fff;
+  background: var(--fd-field);
+  box-shadow: 0 0 0 1px var(--measure);
+  color: var(--fd-ink);
   font: 600 11px / 17px var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
