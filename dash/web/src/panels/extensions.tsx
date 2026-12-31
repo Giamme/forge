@@ -10,6 +10,7 @@ import { Reading } from '@/components/say'
 import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import type { CommandRequest } from '@/lib/commands'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useTyped } from '@/lib/typed'
@@ -20,11 +21,13 @@ import { FromRepository } from './extension-from'
 import { IndexBrowser } from './extension-index'
 import { UnusedModels } from './extension-models'
 import { ExtensionPlate, StateWord } from './extension-parts'
+import { TurnOff } from './extension-skill'
 import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
 import { Copy, Foot } from './library-parts'
 import { NewExtension } from './new-extension'
 import { change, message } from './use-extension'
+import { useSkillRun } from './use-extension-skill'
 
 const LIST = '#/extensions/manage'
 
@@ -161,11 +164,14 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
   const first = opensOn(e)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
-  const turn = async (to: 'enable' | 'disable') => {
+  const skill = useSkillRun()
+  const scope = e.source === 'project' ? (e.project ?? '') : ''
+  const turn = async (to: 'enable' | 'disable', then?: CommandRequest) => {
     setBusy(true)
     setFailure('')
     try {
-      await change(`/app/extensions/${to}`, { key: e.key, project: e.source === 'project' ? (e.project ?? '') : '' })
+      await change(`/app/extensions/${to}`, { key: e.key, project: scope })
+      if (then) await skill.run(then)
     } catch (error) {
       setFailure(message(error))
     } finally {
@@ -183,17 +189,14 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
             Open
           </Button>
         )}
-        {(e.state === 'on' || e.state === 'off') && (
-          <Button
-            size="sm"
-            variant={e.state === 'on' ? 'ghost' : 'outline'}
-            className={keys}
-            disabled={busy || readOnly}
-            title={off}
-            aria-label={`Turn ${e.state === 'on' ? 'off' : 'on'} ${e.name}`}
-            onClick={() => void turn(e.state === 'on' ? 'disable' : 'enable')}
-          >
-            {e.state === 'on' ? 'Turn off' : 'Turn on'}
+        {e.state === 'on' && (
+          <TurnOff extension={e} scope={scope} size="sm" variant="ghost" className={keys} disabled={busy || readOnly} title={off} aria-label={`Turn off ${e.name}`} onOff={(removal) => void turn('disable', removal)}>
+            Turn off
+          </TurnOff>
+        )}
+        {e.state === 'off' && (
+          <Button size="sm" variant="outline" className={keys} disabled={busy || readOnly} title={off} aria-label={`Turn on ${e.name}`} onClick={() => void turn('enable')}>
+            Turn on
           </Button>
         )}
         {waitsForOk(e) && (
@@ -207,7 +210,7 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
           </Button>
         )}
       </span>
-      <Problem text={failure} />
+      <Problem text={failure || skill.failure} />
     </div>
   )
 }
