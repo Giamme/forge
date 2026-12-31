@@ -5,6 +5,7 @@ import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
 import { choiceFor, groupsOf, turnedInto } from './choosing.js'
+import { Slide } from './pulling.js'
 import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
 
@@ -58,8 +59,10 @@ function soften(s) {
 
 // ---- for a mesh
 
-const mesh = inWay('mesh')
 const hand = (s) => s.ways.hand
+// inMesh is the way itself, and mesh that its points, edges and faces are worked on, and no pen is out (pen.js).
+const inMesh = inWay('mesh')
+const mesh = (s) => inMesh(s) && !hand(s).pen
 const some = (s) => mesh(s) && Boolean(hand(s).of) && hand(s).picked.size > 0
 // whole says that the body itself is worked on, and not a form of it, which only moves its points.
 const whole = (s) => mesh(s) && s.ways.held.form === null
@@ -67,6 +70,11 @@ const cutting = (s) => whole(s) && some(s)
 const isKind = (...kinds) => (s) => cutting(s) && kinds.includes(own(s).kind)
 const amount = (what) => (s, waits) => hand(s).begin(what, { waits: Boolean(waits) })
 // does is a change of what is picked that needs no more to be said.
+// as picks of another kind: whoever asks for it with a pen in the hand lays that down.
+const as = (kind) => (s) => {
+  if (hand(s).pen) s.ways.change({ part: 'edit' })
+  hand(s).as(kind)
+}
 const does = (title, kind, fields = () => ({}), after = 'new') => (s) => hand(s).apply(`${title} ${hand(s).called} of ${s.ways.held.name}`, { kind, select: hand(s).choice(), ...fields(s) }, { after })
 // here is where a menu opens that a key asks for: at the pointer, or over the middle of the view.
 const here = (s) => {
@@ -154,6 +162,33 @@ async function naming(s) {
   await hand(s).apply(`Name ${hand(s).called}: ${name}`, { kind: kind === 'faces' ? 'tag' : 'mark', select: hand(s).choice(), name }, { after: 'same' })
 }
 
+// ---- for a light mesh over a sculpt
+
+const overSculpt = (s) => inMesh(s) && Boolean(hand(s).sculpt)
+const holds = (part, key, tool) => ({
+  check: (s) => hand(s).part === part && own(s)[key] === tool,
+  when: (s) => overSculpt(s) && (part !== 'flow' || hand(s).flows),
+  run: (s) => (hand(s).pen?.open && hand(s).pen.stop(), s.ways.change({ part, [key]: tool })),
+})
+const lined = (s) => inMesh(s) && Boolean(hand(s).pen?.chosen)
+
+// even evens points out: what is picked, or all of the mesh. Pressed again it goes on. On a sculpt they stay on that, elsewhere
+// in the surface that they make.
+function even(s) {
+  const { ways } = s
+  const own_ = hand(s)
+  const title = `Even out ${own_.picked.size ? own_.called : 'the points'} of ${ways.held.name}`
+  const picked = own_.picked.size ? own_.both() : { all: true }
+  return own_.apply(title, { kind: 'relax', select: picked, ...(own_.stays ? { on: own_.sculpt } : { keep: true }) }, { after: 'same' })
+}
+
+function bothToo(s) {
+  const own_ = hand(s)
+  const on = own_.axes.length > 0
+  if (own_.part === 'flow' && own_.pen.change) return own_.pen.write(on ? `Each side of ${s.ways.held.name} by itself` : `Both sides of ${s.ways.held.name} alike`, { mirror: on ? null : ['x'] })
+  return s.ways.change({ both: !on })
+}
+
 const pickNext = (by) => (s) => {
   const { of, kind, picked } = hand(s)
   const count = { faces: of.faces.length, edges: netOf(of).edges.length, points: of.points.length / 3 }[kind]
@@ -182,9 +217,23 @@ export const WAY_COMMANDS = [
   { id: 'mask-invert', ways: ['sculpt'], title: 'Turn the mask round', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
   { id: 'mask-soften', ways: ['sculpt'], title: 'Soften the mask', icon: 'droplet', when: isMasked, run: soften },
   { id: 'mask-clear', ways: ['sculpt'], title: 'Take the mask away', icon: 'eraser', keys: 'Alt M', when: isMasked, run: clear },
-  { id: 'points', ways: ['mesh'], title: 'Points', icon: 'op-points', keys: 'Alt 1', check: (s) => own(s).kind === 'points', when: mesh, run: (s) => hand(s).as('points') },
-  { id: 'edges', ways: ['mesh'], title: 'Edges', icon: 'op-edges', keys: 'Alt 2', check: (s) => own(s).kind === 'edges', when: mesh, run: (s) => hand(s).as('edges') },
-  { id: 'faces', ways: ['mesh'], title: 'Faces', icon: 'op-faces', keys: 'Alt 3', check: (s) => own(s).kind === 'faces', when: mesh, run: (s) => hand(s).as('faces') },
+  { id: 'flow-line', ways: ['mesh'], title: 'Draw a line that edges follow', icon: 'flow-line', keys: 'D', ...holds('flow', 'pen', 'line') },
+  { id: 'flow-ring', ways: ['mesh'], title: 'Ring round a limb', icon: 'flow-ring', keys: 'O', ...holds('flow', 'pen', 'ring') },
+  { id: 'flow-round', ways: ['mesh'], title: 'Rings about an eye or a mouth', icon: 'flow-round', keys: 'Shift O', ...holds('flow', 'pen', 'round') },
+  { id: 'flow-dense', ways: ['mesh'], title: 'Smaller faces in a place', icon: 'flow-dense', keys: 'J', ...holds('flow', 'pen', 'dense') },
+  { id: 'flow-pick', ways: ['mesh'], title: 'Pick a line', icon: 'mouse-pointer', keys: 'Shift D', ...holds('flow', 'pen', 'pick') },
+  { id: 'lay-quad', ways: ['mesh'], title: 'Lay a face by four corners, or pull an edge out', icon: 'lay-quad', keys: 'Q', ...holds('lay', 'lays', 'quad') },
+  { id: 'lay-strip', ways: ['mesh'], title: 'Lay a row of faces', icon: 'lay-strip', keys: 'T', ...holds('lay', 'lays', 'strip') },
+  { id: 'lay-ring', ways: ['mesh'], title: 'Lay a band round a limb', icon: 'lay-ring', keys: 'U', ...holds('lay', 'lays', 'ring') },
+  { id: 'lay-round', ways: ['mesh'], title: 'Lay a band about an eye or a mouth', icon: 'lay-round', keys: 'Shift U', ...holds('lay', 'lays', 'round') },
+  { id: 'lay-patch', ways: ['mesh'], title: 'Fill a field between four corners', icon: 'lay-patch', keys: 'Shift Q', ...holds('lay', 'lays', 'patch') },
+  { id: 'corner-back', ways: ['mesh'], title: 'Take the last corner back', keys: 'Backspace', when: (s) => inMesh(s) && Boolean(hand(s).pen?.corners?.length), run: (s) => hand(s).pen.back() },
+  { id: 'both-sides', ways: ['mesh'], title: 'The same on the other side', icon: 'mirrored', keys: 'Alt X', check: (s) => hand(s).axes.length > 0, when: overSculpt, run: bothToo },
+  { id: 'stays', ways: ['mesh'], title: 'Points stay on the sculpt', icon: 'magnet', keys: 'Shift M', check: (s) => own(s).stays, when: (s) => overSculpt(s) && mesh(s), run: (s) => s.ways.change({ stays: !own(s).stays }) },
+  { id: 'odd', ways: ['mesh'], title: 'Mark points without four edges', icon: 'op-odd', keys: 'Alt O', check: (s) => own(s).odd, when: inMesh, run: (s) => (s.ways.change({ odd: !own(s).odd }), hand(s).again()) },
+  { id: 'points', ways: ['mesh'], title: 'Points', icon: 'op-points', keys: 'Alt 1', check: (s) => mesh(s) && own(s).kind === 'points', when: inMesh, run: as('points') },
+  { id: 'edges', ways: ['mesh'], title: 'Edges', icon: 'op-edges', keys: 'Alt 2', check: (s) => mesh(s) && own(s).kind === 'edges', when: inMesh, run: as('edges') },
+  { id: 'faces', ways: ['mesh'], title: 'Faces', icon: 'op-faces', keys: 'Alt 3', check: (s) => mesh(s) && own(s).kind === 'faces', when: inMesh, run: as('faces') },
   { id: 'pick-box', ways: ['mesh'], title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', check: (s) => hand(s).boxing, when: mesh, run: (s) => ((hand(s).boxing = !hand(s).boxing), s.draw('panes')) },
   { id: 'pick-all', ways: ['mesh'], title: 'Pick all of it', keys: 'Ctrl A', when: mesh, run: (s) => hand(s).all() },
   { id: 'pick-none', ways: ['mesh'], title: 'Pick nothing', keys: 'Alt A', when: some, run: (s) => hand(s).pick([]) },
@@ -199,12 +248,14 @@ export const WAY_COMMANDS = [
   { id: 'bevel', ways: ['mesh'], title: 'Bevel', icon: 'op-bevel', keys: 'Ctrl B', when: cutting, run: amount('bevel') },
   { id: 'loopcut', ways: ['mesh'], title: 'Loop cut', icon: 'op-loopcut', keys: 'Ctrl R', check: (s) => hand(s).tool === 'loopcut', when: whole, run: (s) => hand(s).use('loopcut') },
   { id: 'knife', ways: ['mesh'], title: 'Knife: two places', icon: 'slice', keys: 'K', check: (s) => hand(s).tool === 'knife', when: whole, run: (s) => hand(s).use('knife') },
+  { id: 'slide', ways: ['mesh'], title: 'Slide along its edges', icon: 'op-slide', keys: 'Shift G', when: cutting, run: (s) => hand(s).follows((at) => new Slide(s.stage, s, at)) },
+  { id: 'relax', ways: ['mesh'], title: 'Even the points out', icon: 'op-relax', keys: 'Shift E', when: whole, run: even },
   { id: 'bridge', ways: ['mesh'], title: 'Bridge two ends', icon: 'op-bridge', keys: 'Shift B', when: isKind('faces', 'edges'), run: bridge },
   { id: 'fill', ways: ['mesh'], title: 'Fill a hole', icon: 'op-fill', keys: 'Shift F', when: whole, run: (s) => (some(s) && own(s).kind === 'edges' ? does('Fill', 'fill')(s) : hand(s).apply(`Fill the holes of ${s.ways.held.name}`, { kind: 'fill' }, { after: 'new' })) },
   { id: 'merge', ways: ['mesh'], title: 'Merge points', icon: 'merge', keys: 'M', menu: true, when: cutting, run: merging },
   { id: 'divide', ways: ['mesh'], title: 'Divide', icon: 'grid-2x2', when: isKind('faces'), run: does('Divide', 'divide') },
   { id: 'split', ways: ['mesh'], title: 'Split off', icon: 'split', keys: 'Y', when: isKind('faces'), run: does('Split', 'split') },
-  { id: 'remove', ways: ['mesh'], title: 'Delete or dissolve', icon: 'trash', keys: 'X', also: 'Delete', menu: true, danger: true, when: cutting, run: removing },
+  { id: 'remove', ways: ['mesh'], title: 'Delete or dissolve', icon: 'trash', keys: 'X', also: 'Delete', menu: true, danger: true, when: (s) => cutting(s) || lined(s), run: (s, anchor) => (lined(s) ? hand(s).pen.drop() : removing(s, anchor)) },
   { id: 'flip', ways: ['mesh'], title: 'Turn faces over', icon: 'flip-vertical', keys: 'Alt N', when: isKind('faces'), run: does('Turn over', 'flip', () => ({}), 'same') },
   { id: 'thicken', ways: ['mesh'], title: 'Give it a thickness', icon: 'op-solidify', when: whole, run: amount('solidify') },
   { id: 'mirror-mesh', ways: ['mesh'], title: 'Make its left the mirror of its right', icon: 'mirrored', when: whole, run: (s) => hand(s).apply(`Mirror ${s.ways.held.name}`, { kind: 'mirror' }, { after: 'none' }) },
@@ -241,7 +292,7 @@ export const GOES = Object.entries(WAYS).filter(([way]) => way !== 'objects').ma
   keys,
   goes: true,
   check: (s) => s.ways?.way === way,
-  when: (s) => !!s.ways && !!s.doc && !s.ways.why(),
+  when: (s) => !!s.ways && !!s.doc && !s.ways.why(undefined, way),
   run: go(way),
 }))
 

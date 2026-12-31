@@ -7,7 +7,10 @@ import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
 import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
+import { setFaces, madeOf } from './about-flow.js'
+import { FACES } from './flowing.js'
 import { signFor } from './menu.js'
+import { PARTS } from './meshing.js'
 import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
 import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { nameOfStencil, nameOfTip, tipOf } from './tips.js'
@@ -16,7 +19,7 @@ import { WAYS } from './ways.js'
 
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
 // What is done to a mesh most, and the rest of it: a narrow strip has that behind one key.
-const FIRST = ['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill']
+const FIRST = ['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'slide', 'relax', 'bridge', 'fill']
 const RARE = ['merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name']
 const WIDE = [4, 400] // px that a brush reaches, from its middle
 
@@ -117,7 +120,55 @@ export class Tray {
 
   // ---- mesh
 
+  // light is the strip for a light body over its sculpt: what one does to it, and the tools of that.
+  light() {
+    const { act, set } = this
+    const { hand } = this.ways
+    const { part, pen } = hand
+    const options = Object.entries(PARTS).map(([value, { title, about }]) => ({ value, title, tip: about }))
+    const parts = html`<fd-segmented class="parts" label="What you do to the light mesh" .options=${options} .value=${live(part)} @change=${({ detail }) => set({ part: detail.value })}></fd-segmented>`
+    if (part === 'edit') return html`${parts}${this.points()}`
+    const tools = { flow: ['flow-line', 'flow-ring', 'flow-round', 'flow-dense', 'flow-pick'], lay: ['lay-quad', 'lay-strip', 'lay-ring', 'lay-round', 'lay-patch'] }
+    return html`${parts}<div class="fd-tools brushes" role="group" aria-label=${PARTS[part].about}>${tools[part].map((id) => act(id))}</div>
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${part === 'flow' ? this.flowing(pen) : this.laying(pen)}${act('both-sides')}${act('odd')}${this.status(hand)}</div>`
+  }
+
+  // flowing are the numbers of the lines: how many faces, and what the line that is picked, or the next one, says besides.
+  flowing(pen) {
+    const { own, set, studio } = this
+    const { one, change, chosen } = pen
+    const rings = one?.round ? (one.rings ?? 2) : own.pen === 'round' ? own.rings : null
+    const times = chosen?.list === 'dense' ? (one?.times ?? 2) : own.pen === 'dense' ? own.times : null
+    const says = (field, isIt) => (n) => n && (set({ [field]: n }), isIt && studio.attempt(() => pen.sets({ [field]: n })))
+    return html`${number({ label: 'Faces', tip: 'About how many faces the light mesh has', value: change?.faces ?? (change?.edge ? null : FACES), min: 8, max: 62_500, step: 100, digits: 0, placeholder: 'by the edge', disabled: !this.ways.hand.flows, set: (n, now) => n && !now && studio.attempt(() => setFaces(this.ways.hand, n)) })}
+      ${rings === null ? nothing : number({ label: 'Rings', tip: 'How many rings lie about the place', value: rings, min: 1, max: 12, digits: 0, set: (n, now) => !now && says('rings', Boolean(one?.round))(n) })}
+      ${times === null ? nothing : number({ label: 'Smaller', tip: 'How many times as small faces are there', unit: '×', value: times, min: 1, max: 6, step: 0.5, digits: 1, set: (n, now) => !now && says('times', chosen?.list === 'dense')(n) })}
+      ${one?.path ? html`<button type="button" class="fd-key" data-size="small" aria-pressed=${Boolean(one.closed)} data-tip="It goes on from its end to its beginning" @click=${() => studio.attempt(() => pen.sets({ closed: one.closed ? null : true }))}><fd-icon name="refresh-cw" size="13"></fd-icon>Closed</button>` : nothing}
+      ${chosen ? html`<button type="button" class="fd-tool" aria-label="Take it away" data-tip="Take it away" data-keys="Delete" @click=${() => studio.attempt(() => pen.drop())}><fd-icon name="trash" size="16"></fd-icon></button>` : nothing}`
+  }
+
+  // laying are those of what is laid: how wide a strip is, and how many faces a field has.
+  laying(pen) {
+    const { own, set } = this
+    const { ground } = this.ways.hand.beneath
+    const many = (field, label, tip) => number({ label, tip, value: own[field], min: 1, max: 500, digits: 0, clearable: true, placeholder: 'by itself', set: (n) => set({ [field]: n || null }) })
+    if (own.lays === 'patch') return html`${many('along', 'Along', 'How many faces lie along its first side')}${many('across', 'Across', 'How many lie along its second side')}`
+    if (own.lays === 'quad') return nothing
+    return number({ label: 'Wide', tip: 'How wide a row of faces is', unit: 'm', value: own.width, clearable: true, placeholder: ground ? `${pen.wide}` : 'as the mesh', min: 0.00001, step: 0.001, digits: 5, set: (n) => set({ width: n || null }) })
+  }
+
+  // status says that the mesh is just being made, or how many faces it has.
+  status(hand) {
+    const { waits } = madeOf(hand)
+    const many = hand.of?.faces.length ?? 0
+    return html`<output class="many" ?data-waits=${waits} aria-live="polite">${waits ? 'Making the mesh…' : hand.beneath.ground ? `${many.toLocaleString('en')} face${many === 1 ? '' : 's'}` : 'Getting the sculpt ready…'}</output>`
+  }
+
   mesh() {
+    return this.ways.hand.sculpt ? this.light() : this.points()
+  }
+
+  points() {
     const { own, act } = this
     const { hand } = this.ways
     const { size } = hand.picked
@@ -127,6 +178,7 @@ export class Tray {
       <div class="fd-tools amounts" role="group" aria-label="How it works">
         ${hand.tool === 'loopcut' ? number({ label: 'Cuts', tip: 'How many cuts beside one another', value: cuts, min: 1, max: 64, digits: 0, set: (n) => n && this.set({ cuts: Math.round(n) }) }) : number({ label: 'Soft', tip: 'How far round it things go along when it is moved', unit: 'm', value: own.soft, clearable: true, placeholder: 'none', digits: 4, min: 0, step: 0.01, set: (n) => this.set({ soft: n || null }) })}
         <output class="many">${hand.tool === 'loopcut' ? 'Press an edge' : hand.tool === 'knife' ? 'Press two places' : size ? hand.called : 'Nothing picked'}</output>
+        ${hand.sculpt ? html`${act('stays')}${act('both-sides')}${act('odd')}${madeOf(hand).waits ? this.status(hand) : nothing}` : nothing}
       </div>`
   }
 
@@ -304,6 +356,8 @@ export class Tray {
         <button type="button" class="fd-tool" aria-label="Close" @click=${() => ((hand.coarse = null), studio.draw('panes'))}><fd-icon name="x" size="14"></fd-icon></button></p>`
     }
     if (ways.told) return html`<p class="strip-says" role="status"><span>${ways.told}</span></p>`
+    // Over a sculpt a line says what comes next, for whoever does it for the first time.
+    if (hand?.sculpt) return html`<p class="strip-says quiet-says"><fd-icon name="lightbulb" size="14"></fd-icon><span>${hand.hint}</span></p>`
     return nothing
   }
 }

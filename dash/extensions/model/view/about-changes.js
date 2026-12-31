@@ -47,8 +47,9 @@ export class AboutChanges {
     const { studio } = this
     const { label, fields, about } = CHANGES[one.kind]
     const key = `${of}\n${i}`
-    // The last one is open: it is what somebody has just done, and wants to correct.
-    const open = this.open.get(key) ?? (i === list.length - 1 && list.length < 40)
+    // The last one is open: it is what somebody has just done, and wants to correct. Whoever works over a sculpt has its lines above.
+    const isAbove = Boolean(studio.ways?.hand?.sculpt) && ['flow', 'lay'].includes(one.kind)
+    const open = this.open.get(key) ?? (i === list.length - 1 && list.length < 40 && !isAbove)
     const turn = () => {
       this.open.set(key, !open)
       studio.draw('panes')

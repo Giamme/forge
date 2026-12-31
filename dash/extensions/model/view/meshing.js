@@ -9,12 +9,25 @@ import { CHANGES } from '../geo/change.js'
 import { netOf, ringOf } from '../geo/net.js'
 import { add, aimed, cross, dot, moved, mul, normalMatrix, rounded, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
+import { Beneath, sculptOf } from './beneath.js'
 import { choiceFor, goesOn, hanging, idsOf, looped, middleOf, others, pointsIn, shrunk, spread, turnedInto } from './choosing.js'
+import { Flowing, canFlow, flowOf } from './flowing.js'
 import { onPlane } from './gesture.js'
+import { Laying } from './laying.js'
 import { Amount, Shift } from './pulling.js'
 import { freed, linesOf, litOf } from './shown.js'
+import { asSide, bothSides } from './staying.js'
+import { axesOf } from './tracing.js'
 
-export const USUAL = { kind: 'faces', soft: null, steps: 1, cuts: 1 }
+// Of a light body over a sculpt: part is what one does to it, a key of PARTS, or null for what suits it; pen and lays are the
+// tools of the first two; both says whether the same is done on the other side, or null for what suits; stays whether points
+// stay on the sculpt when they are moved; odd has points marked that have not four edges.
+export const USUAL = { kind: 'faces', soft: null, steps: 1, cuts: 1, part: null, pen: 'line', rings: 2, times: 2, lays: 'quad', width: null, along: null, across: null, both: null, stays: true, odd: false }
+export const PARTS = {
+  flow: { title: 'Edge flow', about: 'Draw lines on the sculpt that the edges are to follow' },
+  lay: { title: 'Lay faces', about: 'Lay faces on the sculpt by hand' },
+  edit: { title: 'Points', about: 'Move its points, and all else that goes with a mesh' },
+}
 export const KINDS = { points: 'point', edges: 'edge', faces: 'face' }
 
 const SLACK = 4 // px a press may wander and still be a click
@@ -22,7 +35,14 @@ const NEAR = 14 // px that a point or an edge is taken from
 const FINE = 40_000 // edges that are drawn all at once
 const DOTS = 8_000 // points
 const LOOKED = 4_000 // that a box looks at one by one, whether something stands before them
-const INKS = { edge: '#10161c', picked: '#ff9d2e', pointed: '#ffd9a0', cut: '#ffc14d' }
+const INKS = { edge: '#10161c', picked: '#ff9d2e', pointed: '#ffd9a0', cut: '#ffc14d', under: '#ffffff' }
+export const ODD = { fewer: '#1673e6', more: '#d0279b' } // points with fewer edges than four, and with more
+
+// oddIn are the points of a mesh that have not four edges, as measure.js counts them: [[point, edges]].
+export function oddIn(of) {
+  const net = netOf(of)
+  return Array.from({ length: of.points.length / 3 }, (_, i) => [i, net.at(i)]).filter(([, own]) => own.length && (own.some((e) => net.edges[e].faces.length === 1) ? own.length > 3 : own.length !== 4)).map(([i, own]) => [i, own.length])
+}
 
 export class Meshing {
   constructor(ways) {
@@ -40,6 +60,58 @@ export class Meshing {
     this.group = new Group()
     this.group.matrixAutoUpdate = false
     this.stage.world.three.add(this.group)
+    this.beneath = new Beneath(this.studio, this.held) // the sculpt that it lies over, if there is one
+    this.pen = null // the hand that stands in for this one: on the lines (flowing.js) or for faces that are laid (laying.js)
+    this.changed()
+  }
+
+  // sculpt is the name of that sculpt, or null. A form of a body only moves the points that it has.
+  get sculpt() {
+    const { scene } = this.studio.doc
+    if (this.looked?.scene !== scene) this.looked = { scene, name: this.held.form === null ? sculptOf(scene, this.held.object) : null }
+    return this.looked.name
+  }
+
+  // part is what one does to a light body now: a key of PARTS.
+  get part() {
+    if (!this.sculpt) return 'edit'
+    const { object } = this.held
+    return this.own.part ?? (flowOf(object) ? 'flow' : !object.modifiers?.length || object.modifiers.some(({ kind }) => kind === 'lay') ? 'lay' : 'edit')
+  }
+
+  // changed is told that the tools are set in another way: another one is in the hand then.
+  changed() {
+    const { part } = this
+    this.was = part
+    const next = { flow: Flowing, lay: Laying }[part] ?? null
+    if (next && !(this.pen instanceof next)) this.takes(new next(this))
+    else if (!next && this.pen) this.takes(null)
+    else this.pen?.again()
+  }
+
+  takes(pen) {
+    this.pen?.leave()
+    this.pen = pen
+    Object.assign(this, { picked: new Set(), hints: [], at: null, tool: null, line: null, boxing: false, pressed: null, stale: true })
+    this.stage.wake()
+  }
+
+  // axes are the numbers of those across whose middle a hand does the same on the other side: as its lines have it, or where
+  // the sculpt is about the same on both sides.
+  get axes() {
+    const { both } = this.own
+    if (!this.sculpt) return []
+    const flow = flowOf(this.held.object)
+    const said = axesOf(flow?.mirror)
+    if (this.part === 'flow' && flow) return said
+    if (both === false) return []
+    if (said.length || both) return said.length ? said : [0]
+    return !flow && this.beneath.ground && this.beneath.isEven(0) ? [0] : []
+  }
+
+  // stays says whether what is moved stays on the sculpt.
+  get stays() {
+    return Boolean(this.sculpt) && this.own.stays && this.beneath.ready()
   }
 
   get stage() {
@@ -69,9 +141,29 @@ export class Meshing {
     return `${size.toLocaleString('en')} ${KINDS[this.kind]}${size === 1 ? '' : 's'}`
   }
 
+  // hint says what one does next, to a light mesh over its sculpt.
+  get hint() {
+    const { picked, sculpt, stays } = this
+    if (!this.beneath.ground) return this.beneath.wrong ? `${sculpt} has no surface to work on: ${this.beneath.wrong}` : `${sculpt} is just being got ready to work on: one moment.`
+    if (this.pen) return this.pen.hint
+    if (!this.copy) return 'Only the sculpt shows now. Choose Light or Both to work on the points of the light mesh.'
+    if (!picked.size) return `Press a point, an edge or a face to pick it, then drag it${stays ? ': it stays on the sculpt' : ''}. With Alt a whole loop is picked.`
+    return `Drag what is picked${stays ? ' over the sculpt' : ''}. Shift G slides it along its edges, Shift E evens it out, X deletes it.`
+  }
+
   // stroke says that something is under way which nothing may come between.
   get stroke() {
-    return this.pressed
+    return this.pressed || this.pen?.drag
+  }
+
+  // open says that something is begun or picked that Escape lets go of first.
+  get open() {
+    return this.tool || this.pen?.open
+  }
+
+  // near is how deep in the sculpt its mesh is still seen, where both show in one place.
+  get near() {
+    return this.stage.world.over.get(this.held.name) ?? 0
   }
 
   // ---- the body
@@ -91,13 +183,42 @@ export class Meshing {
     } else if (this.after !== 'same' && !alike) Object.assign(this, { picked: new Set(), hints: [] })
     this.after = 'none'
     this.at = null
+    this.ahead = null
+    this.marked = null
     this.stale = true
+    this.pen?.renewed()
     this.studio.draw('panes')
+  }
+
+  // goesAhead is told what comes of a change that is written down already: it is worked on while that is made.
+  goesAhead(body) {
+    Object.assign(this, { of: body, ahead: this.studio.doc.scene, stale: true })
+  }
+
+  // marks shows a place of the sculpt until the mesh is another.
+  marks(at) {
+    this.marked = at
+    this.again()
+  }
+
+  // settled goes back to what is there, where the change was taken back before it was made.
+  settled() {
+    const { held } = this
+    if (!this.ahead || !held.body || this.studio.doc.scene === this.ahead || held.now().key !== this.key) return
+    Object.assign(this, { of: held.body, ahead: null, stale: true })
+    this.pen?.renewed()
   }
 
   work() {
     this.renew()
+    this.settled()
     this.tries()
+    if (this.part !== this.was) this.changed()
+    if (this.sculpt) {
+      this.beneath.ready()
+      this.pen?.work()
+    }
+    if (this.seen !== this.near) Object.assign(this, { seen: this.near, stale: true })
     if (this.stale) this.paint()
     this.group.visible = Boolean(this.of) && !this.studio.doc.over
     const { copy } = this
@@ -109,7 +230,7 @@ export class Meshing {
   paint() {
     this.stale = false
     for (const one of this.group.children.slice()) freed(one)
-    const { of, kind, picked, held } = this
+    const { of, kind, picked, held, near } = this
     if (!of) return
     const points = held.live ? held.state.points : of.points
     const net = netOf(of)
@@ -120,16 +241,24 @@ export class Meshing {
     if (net.edges.length <= FINE && !moving) {
       const [closed, open] = [[], []]
       net.edges.forEach(({ faces }, e) => (faces.length === 1 ? open : closed).push(e))
-      groups.push({ list: lines(closed), colour: INKS.edge, alpha: 0.82, wide: 1.25 }, { list: lines(open), colour: '#e0162b', wide: 2.5 })
+      // On a sculpt a pale line under each keeps it clear on what is dark.
+      if (near) groups.push({ list: lines(closed), colour: INKS.under, alpha: 0.34, wide: 3 })
+      groups.push({ list: lines(closed), colour: INKS.edge, alpha: 0.82, wide: 1.25 }, { list: lines(open), colour: '#e0162b', wide: near ? 3.5 : 2.5 })
     }
     if (kind === 'edges') groups.push({ list: lines([...picked]), colour: INKS.picked, wide: 3.5 })
     if (kind === 'faces' && picked.size < FINE) groups.push({ list: lines([...turnedInto(of, 'faces', 'edges', picked)]), colour: INKS.picked, wide: 2 })
-    if (groups.some(({ list }) => list.length)) this.group.add(linesOf(groups, { fades: true }))
-    if (kind === 'points') {
+    if (groups.some(({ list }) => list.length)) this.group.add(linesOf(groups, { fades: true, near }))
+    if (this.own.odd && !moving) {
+      const marks = oddIn(of)
+      const dots = (test, colour) => ({ list: Float32Array.from(marks.filter(([, many]) => test(many)).flatMap(([i]) => [...place(i), ...place(i)])), colour, wide: 11 })
+      if (marks.length) this.group.add(linesOf([{ ...dots(() => true, INKS.under), wide: 14 }, dots((many) => many < 4, ODD.fewer), dots((many) => many > 4, ODD.more)], { near: near * 1.5 }))
+    }
+    if (this.marked) this.group.add(linesOf([14, 9].map((wide, k) => ({ list: Float32Array.from([...this.marked, ...this.marked]), colour: k ? INKS.picked : INKS.under, wide })), { near: near * 3 }))
+    if (kind === 'points' && !this.pen) {
       const all = of.points.length / 3
       const dots = (list, colour, wide) => ({ list: Float32Array.from(list.flatMap((i) => [...place(i), ...place(i)])), colour, wide })
       const own = [...(all <= DOTS && !moving ? [dots(Array.from({ length: all }, (_, i) => i).filter((i) => !picked.has(i)), INKS.edge, 5)] : []), dots([...picked], INKS.picked, 8)]
-      if (own.some(({ list }) => list.length)) this.group.add(linesOf(own))
+      if (own.some(({ list }) => list.length)) this.group.add(linesOf(own, { near: near * 1.2 }))
     }
     if (kind === 'faces' && picked.size) this.group.add(this.lit(picked, INKS.picked, 0.42, place))
     this.point_()
@@ -137,7 +266,7 @@ export class Meshing {
 
   // point_ draws what the pointer is on, over all else.
   point_() {
-    const { of, at, group, tool } = this
+    const { of, at, group, tool, near } = this
     if (this.shown) freed(this.shown)
     this.shown = null
     if (!of) return
@@ -145,12 +274,12 @@ export class Meshing {
     const place = (i) => [of.points[i * 3], of.points[i * 3 + 1], of.points[i * 3 + 2]]
     if (tool === 'loopcut') {
       const list = at ? this.cut(at) : []
-      if (list.length) this.shown = linesOf([{ list: Float32Array.from(list.flat(2)), colour: INKS.cut, wide: 3 }])
+      if (list.length) this.shown = linesOf([{ list: Float32Array.from(list.flat(2)), colour: INKS.cut, wide: 3 }], { near: near * 1.2 })
     } else if (at && !tool && !this.pressed && !this.held.live) {
       if (at.kind === 'faces') this.shown = this.lit([at.id], INKS.pointed, 0.4, place)
       else {
         const { a, b } = at.kind === 'edges' ? net.edges[at.id] : { a: at.id, b: at.id }
-        this.shown = linesOf([{ list: Float32Array.from([...place(a), ...place(b)]), colour: INKS.pointed, wide: at.kind === 'edges' ? 4 : 10 }])
+        this.shown = linesOf([{ list: Float32Array.from([...place(a), ...place(b)]), colour: INKS.pointed, wide: at.kind === 'edges' ? 4 : 10 }], { near: near * 1.2 })
       }
     }
     if (!this.shown) return
@@ -161,10 +290,12 @@ export class Meshing {
   lit(ids, colour, strong, place) {
     const places = []
     for (const f of ids) for (const i of triangles(this.held.live ? this.held.state.points : this.of.points, this.of.faces[f])) places.push(...place(this.of.faces[f][i]))
-    return litOf(places, new Array(places.length / 3).fill(strong), colour)
+    return litOf(places, new Array(places.length / 3).fill(strong), colour, this.near)
   }
 
   leave() {
+    this.pen?.leave()
+    this.beneath.gone = true
     const { of, kind, picked, held } = this
     this.stage.hands.box = null
     // Who goes on to paint may fill what they had picked.
@@ -215,6 +346,36 @@ export class Meshing {
     this.pick((by > 0 ? spread : shrunk)(this.of, this.kind, this.picked))
   }
 
+  // whom are the choices that a change of what is picked is about: on its side of the middle, and what is the same on the other
+  // one: [{ select, side }] (staying.js).
+  whom({ soft = null } = {}) {
+    const { of, kind, picked, hints, axes } = this
+    if (!picked.size) this.choice()
+    const parts = axes.length ? bothSides(of, kind, picked, axes[0]) : [{ ids: picked, side: 1 }]
+    return parts.map(({ ids, side }) => ({ side, select: { ...choiceFor(of, kind, ids, ids === picked ? hints : []), ...(soft ? { soft } : {}) } }))
+  }
+
+  // saying is such a change as it is written down, one for each of those: it stays on the sculpt where that is wanted.
+  saying({ kind, ...said }, whom = this.whom()) {
+    const on = this.stays ? { on: this.sculpt } : {}
+    return whom.flatMap(({ select, side }) => {
+      const own = asSide(said, side, this.axes[0])
+      return own ? [{ kind, select, ...own, ...on }] : []
+    })
+  }
+
+  // both is the choice of what is picked together with what is the same on the other side.
+  both() {
+    const { of, kind, picked, axes, hints } = this
+    const all = axes.length ? new Set(bothSides(of, kind, picked, axes[0]).flatMap(({ ids }) => [...ids])) : picked
+    return choiceFor(of, kind, all, all.size === picked.size ? hints : [])
+  }
+
+  // flows says whether the mesh can follow lines at all.
+  get flows() {
+    return canFlow(this.held.object)
+  }
+
   // choice is what is picked as a change says it. soft has what lies round it go along.
   choice({ soft = null } = {}) {
     const { of, kind, picked } = this
@@ -226,7 +387,7 @@ export class Meshing {
   // handles is where those of what is picked stand and how they lie, in the scene: { pivot, sides, looks }, or null.
   handles(kind = this.studio.tool) {
     const { of, picked, copy, studio, held } = this
-    if (!of || !picked.size || !copy) return null
+    if (this.pen || !of || !picked.size || !copy) return null
     const ids = pointsIn(of, this.kind, picked)
     const points = held.live ? held.state.points : of.points
     const middle = [0, 0, 0]
@@ -275,6 +436,7 @@ export class Meshing {
   }
 
   point(at) {
+    if (this.pen) return this.pen.point(at)
     if (this.pressed) return
     const now = at && this.find(at.x, at.y, this.tool === 'loopcut' ? 'edges' : this.kind)
     if (this.tool === 'knife' && at) this.line = { ...this.line, to: at }
@@ -289,6 +451,7 @@ export class Meshing {
 
   press({ x, y }, event) {
     const { held, tool } = this
+    if (this.pen) return this.pen.press({ x, y }, event)
     if (event.target.closest('[data-handle]')) return false
     if (tool === 'knife') return this.knifed({ x, y })
     if (!held.ready(true)) return Boolean(held.meet(x, y))
@@ -302,6 +465,7 @@ export class Meshing {
 
   move(x, y) {
     const { pressed, stage, studio } = this
+    if (this.pen) return this.pen.move(x, y)
     if (!pressed) return
     const { from, last, alt, at } = pressed
     if (!pressed.wandered) {
@@ -323,6 +487,7 @@ export class Meshing {
 
   release(lost) {
     const { pressed, stage, studio } = this
+    if (this.pen) return this.pen.release(lost)
     if (!pressed) return
     this.pressed = null
     const { box } = stage.hands
@@ -350,6 +515,7 @@ export class Meshing {
 
   // click is one beside the body: nothing of it is picked then.
   click(shift) {
+    if (this.pen) return this.pen.click()
     if (this.tool) return this.stop()
     if (!shift && this.picked.size) this.pick([])
     return undefined
@@ -357,7 +523,7 @@ export class Meshing {
 
   // twice picks all that hangs together with what was pressed twice.
   twice({ x, y }, shift) {
-    const at = !this.tool && this.find(x, y)
+    const at = !this.tool && !this.pen && this.find(x, y)
     if (!at) return
     const { ids, hint } = hanging(this.of, this.kind, at.id)
     this.pick(ids, { add: shift && !this.picked.has(at.id), hint })
@@ -404,6 +570,7 @@ export class Meshing {
   }
 
   stop() {
+    if (this.pen) return this.pen.stop()
     this.tool = null
     this.line = null
     this.boxing = false
@@ -482,6 +649,15 @@ export class Meshing {
     studio.draw('view')
   }
 
+  // follows has a gesture go with the pointer, no button held.
+  follows(make) {
+    const { studio, stage } = this
+    if (!this.of || !this.held.ready(true)) return
+    studio.gesture?.cancel()
+    studio.gesture = make(stage.hands.at ?? { x: stage.width / 2, y: stage.height / 2 })
+    studio.draw('view')
+  }
+
   // gesture is one that moves, turns or sizes what is picked.
   gesture(kind, at, how) {
     return new Shift(this.stage, this.studio, kind, at, how)
@@ -490,6 +666,7 @@ export class Meshing {
   // over is the line of the knife, over the view.
   over() {
     const { line } = this
+    if (this.pen) return this.pen.over()
     if (!line?.from || !line.to) return nothing
     const { from, to } = line
     const far = Math.hypot(to.x - from.x, to.y - from.y) || 1
@@ -503,11 +680,19 @@ export class Meshing {
     this.stage.wake()
   }
 
-  // with is the model with one more change of the body, or of the form that is worked on.
+  // with is the model with one more change of the body, or several, or of the form that is worked on.
   with(said) {
     const { studio, held } = this
     const { name, form, object } = held
-    return change(studio.doc.scene, name, form === null ? { modifiers: goesOn(object.modifiers, said) } : { forms: { ...object.forms, [form]: { ...object.forms[form], modifiers: goesOn(object.forms[form].modifiers, said) } } })
+    const after = (list) => [said].flat().reduce(goesOn, list ?? [])
+    return change(studio.doc.scene, name, form === null ? { modifiers: after(object.modifiers) } : { forms: { ...object.forms, [form]: { ...object.forms[form], modifiers: after(object.forms[form].modifiers) } } })
+  }
+
+  // owns says whether something of the scene is what one works on here, though it is another object: the sculpt, or a part of it.
+  owns(name) {
+    const { sculpt } = this
+    const found = sculpt && find(this.studio.doc.scene, name)
+    return Boolean(found) && [found.object, ...found.path].some((one) => one.name === sculpt)
   }
 
   // preview shows what a change would make, as quickly as the bodies come: of several the last one asked for counts. null
@@ -542,11 +727,14 @@ export class Meshing {
   }
 
   // apply does a change once it is known that it can be done, as one step.
-  async apply(title, said, { after = 'none' } = {}) {
+  apply(title, said, how) {
+    return this.applies(title, this.with(said), how)
+  }
+
+  async applies(title, scene, { after = 'none', then = (_, next) => next } = {}) {
     const { studio, held, stage } = this
     const { doc } = studio
     Object.assign(this, { trying: false, wanted: undefined, good: null })
-    const scene = this.with(said)
     doc.show(scene)
     stage.update()
     studio.draw('view')
@@ -558,7 +746,7 @@ export class Meshing {
       throw new Error(sayOf(made.error, held.name))
     }
     this.after = after
-    studio.commit(scene, title)
+    studio.commit(then(made, scene), title)
     this.stale = true
   }
 

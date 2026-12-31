@@ -127,12 +127,15 @@ function ballFor(of, kind, ids) {
 // STAYS are the changes that leave every face and point the number that it had.
 const STAYS = ['move', 'level', 'circle', 'slide', 'relax', 'tag', 'mark', 'dress', 'hold', 'flip']
 const PICKED = 'picked'
+const PIECES = 2000 // that one change `lay` has at the most
 
 // goesOn gives the changes of a body with one more. Where the one before it is about the very same faces or points, and
 // tells them by their numbers, those get a name of their own first, and both go by that: so whoever reads it sees that
 // they are the same, and has one place to change what is meant.
 export function goesOn(changes = [], next) {
   const last = changes.at(-1)
+  // What is laid on the same sculpt goes into one change, piece after piece.
+  if (next.kind === 'lay' && last?.kind === 'lay' && last.over === next.over && last.weld === undefined && last.faces.length + next.faces.length <= PIECES) return changes.with(-1, { ...last, faces: [...last.faces, ...next.faces] })
   const own = (said) => said && (said.faces ?? said.points) && Object.keys(said).every((key) => ['faces', 'points', 'soft'].includes(key)) && JSON.stringify([said.faces ?? 0, said.points ?? 0])
   if (!own(next.select) || !STAYS.includes(last?.kind) || own(last.select) !== own(next.select)) return [...changes, next]
   const taken = new Set(changes.flatMap((one) => (one.kind === 'tag' || one.kind === 'mark' ? [one.name] : [])))

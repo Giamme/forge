@@ -11,6 +11,7 @@ import { SHAPES } from '../geo/shapes.js'
 import { length, round } from '../geo/vec.js'
 import { BONE } from '../rig/fields.js'
 import { AboutChanges, ofChange } from './about-changes.js'
+import { AboutFlow } from './about-flow.js'
 import { AboutForms } from './about-forms.js'
 import { canUnpack, command, lined, spread } from './commands.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
@@ -32,6 +33,7 @@ export class AboutObject {
     this.outline = new Outline(() => studio.draw())
     this.done = new AboutChanges(studio)
     this.forms = new AboutForms(studio)
+    this.flow = new AboutFlow(studio)
     this.layers = new Layers(studio)
     this.tree = new LayerTree(studio, look)
     this.all = false // whether a size goes to all three sides
@@ -59,7 +61,7 @@ export class AboutObject {
     // What a hand is at work on in the view stands uppermost: its paint, or what was done to it last.
     const { way } = this.studio.ways ?? {}
     if (way === 'paint' && one) return this.painting(look, html`${this.place(objects)}${kinds}${done}`)
-    const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
+    const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [way === 'mesh' && one ? this.flow.page(this.studio.ways.hand) : nothing, done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
     return html`${parts}
       ${one && bodies ? html`${this.copies(first)}${pairPage(this.studio, first)}` : nothing}
       ${one ? this.note(first) : nothing}`

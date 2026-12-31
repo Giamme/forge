@@ -8,6 +8,7 @@ import { addClip, change, duplicate, group, insert, repivot, separate, setKey, s
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
+import { FLOW_COMMANDS } from './flow-start.js'
 import { PAIR_COMMANDS, removed } from './pairing.js'
 import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
@@ -344,6 +345,7 @@ export const COMMANDS = [
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'H', when: writes(on.any), run: (s) => toggleFlag(s, 'hidden') },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Shift H', when: writes(on.any), run: (s) => toggleFlag(s, 'locked') },
   ...PAIR_COMMANDS,
+  ...FLOW_COMMANDS,
   { id: 'ground', title: 'Put on the ground', icon: 'to-ground', keys: 'End', when: writes(on.any), run: onGround },
   { id: 'pivot', title: 'Turn about its middle', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(false) },
   { id: 'pivot-foot', title: 'Turn about its foot', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(true) },
@@ -399,7 +401,7 @@ export function press(studio, event) {
       if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
       return true
     }
-    if (keys === 'Escape' && ways.hand.tool) return ways.hand.stop(), true
+    if (keys === 'Escape' && (ways.hand.open ?? ways.hand.tool)) return ways.hand.stop(), true
     if (pressIn(studio, keys)) return true
     if (ways.way === 'mesh' && (keys === 'V' || TOOL_KEYS[keys])) {
       studio.tool = TOOL_KEYS[keys] ?? 'select'

@@ -221,14 +221,24 @@ function over(mesh, more) {
   return mesh
 }
 
-// litOf lights faces up: places are nine numbers a triangle, strong how much each of its corners.
-export function litOf(places, strong, colour) {
+// litOf lights faces up: places are nine numbers a triangle, strong how much each of its corners. near has them seen through
+// what lies up to so many metres before them, as linesOf has it.
+export function litOf(places, strong, colour, near = 0) {
   const form = new BufferGeometry()
   form.setAttribute('position', new BufferAttribute(Float32Array.from(places), 3))
   const ink = four(colour, 1)
   form.setAttribute('color', new BufferAttribute(Float32Array.from(strong.flatMap((n) => [ink[0], ink[1], ink[2], n * 0.78])), 4))
   form.setIndex(new BufferAttribute(Uint32Array.from({ length: strong.length }, (_, i) => i), 1))
-  return over(new Mesh(form, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...OVER })), {})
+  const look = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...OVER })
+  if (near) look.onBeforeCompile = (program) => {
+    program.uniforms.near = { value: near }
+    program.vertexShader = program.vertexShader.replace('void main() {', 'uniform float near;\nvoid main() {').replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 before = mvPosition;
+  before.xyz += projectionMatrix[ 2 ][ 3 ] < 0.0 ? - normalize( before.xyz ) * near : vec3( 0.0, 0.0, near );
+  vec4 there = projectionMatrix * before;
+  gl_Position.z = there.z / there.w * gl_Position.w;`)
+  }
+  return over(new Mesh(form, look), {})
 }
 
 // veilOf darkens a body where its corners have something of a mask: `mask` is a number from 0 to 1 for each.
