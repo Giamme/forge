@@ -269,6 +269,33 @@ class AfterwardsTests(ReposCase):
             self.assertIn(f'+++ b/{path}', asked)
         self.assertIn('a narrow bug', asked)
 
+    def test_work_that_failed_its_review_is_taken_in_its_repository(self):
+        plan = self.two()
+        self.scenario({'a.qa.*': {'verdict': 'FAIL', 'findings': '- [P1] a.txt:1 it is not enough'}})
+        self.forge('run', plan, code=5)
+        self.assertEqual(self.files(self.api, 'forge/plan-integration'), ['base.txt'])
+        said = self.forge('accept', plan, 'a', '--reason', 'it is enough', '--approved')
+        self.assertIn('a accepted by a human and merged', said)
+        self.assertEqual(self.files(self.api, 'forge/plan-integration'), ['a.txt', 'base.txt'])
+        self.assertEqual(self.files(self.web, 'forge/plan-integration'), ['base.txt'])
+        self.forge('run', plan)
+        self.assertEqual(self.files(self.web, 'forge/plan-integration'), ['b.txt', 'base.txt'])
+        # Nobody is there to say so: the policy does it, in the repository of the task.
+        plan = self.two(name='alone')
+        said = self.forge('run', plan, '--on-decision', 'accept', code=5)
+        self.assertIn('a: accepted by --on-decision accept', said)
+        self.assertEqual(self.files(self.api, 'forge/alone-integration'), ['a.txt', 'base.txt'])
+
+    def test_a_plan_in_several_is_not_put_together_with_another_nor_taken_apart(self):
+        plan, other = self.two(), self.tasks(('c', '-', 'web', 'c.txt', ''), name='other')
+        self.forge('plan', other, '--repo', self.web, '--no-memory')
+        said = self.forge('combine', self.root / 'new', plan, other, code=3)
+        self.assertIn('works in several repositories (web api)', said)
+        self.assertIn('plan --after', said)
+        said = self.forge('split', plan, self.root / 'new', '--tasks', 'b', code=3)
+        self.assertIn('its tasks stay together', said)
+        self.assertFalse((self.root / 'new').exists())
+
     def test_the_merge_that_broke_a_check_is_looked_for_in_its_repository(self):
         plan = self.tasks(('a', '-', 'api', 'a.txt', ''), ('b', 'a', 'api', 'b.txt', ''), ('c', 'a', 'web', 'c.txt', ''))
         self.forge('plan', plan, '--repo', self.web, '--repo', self.api, '--no-memory')
@@ -403,6 +430,15 @@ class LandingTests(ReposCase):
         self.forge('integrate', plan, '--approved', code=5)
         self.assertNothingMoved()
         self.assertEqual((self.result(plan)['state'], self.result(plan)['repo']), ('checks', 'api'))
+        # What is wrong may be in either: a plan that mends it starts from the two merges that were checked.
+        tried = {name: told(next(plan.glob(f'integrate-*/repos/{name}/integrate.result'))) for name in ('api', 'web')}
+        self.assertEqual([tried[name]['state'] for name in ('api', 'web')], ['checks', 'held'])
+        fix = self.tasks(('c', '-', 'web', 'c.txt', ''), name='fix')
+        self.forge('plan', fix, '--repo', self.web, '--repo', self.api, '--no-memory', '--after', plan,
+                   *(word for name in tried for word in ('--at', f'{name}={tried[name]["commit"]}')))
+        for name, repo, has in (('api', self.api, 'a.txt'), ('web', self.web, 'b.txt')):
+            self.assertEqual(self.head(repo, 'forge/fix-integration'), tried[name]['commit'])
+            self.assertIn(has, self.files(repo, tried[name]['commit']))
         (plan / 'repos/api/verify_cmd').write_text('test -f a.txt')
         self.env['VERDICT'] = 'FAIL'
         self.forge('integrate', plan, '--approved', '--final-review', 'opus', code=5)

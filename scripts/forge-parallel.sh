@@ -5012,7 +5012,8 @@ integrate_put_back() { # integrate_put_back <repo> <commit it is at> <commit it 
 integrate_state() { # integrate_state <index|all> <state>
   local i sha=""
   if [ "$1" = all ]; then for i in ${!I_NAME[@]}; do integrate_state "$i" "$2"; done; return 0; fi
-  case "$2" in checks|review|merged) sha="${I_SHA[$1]:-}" ;; esac
+  # `held` has it as well once all the merges were made: what failed beside it is mended in a plan that starts from all of them.
+  case "$2" in checks|review|merged|held) sha="${I_SHA[$1]:-}" ;; esac
   integrate_record "${I_OUT[$1]}" "$2" "${I_CUR[$1]}" "${I_PARENT[$1]}" "${I_TARGET[$1]}" ${sha:+"$sha"}
 }
 # And with the whole, in the integrate's folder: `repos` are those that take in work, and `repo` the one that stopped it. The others,
@@ -5145,6 +5146,7 @@ $dirty" ;;
     fi
   done
   [ -z "$stopped" ] || return 6
+  for i in ${!I_NAME[@]}; do I_SHA[$i]="$(git -C "${I_CAND[$i]}" rev-parse HEAD)" || return 3; done
   # Each beside the others, as they will be: what is written there as ../api is the api with the run's work in it.
   local beside=(); for i in ${!I_NAME[@]}; do beside+=("${I_NAME[$i]}=${I_CAND[$i]}"); done
   [ "$several" = 0 ] || repos_links_all "$PLAN" "${beside[@]}"
@@ -5155,7 +5157,6 @@ $dirty" ;;
   for i in ${!I_NAME[@]}; do
     [ "$several" = 0 ] || note "${I_NAME[$i]}: running its checks"
     verify_result "${I_HOME[$i]}" "${I_CAND[$i]}" "${I_OUT[$i]}" && continue
-    I_SHA[$i]="$(git -C "${I_CAND[$i]}" rev-parse HEAD 2>/dev/null)"
     integrate_state "$i" checks; [ "$checked" != 0 ] || integrate_whole checks "$i"
     checked=1
   done
@@ -5167,7 +5168,6 @@ $dirty" ;;
     done
   else report_verify_notes "$out"; fi
   [ "$checked" = 0 ] || return 5
-  for i in ${!I_NAME[@]}; do I_SHA[$i]="$(git -C "${I_CAND[$i]}" rev-parse HEAD)" || return 3; done
   report_known_issues "$PLAN"
   # Opt-in whole-run review of the combined candidate, after verification and before the
   # user's branch moves. Per-task review only ever saw one slice at a time.

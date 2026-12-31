@@ -712,14 +712,15 @@ do_accept() {
   [ -n "$reason" ] || die "accept needs --reason \"<why this work is acceptable despite the reviewer>\": it is recorded with the work"
   [ "$approved" = 1 ] || die "accept needs --approved: it overrides the reviewer's verdict and is only run on the user's explicit instruction"
 
-  local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id" REPO run_id wt br int_wt st dep dst
+  local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id" REPO run_id wt br int_wt st dep dst name home
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'"
   has_id "$T" "$id" || die "no task '$id' in this plan"
-  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] \
+  name="$(repos_of_task "$PLAN" "$id")"; home="$(repos_home "$PLAN" "$name")"
+  [ -s "$home/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$home/repo" ] \
     || die "this plan has never been run, so there is no reviewed work to accept" 3
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
-  wt="$(cat "$PLAN/wt_root")/$id"; br="forge/$run_id/$id"
-  int_wt="$(cat "$PLAN/wt_root")/_integration"
+  REPO="$(cat "$home/repo")"; run_id="$(cat "$PLAN/run_id")"
+  wt="$(cat "$home/wt_root")/$id"; br="forge/$run_id/$id"
+  int_wt="$(cat "$home/wt_root")/_integration"
 
   st="$(task_status "$PLAN" "$id")"
   case "$st" in
@@ -762,8 +763,8 @@ do_accept() {
     [ "$dst" = MERGED ] || die "task '$id' depends on '$dep', which is not merged (status $dst); merge or accept '$dep' first" 3
   done
   [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing" 3
-  [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD 2>/dev/null)" = "$(cat "$PLAN/accepted.integration")" ] \
-    || die "integration branch changed outside this run; refusing to merge onto it. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3
+  [ -s "$home/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD 2>/dev/null)" = "$(cat "$home/accepted.integration")" ] \
+    || die "$(repos_label "$name")integration branch changed outside this run; refusing to merge onto it. To bring those commits into the run: forge-parallel.sh adopt $PLAN$([ "$name" = . ] || echo " --repo $name") --head --reason \"...\"" 3
   [ -z "$(git -C "$int_wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ] \
     || die "the integration worktree $int_wt has uncommitted changes; refusing to merge onto it" 3
 
@@ -862,7 +863,7 @@ do_accept() {
 # a retry was sent and changed nothing for), the reviewed work is exactly what is on disk, and the tests
 # it affects (.forge/verify-subset) do not fail. 0 when accepted.
 forge_policy_accept() { # forge_policy_accept <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n review
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n review home
   forge_on_decision_has "$PLAN" accept || return 1
   [ ! -s "$tdir/sub.waiting" ] || return 1
   st="$(task_status "$PLAN" "$id")"
@@ -879,9 +880,10 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
   case "$(forge_verdict "$review" 2>/dev/null)" in PASS|FAIL) ;; *)
     note "$id: --on-decision accept: no reviewer verdict on its last attempt to accept; it stays $st"; return 1 ;;
   esac
-  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
-  wt="$(cat "$PLAN/wt_root")/$id"; br="forge/$run_id/$id"
+  home="$(repos_task_home "$PLAN" "$id")"
+  [ -s "$home/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$home/repo" ] || return 1
+  REPO="$(cat "$home/repo")"; run_id="$(cat "$PLAN/run_id")"
+  wt="$(cat "$home/wt_root")/$id"; br="forge/$run_id/$id"
   if [ ! -s "$tdir/reviewed.commit" ] || [ ! -s "$tdir/source.fingerprint" ] || [ ! -e "$wt/.git" ] \
      || [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" != "$(cat "$tdir/reviewed.commit")" ] \
      || [ "$(forge_fingerprint "$wt" 2>/dev/null)" != "$(cat "$tdir/source.fingerprint")" ]; then
@@ -1003,6 +1005,7 @@ do_combine() {
     [ "$p" != "$NEW" ] || die "combine: the new plan cannot be one of its sources" 3
     # The subtasks of a split task (#153) merge into that task; they are not a plan to combine.
     ! forge_is_sub_plan "$p" || die "combine: '$p' holds the subtasks of a split task: its work merges into that task, not into a combined plan" 3
+    ! repos_several "$p" || die "combine: '$p' works in several repositories ($(repos_each "$p" | tr '\n' ' ' | sed 's/ $//')), and plans are put together in one repository alone. A plan can go on from it instead: plan --after $p" 3
     case "$seen" in *"|$p|"*) die "combine: plan '$p' is listed twice" 3 ;; esac
     seen="$seen|$p|"
     norm+=("$p")
@@ -1330,6 +1333,7 @@ do_split() {
   # A plan made with Fractal (removed in forge 0.23) kept each task's state under paths of its own
   # runtime: its tasks cannot be moved to a plan that runs.
   forge_refuse_fractal_run "$PLAN" split
+  ! repos_several "$PLAN" || die "split: '$PLAN' works in several repositories ($(repos_each "$PLAN" | tr '\n' ' ' | sed 's/ $//')), and its tasks stay together: only the tasks of a plan in one repository can move to another plan" 3
   # #153: a split task's subtasks are a plan under this run's id, on its branches. They stay with
   # the run: neither they nor the task they belong to move to another plan.
   ! forge_is_sub_plan "$PLAN" || die "split: '$PLAN' holds the subtasks of a split task; they stay with that task" 3
