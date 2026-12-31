@@ -921,33 +921,37 @@ export function faired(state, list, size, times = SMOOTHEST) {
   const reach = most / (1 + most)
   let step = 1
   const rounds = Math.min(times, Math.ceil(2.2 * Math.sqrt(most)) + 3)
+  const beside = Int32Array.from(near)
   for (let round = 0; round < rounds; round++) {
     // Chebyshev's way: each round goes a little beyond where it would, so that a wide smoothing needs few of them.
     step = round === 0 ? 1 : round === 1 ? 1 / (1 - (reach * reach) / 2) : 1 / (1 - (reach * reach * step) / 4)
-    for (let l = 0; l < n; l++) {
-      const [from, end] = [start[l], start[l + 1]]
-      let [x, y, z] = [0, 0, 0]
-      for (let e = from; e < end; e++) {
-        const j = near[e]
-        if (j >= 0) {
-          x += now[j * 3]
-          y += now[j * 3 + 1]
-          z += now[j * 3 + 2]
-        } else {
-          const o = (-1 - j) * 3
-          x += points[o]
-          y += points[o + 1]
-          z += points[o + 2]
-        }
-      }
-      const h = heat[l]
-      const k = end > from ? h / (end - from) : 0
-      const o = l * 3
-      to[o] = step * ((own[o] + x * k) / (1 + h) - old[o]) + old[o]
-      to[o + 1] = step * ((own[o + 1] + y * k) / (1 + h) - old[o + 1]) + old[o + 1]
-      to[o + 2] = step * ((own[o + 2] + z * k) / (1 + h) - old[o + 2]) + old[o + 2]
-    }
+    cooled({ start, near: beside, heat, own, points, step, now, old, to })
     ;[old, now, to] = [now, to, old]
   }
   return now
+}
+
+// cooled is one round of that: it has its own function so that a program has it at its quickest after the first few.
+function cooled({ start, near, heat, own, points, step, now, old, to }) {
+  for (let l = 0; l < heat.length; l++) {
+    const from = start[l]
+    const end = start[l + 1]
+    let x = 0
+    let y = 0
+    let z = 0
+    for (let e = from; e < end; e++) {
+      const j = near[e]
+      const of = j >= 0 ? now : points
+      const o = (j >= 0 ? j : -1 - j) * 3
+      x += of[o]
+      y += of[o + 1]
+      z += of[o + 2]
+    }
+    const h = heat[l]
+    const k = end > from ? h / (end - from) : 0
+    const o = l * 3
+    to[o] = step * ((own[o] + x * k) / (1 + h) - old[o]) + old[o]
+    to[o + 1] = step * ((own[o + 1] + y * k) / (1 + h) - old[o + 1]) + old[o + 1]
+    to[o + 2] = step * ((own[o + 2] + z * k) / (1 + h) - old[o + 2]) + old[o + 2]
+  }
 }

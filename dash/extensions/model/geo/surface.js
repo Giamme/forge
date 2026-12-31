@@ -44,6 +44,12 @@ export class Surface {
       for (let i = 0; i < face.length; i++) corners[c++] = face[i]
     }
     this.of = of
+    // Each field is there from the beginning and none is ever deleted: a program reads an object whose fields come and go
+    // three times as slowly.
+    this.worked = false // whether a brush was at work on it
+    this.kinds = null
+    this.slot = null // what faired (brush.js) writes on
+    this.closing = null // called just before the gaps close that work has left: see settle
     this.layers = new Map()
     if (colours) this.layers.set('colours', { wide: 3, data: Float64Array.from(colours) })
     for (const [name, list] of Object.entries(marks ?? {})) this.layers.set(`mark ${name}`, { wide: 1, data: Float64Array.from(list) })
@@ -205,6 +211,9 @@ export class Surface {
 
   // settle closes the gaps that work on it has left.
   settle() {
+    const { closing } = this
+    this.closing = null
+    closing?.()
     if (this.loose) {
       const to = new Int32Array(this.count).fill(-1)
       let count = 0
@@ -279,26 +288,36 @@ export class Surface {
 
   // turnAt finds anew where the skin looks at a point.
   turnAt(i, at = this.points, normals = this.normals) {
-    const { corners, owner, next } = this
-    let [x, y, z] = [0, 0, 0]
+    const { corners, owner, next, first, sides, known } = this
+    let x = 0
+    let y = 0
+    let z = 0
     for (let c = this.head[i]; c >= 0; c = next[c]) {
       const f = owner[c]
-      if (this.sides[f] === 3) {
-        const o = this.first[f]
-        const [p, q, r] = [corners[o] * 3, corners[o + 1] * 3, corners[o + 2] * 3]
-        const [ux, uy, uz] = [at[q] - at[p], at[q + 1] - at[p + 1], at[q + 2] - at[p + 2]]
-        const [vx, vy, vz] = [at[r] - at[p], at[r + 1] - at[p + 1], at[r + 2] - at[p + 2]]
-        x += uy * vz - uz * vy
-        y += uz * vx - ux * vz
-        z += ux * vy - uy * vx
-      } else {
-        const v = this.areaOf(f, at)
-        x += v[0]
-        y += v[1]
-        z += v[2]
+      const o = first[f]
+      const p = corners[o] * 3
+      // The way that a face looks is the sum of those of its triangles, as areaOf has it.
+      let fx = 0
+      let fy = 0
+      let fz = 0
+      for (let d = o + 1, end = o + sides[f] - 1; d < end; d++) {
+        const q = corners[d] * 3
+        const r = corners[d + 1] * 3
+        const ux = at[q] - at[p]
+        const uy = at[q + 1] - at[p + 1]
+        const uz = at[q + 2] - at[p + 2]
+        const vx = at[r] - at[p]
+        const vy = at[r + 1] - at[p + 1]
+        const vz = at[r + 2] - at[p + 2]
+        fx += uy * vz - uz * vy
+        fy += uz * vx - ux * vz
+        fz += ux * vy - uy * vx
       }
+      x += fx
+      y += fy
+      z += fz
     }
-    if (this.known && normals === this.normals) this.known.stale[i] = 1
+    if (known !== null && normals === this.normals) known.stale[i] = 1
     const size = Math.sqrt(x * x + y * y + z * z)
     if (!(size > 0)) return
     normals[i * 3] = x / size
@@ -308,13 +327,15 @@ export class Surface {
 
   // turnAll does so for some points and all that have a face with them.
   turnAll(list) {
+    const { head, next, owner, first, sides, corners, stamp } = this
     const mark = ++this.now
     for (const i of list) {
-      for (let c = this.head[i]; c >= 0; c = this.next[c]) {
-        for (let d = this.first[this.owner[c]], end = d + this.sides[this.owner[c]]; d < end; d++) {
-          const j = this.corners[d]
-          if (this.stamp[j] === mark) continue
-          this.stamp[j] = mark
+      for (let c = head[i]; c >= 0; c = next[c]) {
+        const f = owner[c]
+        for (let d = first[f], end = d + sides[f]; d < end; d++) {
+          const j = corners[d]
+          if (stamp[j] === mark) continue
+          stamp[j] = mark
           this.turnAt(j)
         }
       }
