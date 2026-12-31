@@ -57,6 +57,23 @@ describe('what a component is for', () => {
   })
 })
 
+describe('an element that is to be a copy of a component', () => {
+  it('becomes one with its words, its link and its name, as the variant that is asked for', async () => {
+    await use('write', { frame: 'home', element: '.list', html: '<a class="mine" href="cart.html" aria-label="Sencha, 12 €"><h3>Sencha</h3><p>12 €</p></a><div class="mine other"><h3>Assam</h3><p>9 €</p><p>Strong</p></div>' })
+    const said = await use('change', { frame: 'home', changes: [{ element: 'a.mine', component: 'tea', variant: 'quiet' }] })
+    expect(said).not.toContain('no place')
+    const [first] = /<article class="tea"[\s\S]*?<\/article>/.exec(text('frames/home.html')) ?? []
+    expect(first).toMatch(/data-component="tea"/)
+    expect(first).toMatch(/data-kind="quiet"/)
+    expect(first).toMatch(/aria-label="Sencha, 12 €"/)
+    expect(first).toMatch(/class="tea-name">Sencha<\/h3>\s*<p class="tea-price">12 €<\/p>/)
+    expect(text('frames/home.html')).toMatch(/<a href="cart\.html"[^>]*>\s*<article class="tea"/)
+    // What the component has no place for is told.
+    expect(await use('change', { frame: 'home', changes: [{ element: '.other', component: 'tea' }] })).toMatch(/Strong/)
+    await expect(use('change', { frame: 'home', changes: [{ element: 'body', component: 'tea' }] })).rejects.toThrow('The page itself is no copy')
+  })
+})
+
 describe('which component is meant', () => {
   it('is said by its name or by the frame of its page, and has to be said', async () => {
     await use('component', { do: 'slot', frame: 'component:tea', element: '.tea-name', slot: 'title' })

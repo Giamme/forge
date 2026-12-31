@@ -1064,7 +1064,7 @@
                 },
                 "component": {
                   "type": "string",
-                  "description": "Of a copy: the component it becomes a copy of, keeping its words"
+                  "description": "The component that it becomes a copy of, keeping its words, pictures and links"
                 },
                 "variant": {
                   "type": [

@@ -95,9 +95,10 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
     if (style) throw new Error('A copy of a component looks as that does. Give it a style of its own in another call, once it is one.')
     const { name: other } = wantedComponent(draft, component)
     for (const key of keys) {
-      const own = value(draft.page(file).node(key), 'data-component')
-      if (!own) throw new Error(`${selector} is no copy of a component. write with component "${other}" and where "replace" puts one in its place.`)
-      if (own !== other) lost(other, swapCopy(draft, file, key, other))
+      const page = draft.page(file)
+      const node = page.node(key)
+      if (node === page.body) throw new Error('The page itself is no copy of a component: say an element of it.')
+      if (value(node, 'data-component') !== other) lost(other, swapCopy(draft, file, key, other))
     }
   }
   if (style) dress(draft, part ? ofPart(view, keys, part) : view, keys, { selector, part }, valuesOf(style), state)

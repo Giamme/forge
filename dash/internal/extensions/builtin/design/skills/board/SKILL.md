@@ -133,8 +133,8 @@ board. A copy that is one says `variant: "quiet, small"`, and `"default"` for no
 `disabled` or `aria-selected="true"`, is a variant as well, and better than a made-up attribute.
 
 A copy that has gone its own way: `component` with `reset` has it follow again, `match` has the component be as the copy is,
-and `detach` lets it go. To have a copy be one of another component, a card a row, give `change` that one's name in
-`component`: its words, pictures and links go to the same things there. The answer says what had no place in the new one. Do
+and `detach` lets it go. To have an element be a copy of a component, or a copy one of another, a card a row, give `change`
+that one's name in `component`: its words, pictures and links go to the same things there. The answer says what had no place in the new one. Do
 not take the copy away and write another: what the user wrote in it would go too.
 
 ## Notes, and showing
