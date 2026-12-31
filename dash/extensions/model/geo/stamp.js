@@ -3,7 +3,11 @@
 // form and not on each pore of it, so what was there stays on top.
 //
 // Nobody has to think of the mesh: where the picture has much in it, the surface gets as fine as it needs, and elsewhere it stays
-// as it is. A stroke does not pile up: where two prints lie over one another the one that goes further counts.
+// as it is, and what goes up steeply is built of rows (walls.js). A stroke does not pile up: where two prints lie over one another
+// the one that goes further counts.
+//
+// One print takes longer than a picture on the screen may. So a stroke only notes where they go (`waiting`), and presses them in bit
+// by bit, one after the other (goOn): at once for a file, and from picture to picture for a hand. Either gives the same body.
 import { mixed } from './pattern.js'
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'

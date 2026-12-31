@@ -12,17 +12,14 @@ import { RAD, dot } from './vec.js'
 const LONG = 4 / 3 // of the length that is wanted: an edge longer than that is cut
 const SHORT = 1 / 2 // and one shorter than that is drawn together
 const SHARP = Math.cos(50 * RAD) // an edge that turns by more keeps its place
-const FLUSH = Math.cos(2.5 * RAD) // two faces that turn by less lie in one plane
-const NARROW = 0.5 // of its length: how wide a strip is on both sides of an edge that is spared,
-const SPARED = 1.3 // when it is no more than so many times as long as it may be
 const PASSES = 24
 const BIT = 48 // edges that are cut before it stops for a moment
 const FLAT = 0.05 // of both: how large each of two faces is at the least, on the ground, once the edge between them is turned
 const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
 
 // fit works round some points until each edge is about as long as want(a, b) says: 0 leaves an edge as it is, and least is
-// the shortest that it says. coarser says which edges may go: those between points for which it is true. `place(i)` is told of each point that is new, and stands
-// it where it has to be. It gives the points that it has touched.
+// the shortest that it says. coarser says which edges may go: those between points for which it is true.
+// `place(i)` is told of each point that is new, and stands it where it has to be. It gives the points that it has touched.
 // skins are the places of the points with their normals, where there is more than one of each: the ground and what it is now.
 export const fit = (...args) => ran(fitting(...args))
 
@@ -462,19 +459,6 @@ export class Work {
     return dot(ONE, TWO) < SHARP
   }
 
-  // isNarrow says whether an edge goes the long way through a narrow strip that is flat: a hair longer than the sides of that, it would
-  // be cut where they are not.
-  isNarrow(a, b, far) {
-    const { on } = this
-    const [c, d] = [on.edgeAt(a, b), on.edgeAt(b, a)]
-    if (c < 0 || d < 0) return false
-    facing(on, on.owner[c], on.points, ONE)
-    facing(on, on.owner[d], on.points, TWO)
-    if (dot(ONE, TWO) < FLUSH) return false
-    const wide = (e) => turnedTo(on.points, a, b, on.corners[on.before(e)], ONE) / far
-    return Math.max(wide(c), wide(d)) < far * NARROW
-  }
-
   // where is how far from a to b the point is that both become, or -1 when they have to stay two.
   where(a, b) {
     const { on } = this
@@ -663,7 +647,9 @@ function toUnit(v) {
 // facing writes where a face looks into `out`, and where there is room for it after that the same as long as twice its area.
 function facing(on, f, p, out) {
   const from = on.first[f]
-  let [x, y, z] = [0, 0, 0]
+  let x
+  let y
+  let z
   if (on.sides[f] === 3) {
     const { corners } = on
     const [a, b, c] = [corners[from] * 3, corners[from + 1] * 3, corners[from + 2] * 3]

@@ -13,7 +13,7 @@
 //   dyed(sheets, { width, height })             pictures on such cloths as dots of the view: { x, y, width, height, data } or null where none is in it.
 //                                               Each of sheets is { spots, face }: where in the view each place is, null behind the eye or
 //                                               where it looks away, and what is on it, as `faceOf` gives that
-import { cross, dot, length, sub, tangent, unit } from '../geo/vec.js'
+import { cross, dot, length, tangent, unit } from '../geo/vec.js'
 
 const STEPS = 8 // from its middle to its rim
 export const ACROSS = STEPS * 2 + 1
