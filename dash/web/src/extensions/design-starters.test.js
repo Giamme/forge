@@ -46,7 +46,7 @@ describe('a starting point', () => {
     for (const [i, frame] of board.frames.entries()) expect(frame.x).toBe(board.frames.slice(0, i).reduce((sum, { width }) => sum + width + 120, 0))
   })
   it('takes on the look of the board that it comes to, and brings what that has no word for', async () => {
-    const board = await open(await newBoard(project.bridge, { title: 'Mine', tokens: ':root {\n  --accent: #b00020;\n}\n' }))
+    const board = await open(await newBoard(project.bridge, { title: 'Mine', tokens: ':root {\n  --accent: #b00020;\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --accent: #ff8a9a;\n  }\n}\n' }))
     const before = board.frames.length
     await board.change('Add', 'person', (draft) => addPoint(draft, point))
     expect(board.frames).toHaveLength(before + 2)
@@ -73,7 +73,8 @@ it('comes after the look of the project, where a board is given that', async () 
   expect(board.data.start).toBe(board.frames[0].id)
   const { list } = tokensOf(board)
   expect(list.find((one) => one.name === '--accent').value).toBe('var(--brand)')
-  expect(list.map((one) => one.name)).toContain('--surface')
+  // This look is the same in the dark, and so is what comes to it.
+  expect(list.find((one) => one.name === '--surface')).toMatchObject({ value: '#ffffff', dark: null })
 })
 
 it('the sample is a whole board under the name it is given', async () => {
