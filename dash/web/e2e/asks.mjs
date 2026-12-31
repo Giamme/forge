@@ -171,6 +171,14 @@ export const caller = ({ bin, env, projectDir, extension }) => (tool, fields) =>
   child.stdin.end(JSON.stringify(fields))
 })
 
+// ended waits for the command of the app's dialog to be over, and answers with how it ended. Up to 60 s: on a macOS runner a
+// change has waited long behind the panels' reads. The dialog's Close before that would let the command go on alone, and it
+// moves to the first key's place as the command ends: a press that was on its way to it comes to nothing (Windows CI).
+export const ended = (dialog) => until(async () => {
+  const [says] = await dialog.locator('[data-slot=command-state]').last().allInnerTexts()
+  return /^(Done|Failed|Stopped|Not run|Did not start)/.test(says) && says
+}, 60)
+
 // asker answers the app's dialog before a command: {shown, cancel, run}.
 export function asker({ page, runIn }) {
   const dialog = page.getByRole('alertdialog')
@@ -188,16 +196,10 @@ export function asker({ page, runIn }) {
       await pressOn(page, dialog.getByRole('button', { name: 'Cancel' }))
       await gone()
     },
-    // run has the command run, waits for its end and closes the dialog. Up to 60 s: on a macOS runner a change has
-    // waited long behind the panels' reads. The dialog's Close would let a command that still runs go on alone.
+    // run has the command run, waits for its end and closes the dialog.
     async run(what) {
       await runIn(dialog, what)
-      const state = dialog.locator('[data-slot=command-state]').last()
-      const ended = await until(async () => {
-        const [says] = await state.allInnerTexts()
-        return /^(Done|Failed|Stopped|Not run|Did not start)/.test(says) && says
-      }, 60)
-      if (ended !== 'Done') throw new Error(`${what} did not go well: ${await words()}`)
+      if ((await ended(dialog)) !== 'Done') throw new Error(`${what} did not go well: ${await words()}`)
       await pressOn(page, dialog.getByRole('button', { name: 'Close' }))
       await gone()
     },
