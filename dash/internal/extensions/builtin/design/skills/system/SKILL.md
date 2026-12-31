@@ -15,11 +15,11 @@ tokens are, and never have them paste or name a file.** You can read the whole p
 
 1. **Look what is there.** `read` of `project` says where its look stands, which typefaces and pictures it has, and which
    screens were taken. Then look for yourself: the folder of its components, `components.json` of shadcn, a theme in code.
-2. **Make the place.** `board` with `do: "new_system"`, or `make_system` where a board has the look already.
-3. **The tokens.** `set_tokens` with `project: "found"`, `board: "design/system"`: Design finds the project's stylesheets and token
-   files and reads them itself, so their text need not pass through you. The answer says what came, what clashed and what was
-   left out. Where the theme is code that it cannot read, a `.ts` or a CSS-in-JS object, read the file and give what it says
-   with `bring`, as CSS variables, or with `set`.
+2. **Make the place.** `board` with `do: "new_system"`: it begins with the look that the project's stylesheets, token files and
+   Tailwind config have, with its typefaces, and the answer says what came. `make_system` where a board has the look already.
+3. **The tokens of one that is there.** `set_tokens` with `project: "found"`, `board: "design/system"` takes the same. Their text
+   need not pass through you. Where the theme is code that Design cannot read, a `.ts` or a CSS-in-JS object, read the file and
+   give what it says with `bring`, as CSS variables, or with `set`.
 4. **Names.** Keep the project's own. Where it has a scale and names for use (`--blue-600`, `--accent: var(--blue-600)`),
    both come. Say with `about` what the few are for that a screen begins with: ground, text, line, accent. When the code
    moves on, `project: "again"` brings what changed there and keeps what was changed here.

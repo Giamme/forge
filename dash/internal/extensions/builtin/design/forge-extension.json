@@ -1546,7 +1546,7 @@
     },
     "board": {
       "title": "Make and manage boards",
-      "description": "do: new board, with a starting set of tokens; copy one; set its title and about; delete one, asking the user unless you made it; restore what was deleted; pictures: bring some to its folder. Of the design system that boards share: new_system, make_system of this board's look, use_system.",
+      "description": "do: new board; copy one; set its title and about; delete one, asking the user unless you made it; restore what was deleted; pictures: bring some to its folder. Of the design system that boards share: new_system, make_system of this board's look, use_system.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1576,7 +1576,7 @@
           },
           "tokens_from": {
             "type": "string",
-            "description": "Of new: the board whose tokens it begins with"
+            "description": "Of new: a board to look like, or \"plain\". Left out: the design system, or else the look that the project's code has"
           },
           "pictures": {
             "type": [

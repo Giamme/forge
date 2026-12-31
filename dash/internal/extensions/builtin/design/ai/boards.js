@@ -7,12 +7,15 @@ import { PICTURE } from '../doc/library.js'
 import { doneOf } from '../doc/past.js'
 import { makeSystem, NAME, needsOf, newSystem, share, useSystem } from '../doc/system.js'
 import { bytesIn } from '../view/files.js'
+import { tokensBrief } from './brief.js'
+import { beginsWith } from './own.js'
 import { said } from './told.js'
-import { clip, count, overview, quoted, tokensSay } from './words.js'
+import { clip, count, overview, quoted } from './words.js'
 
 const MADE = { key: 'made', scope: 'project' } // a board's name -> who made it, for those that an AI did
 const GONE = { key: 'gone', scope: 'project' } // the boards that were taken away: [{name, title, trash, by}], the last one at the end
 const KEPT = 20 // of those
+const PLAIN = 'plain' // in place of a board to take tokens from: the set that every new board has
 
 // inSystem makes one step of a change that the project's design system is a part of (view/system.js does so for a person): files are
 // those of the board that go there first, and work gets a draft and what is new there.
@@ -55,12 +58,15 @@ export function boarding(desk, { ask }) {
     async new({ title, about, tokens_from: from }, call) {
       noTry(call)
       if (!title) throw new Error('Say in title what the board is called.')
-      const looks = from ? await desk.on(call, from, ({ board }) => looksOf(board, bytesIn(board))) : {}
+      const looks = from && from !== PLAIN ? await desk.on(call, from, ({ board }) => looksOf(board, bytesIn(board))) : {}
       const name = await newBoard(call, { title, about, ...looks, frame: null })
       await remember(call, name)
+      // Without a design system it looks as the product does, unless it is to look like another board, or like none.
+      const hasOne = !from && (await boardsOf(call)).some((board) => board.system)
+      const begins = from || hasOne ? '' : await beginsWith(call, name, call.by)
       return desk.on(call, name, (sheet) => {
         sheet.tell(`New board: ${clip(title, 60)}`, [], { fresh: true })
-        return `The board ${name} is made, with no frame yet. ${sheet.board.system ? 'It uses the design system: draw with its tokens and components.' : 'Set its tokens to the look you want, then add_frame.'}\n\n${overview(sheet.board)}`
+        return said(`The board ${name} is made, with no frame yet. ${sheet.board.system ? 'It uses the design system: draw with its tokens and components.' : begins ? 'Next: add_frame.' : 'Set its tokens to the look you want, then add_frame.'}`, begins, `\n${overview(sheet.board)}`)
       })
     },
 
@@ -146,13 +152,15 @@ export function boarding(desk, { ask }) {
       return `The board ${found.name} is back, with its history.`
     },
 
-    async new_system({ title = NAME, about }, call) {
+    async new_system({ title = NAME, about, tokens_from: from }, call) {
       noTry(call)
       if ((await boardsOf(call)).some((board) => board.system)) throw new Error(`The project has a design system: it is the board ${SYSTEM}.`)
+      if (from && from !== PLAIN) throw new Error('A design system begins with the look of the project, or with a plain set. make_system makes one of a board.')
       await newSystem(call, { title, about, sheets: await sheets() })
+      const begins = from ? '' : await beginsWith(call, SYSTEM, call.by)
       return desk.on(call, SYSTEM, (sheet) => {
         sheet.tell(`New design system: ${clip(title, 60)}`, [], { fresh: true })
-        return `The project has a design system now, in ${placeOf(SYSTEM)}: a board like others, called ${SYSTEM} in these tools. Boards made from now on use it; board with do "use_system" has one from before use it.\n\n${tokensSay(sheet.board)}`
+        return `The project has a design system now, in ${placeOf(SYSTEM)}: a board like others, called ${SYSTEM} in these tools. Boards made from now on use it; board with do "use_system" has one from before use it.\n${begins}\n\n${tokensBrief(sheet.board, null, 2000).join('\n')}`
       })
     },
 

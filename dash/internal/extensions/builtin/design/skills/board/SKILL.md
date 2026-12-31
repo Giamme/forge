@@ -31,8 +31,8 @@ variant. The skill `system` says how one is made and kept.
 
 ## A new board, in this order
 
-1. `board` with `do: "new"`. Where the project has an interface, its look comes from there: the skill `system` says how,
-   and it asks the user nothing. Where there is nothing yet, `set_tokens` for the look: ground, raised ground, line, text,
+1. `board` with `do: "new"`. It uses the design system, or begins with the look that the project's code has: the answer says
+   so. The skill `system` says what more to take from there, and it asks the user nothing. Where there is nothing yet, `set_tokens` for the look: ground, raised ground, line, text,
    quiet text, accent, and the text on the accent; one or two typefaces; five or six text styles; a spacing scale; one or
    two corners. Give the colours a `dark` value if the product has a dark.
 2. `add_frame` for the screen that matters most, drawn whole. `look`, mend, `look`. Its `size` goes by name: `phone`,

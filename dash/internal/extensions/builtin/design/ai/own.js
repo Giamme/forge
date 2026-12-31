@@ -3,9 +3,10 @@
 // its app. What stands in other code, such as a theme in .ts and the props of a component, Design may not read: the AI does.
 import { compare } from '../doc/bringing.js'
 import { libraryOf } from '../doc/library.js'
-import { fromProject, lookAgain, lookIn, lookOf } from '../doc/project.js'
+import { begin, beginWith, fromProject, lookAgain, lookIn, lookOf } from '../doc/project.js'
 import { tokensOf } from '../doc/tokens.js'
 import { capturesOf } from '../view/captures.js'
+import { bytesThere } from '../view/files.js'
 import { said } from './told.js'
 import { count, librarySay } from './words.js'
 
@@ -27,6 +28,24 @@ export async function projectSay(call) {
   )
 }
 
+// beginsWith has a board, or the design system, that was just made look as the project does, and says so. Where it does not come the
+// board is there all the same, with the set that every new one has.
+export async function beginsWith(call, name, by) {
+  try {
+    const found = (await lookIn(call)).filter(({ take }) => take)
+    if (!found.length) return ''
+    const begun = await beginWith(call, found, bytesThere)
+    await begin(call, name, begun, by)
+    const { look: { files, tokens, problems }, left } = begun
+    return said(
+      `It begins with the look that the project's code has: ${count(tokens.length, 'token')} from ${names(files, 6)}${begun.files.size ? `, with ${count(begun.files.size, 'font file')}` : ''}.`,
+      left.length || problems.length ? `Not taken: ${[...left.map((one) => `${one.name} (${one.why})`), ...problems.map(({ where, text }) => `${where} ${text}`)].slice(0, 6).join('; ')}.` : '',
+    )
+  } catch (error) {
+    return `The project's look did not come: ${error.message}. set_tokens with project tries again.`
+  }
+}
+
 // takeLook has a board take it: project is "found", "again" for what changed there since, or the paths of files. It answers what to say,
 // and the names of the tokens that came.
 export async function takeLook(sheet, project, { own = false, title } = {}) {
@@ -34,7 +53,7 @@ export async function takeLook(sheet, project, { own = false, title } = {}) {
   const again = project === 'again'
   const paths = Array.isArray(project) ? project : null
   // What is only tried is not remembered as taken.
-  const bridge = call.tries ? Object.create(call, { store: { value: { get: (what) => call.store.get(what), update: async () => {} } } }) : call
+  const bridge = call.tries ? Object.create(call, { store: { value: { get: (what) => call.store.get(what), set: async () => {} } } }) : call
   let done = null
   const got = await fromProject(bridge, board, {
     paths, again, by: sheet.by,

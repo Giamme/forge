@@ -65,6 +65,18 @@ describe('the look of the project', () => {
     expect(at.text('tokens.css')).toContain('--color-brand')
   })
 
+  it('is what a new board and a new design system begin with, unless it is to be plain', async () => {
+    setUp(CODE)
+    expect(await use('board', { do: 'new', title: 'Shop' })).toContain('theme.css')
+    expect(at.text('tokens.css')).toContain('--color-brand: #2f5fd0')
+    expect(await use('board', { do: 'new_system' })).toContain('theme.css')
+    expect(inProject(`${SYSTEM}/tokens.css`)).toContain('--color-brand: #2f5fd0')
+    expect(await use('set_tokens', { board: SYSTEM, project: 'again' })).toContain('Nothing was changed')
+    setUp(CODE)
+    await use('board', { do: 'new', title: 'Shop', tokens_from: 'plain' })
+    expect(at.text('tokens.css')).not.toContain('--color-brand')
+  })
+
   it('that is only tried leaves no file, no step and no memory of it', async () => {
     setUp({ ...boardOf(), ...CODE })
     const before = [...at.project.paths()].sort()
