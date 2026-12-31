@@ -1,6 +1,7 @@
 // looks.js: what things are made of. A material has the fields of three.js and glTF, and is kept in the scene by its
 // name; READY has common ones to begin with, which a scene takes in when an object asks for one. A material may have a
 // texture of layers besides (paint/fields.js), and pictures of the project on it.
+import { readStrictly } from './fields.js'
 import { LAYER, layered, needsOf } from '../paint/fields.js'
 import { SMART } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
@@ -68,7 +69,7 @@ export const layersFiles = (layers) => (Array.isArray(layers) ? needsOf(layers).
 const metal = (color, roughness) => ({ color, metalness: 1, roughness })
 const matt = (color, roughness = 0.75) => ({ color, roughness })
 
-export const READY = {
+const written = {
   // Everyday
   'white plastic': { color: '#eeeeec', roughness: 0.35 },
   'black plastic': { color: '#1c1d1f', roughness: 0.4 },
@@ -121,6 +122,8 @@ export const READY = {
   screen: { color: '#0e1116', roughness: 0.12, clearcoat: 1 },
   ...TEXTURED.looks,
 }
+// They are as a scene has them once it was read, also where nobody read it since: there one mask is a list as well.
+export const READY = Object.fromEntries(Object.entries(written).map(([name, look]) => [name, readStrictly(MATERIAL, look)]))
 
 export const GROUPS = {
   Everyday: ['white plastic', 'black plastic', 'red plastic', 'blue plastic', 'yellow plastic', 'green plastic', 'rubber', 'clay', 'ceramic', 'porcelain', 'car paint'],

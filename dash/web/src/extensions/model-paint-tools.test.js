@@ -37,6 +37,16 @@ describe('texture', () => {
     expect((await steps()).map((one) => one.title)).toEqual(['Texture worn painted metal on Crate'])
   })
 
+  it('begins from a ready one with base and nothing else, and says what its parameters are', async () => {
+    const { call, scene } = desk()
+    // Its layers have one mask each, which the ready ones write without a list.
+    expect(await call('texture', { material: 'Steel', base: 'scratched metal', objects: ['Peg'] })).toMatch(/4\. fill: .*on \d+ %/)
+    expect(scene().materials.Steel.layers[3].mask).toEqual([{ by: 'edges' }])
+    const said = await call('texture', { material: 'Old', base: 'verdigris brass', turn: { Green: 0.3 }, objects: ['Peg'] })
+    expect(said).toContain('turns Green 0.3, Green colour #86b8a2, Tarnish 0.6, Polish 0.75; on Peg')
+    expect(said).not.toContain('broken')
+  })
+
   it('adds, changes and drops layers by their numbers, which are those from before', async () => {
     const { call, scene } = desk()
     const kinds = () => scene().materials.Mine.layers.map((one) => one.kind)

@@ -416,7 +416,8 @@ describe('the objects of a scene', () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))
       expect(problems, name).toEqual([])
-      expect(scene.materials[name].layers?.length, name).toBe(look.layers?.length)
+      // One that somebody just took is what it is once the model was read again, to the last mask.
+      expect(JSON.stringify(scene.materials[name]), name).toBe(JSON.stringify(look))
     }
     const names = Object.keys(TEXTURED.looks)
     expect(Object.values(TEXTURED.groups).flat().sort()).toEqual(names.toSorted())

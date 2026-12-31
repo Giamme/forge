@@ -1,6 +1,7 @@
 // layers.js: the layers of a texture as a list, those of a material as well as the paint on one object: the uppermost first,
 // each a line that opens, hidden or taken away, put higher or lower, with a control for every field.
 import { html, nothing } from '../~kit/html.js'
+import { READY } from '../doc/looks.js'
 import { LAYER, PAINTED, PAINTS } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { TEXTURED } from '../paint/ready.js'
@@ -92,7 +93,7 @@ export class Layers {
       ...hand,
       ...(hand.length ? [null] : []),
       { title: 'A pattern', items: kinds },
-      ...Object.entries(TEXTURED.groups).map(([group, names]) => ({ title: group.replace(/^Textured: /, 'As '), items: names.map((name) => ({ title: name, run: () => add(TEXTURED.looks[name].layers ?? [], name) })) })),
+      ...Object.entries(TEXTURED.groups).map(([group, names]) => ({ title: group.replace(/^Textured: /, 'As '), items: names.map((name) => ({ title: name, run: () => add(READY[name].layers ?? [], name) })) })),
     ]
   }
 

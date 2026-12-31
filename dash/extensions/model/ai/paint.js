@@ -260,7 +260,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const covers = rowsOf(its.layers ?? [], { up: true }).map((_, i) => Math.max(0, ...bodies.map((one) => one.covers?.[i] ?? 0)))
         const head = [
           ...(done ? [] : [nothing]),
-          `Material ${lookSay({ ...scene, materials: { ...scene.materials, [own]: Object.fromEntries(Object.entries(its).filter(([key]) => key !== 'layers')) } }, own)}`,
+          `Material ${lookSay(scene, own)}`,
           ...(its.layers?.length ? ['Its layers, from the lowest up:', ...layersSay(its.layers, bodies.length ? covers : null)] : ['It has no layers.']),
           ...sizesSay(its, its.layers ?? [], bodies),
           ...(bodies.length ? [] : ['Nothing is made of it yet: objects puts it on some.']),
