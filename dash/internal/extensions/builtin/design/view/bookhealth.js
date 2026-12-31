@@ -8,6 +8,7 @@ import { refOf } from '../doc/edit.js'
 import { isStrict, looking } from '../doc/health.js'
 import { askedOnly } from '../doc/only.js'
 import { findings, lamp, mendsAll } from './findings.js'
+import { namesOfCode } from './origin.js'
 
 // heldOf is whether a board is held to its system, as somebody said in its pane: known a moment after it is asked for first.
 const asked = new WeakMap() // board -> {value}
@@ -26,7 +27,8 @@ function heldOf({ studio }, board) {
 // found is what was found over all boards, {findings, score}; null until it was looked for.
 const found = (book) => {
   const held = new Map(book.boards.map((board) => [board, heldOf(book, board)]))
-  return book.survey.soon('health', book.boards, (boards) => looking(boards, { strict: (board) => held.get(board) ?? false, work: rgba }), [...held.values()].join())
+  const names = new Map(book.boards.map((board) => [board, namesOfCode(book.studio, board)]))
+  return book.survey.soon('health', book.boards, (boards) => looking(boards, { strict: (board) => held.get(board) ?? false, work: rgba, ofCode: (board) => names.get(board) ?? new Set() }), [...held.values(), ...[...names.values()].flatMap((some) => [...some])].join())
 }
 // saysHealth are the findings for the lamp in the list, and saysScore is the score in a sentence.
 export const saysHealth = (book) => found(book)?.findings ?? null

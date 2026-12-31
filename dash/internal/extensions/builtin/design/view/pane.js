@@ -18,6 +18,7 @@ import { command } from './commands.js'
 import { checkBoard, hasDark, reviewing } from './check.js'
 import { edit } from './copies.js'
 import { findings as rowsOf, lamp, mendsAll } from './findings.js'
+import { namesOfCode } from './origin.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
 import { canMake, canUse, make, use } from './system.js'
@@ -79,7 +80,7 @@ export class Pane {
     const said = this.saysSystem(board)
     let got = { findings: [], score: null }
     try {
-      got = yield* looking(board, { strict: this.isHeld(board), work: rgba, users: this.usersOf(board) })
+      got = yield* looking(board, { strict: this.isHeld(board), work: rgba, users: this.usersOf(board), ofCode: this.ofCode })
     } catch (error) {
       reportError(error)
     }
@@ -87,7 +88,8 @@ export class Pane {
   }
   // The boards that use a design system are asked what of it none of them does.
   usersOf = (board) => (board.isSystem && this.studio.users.isWhole ? this.studio.users.all : [])
-  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)} ${this.usersOf(board).map((one) => `${one.name} ${one.turns}`)}`
+  ofCode = (board) => namesOfCode(this.studio, board)
+  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)} ${[...this.ofCode(board)]} ${this.usersOf(board).map((one) => `${one.name} ${one.turns}`)}`
   isHeld = (board) => isStrict(board, this.asked?.board === board ? this.asked.value : null)
 
   // sinceWhen says of what is newly found on a frame that a change on another frame made it, where that one shows the same page:
