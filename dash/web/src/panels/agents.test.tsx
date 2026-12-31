@@ -37,7 +37,7 @@ const AGENTS = {
 
 const CATALOGUE = {
   home: '/home/u',
-  installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false },
+  installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false, pi: false, kimi: false },
   skills: [
     { id: 'tdd#1', name: 'test-driven-development', description: 'Tests first', harnesses: { claude: {} }, skipped: { opencode: 'opencode wants a name in the front matter' } },
     { id: 'dbg#2', name: 'systematic-debugging', description: 'Careful debugging', harnesses: { claude: {} }, skipped: {} },
@@ -83,9 +83,9 @@ describe('Agents', () => {
     expect(open).toHaveBeenCalledTimes(2)
   })
 
-  it('is a table only where a name has room beside the columns, with six harnesses here too', async () => {
+  it('is a table only where a name has room beside the columns, with six and with all eight harnesses here too', async () => {
     const all = Object.fromEntries(Object.keys(CATALOGUE.installed).map((harness) => [harness, true]))
-    for (const [columns, installed] of [[3, CATALOGUE.installed], [6, all]] as const) {
+    for (const [columns, installed] of [[3, CATALOGUE.installed], [6, { ...all, pi: false, kimi: false }], [8, all]] as const) {
       await render(<AgentsPanel />, {}, { '/api/skills': { ...CATALOGUE, installed } })
       const row = await screen.findByRole('button', { name: /^backend/ })
       await waitFor(() => expect(row.textContent.match(/loads|refuses/g)).toHaveLength(columns))
@@ -401,7 +401,7 @@ describe('The picked agent', () => {
     await waitFor(() => expect(within(harnesses).getAllByRole('listitem')).toHaveLength(3)) // the ones on PATH
     expect(line('claude')).toHaveTextContent('Only its skills.')
     expect(line('opencode')).toHaveTextContent('Without test-driven-development: it wants a name in the front matter.')
-    expect(within(harnesses).getByText('Not on PATH here: openclaude, antigravity and grok. openclaude, antigravity and grok would refuse it.')).toBeInTheDocument()
+    expect(within(harnesses).getByText('Not on PATH here: openclaude, antigravity, grok, pi and kimi. openclaude, antigravity and grok would refuse it.')).toBeInTheDocument()
     const skills = within(pane).getByRole('region', { name: 'Skills, and no others' })
     expect(within(skills).getByRole('link', { name: 'test-driven-development' })).toHaveAttribute('href', '#/library/skills/installed?skill=tdd%231')
     expect(within(skills).getByText('ghost, not found here')).toBeInTheDocument()

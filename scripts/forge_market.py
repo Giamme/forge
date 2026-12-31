@@ -57,10 +57,10 @@ DAY_S = 86400
 TIMEOUT_S = 15
 NOTICE_TIMEOUT_S = 5
 WORKERS = 8
-# The order install picks folders in: harnesses with one user folder of their own first, then opencode and
-# grok, which also read ~/.claude/skills and ~/.agents/skills. So one copy can serve several harnesses,
+# The order install picks folders in: harnesses with one user folder of their own first, then those that also
+# read ~/.agents/skills, opencode and grok ~/.claude/skills besides. So one copy can serve several harnesses,
 # and no harness is given two copies of the same skill.
-ORDER = ('claude', 'openclaude', 'codex', 'antigravity', 'opencode', 'grok')
+ORDER = ('claude', 'openclaude', 'codex', 'antigravity', 'opencode', 'grok', 'pi', 'kimi')
 _OFF = ('off', '0', 'false', 'no')
 
 
@@ -419,12 +419,14 @@ def user_roots(env=None, home=None, repo=None) -> list:
 
 def preferred_root(harness: str, env=None, home=None, repo=None) -> Path:
     if repo:
-        own = {'codex': '.agents', 'antigravity': '.agents'}.get(harness, f'.{harness}')
+        # pi reads both its own there and .agents, once the user trusts the project: the one it has in common with others
+        own = {'codex': '.agents', 'antigravity': '.agents', 'pi': '.agents', 'kimi': '.kimi-code'}.get(harness, f'.{harness}')
         return Path(repo) / own / 'skills'
     d = forge_skills.harness_dirs(env, home)
     return {'claude': d['claude'] / 'skills', 'openclaude': d['openclaude'] / 'skills',
             'codex': d['codex'] / 'skills', 'antigravity': d['gemini'] / 'config' / 'skills',
-            'opencode': d['opencode'] / 'skills', 'grok': d['grok'] / 'skills'}[harness]
+            'opencode': d['opencode'] / 'skills', 'grok': d['grok'] / 'skills', 'pi': d['pi'] / 'skills',
+            'kimi': d['kimi'] / 'skills'}[harness]
 
 
 def targets(harnesses, env=None, home=None, repo=None) -> list:
@@ -437,11 +439,11 @@ def targets(harnesses, env=None, home=None, repo=None) -> list:
     for harness in ORDER:
         if harness not in harnesses:
             continue
-        covering = next((t for t in chosen if harness in t['readers']), None)
+        root = preferred_root(harness, env, home, repo)
+        covering = next((t for t in chosen if harness in t['readers'] or _place_of(t['root']) == _place_of(root)), None)
         if covering:
             covering['for'].append(harness)
             continue
-        root = preferred_root(harness, env, home, repo)
         chosen.append({'root': root, 'for': [harness], 'readers': readers.get(_place_of(root)) or [harness]})
     return chosen
 

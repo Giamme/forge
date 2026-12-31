@@ -251,7 +251,7 @@ func Run(ctx context.Context, cfg Config) error {
 		recent: func() { hub.Publish(command.RecentTopic, commandLog.Recent()) },
 	})
 
-	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
+	// What the app knows about forge's eight agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
 	if err != nil {
 		return err

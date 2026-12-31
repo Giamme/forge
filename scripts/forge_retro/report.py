@@ -61,7 +61,8 @@ _FIXES = {
 }
 _SANDBOX_WHY = ('The next run is not stopped by the same permission denial, so the agent can finish the command.')
 
-# The flag forge's `--yolo-dwarf` / `--yolo-qa` turns on for that harness (references/harnesses.md).
+# The flag forge's `--yolo-dwarf` / `--yolo-qa` turns on for that harness (references/harnesses.md). pi and kimi
+# have none: they ask nobody anyway.
 _BYPASS = {
     'codex': '--dangerously-bypass-approvals-and-sandbox',
     'claude': '--dangerously-skip-permissions',

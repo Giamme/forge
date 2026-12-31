@@ -32,6 +32,14 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(final, 'FORGE_VERDICT: FAIL')
         self.assertEqual(usage, {'input_tokens': 17, 'cached_input_tokens': 7, 'output_tokens': 3})
         self.assertIsNone(runtime.extract('plain log', 'opencode')[1]['input_tokens'])
+        use = {'input': 5, 'cacheRead': 20, 'cacheWrite': 1, 'output': 3}
+        pi = [pi_said('first', usage=use), pi_said('FORGE_VERDICT: PASS', usage=use), {'type': 'agent_end'}]
+        self.assertEqual(runtime.extract(jsonl(pi), 'pi'),
+                         ('FORGE_VERDICT: PASS', {'input_tokens': 52, 'cached_input_tokens': 40, 'output_tokens': 6}))
+        kimi = [{'role': 'assistant', 'content': 'first'}, {'role': 'tool', 'content': 'out'}, {'role': 'assistant', 'content': 'last'},
+                {'role': 'meta', 'type': 'forge.usage', 'usage': {'inputOther': 5, 'inputCacheRead': 20, 'inputCacheCreation': 1, 'output': 3}}]
+        self.assertEqual(runtime.extract(jsonl(kimi), 'kimi'), ('last', {'input_tokens': 26, 'cached_input_tokens': 20, 'output_tokens': 3}))
+        self.assertIsNone(runtime.extract(jsonl(kimi[:3]), 'kimi')[1]['input_tokens'])
         self.assertIsNone(runtime.extract('{"type":"turn.completed","usage":[]}', 'codex')[1]['input_tokens'])
 
     def test_phases_are_timed_across_processes(self):
@@ -148,6 +156,17 @@ def jsonl(events):
     return '\n'.join(json.dumps(event) for event in events) + '\n'
 
 
+def pi_said(text='', error=None, stop='stop', usage=None):
+    message = {'role': 'assistant', 'content': [{'type': 'text', 'text': text}], 'usage': usage, 'stopReason': stop}
+    if error:
+        message.update(stopReason='error', errorMessage=error)
+    return {'type': 'message_end', 'message': message}
+
+
+def kimi_error(text):
+    return {'role': 'meta', 'type': 'forge.error', 'content': text}
+
+
 class ClassifyTests(unittest.TestCase):
     def setUp(self):
         self.runtime = module('forge-runtime')
@@ -209,6 +228,15 @@ class ClassifyTests(unittest.TestCase):
             ('raw 401, rc 1', 'HTTP 401\n', 'opencode', 1, 'auth'),
             ('raw login required', 'Not logged in · Please run /login\n', 'opencode', 1, 'auth'),
             ('raw token expired', 'OAuth token has expired\n', 'opencode', 1, 'auth'),
+            ('pi 401', jsonl([pi_said(error='401: Invalid Authentication')]), 'pi', 1, 'auth'),
+            ('pi 429', jsonl([pi_said(error='429: slow down')]), 'pi', 1, 'rate_limit'),
+            ('pi no money', jsonl([pi_said(error='402: Insufficient balance')]), 'pi', 1, 'budget'),
+            ('pi no network', jsonl([pi_said(error='Connection error.')]), 'pi', 1, 'network'),
+            ('pi said nothing', jsonl([pi_said('')]), 'pi', 0, 'empty'),
+            ('kimi 401', jsonl([kimi_error('error: provider.auth_error: 401 Invalid Authentication')]), 'kimi', 1, 'auth'),
+            ('kimi 503', jsonl([kimi_error('error: provider.api_error: 503 try later')]), 'kimi', 1, 'provider_down'),
+            ('kimi no network', jsonl([kimi_error('error: provider.connection_error: Connection error.')]), 'kimi', 1, 'network'),
+            ('kimi said nothing', jsonl([{'role': 'meta', 'type': 'system.version'}]), 'kimi', 0, 'empty'),
             # network: local connectivity
             ('claude no network', json.dumps(CLAUDE_NO_NETWORK), 'claude', 1, 'network'),
             ('claude JSONL with stderr noise', 'warning: x\n' + json.dumps(CLAUDE_NO_NETWORK) + '\n', 'claude', 1, 'network'),
@@ -226,6 +254,14 @@ class ClassifyTests(unittest.TestCase):
         for name, log, harness, rc, expected in table:
             with self.subTest(name):
                 self.assertEqual(self.klass(log, harness, rc), expected)
+
+    def test_an_error_that_pi_or_kimi_got_over_is_none(self):
+        self.assertIsNone(self.klass(jsonl([pi_said(error='429: slow down'), pi_said('Done.')]), 'pi', 0))
+        # what a command printed is no error of the provider's
+        said = {'role': 'tool', 'tool_call_id': 'c', 'content': 'HTTP 401 Unauthorized'}
+        self.assertIsNone(self.klass(jsonl([said, kimi_error('error: something of its own')]), 'kimi', 1))
+        # cut off at the output limit: the attempt's own, not the provider's
+        self.assertIsNone(self.klass(jsonl([pi_said('', stop='length')]), 'pi', 0))
 
     def test_order_is_auth_usage_limit_budget_capacity_rate_limit_provider_down_network(self):
         # Each text holds phrases of the classes below the one it should give.
