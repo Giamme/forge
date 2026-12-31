@@ -84,6 +84,22 @@ describe('what is saved', () => {
   })
 })
 
+describe('the kinds of file', () => {
+  it('are those that the browser writes: Safari makes a PNG of what should be a WebP', () => {
+    Object.assign(HTMLDialogElement.prototype, { showModal() {}, close() { this.dispatchEvent(new Event('close')) } })
+    const kinds = (writes) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((type) => `data:${writes.includes(type) ? type : 'image/png'};base64,`)
+      const sheet = openExport(on.studio)
+      const all = sheet.dialog.querySelector('fd-segmented').options.map(({ value }) => value)
+      sheet.close()
+      return all
+    }
+    expect(kinds(['image/webp'])).toEqual(['png', 'jpg', 'webp', 'svg', 'pdf'])
+    expect(kinds([])).toEqual(['png', 'jpg', 'svg', 'pdf'])
+    vi.restoreAllMocks()
+  })
+})
+
 describe('what comes from elsewhere', () => {
   const copied = (said) => ({ files: [], getData: (type) => said[type] ?? '' })
   it('a piece of a web page keeps its look, without what the browser says of everything', () => {

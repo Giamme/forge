@@ -195,7 +195,7 @@ export class Tokens {
 
   // tail is how often it is used, and the key for all else.
   tail(token, uses) {
-    return html`<button type="button" class="uses" aria-label=${`${token.name}: used ${count(uses)}`} data-tip=${uses ? `Used ${count(uses)}: see where` : 'Not used'} @click=${(event) => this.sheet.open(event.currentTarget, token.name)}>${uses}</button>
+    return html`<button type="button" class="uses" aria-label=${`${token.name}: used ${uses} ${uses === 1 ? 'time' : 'times'}`} data-tip=${uses ? `Used ${count(uses)}: see where` : 'Not used'} @click=${(event) => this.sheet.open(event.currentTarget, token.name)}>${uses}</button>
       <button type="button" class="fd-tool" aria-label=${`More about ${token.name}`} @click=${(event) => this.menu(event.currentTarget, token)}><fd-icon name="ellipsis-vertical" size="14"></fd-icon></button>`
   }
 

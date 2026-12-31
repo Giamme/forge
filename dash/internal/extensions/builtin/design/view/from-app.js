@@ -97,7 +97,7 @@ export class FromApp {
     this.step = step
     this.show()
     // Where the thing that had the focus is gone, the first one of what came has it.
-    if (this.dialog && !this.dialog.contains(document.activeElement)) this.dialog.querySelector('[data-first], footer button')?.focus()
+    if (this.dialog && !this.dialog.contains(document.activeElement)) this.dialog.querySelector(':is([data-first], footer button):not(:disabled)')?.focus()
   }
 
   next() {
@@ -115,7 +115,7 @@ export class FromApp {
     return html`
       ${there.slice(0, 4).map(({ name, about }) => html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${large(many(about.screens.length, 'screen'))} of ${hostOf(about.from)} ${about.screens.length === 1 ? 'is' : 'are'} here already${there.length > 1 ? html`, in <b>${name}</b>` : ''}.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(name, { isOld: true }))}>Look at ${about.screens.length === 1 ? 'it' : 'them'}</button></div>`)}
       <fd-field label="Where it runs" help=${asked.starts ? startsIn(asked.starts) : 'The address that you have it open at. It has to be running.'}>
-        <input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required ?disabled=${asked.starts} placeholder="localhost:3000" .value=${live(asked.starts ? '' : asked.address)} @input=${(event) => set({ address: event.target.value })} />
+        <input name="address" data-first type="text" inputmode="url" autocomplete="off" spellcheck="false" required ?disabled=${asked.starts} placeholder="localhost:3000" .value=${live(asked.starts ? '' : asked.address)} @input=${(event) => set({ address: event.target.value })} />
       </fd-field>
       <div class="chips">
         ${LIKELY.map((one) => html`<button type="button" class="chip" aria-pressed=${!asked.starts && asked.address === one} ?disabled=${asked.starts} @click=${() => set({ address: one })}>${one}</button>`)}

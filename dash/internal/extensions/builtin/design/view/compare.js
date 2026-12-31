@@ -43,12 +43,6 @@ export function compare(studio, { title, names, pairs, all = [], keys = () => no
 
   function draw() {
     const said = both()
-    said.forEach((one, i) => {
-      const { host, view } = sides[i]
-      host.hidden = !one
-      if (one) view.draw(one.board, one.frame.file, { width: one.frame.width, height: one.frame.height, ...shownIn(one.frame, studio) })
-      if (one) Object.assign(host.style, { width: `calc(${one.frame.width}px * var(--scale))`, height: `calc(${one.frame.height}px * var(--scale))` })
-    })
     const isOver = how === 'over' && said.every(Boolean)
     const side = (i) => html`<figure class="side" data-side=${i} style=${isOver && i ? `clip-path: inset(-40px -4px -4px ${edge}%)` : nothing}>
       <figcaption><b>${names[i]}</b>${said[i] ? html`<small>${said[i].frame.width} × ${said[i].frame.height}</small>` : nothing}</figcaption>
@@ -79,6 +73,15 @@ export function compare(studio, { title, names, pairs, all = [], keys = () => no
         </div>`,
       dialog,
     )
+    // The ground of a page is told by how it looks, so it is drawn once it stands where it is seen.
+    if (dialog.open) {
+      said.forEach((one, i) => {
+        const { host, view } = sides[i]
+        host.hidden = !one
+        if (one) view.draw(one.board, one.frame.file, { width: one.frame.width, height: one.frame.height, ...shownIn(one.frame, studio) })
+        if (one) Object.assign(host.style, { width: `calc(${one.frame.width}px * var(--scale))`, height: `calc(${one.frame.height}px * var(--scale))` })
+      })
+    }
     place(dialog.querySelector('.stage'))
   }
 

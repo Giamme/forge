@@ -81,7 +81,7 @@ function example(book, one) {
   if (!item) return nothing
   const fields = form(it, one.name, [item], { opened: (id) => book.open.has(id), turn: (id) => (book.open.delete(id) || book.open.add(id), studio.draw()), about: `example ${one.name}` }, { leaves: ['slot', 'picture'] })
   return html`<section class="example" ?data-bare=${fields === nothing}>
-    <figure><design-view .what=${{ board: it.board, file: item.file, ...sized(studio, one), height: 600, scheme: studio.scheme, modes: studio.modes, key: item.key, tall: TALL.example }}></design-view></figure>
+    <figure><design-view .what=${{ board: it.board, file: item.file, ...sized(studio, one), height: 600, scheme: studio.scheme, modes: studio.modes, key: item.key, copy: true, tall: TALL.example }}></design-view></figure>
     ${fields === nothing ? nothing : html`<div class="try"><h3>Try it<span class="fd-spacer"></span>${it.isSet ? html`<button type="button" class="fd-tool" aria-label="As it was" data-tip="As it was" @click=${() => it.clear()}><fd-icon name="rotate-ccw" size="14"></fd-icon></button>` : nothing}</h3>${fields}</div>`}
   </section>`
 }

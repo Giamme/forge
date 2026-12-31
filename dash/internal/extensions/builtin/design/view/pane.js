@@ -206,7 +206,7 @@ export class Pane {
           <p class="fd-caption">${[...(board.isBare ? [] : [count(board.frames.length, 'frame', 'frames')]), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
           <div class="ways">
             <button type="button" class="fd-key" ?disabled=${readOnly || !board.frames.length} @click=${() => this.run()}><fd-icon name="rocket" size="14"></fd-icon>Start a run from it</button>
-            <button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer</button>
+            <button type="button" class="fd-key" ?disabled=${studio.reads} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer</button>
           </div>
         </section>
         <section class="fd-section">

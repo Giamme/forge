@@ -94,3 +94,15 @@ it('is placed anew once a picture in it has come', async () => {
   image.dispatchEvent(new Event('load'))
   expect(el.firstChild.style.transform).toMatch(/translate\(.*\) scale\(/)
 })
+
+it('breaks no words of a thing in a line because its page is narrow, be that its own page or that of a copy alone', async () => {
+  const key = '<button data-component="buy">Add to basket</button>'
+  const { board } = await boardOf({ copy: [key], home: [`<main>${key}</main>`] }, { 'shop/components/buy.html': BAR.replace(/<header.*header>/, key) })
+  const isFree = (file, more) => {
+    const el = document.createElement('design-view')
+    el.what = { board, file, width: 70, height: 600, scheme: 'light', ...more }
+    document.body.append(el)
+    return el.view.body.matches('[data-design~="hugs"]')
+  }
+  expect([isFree('components/buy.html'), isFree('frames/copy.html', { copy: true }), isFree('frames/home.html')]).toEqual([true, true, false])
+})

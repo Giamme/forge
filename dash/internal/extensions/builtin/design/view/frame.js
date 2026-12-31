@@ -258,7 +258,8 @@ export class FrameView {
 
   // draw shows a page of a board: file is its path, env its {width, height, scheme, modes, guise}, modes those of the tokens that
   // it shows (doc/modes.js), guise the variant that a component's page is seen as (doc/variants.js). port is the window that it
-  // is seen in, {width, height}: that of its frame where env says none.
+  // is seen in, {width, height}: that of its frame where env says none. copy says of a page that is no component's own that it
+  // holds a copy of one and nothing else, which is as wide there as it wants to be.
   draw(board, file, env) {
     const page = board.page(file)
     const { width, height, scheme = 'light', modes = {}, guise = null } = env
@@ -272,6 +273,7 @@ export class FrameView {
     }
     this.modes = modes
     this.missing = !page
+    this.isComponent = !!env.copy || !!nameIn(file)
     this.host.toggleAttribute('data-part', !!nameIn(file))
     if (!page) {
       this.page = this.drawn = null
@@ -524,7 +526,7 @@ export class FrameView {
     this.kept = null
     // A component that stands in a line, as a button does, or hugs what it holds, is as wide as it wants to be: its frame
     // breaks none of its words.
-    const own = nameIn(this.file) && rootOf(this.page)
+    const own = this.isComponent && rootOf(this.page)
     const hugs = (el) => /^(fit|max)-content$/.test(el?.computedStyleMap?.().get('width')?.toString() ?? '')
     if (own) this.mark(keys.body, 'hugs', /^inline/.test(this.style(own.key)?.display ?? '') || hugs(this.els.get(own.key)))
     const html = getComputedStyle(this.html)

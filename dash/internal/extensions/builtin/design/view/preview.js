@@ -19,8 +19,8 @@ const seen = () =>
 customElements.define(
   'design-view',
   class extends HTMLElement {
-    // what is {board, file, width, height, scheme, modes, key, guise, wider, state, tall}: with a key, the picture is of that element,
-    // guise is the variant that a component is seen as, and wider are widths to try where the element has no room at the first one.
+    // what is {board, file, width, height, scheme, modes, key, guise, copy, wider, state, tall}: with a key, the picture is of that element,
+    // guise is the variant that a component is seen as, copy says that the page holds a copy of one alone, and wider are widths to try where the element has no room at the first one.
     // state is one that something in it is in, {state, key}, and with tall the picture is as high as what it shows, up to so many px.
     set what(what) {
       this.of = what
@@ -37,7 +37,7 @@ customElements.define(
     }
     draw() {
       if (!this.there || !this.isConnected || !this.of?.board) return
-      const { board, file, height, scheme, modes, key, guise = null, wider = [] } = this.of
+      const { board, file, height, scheme, modes, key, guise = null, copy = false, wider = [] } = this.of
       let { width } = this.of
       if (!this.view) {
         this.host = this.appendChild(document.createElement('div'))
@@ -49,7 +49,7 @@ customElements.define(
       const said = [board.text(file), board.text('components.css')]
       const known = wider.length && this.found?.said.every((text, i) => text === said[i])
       if (known) width = this.found.width
-      const draw = () => this.view.draw(board, file, { width, height, scheme, modes, guise })
+      const draw = () => this.view.draw(board, file, { width, height, scheme, modes, guise, copy })
       draw()
       for (const next of known ? [] : wider) {
         if (next <= width || !isFull(this.view.el(key))) continue

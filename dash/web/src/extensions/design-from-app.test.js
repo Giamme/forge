@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { bringNew } from '../../../internal/extensions/builtin/design/doc/landing.js'
-import { addressIn, capturesOf, take, Trouble, troubleOf } from '../../../internal/extensions/builtin/design/view/captures.js'
+import { addressIn, captureAt, capturesOf, take, Trouble, troubleOf } from '../../../internal/extensions/builtin/design/view/captures.js'
 import { FromApp, replacedIn } from '../../../internal/extensions/builtin/design/view/from-app.js'
 import { Again } from '../../../internal/extensions/builtin/design/view/resync.js'
 import { Code } from '../../../internal/extensions/builtin/design/view/source.js'
@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close() {} }))
   HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} })
   HTMLCanvasElement.prototype.toBlob = (done) => done({ arrayBuffer: async () => new ArrayBuffer(4) })
+  HTMLCanvasElement.prototype.toDataURL = (type) => `data:${type};base64,`
   HTMLDialogElement.prototype.showModal ??= function () { this.open = true }
   HTMLDialogElement.prototype.close ??= function () { this.open = false; this.dispatchEvent(new Event('close')) }
   project = fakeBridge({}, { rooted: true })
@@ -138,6 +139,35 @@ describe('Bring in your app', () => {
     press('Look at them')
     await step('pick')
     expect(forge).not.toHaveBeenCalled()
+  })
+})
+
+describe('a picture that is kept', () => {
+  it('is of a kind that the browser writes, and called so', async () => {
+    for (const [path, text] of app.files) project.put(`design/captures/shop/${path}`, text)
+    const kept = async (writes) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((type) => `data:${writes ? type : 'image/png'};base64,`)
+      const asked = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      const { ending, picture, read } = await captureAt(studio.own, 'shop')
+      const { screens } = JSON.parse(await read('capture.json'))
+      await picture(screens[0].views[0].picture)
+      return [ending, asked.mock.lastCall[1]]
+    }
+    expect([await kept(true), await kept(false)]).toEqual([['.webp', 'image/webp'], ['.jpg', 'image/jpeg']])
+    vi.restoreAllMocks()
+  })
+})
+
+describe('the focus', () => {
+  it('stays in the dialog when a step has gone that had it, also where the next has no key to press yet', async () => {
+    for (const [path, text] of app.files) project.put(`design/captures/before/${path}`, text)
+    await new FromApp(studio, { go() {} }).open()
+    press('Look at them')
+    await step('pick')
+    expect(document.activeElement).toBe(dialog().querySelector('.screen input'))
+    press('Take others')
+    await step('where')
+    expect(document.activeElement.name).toBe('address')
   })
 })
 

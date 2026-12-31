@@ -219,6 +219,24 @@ describe('as one file', () => {
     expect(text).not.toMatch(/(src|href)="(?!data:|#)/)
     expect(doc.querySelector('meta[http-equiv]').content).toContain("default-src 'none'")
   })
+  it('has each drawing keep what it points at: its paint, and the field of its label', async () => {
+    const { board } = studio
+    const file = 'components/button.html'
+    board.texts.set(file, board.text(file).replace(/>([^<>]*)<\/button>/, '><svg><linearGradient id="g"></linearGradient><path fill="url(#g)"></path></svg><label for="who">Who</label><input id="who"><i id="loose"></i></button>'))
+    const text = await leaflet(studio, board, 'Tea')
+    const doc = new DOMParser().parseFromString(text, 'text/html')
+    const roots = [...doc.querySelectorAll('template')].map((one) => one.content).filter((root) => root.querySelector('linearGradient'))
+    expect(roots.length).toBeGreaterThan(0)
+    for (const root of roots) {
+      const drawings = [...root.querySelectorAll('.button')]
+      expect(drawings.length).toBeGreaterThan(1)
+      for (const one of drawings) {
+        expect(one.querySelector('path').getAttribute('fill')).toBe(`url(#${one.querySelector('linearGradient').id})`)
+        expect(one.querySelector('label').htmlFor).toBe(one.querySelector('input').id)
+      }
+      expect(new Set(drawings.map((one) => one.querySelector('linearGradient').id)).size).toBe(drawings.length)
+    }
+  })
   it('has of the rules only those that find something, with the page’s own elements by other names', () => {
     const css = only('html { color: red } .card { color: blue } .gone { color: green } @media print { .gone { top: 0 } } .card[data-design~="hover"] { animation: turn 1s } @keyframes turn { from { opacity: 0 } } @keyframes other { from { opacity: 1 } }', (selector) => !selector.includes('gone'))
     expect(css).toContain('design-html {')

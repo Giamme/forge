@@ -131,7 +131,7 @@ describe('all of a token', () => {
     expect(sheet()).toContain('--ink: #111111; /* Text */')
   })
   it('gives way to another one in one step', async () => {
-    press(row('--ink-old'), 'used once')
+    press(row('--ink-old'), 'used 1 time')
     press(token(), 'Replace it everywhere') // the one that it says to use instead is chosen already
     await settled()
     expect(await on.text('cart')).toContain('color: var(--ink)')

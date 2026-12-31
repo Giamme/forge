@@ -1140,6 +1140,8 @@ one lacks some of what a browser of today has. The WebKit of macOS 15 does not k
 | `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
 | `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and `.fd-no-scrollbar` on what has no bar |
 | `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+| `canvas.toBlob()` and `toDataURL()` of a WebP, which make a PNG | look at the `type` that came, and take JPEG |
+| the things in a `<button>` that is a grid or a column stretching to its width | `align-items: stretch` |
 
 None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
 window of an older system, or ask with `CSS.supports()`.
@@ -1653,8 +1655,9 @@ or more of one kind are an array. Utility classes stay as they are, and what you
 there. The lines above the code say which pictures to bring along, and where the custom properties are that it uses.
 
 **Save as** (Ctrl Alt E) writes frames, sections or elements as PNG, JPG, WebP or SVG in the size you say, several in
-a zip, and frames as one PDF whose words stay words. Chrome, Edge, Brave or Chromium prints it. A page saved as SVG is
-for browsers: most drawing programs do not show the HTML in it.
+a zip, and frames as one PDF whose words stay words. Chrome, Edge, Brave or Chromium prints it. Forge's own window on
+a Mac writes no WebP, so it does not offer it. A page saved as SVG is for browsers: most drawing programs do not show
+the HTML in it.
 
 ### From a board to a run
 

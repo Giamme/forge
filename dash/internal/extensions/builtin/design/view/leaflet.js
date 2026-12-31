@@ -3,6 +3,7 @@
 import { slug } from '../doc/board.js'
 import { componentsOf } from '../doc/components.js'
 import { calledGuise } from '../doc/guise.js'
+import { pointed, pointing } from '../doc/ids.js'
 import { asWritten, leafletOf, only } from '../doc/leaflet.js'
 import { escapeAttr } from '../doc/markup.js'
 import { drawnIn } from '../doc/selector.js'
@@ -67,7 +68,7 @@ async function part(studio, board, one, host, fonts) {
       for (const text of view.loaded ?? []) fonts.add(text)
       least = Math.max(least, Math.min(480, Math.ceil(view.box(one.node.key)?.width ?? 0) + 8))
       drawn.push(view)
-      pictures.push({ title: guise ? calledGuise(guise) : 'Default', html: written(view), vars: varsOf(view) })
+      pictures.push({ title: guise ? calledGuise(guise) : 'Default', html: written(view, pictures.length), vars: varsOf(view) })
     }
     const ground = getComputedStyle(drawn[0].paint).backgroundColor
     const meets = (selector) => drawn.some((view) => has(view.root, selector))
@@ -104,17 +105,20 @@ function has(root, selector) {
 // varsOf are the sizes that the lengths of a window are counted from.
 const varsOf = (view) => ['vw', 'vh', 'vmin', 'vmax', 'rem'].map((name) => `--design-${name}: ${view.view.style.getPropertyValue(`--design-${name}`)}`).join('; ')
 
-// written is what is drawn, as HTML: without what leads anywhere, and as the elements stand by now.
-function written(view) {
+// written is what is drawn, as HTML: without what leads anywhere, and as the elements stand by now. Drawings that stand together
+// have the ids of one page: from the second (nth 1) on, what something in one points at, such as the paint of a drawing or the
+// field of a label, is called otherwise.
+function written(view, nth) {
   const copy = view.html.cloneNode(true)
-  for (const el of [copy, ...copy.querySelectorAll('*')]) {
-    if (/^(script|style|link|meta|title|head|base|noscript|template)$/.test(el.localName)) {
-      if (el !== copy) el.remove()
-      continue
-    }
-    if (el.localName === 'a' || el.localName === 'area') el.removeAttribute('href')
-    if (el.localName === 'form') el.removeAttribute('action')
-    el.removeAttribute('id')
+  for (const el of copy.querySelectorAll('script, style, link, meta, title, head, base, noscript, template')) el.remove()
+  for (const el of copy.querySelectorAll('a, area')) el.removeAttribute('href')
+  for (const el of copy.querySelectorAll('form')) el.removeAttribute('action')
+  const attrs = [copy, ...copy.querySelectorAll('*')].flatMap((el) => [...el.attributes])
+  const meant = new Set(nth ? attrs.flatMap(pointed) : [])
+  const names = new Map(attrs.filter(({ name, value }) => name === 'id' && meant.has(value)).map(({ value }) => [value, `${value}-${nth + 1}`]))
+  for (const attr of names.size ? attrs : []) {
+    const to = attr.name === 'id' ? (names.get(attr.value) ?? attr.value) : pointing(attr, names)
+    if (to !== attr.value) attr.value = to
   }
   return asWritten(`${view.sprites?.el.outerHTML ?? ''}${copy.outerHTML}`)
 }
