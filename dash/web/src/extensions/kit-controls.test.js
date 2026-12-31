@@ -426,6 +426,20 @@ describe('a tree', () => {
     expect(ids()).toBe('b,c,a')
   })
 
+  it('shows the pictures of a row in rows that have room for them, and tells which was pressed', () => {
+    const el = tree()
+    el.setAttribute('tall', '')
+    const told = []
+    for (const type of ['picture', 'select']) el.addEventListener(type, ({ detail }) => told.push([type, detail.id, detail.picture]))
+    el.rows = [{ id: 'a', title: 'Rust', pictures: [{ id: 'layer', src: 'data:,', title: 'Rust' }, { id: 'mask', src: null, title: 'Where it is', on: true }] }, { id: 'b', title: 'Steel' }]
+    expect(row(el, 'b').style.top).toBe('40px')
+    const [layer, mask] = row(el, 'a').querySelectorAll('.fd-shot')
+    expect([layer.querySelector('img').getAttribute('src'), mask.querySelector('img'), mask.getAttribute('aria-pressed')]).toEqual(['data:,', null, 'true'])
+    mask.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
+    mask.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true }))
+    expect(told).toEqual([['select', 'a', undefined], ['picture', 'a', 'mask']])
+  })
+
   it.each([['ContextMenu', false], ['F10', true]])('asks for the menu of the picked row at %s', (key, shiftKey) => {
     const el = tree()
     const told = vi.fn()
