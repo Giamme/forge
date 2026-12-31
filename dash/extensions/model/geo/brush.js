@@ -19,7 +19,8 @@
 //                                             It gives { points, faces }: the points that stand or look elsewhere now, and
 //                                             the numbers of the faces that are other ones, or null while none are
 //   close(live)                               does what the brush still has to do once the hand goes up, and gives what a dab gives:
-//                                             a stamp knows only then that no other place comes after its first
+//                                             a stamp knows only then that no other place comes after its first, and the sides of
+//                                             a mirror that they end beside one another
 //   goOn(live, isOver)                        of a stroke that was begun with { later: true } a stamp only notes at a dab where its
 //                                             prints go: live.waiting are those that are not pressed in yet. This presses them in,
 //                                             until there is none or isOver() is true, and gives what a dab gives. close(live, isOver)
@@ -179,8 +180,7 @@ const OUT = new Float64Array(3)
 
 // Live is a stroke as it goes on. Most brushes work so: each place of the brush says of each point how strongly it has it
 // (f, from 0 to 1) and how far it would take it (d). A point then goes most * (the mean of all d, weighed by f), from where
-// it was before the stroke. smooth and snake go on from where the points are now, and grab, twist and grow take
-// hold once.
+// it was before the stroke. snake goes on from where the points are now, and grab, twist and grow take hold once.
 class Live {
   constructor(state, said, { form = false, pictures = null, later = false } = {}) {
     this.state = state
@@ -196,6 +196,7 @@ class Live {
     const strength = Math.min(own.most ?? Infinity, Math.max(own.least ?? -Infinity, p.strength))
     if (strength === 0 && !p.height) throw new Error('strength 0 does nothing')
     this.much = strength * own.usual
+    this.full = p.brush === 'smooth' ? this.much : 1 // how much of its work a point has in its middle
     this.fall = FALLOFFS[p.falloff ?? own.falloff] ?? null
     // A grab along a path goes from its first place to its last.
     if (own.holds === 'by' && p.path && !p.by) Object.assign(p, { at: p.path[0], by: p.path.at(-1).map((n, k) => n - p.path[0][k]), path: null })
@@ -307,7 +308,10 @@ class Live {
   // close does what is still to be done when a hand goes up, and tells it as a dab.
   close(isOver) {
     this.stamp?.end()
-    return this.goOn(isOver)
+    this.begins()
+    this.pressIn(isOver)
+    this.meet()
+    return this.told()
   }
 
   get waiting() {
@@ -534,9 +538,7 @@ class Live {
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
-    const now = hits.length > 1 ? new Map() : null // how strongly all sides together have a point
-    const parting = this.partingOf(hits, r)
-    hits.forEach((hit, g) => {
+    const sides = hits.map((hit, g) => {
       const list = this.around(hit, r, lines[g])
       const { sign, at: c } = hit
       const line = lines[g]
@@ -552,24 +554,44 @@ class Live {
       list.forEach((i, l) => {
         let f = strong[l] * (p.through ? 1 : faces(looks, i, unit(n)))
         if (mask) f *= mask[i]
+        strong[l] = f
         if (!(f > 1e-6)) return
         work(i, was, looks)
         if (!most[i]) this.list.push(i)
         most[i] = Math.max(most[i], f)
-        now?.set(i, bothOf(now.get(i) ?? 0, f, parting))
         sum[i] += f
         for (let k = 0; k < 3; k++) way[i * 3 + k] += OUT[k] * f
         moved.push(i)
       })
+      return { list, strong }
     })
-    now?.forEach((f, i) => (most[i] = Math.max(most[i], f)))
+    if (sides.length > 1) this.join(sides, partingsOf(hits, r))
+    this.ending = sides.length > 1 ? [sides, partingsOf(hits, r, true)] : null
     this.settleAt(moved)
     this.turned(moved)
   }
 
-  // partingOf says how far the sides of a mirror are two brushes, for bothOf: 0 where they are one.
-  partingOf(hits, r) {
-    return hits.length > 1 ? fade(1 - Math.hypot(...hits[0].at.map((n, k) => n - hits[1].at[k])) / (r * PARTS)) : 0
+  // join has the sides of a mirror work together, and answers which points they have more strongly than before.
+  join(sides, partings) {
+    const most = this.layer('most')
+    const { list, strong } = joined(sides, partings)
+    return list.filter((i, l) => {
+      const f = strong[l] * this.full
+      if (!(f > most[i])) return false
+      most[i] = f
+      return true
+    })
+  }
+
+  // meet is what a brush still has to do where its way ends right beside the end of its other side: only now is it known that the two do
+  // not run into one another there.
+  meet() {
+    const { ending } = this
+    this.ending = null
+    const moved = ending ? this.join(...ending) : []
+    if (!moved.length) return
+    this.settleAt(moved)
+    this.turned(moved)
   }
 
   // fits is the mesh that a picture asks for under a brush so wide, where nobody has said one: only finer than it is, never coarser.
@@ -766,27 +788,19 @@ class Live {
     const lines = hits.map(({ at, from }) => lineOf(from, at))
     this.finer(hits, r, lines)
     const [was, most, sum, way, mask] = ['was', 'most', 'sum', 'way', 'mask'].map(this.layer)
-    const parting = this.partingOf(hits, r)
-    const list = []
-    const strong = []
-    const slot = slotsOf(state)
-    hits.forEach((hit, g) => {
-      for (const i of this.around(hit, r, lines[g])) {
-        const f = fall(Math.min(1, lines[g](was[i * 3], was[i * 3 + 1], was[i * 3 + 2]) / r)) * (mask ? mask[i] : 1)
-        if (slot[i] < 0) {
-          slot[i] = list.push(i) - 1
-          strong.push(f)
-        } else strong[slot[i]] = bothOf(strong[slot[i]], f, parting)
-      }
+    const sides = hits.map((hit, g) => {
+      const list = this.around(hit, r, lines[g])
+      return { list, strong: list.map((i) => fall(Math.min(1, lines[g](was[i * 3], was[i * 3 + 1], was[i * 3 + 2]) / r)) * (mask ? mask[i] : 1)) }
     })
-    for (const i of list) slot[i] = -1
+    const { list, strong } = sides.length > 1 ? joined(sides, partingsOf(hits, r)) : sides[0]
+    this.ending = sides.length > 1 ? [sides, partingsOf(hits, r, true)] : null
     const smooth = melted(state, list, BENDS * r, was)
     const moved = []
     list.forEach((i, l) => {
       const f = strong[l]
       if (!(f > 1e-6)) return
       if (!most[i]) this.list.push(i)
-      most[i] = Math.max(most[i], f * this.much)
+      most[i] = Math.max(most[i], f * this.full)
       sum[i] += f
       for (let k = i * 3, o = l * 3; o < l * 3 + 3; k++, o++) way[k] += (smooth[o] - was[k]) * f
       moved.push(i)
@@ -895,6 +909,7 @@ class Live {
     // Not by close: who calls this may be noting which faces change (live.js), and that would begin anew.
     this.stamp?.end()
     this.pressIn()
+    this.meet()
     if (this.list.length) state.worked = true
     // What was stretched is made as fine as all under the brush.
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
@@ -1019,6 +1034,29 @@ function rounded(off, way, r) {
 // bothOf is how strongly two sides of a mirror have a point together. The stronger one alone would leave a crease in the middle, where
 // the one takes over from the other. parting says how far they are two: where they are in one place they count once.
 const bothOf = (a, b, parting) => Math.max(a, b) + parting * (Math.min(a, b) - a * b)
+
+// joined are the points that any side has, with how strongly all of them have each.
+function joined(sides, partings) {
+  const all = new Map()
+  sides.forEach(({ list, strong }, g) => list.forEach((i, l) => all.set(i, bothOf(all.get(i) ?? 0, strong[l], partings[g]))))
+  return { list: [...all.keys()], strong: [...all.values()] }
+}
+
+// partingsOf are how far each side of a mirror is a brush of its own: 0 where it is in the place of another one before it. On the way
+// it counts how far it is aside of where that one goes: two that run into one another are one stroke through the middle, which is
+// no wider there. At the end of the way (isEnd) it counts how far they are apart.
+function partingsOf(hits, r, isEnd = false) {
+  return hits.map(({ at }, g) => fade(1 - Math.min(...hits.slice(0, g).map((one) => (isEnd ? farFrom(at, 0, one.at) : asideOf(at, one)))) / (r * PARTS)))
+}
+
+// asideOf is how far a place is from the line on which a brush goes, or from the brush where it has not gone anywhere yet.
+function asideOf(place, { from, at }) {
+  const way = at.map((n, k) => n - from[k])
+  const off = place.map((n, k) => n - at[k])
+  const long = square(...way)
+  const along = long > 1e-24 ? off[0] * way[0] + off[1] * way[1] + off[2] * way[2] : 0
+  return Math.sqrt(Math.max(0, square(...off) - (along * along) / (long || 1)))
+}
 
 // lineOf gives how far a place is from the line through some others, as a function; its at() is the place of the line
 // that is nearest.
