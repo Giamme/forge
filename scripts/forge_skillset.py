@@ -747,6 +747,21 @@ def codex_profile(repo: str, folders: list, stage: str, env) -> list:
     return args
 
 
+def codex_path(stage: Path, env) -> dict:
+    """The PATH by which a Mac starts codex by its own file and not by a link to it. Codex starts itself in its sandbox, to
+    read AGENTS.md, by the path that it was started with, and the sandbox lets nothing read a link: a profile takes the file
+    behind one. Seen with codex 0.180, whose installer puts a link in ~/.local/bin: no session began."""
+    program = shutil.which('codex', path=env.get('PATH'))
+    if not program or os.path.realpath(program) == os.path.abspath(program):
+        return {}
+    folder = stage / 'bin'
+    folder.mkdir(exist_ok=True)
+    own = folder / 'codex'
+    own.write_text(f'#!/bin/sh\nexec {shlex.quote(os.path.realpath(program))} "$@"\n', encoding='utf-8')
+    own.chmod(0o755)
+    return {'PATH': f'{folder}{os.pathsep}{env.get("PATH", "")}'}
+
+
 def native_view(harness: str, repo: str | None, env=None) -> list:
     """What `harness` loads on its own here: [(entry, its name for it)]."""
     catalogue = forge_skills.scan(repo=repo, env=env, only=[harness])
@@ -911,6 +926,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             own = [] if mode == 'isolated' else [path for hit in native if hit not in to_hide for path in hit[0]['paths']]
             profile = [] if WINDOWS else codex_profile(repo or run_dir, [s['path'] for s in skills] + own, str(stage), env)
             args += profile
+            if profile and MAC:
+                env_out.update(codex_path(stage, env))
             if not profile:
                 notes.append('codex cannot be held to the project here: its commands can read the other files of this computer')
     else:
