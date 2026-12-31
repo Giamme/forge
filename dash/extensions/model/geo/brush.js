@@ -316,11 +316,15 @@ class Live {
   // goOn stops after each print where somebody waits to see it.
   goOn(isOver = null) {
     this.begins()
+    this.pressIn(isOver)
+    return this.told()
+  }
+
+  pressIn(isOver = null) {
     while (this.waiting.length && !isOver?.()) {
       this.stamp.goOn()
       if (isOver && !this.stamp.job) break
     }
-    return this.told()
   }
 
   // begins is asked before anything is done that told tells of. Of a print that is half pressed in nothing is told before it is all there.
@@ -880,7 +884,9 @@ class Live {
 
   finish() {
     const { state, own, riding } = this
-    this.close()
+    // Not by close: who calls this may be noting which faces change (live.js), and that would begin anew.
+    this.stamp?.end()
+    this.pressIn()
     if (this.list.length) state.worked = true
     // What was stretched is made as fine as all under the brush.
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
