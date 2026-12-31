@@ -235,6 +235,8 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const fit = objects?.length ? known(scene, objects) : lit ? [lit.name] : null
         const { scene: shows, hid } = bared(scene, fit ?? [])
         const alone = only ?? Boolean(hid.length || (lit && !objects)) // a sculpt that is hidden has its light version in the same place
+        // What is not to be seen, or not as it was made, would be looked for in the picture in vain.
+        lines.push(...bench.found(scene).filter(({ kind, names: whose }) => kind === 'broken' && (!fit || whose.some((name) => fit.includes(name)))).slice(0, 8).map(({ say }) => `- Not as it should be: ${say}`))
         if (fit && !lit) lines.push(...fit.map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`))
         const box = space.around(fit ?? scene.objects.map((one) => one.name))
         const plane = inside && { at: inside.at ?? boxCentre(box), way: readWay(inside.way ?? 'front', 'inside.way') }

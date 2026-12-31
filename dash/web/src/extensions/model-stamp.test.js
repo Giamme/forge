@@ -4,12 +4,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { check } from '../../../extensions/model/doc/check.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
+import { repictured } from '../../../extensions/model/doc/lacks.js'
 import { filesOf } from '../../../extensions/model/doc/scene.js'
 import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { heightsOf, reliefOf } from '../../../extensions/model/geo/picture.js'
+import { formOf } from '../../../extensions/model/geo/riding.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
+import { unrolled } from '../../../extensions/model/geo/unroll.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
 import { built, project, sceneOf, serve, worker } from './model-kit.js'
@@ -138,6 +143,47 @@ describe('a stamp', () => {
       const far = [...bins.values()].map(({ sum, all }) => sum / all / r)
       expect(far.length).toBeGreaterThan(11)
       for (const one of far) expect(Math.abs(one / 0.8 - 1), `r ${r}`).toBeLessThan(0.02)
+    }
+  })
+
+  it.each([[1024, 16], [512, 32], [32, 512]])('is whole where it is as narrow as a seam: %s by %s', async (size, high) => {
+    // A line along the middle, half as wide as the picture is narrow.
+    const [seam, long] = [Math.min(size, high) / Math.max(size, high), size > high ? 0 : 2]
+    const line = await picture((u, v) => (Math.abs((size > high ? v : u) - 0.5) < 0.25 ? 1 : 0), { size, high })
+    const state = begin(slab())
+    stroke(state, { brush: 'stamp', file: 'line.png', at: [0, 0.1, 0], radius: 0.2, height: 0.004 }, { pictures: { 'line.png': line } })
+    const out = bodyOf(state)
+    sound(out)
+    const up = placesOf(out).filter(([, y]) => y > 0.1036)
+    // It stands all along the picture, no more than some hundredths of that from one of its points to the next, and nowhere beside it.
+    const along = up.map((p) => p[long]).toSorted((a, b) => a - b)
+    expect([along[0], along.at(-1)].map(Math.abs)).toEqual([expect.closeTo(0.2, 1), expect.closeTo(0.2, 1)])
+    expect(Math.max(...along.slice(1).map((n, i) => n - along[i]))).toBeLessThan(0.02)
+    expect(Math.max(...up.map((p) => Math.abs(p[2 - long])))).toBeLessThan(seam * 0.2 * 0.6)
+  })
+
+  // A cup without a floor: 20 cm wide, its wall 6 mm thick, with its lower rim at -0.05.
+  const WALL = 0.006
+  const cup = (edge) => done(make('lathe', { profile: [[0.1, 0.05], [0.1, -0.05]], wall: WALL }), 'remesh', { edge })
+
+  it('goes round a thin rim as a sticker does: what comes up inside is what hangs over, less the wall itself', () => {
+    const state = begin(cup(0.003))
+    const place = [0, -0.035, 0.1] // 15 mm above the rim
+    const { at, corners } = state.nearest(place)
+    const list = Array.from({ length: state.count }, (_, i) => i).filter((i) => Math.hypot(...at.map((n, k) => state.points[i * 3 + k] - n)) < 0.06)
+    const { spots } = unrolled(state, { place: at, corners, list, size: 0.008, up: [0, 1, 0] })
+    const inside = list.flatMap((i, l) => (Math.hypot(state.points[i * 3], state.points[i * 3 + 2]) < 0.1 - WALL * 0.9 && Math.abs(state.points[i * 3]) < 0.004 ? [[state.points[i * 3 + 1] + 0.05, -spots[l * 2 + 1]]] : []))
+    expect(inside.length).toBeGreaterThan(10)
+    for (const [high, far] of inside) if (high > WALL) expect(Math.abs(far - (0.015 + WALL + high))).toBeLessThan(0.0025)
+  })
+
+  it('stays on the side of a thin wall that was pointed at, also where the mesh is coarse and goes round once it is finer', () => {
+    const of = make('lathe', { profile: [[0.06, 0.105], [0.1, 0.06], [0.115, 0], [0.11, -0.05]], wall: 0.001, segments: 48 })
+    for (const more of [{ at: [0.05, 0.03, 0.0965] }, { path: [[0.03, 0.03, 0.103], [0.05, 0.03, 0.0965]] }, { at: [0.05, 0.03, 0.0965], mirror: ['x'] }]) {
+      const state = begin(of)
+      const { moved: { from, to } } = stroke(state, { brush: 'stamp', file: 'dome.png', radius: 0.02, height: 0.004, ...more }, { pictures })
+      expect(Math.hypot(to[0], to[2]) - Math.hypot(from[0], from[2])).toBeGreaterThan(0.003)
+      sound(bodyOf(state))
     }
   })
 
@@ -287,6 +333,51 @@ describe('a stroke that keeps what is fine', () => {
     expect(middleOf(was)).toBeLessThan(-0.003)
   })
 
+  it('goes by a finer form on a leg that is thinner than what is kept, which would be a needle otherwise', () => {
+    const table = done(make('lathe', { profile: [[0, 0.3], [0.2, 0.3], [0.2, 0.25], [0.02, 0.2], [0.02, -0.3], [0, -0.3]] }), 'remesh', { edge: 0.008 })
+    const isLeg = (state, i) => Math.abs(state.ground[i * 3 + 1] + 0.1) < 0.12
+    const [bare, on] = [begin(table), begin(table)]
+    // Its form is a leg as well,
+    const { base } = formOf(bare, 0.12)
+    const legs = Array.from({ length: bare.count }, (_, i) => i).filter((i) => isLeg(bare, i))
+    expect(middleOf(legs.map((i) => Math.hypot(base[i * 3], base[i * 3 + 2])))).toBeGreaterThan(0.007)
+    // and all of it that is under the brush goes outward from there, without any of it being torn away.
+    stroke(on, { brush: 'inflate', path: [[0.02, 0, 0], [0.02, -0.2, 0]], radius: 0.06, keep: 0.12 }, {})
+    for (const i of legs) {
+      for (let c = on.head[i]; c >= 0; c = on.next[c]) {
+        const j = on.corners[on.after(c)]
+        const [now, was] = [on.points, on.ground].map((p) => Math.hypot(...[0, 1, 2].map((k) => p[i * 3 + k] - p[j * 3 + k])))
+        expect(now).toBeLessThan(Math.max(was, 0.004) * 4)
+      }
+    }
+    sound(bodyOf(on))
+  })
+
+  it('leaves a bulge that is drawn beneath a print as smooth right beside that as one on a bare plate', () => {
+    const bulge = { brush: 'draw', at: [0, 0.1, 0], radius: 0.4, strength: 0.6 }
+    const print = { brush: 'stamp', file: 'ring.png', at: [0, 0.1, 0], radius: 0.1, height: 0.01 }
+    // rough is how unevenly the points beside the print look, in degrees: each against those that share an edge with it.
+    const rough = (list) => {
+      const state = begin(done(make('box', { size: [1, 0.2, 1] }), 'remesh', { edge: 0.02 }))
+      for (const said of list) stroke(state, said, { pictures })
+      const { corners, head, next, normals, points } = state
+      let [sum, many] = [0, 0]
+      for (let i = 0; i < state.count; i++) {
+        const far = Math.hypot(points[i * 3], points[i * 3 + 2])
+        if (points[i * 3 + 1] < 0.09 || far < 0.12 || far > 0.2) continue
+        const mean = [0, 0, 0]
+        let all = 0
+        for (let c = head[i]; c >= 0; c = next[c], all++) for (let k = 0; k < 3; k++) mean[k] += normals[corners[state.after(c)] * 3 + k]
+        sum += mean.reduce((far, n, k) => far + (n / all - normals[i * 3 + k]) ** 2, 0)
+        many++
+      }
+      return (Math.sqrt(sum / many) * 180) / Math.PI
+    }
+    const bare = rough([bulge])
+    const [without, keeping] = [rough([print, bulge]), rough([print, { ...bulge, keep: 0.25 }])]
+    expect(keeping).toBeLessThan(Math.max(bare, without) * 1.3)
+  })
+
   it.each(Object.entries(FORMS))('%s: the pores are as deep as they were', (brush, fields) => {
     const parts = kept({ brush, ...fields, keep: 0.08 })
     expect(parts.length).toBeGreaterThan(5)
@@ -355,8 +446,22 @@ describe('a picture in a scene', () => {
     const [next, reprint] = await again()
     expect(next.mesh).not.toBe(first.mesh)
     expect(reprint.mesh).not.toBe(print.mesh)
-    own = { wrong: `there is no ${file} in the project` }
-    expect((await again())[0].error).toBe(`Bump: there is no ${file} in the project`)
+    // One that is gone takes only that with it which was made of it, and that is there again with the next one.
+    const plainly = sceneOf([{ ...bump, modifiers: undefined }])
+    own = { wrong: `${file} is not there` }
+    const [bare, unprinted] = await again()
+    expect([bare.error, unprinted.error]).toEqual([undefined, undefined])
+    expect(bare.box).toEqual((await built(plainly)).of(plainly.objects[0], plainly).box)
+    expect(unprinted.mesh.index.length).toBeGreaterThan(0)
+    expect(check(scene, builder).filter(({ kind }) => kind === 'broken').map(({ say }) => say)).toEqual([expect.stringMatching(/^Bump: textures\/dome\.png is not there, so 1 change with it is left out/), expect.stringMatching(/^Print: textures\/dome\.png is not there, so 1 stroke with it is left out/)])
+    own = pictures['ring.png']
+    expect((await again())[1].mesh).toBe(reprint.mesh)
+  })
+
+  it('that is gone gives its place to another one, wherever the body took it', () => {
+    const scene = sceneOf([{ ...bump, modifiers: [...bump.modifiers, { kind: 'sculpt', strokes: [{ brush: 'stamp', file, at: [0, 0.1, 0], radius: 0.2 }, { brush: 'stamp', file: 'textures/ring.png', at: [0, 0.1, 0], radius: 0.2 }] }], forms: { Worn: { modifiers: [{ kind: 'displace', file, height: 0.01 }] } } }])
+    const [{ modifiers, forms }] = repictured(scene, 'Bump', file, 'textures/new.png').objects
+    expect([modifiers[0].file, ...modifiers[1].strokes.map((one) => one.file), forms.Worn.modifiers[0].file]).toEqual(['textures/new.png', 'textures/new.png', 'textures/ring.png', 'textures/new.png'])
   })
 })
 
@@ -402,6 +507,43 @@ describe('the tool sculpt', () => {
     await expect(stamp('Fancy scar')).rejects.toThrow('file takes a picture of the project by its path')
     await expect(stamp()).rejects.toThrow('file: which picture of the project')
     expect(text('models/thing/scene.json')).toBe(was)
+  })
+
+  it('has a place on a thin wall mean the outside, and says of a print that goes through it', async () => {
+    const { sculpt, strokes } = open([{ name: 'Ball', shape: 'lathe', profile: [[0.02, 0.1], [0.1, 0.06], [0.1, -0.05]], wall: 0.004, modifiers: [{ kind: 'remesh', edge: 0.004 }] }])
+    const stamp = (z, height) => ({ brush: 'stamp', file: 'textures/letter.png', at: [0, 0, z], radius: 0.02, height })
+    const outside = await sculpt({ strokes: [stamp(0.0955, 0.002)] })
+    expect(outside).toMatch(/has its place within a wall of 0\.00\d+ m or right behind it: it goes on the outside, at \[0, 0, 0.1/)
+    expect(strokes()[0].at[2]).toBeCloseTo(0.1, 3)
+    expect(await sculpt({ strokes: [stamp(0.09, 0.002)] })).toContain('is on the inside of Ball, which is hollow there: on the outside it would be at')
+    const through = await sculpt({ strokes: [stamp(0.1, -0.005)] })
+    expect(through).toContain('goes deeper than the wall, which is 0.0')
+    expect(await sculpt({ strokes: [stamp(-0.1, -0.001)] })).not.toMatch(/deeper|inside/)
+  })
+
+  it('says of a picture without anything in it, and of a height of 0, that they do nothing', async () => {
+    const { sculpt } = open([BALL], { 'textures/grey.png': pngOf(64, 64, () => 0.5), 'textures/white.png': pngOf(64, 64, () => 1) })
+    const at = { at: [0, 0.5, 0.5], radius: 0.2 }
+    for (const file of ['textures/grey.png', 'textures/white.png']) for (const brush of ['stamp', 'pattern']) await expect(sculpt({ strokes: [{ brush, file, ...at }] })).rejects.toThrow(`${file} is of one grey all over`)
+    await expect(sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', height: 0, ...at }] })).rejects.toThrow('height 0 does nothing')
+    // White on a ground of black is a plate.
+    expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/white.png', ground: 0, ...at }] })).toContain('one print of textures/white.png')
+  })
+
+  it('changes, drops and takes back strokes whose picture is gone, and goes on beside them', async () => {
+    const { sculpt, strokes, put, bridge, emit } = open([BALL], { 'textures/next.png': pngOf(128, 128, letter) })
+    const stamp = (x) => ({ brush: 'stamp', file: 'textures/letter.png', at: [x, 0.5, 0.45], radius: 0.1 })
+    await sculpt({ strokes: [stamp(-0.2), stamp(0.2), { brush: 'draw', at: [0, 1, 0], radius: 0.2 }] })
+    await bridge.files.remove({ folder: '.', path: 'textures/letter.png' })
+    await emit('files.changed', { folder: '.', paths: ['textures/letter.png'] })
+    const said = await sculpt({ change: [{ at: 1, set: { file: 'textures/next.png' } }] })
+    expect(said).toMatch(/textures\/letter\.png is not there, so stroke 2 is left out: change with set \{ file \} gives it another picture/)
+    expect(said).toContain('1. stamp: one print of textures/next.png')
+    expect(await sculpt({ strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 0.2 }] })).toContain('4. draw')
+    await sculpt({ drop: [2] })
+    await sculpt({ back: 1 })
+    expect(strokes().map(({ brush, file }) => [brush, file])).toEqual([['stamp', 'textures/next.png'], ['draw', undefined]])
+    put('textures/letter.png', pngOf(128, 128, letter))
   })
 
   it('keeps what is fine with all strokes of a call that shape a form, and leaves the mesh as it is', async () => {
@@ -451,6 +593,33 @@ describe('in the view', () => {
     expect(held.length).toBe(points.length)
     expect(Math.max(...held.map((n, i) => Math.abs(n - points[i])))).toBe(0)
     key('z', { ctrlKey: true })
+  })
+
+  it('a radius that somebody typed is that of the print, however near they look, and the field follows the eye', async () => {
+    const { ways, stage, studio, drag, rest, kept, key } = await view()
+    const el = document.createElement('div')
+    document.body.append(el)
+    const tray = new Tray(studio, el)
+    const field = () => (tray.draw(), Number(el.querySelector('fd-number').value))
+    const last = async () => (await kept()).modifiers.at(-1).strokes.at(-1)
+    tray.draw()
+    el.querySelector('fd-number').dispatchEvent(new CustomEvent('change', { detail: { value: 0.12 } }))
+    for (const far of [stage.goal.far, stage.goal.far / 2, stage.goal.far * 1.5]) {
+      stage.go({ far }, { fast: true })
+      await rest()
+      drag([middle])
+      await rest()
+      expect([(await last()).radius, field()]).toEqual([0.12, 0.12])
+    }
+    key(']')
+    expect(field()).toBeGreaterThan(0.12)
+    // One that goes by the view is as large there as before, and says how long that is now.
+    ways.change({ size: 60 })
+    const [draws, was] = [vi.spyOn(studio, 'draw'), field()]
+    stage.go({ far: stage.goal.far / 2 }, { fast: true })
+    await rest()
+    await vi.waitFor(() => expect(draws).toHaveBeenCalledWith('panes'))
+    expect(field() / was).toBeCloseTo(0.5, 1)
   })
 
   it('works on the forms while the level says so, and shows them alone', async () => {

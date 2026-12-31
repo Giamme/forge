@@ -3,6 +3,7 @@
 // picture shows beforehand where the print will lie.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { finish as drawn } from '../../../extensions/model/geo/body.js'
+import { change } from '../../../extensions/model/doc/edit.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
 import { begin, bodyOf, close, dab, finish, goOn, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
@@ -255,6 +256,42 @@ describe('in the view', () => {
     await rest()
     await back
     expect(own().modifiers.at(-1).strokes).toHaveLength(2)
+  })
+
+  it('a click is a click, whatever the pointer did after a stroke was taken back', async () => {
+    const { ways, drag, frame, rest, strokes, key } = await view()
+    const keys = { pointerType: 'mouse', pressure: 0.5, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
+    for (const brush of ['draw', 'stamp']) {
+      ways.change({ brush, along: false })
+      await rest()
+      drag(WAY.slice(0, 2), { up: false })
+      key('Escape')
+      for (const [x, y] of WAY.slice(2)) ways.move(null, keys, () => ({ x, y }))
+      frame()
+      ways.release(false)
+      drag([[350, 250]])
+      await rest()
+      const last = (await strokes()).at(-1)
+      expect([last.brush, last.path]).toEqual([brush, undefined])
+      expect(last.turn ?? 0).toBe(0)
+    }
+    expect(await strokes()).toHaveLength(2)
+  })
+
+  it('the body stays to be seen where a print did nothing, and why is said', async () => {
+    const { ways, drag, frame, rest, own, stage, studio } = await view()
+    studio.edit('Mask', (scene) => change(scene, 'Ball', { modifiers: [...own().modifiers, { kind: 'mark', select: { near: [0, 0, 0.5], radius: 0.4 } }] }))
+    await rest()
+    ways.held.ready(true)
+    ways.change({ along: false })
+    drag([[400, 300]])
+    frame()
+    await rest()
+    expect(ways.told).toBe('Nothing was done there: all of it lies under the mask')
+    const [{ mesh }] = stage.world.nodes.get('Ball')
+    const { index, attributes } = mesh.geometry
+    expect(mesh.geometry.userData.live).toBeUndefined()
+    expect(Math.max(...index.array)).toBeLessThan(attributes.position.count)
   })
 
   it('leaving the way does not lose them', async () => {

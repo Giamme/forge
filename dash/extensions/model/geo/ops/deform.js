@@ -7,7 +7,7 @@ import { finer } from '../finer.js'
 import { largeOf } from '../large.js'
 import { through } from '../path.js'
 import { PATTERNS, patternOf, repeated } from '../pattern.js'
-import { EACH, PICTURE, pictureIn, reliefOf } from '../picture.js'
+import { EACH, PICTURE, isLost, pictureIn, reliefOf } from '../picture.js'
 import { pointsOf, wayOf } from '../select.js'
 import { Surface } from '../surface.js'
 import { RAD, add, boxCentre, boxOf, boxSize, dot, length, mix, mul, spin, sub, times, turnBetween, turnOf, unit } from '../vec.js'
@@ -415,6 +415,7 @@ function stretch(of, { by, along: from, ends, select }, { form = false } = {}) {
 
 function displace(of, change, { form = false, pictures } = {}) {
   const { pattern, height, size, turn, seed, way, select, detail, file } = change
+  if (isLost(pictures, change)) return of
   const { body, at } = file ? pictured(of, change, pictureIn(pictures, file), form) : { body: fine(of, detail ?? size / 6, form), at: patternOf(pattern, size, seed, [turn].flat().some((n) => n) ? turnOf(typeof turn === 'number' ? [0, 0, turn] : turn) : null) }
   const looks = looksOf(body)
   const go = way && wayOf(way)

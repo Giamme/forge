@@ -254,7 +254,7 @@ describe('a brush in the hand', () => {
     const live = start(state, { brush: 'pattern', radius: 0.12 })
     dab(live, { at: way[0], radius: 0.06 })
     const { stroke: said } = finish(live)
-    expect(said).toEqual({ brush: 'pattern', at: way[0].map((n) => Math.round(n * 1e5) / 1e5), radius: 0.06, size: 0.03, detail: 0.006 })
+    expect(said).toEqual({ brush: 'pattern', at: way[0].map((n) => Math.round(n * 1e5) / 1e5), radius: 0.06, size: 0.03 })
     expect(bytes(stroked(ball(0.05), said))).toBe(bytes(bodyOf(state)))
   })
 

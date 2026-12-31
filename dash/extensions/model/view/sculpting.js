@@ -3,9 +3,9 @@
 // change of the object, as one step: a readable one, of a few places, which gives the same body to the last bit.
 import { html, nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
-import { BRUSHES, HOLDS, KEEPERS, close, dab, goOn, grainAt, mostKept, start } from '../geo/brush.js'
+import { BRUSHES, HOLDS, KEEPERS, close, dab, deepOf, goOn, grainAt, mostKept, start } from '../geo/brush.js'
 import { LARGEST } from '../geo/limits.js'
-import { reliefOf } from '../geo/picture.js'
+import { blankSay, reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
 import { leanOf, thrown } from '../geo/stamp.js'
 import { RAD, add, aimed, clamp, cross, distance, dot, moved, mul, sub, tangent } from '../geo/vec.js'
@@ -24,15 +24,16 @@ export const LEVELS = [
 ]
 const ALL = LEVELS.length - 1
 
-// file is the picture that is stamped, tile one that is laid again and again in the place of a pattern. along says that a drag prints
+// size is how many pixels of the view a brush reaches, and wide how many metres where somebody has said that. file is the picture that is stamped, tile one that is laid again and again in the place of a pattern. along says that a drag prints
 // one after the other, and does not turn and size one print; bare that only the form shows, without what rides on it.
-export const USUAL = { brush: 'draw', size: 64, strength: 1, falloff: null, mirror: [], less: false, detail: null, pattern: 'pores', grain: null, file: null, tile: null, turned: 0, along: false, spacing: null, scatter: 0, vary: 0, follow: true, ground: null, round: false, level: ALL, bare: false }
+export const USUAL = { brush: 'draw', size: 64, wide: null, strength: 1, falloff: null, mirror: [], less: false, detail: null, pattern: 'pores', grain: null, file: null, tile: null, turned: 0, along: false, spacing: null, scatter: 0, vary: 0, follow: true, ground: null, round: false, level: ALL, bare: false }
 export const MASK = 'mask' // the mark that keeps brushes off, and the brush that paints it
 const APART = 0.3 // of its radius: how far the places of a stroke that are written down lie from one another
 const ENOUGH = 4 // edges that a brush wants within its radius,
 const LEAST = 1.6 // and with how many it does hardly anything
 const MOST = LARGEST / 2 // faces of a mesh that is made finer for a brush
 const AWAY = 9 // px that a print is dragged before that turns and sizes it
+const FULL = `The body has nearly the ${LARGEST.toLocaleString('en')} faces that one may have, and there is no room for more. A larger Detail, in More about the brush, takes fewer of them`
 const WORK = 11 // ms of a picture that brushing may take before it is drawn
 
 // LABELS are what the brushes are called.
@@ -123,9 +124,9 @@ export class Sculpting {
     return this.own.less !== (this.ways.keys.ctrl || this.ways.keys.alt)
   }
 
-  // radius is how wide the brush is on the body, in its own place: it stays as large on the screen.
+  // radius is how wide the brush is on the body, in its own place: it stays as large on the screen, unless somebody has said it in metres.
   radius(hit) {
-    return tidied((this.own.size * this.stage.pixel(hit.place)) / hit.copy.size)
+    return tidied(this.ways.reach(this.stage.pixel(hit.place)) / hit.copy.size)
   }
 
   // ---- the picture that is pressed in
@@ -150,11 +151,12 @@ export class Sculpting {
 
   // lacks says what keeps the brush from working because of its picture, or null.
   get lacks() {
-    const { brush, file, studio } = this
+    const { brush, file, own, studio } = this
     if (brush === 'stamp' && !file) return 'Choose a picture to stamp first'
     if (!file) return null
     const found = studio.heights.of(file)
-    return found ? (found.wrong ?? null) : 'The picture is being read: one moment'
+    if (!found) return 'The picture is being read: one moment'
+    return found.wrong ?? (reliefOf(found, { ground: own.ground, again: brush === 'pattern' }).isBlank ? blankSay(file) : null)
   }
 
   // ---- what it works on
@@ -252,6 +254,7 @@ export class Sculpting {
   }
 
   move(x, y, pressure = 1) {
+    if (!this.stroke) return // it was taken back while the button is still down
     this.queue.push({ x, y, pressure })
     this.stage.wake()
   }
@@ -369,7 +372,7 @@ export class Sculpting {
   // refine gives the body a mesh that is fine enough for the brush: it says of what kind and why where that is asked for.
   refine() {
     const { held, studio } = this
-    const { edge, kind } = this.coarse ?? this.finer((this.own.size * this.stage.pixel(this.ways.middle())) / (held.copies()[0]?.size ?? 1))
+    const { edge, kind } = this.coarse ?? this.finer(this.ways.reach(this.stage.pixel(this.ways.middle())) / (held.copies()[0]?.size ?? 1))
     const { modifiers = [] } = held.object
     // One that is the last still can be made finer itself.
     const before = modifiers.at(-1)?.kind === kind ? modifiers.slice(0, -1) : modifiers
@@ -585,6 +588,8 @@ class Printing {
   }
 }
 
+const radiusOf = ({ radius }) => Math.max(...[radius].flat())
+
 // Stroke is a brush that is down.
 class Stroke {
   constructor(sculpting, hit, radius, said) {
@@ -603,6 +608,8 @@ class Stroke {
     const { worked } = state
     const stroke = start(state, said, { form: held.form !== null, pictures: said.file ? { [said.file]: this.sculpting.picture } : null, later: true })
     held.touch.hold()
+    // How thick the body is there, for a stroke that goes into it.
+    this.thick = deepOf(said) > 0 ? (held.touch.meet(sub(hit.at, mul(hit.looks, radiusOf(said) * 1e-3)), mul(hit.looks, -1))?.far ?? Infinity) : Infinity
     held.begin(stroke, worked)
     this.stroke = stroke
     const at = shortly(hit.at, this.digits)
@@ -692,9 +699,12 @@ class Stroke {
     const still = !this.moves && !Object.values(this.told ?? {}).some((one) => [one].flat().some((n) => n))
     if (!stroke.list.length || still) {
       held.undo()
+      if (this.moves) sculpting.ways.says(stroke.full ? FULL : `Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
       return true
     }
-    const { stroke: record } = held.end()
+    const { stroke: record, full } = held.end()
+    if (full) sculpting.ways.says(FULL)
+    else if (deepOf(record) >= this.thick) sculpting.ways.says(`It goes deeper than the wall, which is ${Number((this.thick * this.copy.size).toPrecision(2))} m thick there, and comes out on the other side`)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
     held.kept()
     return true
@@ -730,7 +740,7 @@ class Masking {
   }
 
   show() {
-    this.held.live.flush()
+    this.held.flush()
   }
 
   undo() {

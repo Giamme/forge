@@ -25,7 +25,7 @@
 //                                             prints go: live.waiting are those that are not pressed in yet. This presses them in,
 //                                             until there is none or isOver() is true, and gives what a dab gives. close(live, isOver)
 //                                             does so too. All go in one after the other, so the body is the same however it is done
-//   finish(live)                              ends it: { moved, touched, stroke, anew }. stroke is what goes in the file: played
+//   finish(live)                              ends it: { moved, touched, stroke, anew, full }. stroke is what goes in the file: played
 //                                             by stroke(), it gives the same body. anew says that points and faces have
 //                                             other numbers now
 //   cancel(live)                              takes it back; a stroke that has made other faces cannot be: begin again
@@ -47,7 +47,7 @@ import { slots } from './large.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
 import { through } from './path.js'
-import { EACH, PICTURE, pictureIn, reliefOf } from './picture.js'
+import { EACH, FEWEST, PICTURE, needHeights, pictureIn, reliefOf } from './picture.js'
 import { Riding } from './riding.js'
 import { FRESH, fade, pointsOf, wayOf } from './select.js'
 import { Stamp } from './stamp.js'
@@ -70,6 +70,8 @@ const CHANCE = 1e-3 // of an edge: how far two points that mirror one another ma
 const PARTS = 0.7 // of its radius: how far the sides of a mirror are apart for them to be two brushes and not one
 const TILE = 12_000 // triangles that one time of a picture is worth in a pattern of one's own,
 const DAB = 40_000 // and those under one place of its brush
+const MOST = Math.floor(LARGEST * 0.99) // faces that a brush makes of a body: what is cut last may come out a few more
+const SHARE = 1 / 4 // of the room that is left: what one place of a pattern may take where nobody has said how fine
 const KEEPS = 0.35 // of how wide a body is: what is larger than that is no detail of it
 
 // How strongly a brush works from its middle (0) to its rim (1).
@@ -156,6 +158,13 @@ export function grainAt(state, place) {
   return hit ? hit.corners.reduce((sum, i) => sum + state.edgeNear(i), 0) / 3 : 0
 }
 
+// deepOf is how far a stroke goes into the body at the most: 0 for one that goes out, or that has no height.
+export function deepOf({ brush, height, strength = 1, radius }) {
+  if (!BRUSHES[brush].high) return 0
+  const far = height ?? strength * BRUSHES[brush].usual * Math.max(...[radius].flat())
+  return Math.max(0, brush === 'crease' ? far : -far)
+}
+
 // stroke does one that is written down. form true moves points and makes no others.
 export function stroke(state, said, options = {}) {
   const live = new Live(state, said, options)
@@ -184,8 +193,10 @@ const OUT = new Float64Array(3)
 // (f, from 0 to 1) and how far it would take it (d). A point then goes most * (the mean of all d, weighed by f), from where
 // it was before the stroke. snake goes on from where the points are now, and grab, twist and grow take hold once.
 class Live {
-  constructor(state, said, { form = false, pictures = null, later = false } = {}) {
+  constructor(state, said, { form = false, pictures = null, later = false, most = MOST } = {}) {
     this.state = state
+    this.most = most
+    this.full = false // whether the body has as many faces as it may, so that the mesh stays as it is from then on
     this.later = later
     this.said = readStrictly(STROKE, said)
     this.form = form
@@ -197,9 +208,10 @@ class Live {
     this.radii = this.radii.map((r) => Math.max(r, 1e-6))
     const strength = Math.min(own.most ?? Infinity, Math.max(own.least ?? -Infinity, p.strength))
     if (strength === 0 && !p.height) throw new Error('strength 0 does nothing')
+    if (own.high && p.height === 0) throw new Error('height 0 does nothing: say how far it goes, in metres')
     this.much = strength * own.usual
     this.step = p.brush === 'smooth' ? STRIDE : STEP
-    this.full = p.brush === 'smooth' ? this.much : 1 // how much of its work a point has in its middle
+    this.amount = p.brush === 'smooth' ? this.much : 1 // how much of its work a point has in its middle
     this.fall = FALLOFFS[p.falloff ?? own.falloff] ?? null
     // A grab along a path goes from its first place to its last.
     if (own.holds === 'by' && p.path && !p.by) Object.assign(p, { at: p.path[0], by: p.path.at(-1).map((n, k) => n - p.path[0][k]), path: null })
@@ -210,16 +222,18 @@ class Live {
     this.axes = axes
     if (form && p.detail) throw new Error('detail: a form only moves the points that the body has')
     if (p.file && p.brush !== 'pattern' && !own.prints) throw new Error(`file: a picture is for stamp and pattern, and not for ${p.brush}`)
-    this.relief = own.prints || p.file ? reliefOf(pictureIn(pictures, p.file), { ground: p.ground, again: !own.prints }) : null
+    this.relief = own.prints || p.file ? needHeights(reliefOf(pictureIn(pictures, p.file), { ground: p.ground, again: !own.prints }), p.file) : null
     this.size = p.size ?? least(this.radii[0] / (this.relief ? 1 : 4))
     // What presses a picture in asks for a mesh at each place by itself.
     this.fine = form ? 0 : (p.detail ?? (own.finer && !this.relief ? least((p.brush === 'snake' ? Math.max(...this.radii) : this.size) / 5) : 0))
+    this.coarsest = this.fine // of what it was given in the end, where there was not room for that everywhere
     if (p.keep) this.riding = this.rides(p.keep)
     this.list = [] // the points that it has touched
     this.trail = [] // of a fold: the bits of the way that it went on the surface, on all its sides
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
     this.last = null
+    this.faced = [] // where the surface looked where the brush was last, on each side of a mirror
     const { layers, count } = state
     const add = (name, wide, data = new Float64Array(count * wide)) => layers.set(name, { wide, data })
     const { riding } = this
@@ -358,7 +372,7 @@ class Live {
     // What went by how wide the brush was at first is said, where the file would have it go by another width.
     if (this.own.finer && (Math.max(...radii) !== this.radii[0] || radii[0] !== this.radii[0])) {
       if (this.p.brush === 'pattern') said.size = this.size
-      if (!this.form && !this.relief) said.detail = this.fine
+      else if (!this.form) said.detail = this.fine
     }
     if (this.path.length === 1) return { ...said, at: this.path[0][0], radius }
     return { ...said, path: this.path.map(([place]) => place), ...(this.path.length > 2 ? { curve: false } : {}), radius }
@@ -388,13 +402,13 @@ class Live {
   // hits are where a place of the brush meets the surface, on each side that it is mirrored to: { at, from, near, sign },
   // where from is the place before this one on that side, and near the point that is nearest.
   hits(place, r) {
-    const { state, signs } = this
+    const { signs } = this
     const out = []
     const before = this.met
     this.met = []
     signs.forEach((sign, g) => {
       const own = place.map((n, k) => n * sign[k])
-      const hit = state.nearest(own)
+      const hit = this.nearestTo(own, r, g)
       if (!hit || hit.far > r) {
         if (hit && (!this.least || hit.far < this.least.far)) this.least = { far: hit.far, place: own, near: hit.at, r }
         return
@@ -408,9 +422,23 @@ class Live {
       this.met[g] = at
       // In the middle both sides are one place, unless they go different ways from there.
       if (!this.way && !this.own.moves && out.some((one) => Math.hypot(...one.at.map((n, k) => n - at[k])) < r * 1e-6)) return
-      out.push({ at, from: before?.[g] ?? at, near: this.nearOf(hit.corners, at), sign, parts: hit.parts, corners: hit.corners })
+      this.faced[g] = hit.look
+      out.push({ at, from: before?.[g] ?? at, near: this.nearOf(hit.corners, at), sign, parts: hit.parts, corners: hit.corners, look: hit.look })
     })
     return out
+  }
+
+  // nearestTo is the place of the surface that a place of the brush means on one side of a mirror. A mesh that was made finer goes round
+  // where it was cut off straight, and a wall that is thinner than that has its inner side come to lie where the outer one was: the
+  // stroke stays on the side where it is.
+  nearestTo(place, r, g) {
+    const { state } = this
+    const seen = (hit) => hit && Object.assign(hit, { look: unit(state.areaOf(hit.face, state.ground)) })
+    const hit = seen(state.nearest(place))
+    const look = this.anew && this.faced[g]
+    if (!hit || !look || hit.look[0] * look[0] + hit.look[1] * look[1] + hit.look[2] * look[2] > 0) return hit
+    const same = seen(state.nearest(place, look))
+    return same && same.far < r ? same : hit
   }
 
   // nearOf is which of some points is nearest to a place.
@@ -421,10 +449,21 @@ class Live {
 
   missed() {
     const { least, state, p } = this
+    if (this.full) return new Error(this.fullSay)
     const e = round5(state.edge)
     if (!least) return new Error(`the mesh is too coarse for a radius of ${round5(this.radii[0])} m: not one point of it lies under the brush, as its edges are some ${e} m long. remesh makes it finer, or detail under the brush alone`)
     const place = `[${least.place.map(round5).join(', ')}]`
     return Object.assign(new Error(`it touches nothing: ${p.at ? `its place ${place}` : `of its path the place that comes nearest, ${place},`} is ${round5(least.far)} m from the surface, which is nearest at [${least.near.map(round5).join(', ')}], and its radius is ${round5(least.r)} m`), { least })
+  }
+
+  // room is how many faces there may still be more.
+  get room() {
+    return Math.max(0, this.most - this.state.whole)
+  }
+
+  get fullSay() {
+    const { detail } = this.p
+    return detail ? `a detail of ${round5(detail)} m makes more than the ${LARGEST} faces of it that a body may have: say a larger one` : `it has nearly the ${LARGEST} faces that a body may have, and no room for more: fewer make room again, or a larger detail with what is still to come`
   }
 
   // around are the points under the brush: those within r of the line from one place to the next that hang together with the
@@ -461,7 +500,8 @@ class Live {
   // what is finer than that already gets as coarse as well. flat has edges count as long as they are on the ground: how fine a picture
   // is does not change where it goes up and down steeply.
   finer(hits, r, lines, { fine = this.fine, isCoarser = true, flat = false } = {}) {
-    if (!fine) return
+    if (!fine || this.full) return
+    this.coarsest = Math.max(this.coarsest, fine)
     const { state } = this
     const seeds = new Set()
     hits.forEach((hit, g) => {
@@ -480,7 +520,7 @@ class Live {
         for (const line of lines) over = Math.min(over, line(at[i] * (1 - t) + at[j] * t, at[i + 1] * (1 - t) + at[j + 1] * t, at[i + 2] * (1 - t) + at[j + 2] * t) - r)
       }
       const steep = flat ? Math.max(1, farFrom(state.points, a, state.points.subarray(j, j + 3)) / Math.max(far, 1e-12)) : 1
-      return (fine + Math.max(0, over) * 0.6) * steep
+      return (fine + Math.max(0, over) * (isCoarser ? 0.6 : 1)) * steep
     }
     const under = (i) => {
       const at = state.ground
@@ -493,7 +533,7 @@ class Live {
   // again finds the points nearest to where the brush is anew: they may be other ones now.
   again(hits) {
     for (const hit of hits) {
-      const { corners, parts } = this.state.nearest(hit.at)
+      const { corners, parts } = this.state.nearest(hit.at, hit.look ?? null) ?? this.state.nearest(hit.at)
       Object.assign(hit, { corners, parts, near: this.nearOf(corners, hit.at) })
     }
   }
@@ -504,22 +544,23 @@ class Live {
   }
 
   refitting(seeds, want, coarser, least = this.fine) {
-    return this.remade((skins) => fitting(this.state, seeds, want, { least, coarser, most: LARGEST, skins }), least)
+    return this.remade((skins) => fitting(this.state, seeds, want, { least, coarser, most: this.most, skins }))
   }
 
   // walling builds what stands on it steeply of rows (walls.js), bit by bit. place puts a new point where it has to be.
   walling(seeds, print, how) {
-    return this.remade((skins) => walling(this.state, seeds, print, { ...how, skins, most: LARGEST }), how.row)
+    return this.remade((skins) => walling(this.state, seeds, print, { ...how, skins, most: this.most }))
   }
 
-  *remade(work, least) {
+  *remade(work) {
     const { state } = this
     if (!this.anew) {
       this.anew = true
       state.made.fill(0)
     }
     const { points, full } = yield* work([[() => state.points, () => state.normals], [() => this.layer('was'), () => this.layer('looks')]])
-    if (full) throw new Error(`a detail of ${round5(least)} m makes more than ${LARGEST} faces of it: say a larger one`)
+    // What is there stays: whoever has the stroke done says what is missing (fullSay).
+    if (full) this.full = true
     state.turnAll(points)
     this.list = this.list.filter((i) => !state.gone[i])
     const known = new Set(this.list)
@@ -535,7 +576,7 @@ class Live {
     const hits = this.hits(place, r)
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
-    const fine = this.fits(r)
+    const fine = this.fits(r, hits.length)
     this.finer(hits, r, lines, fine)
     const { p } = this
     const apart = this.relief ? (fine?.fine ?? this.fine) || grainAt(this.state, hits[0].at) : 0
@@ -582,7 +623,7 @@ class Live {
     const most = this.layer('most')
     const { list, strong } = joined(sides, partings)
     return list.filter((i, l) => {
-      const f = strong[l] * this.full
+      const f = strong[l] * this.amount
       if (!(f > most[i])) return false
       most[i] = f
       return true
@@ -600,11 +641,18 @@ class Live {
     this.turned(moved)
   }
 
-  // fits is the mesh that a picture asks for under a brush so wide, where nobody has said one: only finer than it is, never coarser.
-  fits(r) {
-    const { relief, form, p, size } = this
-    if (!relief || form || p.detail !== null) return undefined
-    return { fine: least(Math.max(relief.leastFor(TILE) * size, r * Math.sqrt((Math.PI * EACH) / DAB))), isCoarser: false, flat: true }
+  // fits is the mesh that a pattern asks for under a brush so wide, where nobody has said one, as far as there is room for it: a picture
+  // only a finer one than there is, never a coarser. sides is on how many sides it is done.
+  fits(r, sides) {
+    const { relief, form, p, own, size } = this
+    if (!own.finer && !relief || form || p.detail !== null) return undefined
+    const room = this.room / sides
+    if (room < FEWEST * 2) this.full = true
+    if (this.full) return { fine: 0 }
+    const faces = Math.max(FEWEST, room * SHARE)
+    const by = (many) => r * Math.sqrt((Math.PI * EACH) / many)
+    if (!relief) return { fine: Math.max(this.fine, least(by(faces))) }
+    return { fine: least(Math.max(relief.leastFor(TILE) * size, by(Math.min(DAB, faces)))), isCoarser: false, flat: true }
   }
 
   // settleAt puts points where all that the brush did to them has them be.
@@ -706,7 +754,7 @@ class Live {
           if (!this.least || near.far < this.least.far) this.least = { far: near.far, place: one.line[hits.indexOf(near)], near: near.at, r }
           continue
         }
-        one.hit = { at: near.on, near: this.nearOf(near.corners, near.on), corners: near.corners }
+        one.hit = { at: near.on, near: this.nearOf(near.corners, near.on), corners: near.corners, look: unit(state.areaOf(near.face, state.ground)) }
         if (own.holds === 'by') one.line = one === first ? hits.map(({ on }) => on) : first.line.map((at) => at.map((n, k) => n * one.sign[k]))
         else if (this.riding) one.line = one.line.map((at, i) => at.map((n, k) => n + hits[i].on[k] - hits[i].at[k]))
         one.far = lineOf(...(one.line.length === 1 ? [one.line[0], one.line[0]] : one.line))
@@ -780,7 +828,7 @@ class Live {
   // soften takes each point toward where it lies once what is small under the brush is smoothed out. It is found from where the surface
   // was before the stroke: smoothed again at each place, on top of the place before, the way would show a dot for each of them.
   soften(place, r) {
-    const { state, fall } = this
+    const { state, fall, riding } = this
     const hits = this.hits(place, r)
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
@@ -795,15 +843,24 @@ class Live {
     this.ending = sides.length > 1 ? [sides, partingsOf(hits, r, true)] : null
     // A falloff that ends or begins at once would show the places again, were the mean weighed by it.
     const near = fall === FALLOFFS.soft ? strong : nearest(sides, list).map((far) => FALLOFFS.soft(far / r))
-    const smooth = melted(state, list, BENDS * r, was)
+    // Where detail rides on a form that is found from the form as it was smoothed: right beneath the points it is ragged about each print.
+    const from = riding?.base ?? was
+    const smooth = melted(state, list, BENDS * r, from)
     const moved = []
     list.forEach((i, l) => {
       const f = strong[l]
       if (!(f > 1e-6)) return
       if (!most[i]) this.list.push(i)
-      most[i] = Math.max(most[i], f * this.full)
+      most[i] = Math.max(most[i], f * this.amount)
       sum[i] += near[l]
-      for (let k = i * 3, o = l * 3; o < l * 3 + 3; k++, o++) way[k] += (smooth[o] - was[k]) * near[l]
+      for (let k = 0; k < 3; k++) OUT[k] = smooth[l * 3 + k] - from[i * 3 + k]
+      if (riding) {
+        // Along itself it stays where it is: what rides on it would be drawn together.
+        const { looks } = riding
+        const out = OUT[0] * looks[i * 3] + OUT[1] * looks[i * 3 + 1] + OUT[2] * looks[i * 3 + 2]
+        for (let k = 0; k < 3; k++) OUT[k] = looks[i * 3 + k] * out
+      }
+      for (let k = 0; k < 3; k++) way[i * 3 + k] += OUT[k] * near[l]
       moved.push(i)
     })
     this.settleAt(moved)
@@ -860,7 +917,7 @@ class Live {
     for (const i of moved) state.place(i)
     this.alike(moved)
     this.turned(moved)
-    if (!this.fine) return
+    if (!this.fine || this.full) return
     const lines = this.tips.map((tip) => lineOf(tip.at, tip.at))
     // The tip of a horn is finer than its foot.
     const fine = Math.min(this.fine, Math.max(r / 3, this.fine / 6))
@@ -913,7 +970,8 @@ class Live {
     this.meet()
     if (this.list.length) state.worked = true
     // What was stretched is made as fine as all under the brush.
-    if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
+    const { coarsest } = this
+    if (this.fine && this.list.length && !own.moves && !this.full) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? coarsest : 0), null, coarsest)
     if (this.trail.length) this.even(this.list.filter((i) => !state.gone[i]))
     const live = riding ? this.across(riding.list) : this.list.filter((i) => !state.gone[i])
     if (state.still || riding) this.alike(live)
@@ -926,7 +984,7 @@ class Live {
     const anew = !!this.anew
     this.leave()
     state.settle()
-    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}) }
+    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}), ...(this.full ? { full: this.fullSay, left: this.stamp?.missed ?? 0 } : {}) }
   }
 
   // across are some points with those that mirror them.

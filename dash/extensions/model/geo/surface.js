@@ -378,9 +378,10 @@ export class Surface {
   }
 
   // nearest is the place of the skin that is nearest to another: { far, face, at, corners, parts }, or null where there is
-  // no face. parts is how much of each of the three corners that place is.
-  nearest(place, at = this.ground) {
-    return this.grid.nearest(place, at)
+  // no face. parts is how much of each of the three corners that place is. look has only faces count that look that way: of a thin wall
+  // those of the side that is meant.
+  nearest(place, look = null, at = this.ground) {
+    return this.grid.nearest(place, at, look)
   }
 
   // pair has the surface know for some axes which point mirrors which: twin(axis, i) finds that when somebody asks.
@@ -672,12 +673,12 @@ class Grid {
   }
 
   // nearest looks in the cell of a place, then in those round it, until nothing nearer can come.
-  nearest(place, at) {
+  nearest(place, at, look) {
     const { surface, across, wide } = this
     const [x, y, z] = place
     const mark = ++surface.now
     const best = { far: Infinity, face: -1, at: [0, 0, 0], corners: null, parts: null }
-    for (const f of this.large) if (surface.sides[f]) nearestOf(surface, f, at, x, y, z, best)
+    for (const f of this.large) if (surface.sides[f]) nearestOf(surface, f, at, x, y, z, best, look)
     const cell = this.cellOf(x, y, z)
     const ci = cell % across[0]
     const cj = Math.floor(cell / across[0]) % across[1]
@@ -700,7 +701,7 @@ class Grid {
                 const f = surface.owner[c]
                 if (surface.seen[f] === mark) continue
                 surface.seen[f] = mark
-                nearestOf(surface, f, at, x, y, z, best)
+                nearestOf(surface, f, at, x, y, z, best, look)
               }
             }
           }
@@ -712,13 +713,15 @@ class Grid {
 }
 
 // nearestOf has `best` be the nearest place of a face, when that is nearer than what it is already.
-function nearestOf({ first, sides, corners }, f, at, x, y, z, best) {
+function nearestOf(surface, f, at, x, y, z, best, look) {
+  const { first, sides, corners } = surface
   const a = corners[first[f]] * 3
   for (let c = first[f] + 1, end = first[f] + sides[f] - 1; c < end; c++) {
     const [b, d] = [corners[c] * 3, corners[c + 1] * 3]
     onTriangle(x, y, z, at[a], at[a + 1], at[a + 2], at[b], at[b + 1], at[b + 2], at[d], at[d + 1], at[d + 2])
     const far = Math.hypot(ON[0] - x, ON[1] - y, ON[2] - z)
     if (far > best.far || (far === best.far && f >= best.face)) continue
+    if (look && isAway(surface.areaOf(f, at), look)) return
     best.far = far
     best.face = f
     best.at = [ON[0], ON[1], ON[2]]
@@ -726,6 +729,8 @@ function nearestOf({ first, sides, corners }, f, at, x, y, z, best) {
     best.parts = [ON[3], ON[4], ON[5]]
   }
 }
+
+const isAway = ([x, y, z], look) => x * look[0] + y * look[1] + z * look[2] <= 0
 
 // onTriangle writes the place of a triangle that is nearest to another place into ON, and after it how much of each of
 // its corners that is.

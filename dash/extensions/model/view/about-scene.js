@@ -3,6 +3,7 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { changeWorld, worded } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
+import { lacksOf } from '../doc/lacks.js'
 import { WORLD, walk } from '../doc/scene.js'
 import { round } from '../geo/vec.js'
 import { choice, control, labelOf, row, text } from './fields.js'
@@ -47,7 +48,9 @@ export class AboutScene {
       const { name } = object
       const made = object.shape || object.join ? studio.builder.of(object, studio.scene) : null
       const message = made?.error ?? made?.note
-      if (message) list.push({ where: name, message: message.replace(`${name}: `, ''), show: nodes.has(name) && (() => studio.pick([name])) })
+      const show = nodes.has(name) && (() => studio.pick([name]))
+      if (message) list.push({ where: name, message: message.replace(`${name}: `, ''), show })
+      for (const { say } of lacksOf(object, made)) list.push({ where: name, message: `${say}.`, show })
     })
     for (const { name, why } of studio.pictures.missing(studio.scene)) list.push({ where: name, message: `It shows without its picture: ${why}`, show: () => studio.openLook(name) })
     if (!list.length) return nothing

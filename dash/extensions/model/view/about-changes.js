@@ -3,6 +3,7 @@
 // line, however many they are.
 import { html, nothing } from '../~kit/html.js'
 import { filled } from '../doc/fields.js'
+import { lacksOf, repictured } from '../doc/lacks.js'
 import { CHANGES, GROUPS } from '../geo/change.js'
 import { BRUSHES, STROKE } from '../geo/brush.js'
 import { round } from '../geo/vec.js'
@@ -36,11 +37,22 @@ export class AboutChanges {
     const { studio } = this
     const { readOnly } = studio
     if (readOnly && !list.length) return nothing
-    const { error } = form ? {} : studio.builder.of(object, studio.scene)
+    const made = form ? null : studio.builder.of(object, studio.scene)
+    const { error } = made ?? {}
     return html`<section class="fd-section done-to" ?data-bare=${!list.length}><h3><span>${title}</span><span class="fd-spacer"></span>${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Add a change" data-tip="Add a change" aria-haspopup="menu" @click=${(event) => this.menu(event.currentTarget, { list, set, object, form })}><fd-icon name="plus" size="15"></fd-icon></button>`}</h3>
       ${ofChange(error) ? html`<p class="wrong">${error.replace(`${object.name}: `, '')}</p>` : nothing}
+      ${lacksOf(object, made).map(({ file, say }) => html`<p class="wrong">${say}.</p>${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${({ currentTarget }) => studio.attempt(() => this.other(currentTarget, object, file))}><fd-icon name="image" size="13"></fd-icon>Take another picture</button>`}`)}
       ${list.map((one, i) => this.line(one, i, { of, list, set, readOnly }))}
     </section>`
+  }
+
+  // other is the choice of a picture that takes the place of one that is gone, wherever that was pressed in.
+  async other(anchor, { name }, file) {
+    const { studio } = this
+    await studio.findImages()
+    const all = studio.images.filter((path) => path !== file).slice(0, 60)
+    if (!all.length) throw new Error('There is no other .png, .jpg or .webp in the project: drop one on the page first')
+    return studio.bridge.menu(anchor, all.map((path) => ({ title: path, run: () => studio.attempt(() => studio.edit(`Another picture on ${name}`, (scene) => repictured(scene, name, file, path))) })))
   }
 
   line(one, i, { of, list, set, readOnly }) {

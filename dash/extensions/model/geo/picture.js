@@ -210,8 +210,20 @@ export function pictureIn(pictures, file) {
   if (!file) throw new Error('file: which picture of the project, by its path: a .png, .jpg or .webp whose light and dark are high and low')
   const picture = pictures?.[file]
   if (!picture) throw new Error(`file: ${file} is not at hand`)
+  if (picture.wrong) throw new Error(`file: ${picture.wrong}`)
   return picture
 }
+
+// isLost says whether a stroke or a change names a picture that cannot be read: its file was renamed, or is gone. What it did is left
+// out then, and all else of the body stays; who made the body says so (build.js).
+export const isLost = (pictures, { file }) => Boolean(file && pictures?.[file]?.wrong)
+
+// needHeights is a relief that goes out or in somewhere: with one that does nowhere there is nothing to press in.
+export function needHeights(relief, file) {
+  if (!relief.isBlank) return relief
+  throw Object.assign(new Error(`file: ${blankSay(file)}`), { blank: true })
+}
+export const blankSay = (file) => `${file} is of one grey all over, so there is nothing in it to press in`
 
 const known = new WeakMap() // a picture -> its reliefs
 
@@ -227,7 +239,9 @@ export function reliefOf(picture, { ground = null, again = false, blends = again
 
 const CELLS = 48 // across a picture, of which each says how fine it is
 const FAINT = 0.015 // of its whole height: what a coarser mesh may be off by
-const COARSE = 1 / 10 // of its width: the coarsest mesh that a picture asks for
+const BLANK = 5e-4 // of its whole height: what goes up and down by less has nothing in it
+const COARSE = 1 / 10 // of its width: the coarsest mesh that a picture asks for where there is anything in it
+const GROWS = 1 // of the way from there: how much coarser it may be further away
 
 export class Relief {
   constructor(picture, { ground, again, blends }) {
@@ -255,6 +269,10 @@ export class Relief {
     while (Math.max(this.levels.at(-1).width, this.levels.at(-1).height) > 4) this.levels.push(halved(this.levels.at(-1)))
   }
 
+  get isBlank() {
+    return this.high - this.low < BLANK
+  }
+
   // at is how far it goes out, from -1 to 1, at a place of it from 0 to 1, whose v goes up. apart is how far the points lie from one
   // another that ask, as a part of its width: what is finer than that is evened out for them. Beside it there is nothing, or itself.
   at(u, v, apart = 0) {
@@ -268,6 +286,22 @@ export class Relief {
     return one + (other - one) * (level - l)
   }
 
+  // wide is how far from its middle there is anything in it, as a part of half its longer side: all of it that a print needs the surface for.
+  get wide() {
+    if (this.furthest) return this.furthest
+    const { width, height, data } = this.levels.find((one) => Math.max(one.width, one.height) <= 256) ?? this.levels.at(-1)
+    const least = Math.max(this.high, -this.low) * FAINT
+    let most = 0
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (Math.abs(data[y * width + x]) <= least) continue
+        const [i, j] = [(x + 0.5) * 2 - width, (y + 0.5) * 2 - height]
+        most = Math.max(most, i * i + j * j)
+      }
+    }
+    return (this.furthest = Math.sqrt(most) / Math.max(width, height))
+  }
+
   // fine says of each piece of the picture how far points may lie apart there, as a part of its width, so that a mesh shows it as it is.
   get fine() {
     if (this.pieces) return this.pieces
@@ -276,6 +310,7 @@ export class Relief {
     const up = Math.max(4, Math.round(across * shape))
     const off = new Float64Array(across * up)
     const far = new Float64Array(across * up).fill(1 / levels[0].width)
+    const isBare = this.bare(across, up)
     const most = Math.max(high - low, 1e-6) * FAINT
     for (let l = 1; l < levels.length; l++) {
       const { width, height, data } = levels[l - 1]
@@ -298,7 +333,7 @@ export class Relief {
       if (!some) break
     }
     // Beside a fine piece it gets coarser bit by bit.
-    for (let c = 0; c < far.length; c++) far[c] = Math.min(far[c], COARSE)
+    for (let c = 0; c < far.length; c++) far[c] = isBare[c] ? Infinity : Math.min(far[c], COARSE)
     const grown = far.slice()
     for (let y = 0; y < up; y++) {
       for (let x = 0; x < across; x++) {
@@ -308,7 +343,22 @@ export class Relief {
         }
       }
     }
+    // Where there is nothing in it the surface stays as it is, but for what goes over from one to the other.
+    for (const step of [1, -1]) {
+      for (let c = step > 0 ? 0 : grown.length - 1; c >= 0 && c < grown.length; c += step) {
+        for (const d of [c % across === (step > 0 ? 0 : across - 1) ? -1 : c - step, c - step * across]) if (isBare[c] && d >= 0 && d < grown.length) grown[c] = Math.min(grown[c], grown[d] + GROWS / across)
+      }
+    }
     return (this.pieces = { across, up, far: grown })
+  }
+
+  // bare says of each piece whether nothing at all is in it. One that is laid all over has none of those.
+  bare(across, up) {
+    const { width, height, data } = this.levels[0]
+    const out = new Uint8Array(across * up).fill(this.again ? 0 : 1)
+    const least = Math.max(this.high, -this.low) * FAINT
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (Math.abs(data[y * width + x]) > least) out[Math.floor(((x + 0.5) / width) * across) + across * Math.floor(((y + 0.5) / height) * up)] = 0
+    return out
   }
 
   // farAt is that at one place, and never less than `least`.
@@ -359,6 +409,7 @@ export class Relief {
   }
 }
 export const EACH = 2.8 // triangles on a square whose side is as long as their edges are, as fit.js makes them
+export const FEWEST = 400 // and those that a body has to have room for: of fewer nothing would be seen
 
 // halved is a level with half as many pixels each way.
 function halved({ width, height, data }) {

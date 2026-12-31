@@ -10,6 +10,7 @@ import { Skin, gapOf } from '../geo/near.js'
 import { SHAPES, shaped } from '../geo/shapes.js'
 import { add, areaWithin, boxSize, cross, determinant, dot, isNothing, leftOf, length, moved, round, sub } from '../geo/vec.js'
 import { filled } from './fields.js'
+import { lacksOf } from './lacks.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
@@ -121,6 +122,7 @@ export function check(scene, builder, missing = []) {
     const made = object.hidden ? null : builder.of(object, scene)
     const words = made?.error ?? made?.note
     if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
+    for (const { say: lack } of lacksOf(object, made)) say('broken', [object.name], `${object.name}: ${lack}. Give them another picture with change of sculpt or mesh, take them away with drop, or bring the file back.`)
     if (['group', 'join'].includes(kindOf(object)) && !object.children?.length && !marks.has(object.name)) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })

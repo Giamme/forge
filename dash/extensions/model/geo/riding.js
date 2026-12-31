@@ -1,21 +1,27 @@
 // riding.js: fine detail that rides on a form. While a brush with `keep` shapes the large form of a surface (large.js), each point of
 // it stays as far from that form as it was, and turned with what lies beneath: pores keep their depth on a cheek that is pulled
 // out, and letters on a sleeve turn with the arm. at, looks are the form as it was, now, turned as the brush has it by now.
-import { largeOf } from './large.js'
+//
+// What is smoothed out also slides along the surface, further where the mesh is fine on one side and coarse on the other. A brush would
+// find each point a little beside where it lies then, and a smooth bulge would come out ragged about each bolt. So `at` is the place of
+// the form right beneath a point, and how the form turns there is told by how far those about it have gone (`turns`), and not by its
+// faces: those of the wall of a bolt all lie in one place there. The form as it was smoothed, skin, is only for whoever draws it.
+import { largeOf, slots } from './large.js'
 
 export class Riding {
   constructor(state, size, axes = []) {
-    const { at, looks } = formOf(state, size, axes)
-    Object.assign(this, { state, at, looks, now: at.slice(), turned: looks.slice(), was: state.points.slice(0, at.length) })
+    const { at, looks, base } = formOf(state, size, axes)
+    Object.assign(this, { state, at, looks, base, now: at.slice(), skin: base.slice(), turned: looks.slice(), was: state.points.slice(0, at.length) })
     this.isOut = new Uint8Array(state.count) // whether a point was put anywhere
     this.list = [] // those that were
   }
 
-  // put has all that lies on some points of the form, and right beside them, stand where the form is now: it answers which.
+  // put has all that lies on some points of the form, and beside them, stand where the form is now: it answers which.
   put(list) {
-    const { state, now, turned, isOut } = this
-    const about = state.about(list)
-    for (const i of about) state.turnAt(i, now, turned)
+    const { state, at, base, now, skin, isOut } = this
+    for (const i of list) for (let k = i * 3; k < i * 3 + 3; k++) skin[k] = base[k] + now[k] - at[k]
+    const about = state.about(state.about(list))
+    this.turns(about)
     for (const i of about) {
       this.ride(i)
       if (isOut[i]) continue
@@ -23,6 +29,60 @@ export class Riding {
       this.list.push(i)
     }
     return about
+  }
+
+  // turns finds where the form looks now at some points: it takes the one map from where all about a point lay to where they have gone that
+  // fits best, each by how far it lies from there, and turns the look with that.
+  turns(list) {
+    const { state, looks, turned } = this
+    const { corners, head, next } = state
+    const wide = state.about(list)
+    const slot = slots(state)
+    const sums = new Float64Array(wide.length * SUMS)
+    wide.forEach((i, l) => {
+      slot[i] = l
+      this.goes(i, sums, l * SUMS)
+    })
+    for (const i of list) {
+      ALL.fill(0)
+      for (let c = head[i], j = i; ; c = next[c]) {
+        const o = slot[j] * SUMS
+        for (let k = 0; k < SUMS; k++) ALL[k] += sums[o + k]
+        if (c < 0) break
+        j = corners[state.after(c)]
+      }
+      turn(looks, turned, i * 3)
+    }
+    for (const i of wide) slot[i] = -1
+  }
+
+  // goes adds up what those beside a point say: how they lie to it (six numbers, as it is the same both ways), and how much further they
+  // have gone than it has, by how they lie (nine).
+  goes(i, sums, s) {
+    const { state, at, now } = this
+    const { corners, head, next } = state
+    const o = i * 3
+    const [dx, dy, dz] = [now[o] - at[o], now[o + 1] - at[o + 1], now[o + 2] - at[o + 2]]
+    for (let c = head[i]; c >= 0; c = next[c]) {
+      const j = corners[state.after(c)] * 3
+      const [x, y, z] = [at[j] - at[o], at[j + 1] - at[o + 1], at[j + 2] - at[o + 2]]
+      const [u, v, w] = [now[j] - at[j] - dx, now[j + 1] - at[j + 1] - dy, now[j + 2] - at[j + 2] - dz]
+      sums[s] += x * x
+      sums[s + 1] += x * y
+      sums[s + 2] += x * z
+      sums[s + 3] += y * y
+      sums[s + 4] += y * z
+      sums[s + 5] += z * z
+      sums[s + 6] += u * x
+      sums[s + 7] += u * y
+      sums[s + 8] += u * z
+      sums[s + 9] += v * x
+      sums[s + 10] += v * y
+      sums[s + 11] += v * z
+      sums[s + 12] += w * x
+      sums[s + 13] += w * y
+      sums[s + 14] += w * z
+    }
   }
 
   // ride puts one point where it stands on the form: as far off as it was, by the turn that the form has made there.
@@ -61,11 +121,46 @@ export class Riding {
   }
 }
 
+const SUMS = 15
+const ALL = new Float64Array(SUMS)
+const [ONE, TWO] = [new Float64Array(3), new Float64Array(3)]
+
+// turn writes where something looks after the map that ALL tells of, which looked to n (at o in looks).
+function turn(looks, turned, o) {
+  const [nx, ny, nz] = [looks[o], looks[o + 1], looks[o + 2]]
+  // Of what is flat nobody knows how it goes on out of its plane: there it stays as it is.
+  const much = ALL[0] + ALL[3] + ALL[5]
+  const [a, b, c] = [ALL[0] + nx * nx * much, ALL[1] + nx * ny * much, ALL[2] + nx * nz * much]
+  const [d, e, f] = [ALL[3] + ny * ny * much, ALL[4] + ny * nz * much, ALL[5] + nz * nz * much]
+  const [p, q, r] = [d * f - e * e, c * e - b * f, b * e - c * d]
+  const all = a * p + b * q + c * r
+  if (!(all > much * much * much * 1e-9)) return
+  const [s, t, u] = [a * f - c * c, b * c - a * e, a * d - b * b]
+  // Two ways along the surface, and where they go.
+  const [x, y, z] = Math.abs(nx) < 0.6 ? [0, nz, -ny] : [-nz, 0, nx]
+  gone(x, y, z)
+  ONE.set(TWO)
+  gone(ny * z - nz * y, nz * x - nx * z, nx * y - ny * x)
+  const [i, j, k] = [ONE[1] * TWO[2] - ONE[2] * TWO[1], ONE[2] * TWO[0] - ONE[0] * TWO[2], ONE[0] * TWO[1] - ONE[1] * TWO[0]]
+  const size = Math.sqrt(i * i + j * j + k * k)
+  if (!(size > 0)) return
+  turned[o] = i / size
+  turned[o + 1] = j / size
+  turned[o + 2] = k / size
+
+  function gone(g, h, l) {
+    const [m, n, w] = [(p * g + q * h + r * l) / all, (q * g + s * h + t * l) / all, (r * g + t * h + u * l) / all]
+    TWO[0] = g + ALL[6] * m + ALL[7] * n + ALL[8] * w
+    TWO[1] = h + ALL[9] * m + ALL[10] * n + ALL[11] * w
+    TWO[2] = l + ALL[12] * m + ALL[13] * n + ALL[14] * w
+  }
+}
+
 // formOf is the large form of a surface as it is now. What it was the last time is at hand for as long as the surface is the same,
 // so that somebody can have it found before a brush comes down. axes are those that a stroke is mirrored over.
 export function formOf(state, size, axes = []) {
   const print = printOf(state)
-  if (state.form?.size !== size || state.form.print !== print) state.form = { size, print, ...largeOf(state, size), sides: new Map() }
+  if (state.form?.size !== size || state.form.print !== print) state.form = { size, print, ...beneath(state, largeOf(state, size)), sides: new Map() }
   const { form } = state
   if (!axes.length) return form
   const key = axes.join()
@@ -73,10 +168,20 @@ export function formOf(state, size, axes = []) {
   return form.sides.get(key)
 }
 
+// beneath is a form with the place of it right below each point (at), and that where the point itself has come to lie on it (base).
+function beneath({ ground, count }, { at: base, looks }) {
+  const at = new Float64Array(count * 3)
+  for (let i = 0; i < count * 3; i += 3) {
+    const deep = (base[i] - ground[i]) * looks[i] + (base[i + 1] - ground[i + 1]) * looks[i + 1] + (base[i + 2] - ground[i + 2]) * looks[i + 2]
+    for (let k = 0; k < 3; k++) at[i + k] = ground[i + k] + looks[i + k] * deep
+  }
+  return { at, looks, base }
+}
+
 // evenly has the form of a body that is the same on both sides be so too, to the last bit: which points are put together to find it
 // is chance, and another one on either side.
 function evenly(state, form, axes) {
-  const [at, looks] = [form.at.slice(), form.looks.slice()]
+  const [at, looks, base] = [form.at, form.looks, form.base].map((list) => list.slice())
   const { count, ground } = state
   state.pair(axes)
   for (const axis of axes) {
@@ -87,18 +192,16 @@ function evenly(state, form, axes) {
     for (let i = 0; i < count; i++) {
       const j = state.twin(axis, i)
       if (j === i) {
-        at[i * 3 + axis] = 0
-        looks[i * 3 + axis] = 0
+        for (const list of [at, looks, base]) list[i * 3 + axis] = 0
       } else if (ground[i * 3 + axis] > ground[j * 3 + axis]) {
         for (let k = 0; k < 3; k++) {
           const sign = k === axis ? -1 : 1
-          at[j * 3 + k] = at[i * 3 + k] * sign
-          looks[j * 3 + k] = looks[i * 3 + k] * sign
+          for (const list of [at, looks, base]) list[j * 3 + k] = list[i * 3 + k] * sign
         }
       }
     }
   }
-  return { at, looks }
+  return { at, looks, base }
 }
 
 // isReady says whether that is at hand.

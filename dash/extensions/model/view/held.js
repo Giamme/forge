@@ -244,7 +244,7 @@ export class Held {
     const { live, made } = this
     if (!live) return
     for (const { mesh, copy } of this.stage.world.nodes.get(this.name) ?? []) {
-      if (mesh?.geometry !== live.form) continue
+      if (!mesh || !live.owns(mesh.geometry)) continue
       mesh.geometry = this.stage.world.form(made, copy)
       for (const one of mesh.children.slice()) {
         if (one.userData.veil) mesh.remove(one)
@@ -324,16 +324,28 @@ export class Held {
     }
   }
 
+  // flush hands to the card what has changed. Where the drawn mesh has no more room for that it is another one, which the copies have at
+  // once: the one before it is gone, and nothing is to be seen of a mesh whose buffers are.
+  flush() {
+    const { live } = this
+    if (!live.flush()) return
+    for (const { mesh } of this.stage.world.nodes.get(this.name) ?? []) {
+      if (!mesh || !live.owns(mesh.geometry)) continue
+      mesh.geometry = live.form
+      for (const one of mesh.children) if (one.userData.veil) one.geometry = live.form
+    }
+  }
+
   // plainly has the view show the form alone, without what is smaller than a size; null shows all of it again.
   plainly(size = this.plain) {
     this.plain = size
     const { state } = this
     if (!state || this.stroke || size === this.shows) return
     const live = this.wear()
-    live.plain = size === null ? null : formOf(state, size).at
+    live.plain = size === null ? null : formOf(state, size).base
     this.shows = size
     live.follow({ points: Array.from({ length: state.count }, (_, i) => i), faces: null })
-    live.flush()
+    this.flush()
     this.stage.update()
   }
 
@@ -377,7 +389,7 @@ export class Held {
     const live = this.wear()
     this.worked = worked
     this.stroke = stroke
-    if (live.plain && stroke.riding) live.plain = stroke.riding.now
+    if (live.plain && stroke.riding) live.plain = stroke.riding.skin
     const round = live.soften()
     if (round.length) live.follow({ points: round, faces: null })
   }
@@ -388,7 +400,7 @@ export class Held {
     const points = done.length === 1 ? done[0].points : [...new Set(done.flatMap((one) => one.points))]
     const faces = done.some((one) => one.faces) ? [...new Set(done.flatMap((one) => one.faces ?? []))] : null
     this.live.follow({ points, faces })
-    this.live.flush()
+    this.flush()
   }
 
   // end has the brush come up, and answers what came of it, as finish in geo/brush.js.
@@ -396,7 +408,7 @@ export class Held {
     const { stroke } = this
     this.stroke = null
     const done = this.live.done(stroke)
-    this.live.flush()
+    this.flush()
     this.touch.letGo(done.anew)
     return done
   }
@@ -409,10 +421,10 @@ export class Held {
     if (stroke.anew) return this.drop()
     const list = worked ? live.round(stroke.list) : Array.from({ length: state.count }, (_, i) => i)
     cancel(stroke)
-    if (live.plain && stroke.riding) live.plain = stroke.riding.at
+    if (live.plain && stroke.riding) live.plain = stroke.riding.base
     state.worked = worked
     live.follow({ points: list, faces: null })
-    live.flush()
+    this.flush()
     this.touch.letGo(false)
   }
 
@@ -427,7 +439,7 @@ export class Held {
     }
     this.round ??= live.round(ids)
     live.follow({ points: this.round, faces: null })
-    live.flush()
+    this.flush()
     this.dirty = true
   }
 

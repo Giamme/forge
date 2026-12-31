@@ -5,16 +5,17 @@
 import { change } from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
 import { cleanName, find } from '../doc/scene.js'
-import { BRUSHES, STROKE, begin, grainAt, stroke } from '../geo/brush.js'
+import { BRUSHES, STROKE, begin, deepOf, grainAt, stroke } from '../geo/brush.js'
 import { bodyIn, placed, saidOf } from '../geo/build.js'
 import { step as stepped } from '../geo/change.js'
 import { LARGEST } from '../geo/limits.js'
-import { KINDS as PICTURES } from '../geo/picture.js'
+import { KINDS as PICTURES, isLost } from '../geo/picture.js'
 import { leanOf } from '../geo/stamp.js'
 import { Tree } from '../geo/tree.js'
 import { RAD, add, boxOf, boxSize, clamp, dot, inverse, length, moved, mul, round, sub, unit } from '../geo/vec.js'
 import { thinSay } from './mesh.js'
 import { START, Eye, fitting } from '../view/eye.js'
+import { Touch } from '../view/touch.js'
 import { aloneIn, bared, hidSay } from './look.js'
 import { Space } from './place.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
@@ -157,15 +158,19 @@ class Sculpting {
   // pictured reads the pictures that the strokes name: by their path in the project, or by the name of a tip or a stencil on the shelf
   // that is one.
   async pictured() {
-    const { bench, said, kept } = this
+    const { bench, said, kept, last, notes } = this
     this.pictures = {}
-    for (const one of [...said, ...kept]) {
+    const lost = new Map() // why -> the numbers of the strokes that go without their picture
+    for (const [i, one] of [...kept, ...said].entries()) {
       if (!one.file) continue
-      if (said.includes(one)) one.file = await this.fileOf(one.file)
+      const isNew = !last.includes(one) // said now, or told to take this one
+      if (isNew) one.file = await this.fileOf(one.file)
       const picture = await bench.heights.bring(one.file)
-      if (picture.wrong) throw new Error(`Nothing was done: ${picture.wrong}.`)
+      if (picture.wrong && isNew) throw new Error(`Nothing was done: ${picture.wrong}.`)
+      if (picture.wrong) lost.set(picture.wrong, [...(lost.get(picture.wrong) ?? []), i + 1])
       this.pictures[one.file] = picture
     }
+    for (const [why, numbers] of lost) notes.push(`${why}, so ${numbers.length === 1 ? 'stroke' : 'strokes'} ${numbers.join(', ')} ${numbers.length === 1 ? 'is' : 'are'} left out: change with set { file } gives ${numbers.length === 1 ? 'it' : 'them'} another picture, drop takes ${numbers.length === 1 ? 'it' : 'them'} away.`)
   }
 
   async fileOf(said) {
@@ -208,13 +213,17 @@ class Sculpting {
 
   // stroke does the stroke of a number, and gives it as it was done.
   stroke(asked, n, isTold) {
-    const { state, own, notes, frame, places } = this
+    const { state, own, name, notes, frame, places } = this
+    if (isLost(this.pictures, asked)) return asked
     const which = `troke ${n}, ${asked.brush}`
-    const one = this.reached(this.fineFor(asked, n, which), which)
+    const one = this.walled(this.reached(this.fineFor(asked, n, which), which), which)
     if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
     try {
       const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
-      this.done.push({ ...stroke(state, one, { form: own !== null, pictures: this.pictures }), looks, n, isTold })
+      const done = stroke(state, one, { form: own !== null, pictures: this.pictures })
+      if (done.full && one.detail) throw new Error(done.full)
+      if (done.full) notes.push(`S${which}, is not all there${done.left ? `: ${done.prints} of its ${done.prints + done.left} prints are` : ''}. ${name} has nearly the ${LARGEST} faces that a body may have: fewer or remesh before it make room, or detail with it, for a coarser mesh.`)
+      this.done.push({ ...done, looks, n, isTold })
     } catch (error) {
       throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
     }
@@ -245,6 +254,30 @@ class Sculpting {
     for (const { place, far, near } of off) notes.push(`${this.toScene(place)} of s${which}, is ${plain(far * frame.size)} m off the surface, further than its radius: it is taken to the nearest place, ${this.toScene(near)}.`)
     if (lost.length && lost.length < placesOf(one).length) notes.push(`S${which}, does nothing at ${count(lost.length, 'place')} of its path, which ${lost.length === 1 ? 'is' : 'are'} too far off the surface: ${lost.slice(0, 3).map(this.toScene).join(', ')}${lost.length > 3 ? ' …' : ''}.`)
     return off.length ? there : one
+  }
+
+  // walled is a stroke on the outside of a thin wall, where its place may mean either side: one that lies in the wall or right behind it. A
+  // place further in means the inside. It tells of a stroke that goes through to the other side.
+  walled(one, which) {
+    const { state, frame, notes } = this
+    const { holds, moves } = BRUSHES[one.brush]
+    if (holds || moves || one.through) return one
+    const r = Math.max(...radiiOf(one))
+    const wall = wallAt(state, placesOf(one)[0], r)
+    if (!wall) return one
+    const thick = plain(wall.thick * frame.size)
+    if (deepOf(one) >= wall.thick) notes.push(`S${which}, goes deeper than the wall, which is ${thick} m thick there: it comes out on the other side.`)
+    if (!isInner(state, wall)) return one
+    if (wall.off >= wall.thick) {
+      notes.push(`S${which}, is on the inside of ${this.name}, which is hollow there: on the outside it would be at ${this.toScene(wall.behind)}.`)
+      return one
+    }
+    const out = placesOf(one).map((place) => {
+      const at = wallAt(state, place, r)
+      return at && at.off < at.thick && isInner(state, at) ? at.behind.map((n) => round(n, 6)) : place
+    })
+    notes.push(`S${which}, has its place within a wall of ${thick} m or right behind it: it goes on the outside, at ${this.toScene(out[0])}. A place further in than the wall is thick means the inside.`)
+    return one.path ? { ...one, path: out } : { ...one, at: out[0] }
   }
 
   toScene = (p) => point(this.places === 'scene' ? this.frame.toScene(p) : p)
@@ -352,6 +385,23 @@ function missed({ least }, frame, places) {
   const at = (p) => (places === 'scene' ? point(frame.toScene(p)) : point(p))
   const size = places === 'scene' ? frame.size : 1
   return `it touches nothing: ${at(least.place)} is ${plain(least.far * size)} m from the surface, which is nearest at ${at(least.near)}, and its radius is ${plain(least.r * size)} m.`
+}
+
+// wallAt is the wall that a place lies on, where the other side of it is nearer than r: { at, looks, behind, other, thick, off }, behind being
+// the place on that side, which looks to other, and off how far out of the wall the place is.
+function wallAt(state, place, r) {
+  const { at, face } = state.nearest(place)
+  const looks = unit(state.areaOf(face, state.points))
+  const back = state.nearest(at, mul(looks, -1))
+  if (!back || back.far >= r) return null
+  return { at, looks, behind: back.at, other: unit(state.areaOf(back.face, state.points)), thick: back.far, off: dot(sub(place, at), looks) }
+}
+
+// isInner says whether the side of a wall that a place is on looks to the rest of the body, and the other one to where nothing is.
+function isInner(state, { at, looks, behind, other, thick }) {
+  const touch = new Touch(state)
+  const isClosed = (from, way) => Boolean(touch.meet(add(from, mul(way, thick * 0.05)), way))
+  return isClosed(at, looks) && !isClosed(behind, other)
 }
 
 const lookAt = (state, at) => {

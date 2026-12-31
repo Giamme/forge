@@ -9,6 +9,7 @@
 // One print takes longer than a picture on the screen may. So a stroke only notes where they go (`waiting`), and presses them in bit
 // by bit, one after the other (goOn): at once for a file, and from picture to picture for a hand. Either gives the same body.
 import { mixed } from './pattern.js'
+import { EACH, FEWEST } from './picture.js'
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'
 import { RAD, cross, dot, tangent, unit } from './vec.js'
@@ -16,16 +17,19 @@ import { STEEP } from './walls.js'
 
 const ALONE = 20_000 // triangles of one print at the most,
 const AMONG = 8000 // and of one among others along a path
+const PART = 1 / 8 // of the room that a body has left: what a print alone may take of it,
+const BIT = 1 / 16 // and one among others: a long row gets coarser bit by bit then, and does not end in the middle
 const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is told where the picture lies
 const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
 const RIM = 0.03 // of its shorter side: how far from its rim a print is all there
-const OFF = 0.13 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
+const OFF = 0.05 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
+const HEM = 0.33 // how wide the hem of a wall is,
 const ROW = 1.3 // and how far apart the rows of points on a wall are at the least;
 const ROWS = 10 // as many of them it has at the most
 const COARSER = 1.7 // times as coarse as the shortest edge: where the picture asks for no more than that it has no walls
 const WALL = 3.5 // triangles of a row for each edge that it is long
-const BLUR = 0.5 // of the shortest edge: what of the picture is smaller than that is evened out
+const BLUR = 0.25 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
 const FAR = 9 // widths away: a point that no print has reached
 
@@ -43,6 +47,7 @@ export class Stamp {
   constructor(live) {
     const { relief, p } = live
     Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null, job: null })
+    this.missed = 0 // prints that there was no room for
     this.waiting = [] // the prints that are not pressed in yet, in their order: { place, r, up, across, turn, own, high, aside }
     const [w, h] = relief.shape > 1 ? [1 / relief.shape, 1] : [1, relief.shape]
     this.half = [w, h] // of a print, as parts of its radius
@@ -95,6 +100,7 @@ export class Stamp {
     const { p, much } = live
     if (this.count >= MOST) throw new Error(`more than ${MOST} prints lie on that path: say a larger spacing, or fewer places`)
     this.left = this.gap * r
+    if (live.full) return void this.missed++
     const { vary } = p
     this.waiting.push({
       place,
@@ -116,6 +122,11 @@ export class Stamp {
     if (!this.job.next().done) return
     this.job = null
     this.waiting.shift()
+    if (!this.live.full) return
+    // What is printed stays, and the others are not begun.
+    this.missed += this.waiting.length
+    this.count -= this.waiting.length
+    this.waiting.length = 0
   }
 
   // pressing has the surface go out and in as the picture says. First it is made fine enough to be laid flat, and as fine as the picture
@@ -132,14 +143,24 @@ export class Stamp {
     if (!hits.length) return
     const size = half.map((n) => n * own)
     const reach = Math.hypot(...size) * BEYOND
+    const room = live.room / hits.length
+    const share = Math.max(FEWEST, room * (this.way ? BIT : PART))
+    if (!form && p.detail !== 0 && (p.detail ? (size[0] * size[1] * 4 * EACH) / p.detail ** 2 > room : room < FEWEST * 2)) {
+      live.full = true
+      this.missed++
+      this.count--
+      return
+    }
     const wide = size[0] * 2
+    // Where there is nothing in the picture the surface is left as it is: a rounded edge beside a print keeps its light.
+    const [far, first] = [relief.wide * Math.max(...size), own * FIRST]
     const lines = hits.map(({ at }) => away(at))
     let least = 0
-    if (!form && p.detail) live.finer(hits, reach, lines)
+    if (!form && p.detail) live.finer(hits, far + p.detail, lines)
     else if (!form && p.detail === null) {
       const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
-      least = Math.max(relief.leastFor(this.way ? AMONG : ALONE, (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
-      live.finer(hits, reach, lines, { fine: Math.max(least, own * FIRST), isCoarser: false })
+      least = Math.max(relief.leastFor(Math.min(share, this.way ? AMONG : ALONE), (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
+      live.finer(hits, far + first, lines, { fine: Math.max(least, first), isCoarser: false })
     }
     yield
     const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
@@ -155,7 +176,7 @@ export class Stamp {
     if (least && Math.abs(high) > least) {
       yield
       const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
-      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, hem: least * HEM, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
       yield
     }
     this.settle(print, under)
@@ -196,17 +217,18 @@ export class Stamp {
 
   // wanted is how long an edge may be: what lies between two points lies between them on the picture as well, and that says how
   // much of it there is to see.
-  wanted({ hits, least, wide }) {
+  wanted({ hits, least, wide, tall }) {
     const { state, signs } = this.live
     const all = signs.length * 2
+    const high = tall / wide // as a part of its width, as all else is told: a seam is a hundred times as wide as it is high
     return (a, b) => {
       const { data } = state.layers.get('spots')
       let out = Infinity
       for (let g = 0; g < hits.length; g++) {
         const [i, j] = [a * all + g * 2, b * all + g * 2]
         const [u, v] = [(data[i] + data[j]) / 2, (data[i + 1] + data[j + 1]) / 2]
-        const off = Math.max(-u, u - 1, -v, v - 1, 0)
-        out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off * 0.6) * wide)
+        const off = Math.max(-u, u - 1, -v * high, (v - 1) * high, 0)
+        out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off) * wide)
       }
       return out
     }
