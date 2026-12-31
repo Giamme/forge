@@ -285,6 +285,7 @@ if (only !== 'tools') {
     const { studio } = window
     const from = performance.now()
     await studio.back()
+    studio.stage.update() // as the page has it do
     const isThere = () => studio.doc.scene.objects[0].modifiers.at(-1).strokes.length === left && !studio.builder.of(studio.doc.scene.objects[0], studio.doc.scene).waiting
     while (!isThere()) await new Promise(requestAnimationFrame)
     const seen = performance.now() - from

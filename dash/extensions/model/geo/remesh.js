@@ -4,6 +4,7 @@ import { topOf } from './groups.js'
 import { LARGEST } from './limits.js'
 import { Places } from './links.js'
 import { netOf } from './net.js'
+import { rounded } from './rounded.js'
 import { say } from './told.js'
 import { Tree } from './tree.js'
 import { boxOf, boxSize, dot, length, unit } from './vec.js'
@@ -11,6 +12,9 @@ import { Volume, closedUp, facesIn, skinned } from './volume.js'
 
 const CRUMB = 60 // faces that a piece may have to be one that nobody made
 const ROUNDS = 4 // times that its points are moved to where they lie evenly
+const FINE = 250_000 // faces from which on a mesh is so fine that the body has to be round itself, and not only drawn so: one of fewer
+// comes out as it always did
+const OFF = 0.05 // of an edge: how far that may be from round
 const SMOOTH = 80 // degrees: what turns by less is smooth on a body that is all of small faces
 
 // solidOf is a body as triangles that all have an area: { points, index, of, normals }. normals are three to a corner, as
@@ -56,8 +60,39 @@ export function roundAt({ points, index, looks, corners }, t, parts, out, o = 0)
 // its sharp edges, and with a wall one that is not closed becomes a wall as thick as that, and not one whose holes are shut.
 export function remeshed(body, { edge = null, faces = null, sharp = true, wall = 0 }) {
   const edges = sharp ? Math.min(100, Math.max(20, body.crease ?? CREASE)) : 0
-  const solid = solidOf(wall > 0 ? walled(body, wall) : body)
-  const { points, index, of } = solid
+  const flat = solidOf(wall > 0 ? walled(body, wall) : body)
+  const { of } = flat
+  let solid = flat
+  let grid = gridOf(flat, edge, faces)
+  const isFine = grid.many > FINE
+  if (isFine) {
+    const round = rounded(flat, Math.min(...grid.volume.step) * OFF)
+    if (round) {
+      solid = solidOf(round)
+      grid = gridOf(solid, edge, faces)
+    }
+  }
+  const { points, index } = solid
+  const { volume, step, wide } = grid
+  let skin = skinned(volume, edges)
+  // A shell has no room for a mesh that is as wide as its wall: its two sides run into one another, and its rim comes out torn.
+  if (!volume.lids && step > wide / 2 && wide < Math.max(...boxSize(boxOf(points))) / 12) say({ thin: { wide, edge: step } })
+  skin = withoutCrumbs(skin, piecesOf(points.length / 3, index, 3).sizes.length)
+  if (!skin.corners.length) throw new Error(volume.lids ? 'it is open and has no inside: give it a wall, or a thickness' : `it is thinner than ${Number(step.toPrecision(2))} m: take shorter edges, or more faces`)
+  const tree = new Tree(points, index)
+  const whole = volume.lids ? { points: volume.points, index: volume.index, corners: [], looks: null } : solid
+  const outside = volume.lids ? new Tree(volume.points, volume.index) : tree
+  volume.lines = volume.rows = null // of a body of a million faces they take the room that the rest needs
+  const made = evened(skin, volume.step, outside, solid, whole, isFine)
+  for (const axis of [0, 1, 2]) alike(made, axis, Math.min(...volume.step) * 0.1)
+  const quads = []
+  for (let c = 0; c < skin.corners.length; c += 4) quads.push([skin.corners[c], skin.corners[c + 1], skin.corners[c + 2], skin.corners[c + 3]])
+  return taken({ points: Array.from(made), faces: quads, uvs: null, crease: of.crease === 0 ? 0 : sharp ? (of.crease ?? CREASE) : Math.max(of.crease ?? CREASE, SMOOTH) }, of, solid === flat ? tree : new Tree(flat.points, flat.index))
+}
+
+// gridOf lays the grid for a mesh through a body, with edges as long as `edge` or with about as many faces as `faces` says: { volume,
+// step, many, wide }: how many faces its skin has, and how wide the body is, as a wall is that has two sides.
+function gridOf({ points, index }, edge, faces) {
   // How many lines of a grid go through it, for steps of one metre: each is a face.
   let [through, area, fills] = [0, 0, 0]
   for (let t = 0; t < index.length; t += 3) {
@@ -69,8 +104,8 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   let step = faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area)
   let volume = new Volume(points, index, step)
   // Sides that lie in others count for nothing: with those the first guess has too few.
-  let many = faces ? facesIn(volume) : 0
-  if (many && Math.abs(many / faces - 1) > 0.03) {
+  let many = facesIn(volume)
+  if (faces && many && Math.abs(many / faces - 1) > 0.03) {
     step *= Math.sqrt(many / faces)
     volume = new Volume(points, index, step)
     many = facesIn(volume)
@@ -81,21 +116,7 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
     volume = new Volume(points, index, step)
     many = facesIn(volume)
   }
-  let skin = skinned(volume, edges)
-  // A shell has no room for a mesh that is as wide as its wall: its two sides run into one another, and its rim comes out torn.
-  const wide = (fills / area) * (2 / 3)
-  if (!volume.lids && step > wide / 2 && wide < Math.max(...boxSize(boxOf(points))) / 12) say({ thin: { wide, edge: step } })
-  skin = withoutCrumbs(skin, piecesOf(points.length / 3, index, 3).sizes.length)
-  if (!skin.corners.length) throw new Error(volume.lids ? 'it is open and has no inside: give it a wall, or a thickness' : `it is thinner than ${Number(step.toPrecision(2))} m: take shorter edges, or more faces`)
-  const tree = new Tree(points, index)
-  const whole = volume.lids ? { points: volume.points, index: volume.index, corners: [], looks: null } : solid
-  const outside = volume.lids ? new Tree(volume.points, volume.index) : tree
-  volume.lines = volume.rows = null // of a body of a million faces they take the room that the rest needs
-  const made = evened(skin, volume.step, outside, solid, whole)
-  for (const axis of [0, 1, 2]) alike(made, axis, Math.min(...volume.step) * 0.1)
-  const quads = []
-  for (let c = 0; c < skin.corners.length; c += 4) quads.push([skin.corners[c], skin.corners[c + 1], skin.corners[c + 2], skin.corners[c + 3]])
-  return taken({ points: Array.from(made), faces: quads, uvs: null, crease: of.crease === 0 ? 0 : sharp ? (of.crease ?? CREASE) : Math.max(of.crease ?? CREASE, SMOOTH) }, of, tree)
+  return { volume, step, many, wide: (fills / area) * (2 / 3) }
 }
 
 // piecesOf sorts faces of so many corners each into those that hang together by a point: { own, sizes }, the piece of each
@@ -180,8 +201,9 @@ function alike(points, axis, near) {
 }
 
 // evened moves the points of a skin to where they lie evenly, each on the body still. outside is the tree of the body as it is
-// closed (whole); solid is the body itself, whose triangles come first in it.
-function evened({ points, corners, sharp }, step, outside, solid, whole) {
+// closed (whole); solid is the body itself, whose triangles come first in it. isFine says that where the body looks is told by its
+// normals, and not by the triangle: where those are one over an edge there is none.
+function evened({ points, corners, sharp }, step, outside, solid, whole, isFine) {
   const count = points.length / 3
   const most = Math.max(...step)
   let now = Float64Array.from(points)
@@ -200,8 +222,9 @@ function evened({ points, corners, sharp }, step, outside, solid, whole) {
   }
   const { points: old, index } = whole
   const own = index.length === solid.index.length ? Infinity : solid.index.length / 3
+  const drawn = (t) => [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, j) => sum + solid.looks[solid.corners[t * 3 + j] * 3 + k] * outside.parts[j], 0))
   const isBetween = (i, t) => {
-    const v = areaVector(old, [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]])
+    const v = isFine && t < own ? drawn(t) : areaVector(old, [index[t * 3], index[t * 3 + 1], index[t * 3 + 2]])
     const [x, y, z] = [looks[i * 3], looks[i * 3 + 1], looks[i * 3 + 2]]
     return v[0] * x + v[1] * y + v[2] * z < length(v) * Math.hypot(x, y, z) * 0.9
   }
