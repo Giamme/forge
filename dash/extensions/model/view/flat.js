@@ -187,11 +187,10 @@ export class Flat {
     picture.getContext('2d').putImageData(new ImageData(partOf(found, box, byte), wide, high), x, size - y - high)
   }
 
-  // changed is told which parts of the sheets a stroke has just painted.
-  changed(parts) {
+  // changed is told of a part of the texture that a stroke has just painted: [x, y, wide, high] in its own dots, from below.
+  changed(part) {
     if (!this.on) return
-    const part = parts[MAPS[this.studio.map ?? 'colour'].sheet ?? 'height']
-    if (part) this.take(part)
+    this.take(part)
     this.wake()
   }
 

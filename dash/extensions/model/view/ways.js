@@ -44,7 +44,7 @@ export class Ways {
   }
 
   get busy() {
-    return Boolean(this.hand?.stroke)
+    return Boolean(this.hand?.stroke || this.hand?.ending)
   }
 
   // set is how a person has the tools of each way; the page keeps it.

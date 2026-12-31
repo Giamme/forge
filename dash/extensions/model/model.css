@@ -1914,3 +1914,35 @@ dialog h2 {
 #app[data-way="paint"] #time {
   display: none;
 }
+
+/* ---- the shelf (shelf-pane.js) */
+.shelf-kinds {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 0;
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.shelf-kinds > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.shelf-shot {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-muted);
+  place-items: center;
+}
+.shelf-none {
+  padding: 16px 12px;
+}
+.shelf-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--fd-rule);
+}

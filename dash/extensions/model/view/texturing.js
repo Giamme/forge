@@ -292,7 +292,13 @@ export class Texturing {
     return { look: null, path: above.path, mask: false, fresh: true }
   }
 
-  // stroke writes one down where the goal says.
+  // wrote makes a step of a stroke that its pad writes down (paint/live.js): write gives the scene with it.
+  wrote({ look, path, mask }, write, title) {
+    this.studio.edit(title, write)
+    this.pick([{ look, path }], { masks: mask })
+  }
+
+  // stroke writes one down where the goal says, where there was no pad for it.
   stroke({ look, path, mask, fresh }, how, stroke, title) {
     const place = { look, path }
     if (mask) return look === null ? this.strokeOnMask(place, stroke, title) : this.paintMasks(place, (one) => ({ ...one, strokes: [...one.strokes, stroke] }), title)

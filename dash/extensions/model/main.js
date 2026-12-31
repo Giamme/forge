@@ -14,18 +14,20 @@ import { Balls } from './view/balls.js'
 import { Broken } from './view/broken.js'
 import { Bar } from './view/bar.js'
 import { carried, listed } from './view/carried.js'
+import { takeCarried } from './view/carrying.js'
 import { COMMANDS, command, copied, press, removePicked } from './view/commands.js'
 import * as files from './view/files.js'
 import { Flat } from './view/flat.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { comesBack, openMenuOf } from './view/keyboard.js'
-import { Materials, takeMaterials } from './view/materials.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
+import { ShelfPane } from './view/shelf-pane.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
 import { Stage } from './view/stage.js'
+import { Stock } from './view/stock.js'
 import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
@@ -64,7 +66,7 @@ const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typ
 studio.ask = ask
 // rename puts the keys on the name of what is picked, or of the model. A pane that is away comes for it.
 const rename = () => {
-  const tree = studio.pane === 'objects' && studio.picked.length === 1
+  const tree = paneOf() === 'objects' && studio.picked.length === 1
   sides.find((one) => one.getAttribute('for') === (tree ? 'left' : 'right')).open = true
   studio.now()
   return tree ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select()
@@ -93,7 +95,8 @@ const inspector = new Inspector(studio, $('right'), balls, {
   more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename, ask, open: true }))),
   rename: (name) => called(studio.doc.folder, name),
 })
-const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
+studio.stock = new Stock(studio) // what lies on the shelf
+const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
@@ -104,7 +107,7 @@ new ResizeObserver(() => {
   $('views').style.setProperty('--tray', `${$('tray').offsetHeight}px`)
   studio.flat.fitTo()
 }).observe($('tray'))
-takeMaterials(studio)
+takeCarried(studio, $('right'))
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 studio.flat.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
@@ -184,18 +187,22 @@ function choose(take, folder = false, spot) {
 
 // ---- drawing it
 
-const PANES = [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: 'Materials' }]
+// While somebody paints, the pane of materials has all that a texture is made with.
+const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: studio.ways.way === 'paint' ? 'Shelf' : 'Materials' }]
 // A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
 const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
+// Whoever paints wants the shelf beside them, whatever pane they had before; each keeps its own.
+const paneOf = () => (studio.ways.way === 'paint' ? studio.ways.set.paint.pane : studio.pane)
 const turn = (pane) => {
+  if (studio.ways.way === 'paint') return studio.ways.change({ pane }), studio.draw()
   studio.pane = pane
-  studio.draw()
+  return studio.draw()
 }
 
 function tabs() {
   render(
     html`<button type="button" class="fd-tool" aria-label="All models" data-tip="All models" data-keys="Ctrl Backspace" @click=${() => studio.go('wall')}><fd-icon name="arrow-left" size="16"></fd-icon></button>
-      ${paned() ? html`<fd-segmented label="What to see of the model" .options=${PANES} .value=${live(studio.pane)} @change=${({ detail }) => turn(detail.value)}></fd-segmented>` : html`<h2>Its parts</h2>`}`,
+      ${paned() ? html`<fd-segmented label="What to see of the model" .options=${panes()} .value=${live(paneOf())} @change=${({ detail }) => turn(detail.value)}></fd-segmented>` : html`<h2>Its parts</h2>`}`,
     $('tabs'),
   )
 }
@@ -204,7 +211,7 @@ function draw(part) {
   const place = studio.doc && studio.project && !studio.project.missing ? studio.place : 'wall'
   const app = $('app')
   app.dataset.place = place
-  const pane = place === 'edit' && !paned() ? 'objects' : studio.pane
+  const pane = place === 'edit' && !paned() ? 'objects' : paneOf()
   app.dataset.pane = pane
   app.toggleAttribute('data-broken', place === 'edit' && !!studio.doc.problem)
   if (part === 'view' && place === 'edit') {
