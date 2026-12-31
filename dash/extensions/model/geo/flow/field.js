@@ -4,6 +4,7 @@
 // quarter there is a pole: a point round which three or five faces lie in the end (Knöppel, Crane, Pinkall, Schröder: "Globally
 // Optimal Direction Fields", 2013; the crosses as Jakob, Tarini, Panozzo and Sorkine-Hornung have them, "Instant Field-Aligned
 // Meshes", 2015).
+import { cot } from '../fit.js'
 import { Sums } from './solve.js'
 import { back, faceOf, next } from './triangles.js'
 
@@ -46,13 +47,7 @@ export function framesOf(on) {
 }
 
 // cotOf is the cotangent of the corner across from an edge.
-export function cotOf(on, e) {
-  const { points: p, corners } = on
-  const [a, b, c] = [corners[e] * 3, corners[next(e)] * 3, corners[back(e)] * 3]
-  const [ux, uy, uz] = [p[a] - p[c], p[a + 1] - p[c + 1], p[a + 2] - p[c + 2]]
-  const [vx, vy, vz] = [p[b] - p[c], p[b + 1] - p[c + 1], p[b + 2] - p[c + 2]]
-  return (ux * vx + uy * vy + uz * vz) / Math.max(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), 1e-30)
-}
+export const cotOf = ({ points, corners }, e) => cot(points, corners[e], corners[back(e)], corners[next(e)])
 
 // bendsOf tells how a surface bends at each triangle: { most, least, way }: how much along the way in which it bends most and
 // across it, 1 / radius each, and that way as an angle. What a line parts does not count as a bend. It is taken over about

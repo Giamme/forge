@@ -78,77 +78,109 @@ export class Curves {
 
 // settle moves the points of a mesh { points, faces, lines }. ground.near(p) is the nearest place of the dense surface; a point on
 // one of the lines `rough`, which are only about where they should be, is laid on that too.
-export function settle({ points, faces, lines }, { ground, curves, rough = [], rounds = ROUNDS }) {
-  const count = points.length / 3
-  const beside = Array.from({ length: count }, () => new Set())
-  const on = Array.from({ length: count }, () => [])
-  const edges = new Map()
-  const keyOf = (a, b) => (a < b ? a * count + b : b * count + a)
-  for (const face of faces) face.forEach((a, i) => {
-    const b = face[(i + 1) % face.length]
-    beside[a].add(b)
-    beside[b].add(a)
-    edges.set(keyOf(a, b), (edges.get(keyOf(a, b)) ?? 0) + 1)
-  })
-  for (const [a, b, which] of lines) {
-    on[a].push([b, which])
-    on[b].push([a, which])
+export function settle(mesh, { ground, curves, rough = [], rounds = ROUNDS }) {
+  const work = new Settling(mesh, ground, curves, rough)
+  work.lay()
+  work.hold()
+  for (let round = 0; round < rounds; round++) work.even()
+  return mesh.points
+}
+
+class Settling {
+  constructor({ points, faces, lines }, ground, curves, rough) {
+    Object.assign(this, { points, faces, lines, ground, curves, rough })
+    const count = (this.count = points.length / 3)
+    this.beside = Array.from({ length: count }, () => new Set())
+    const edges = new Map()
+    const keyOf = (a, b) => (a < b ? a * count + b : b * count + a)
+    for (const face of faces) face.forEach((a, i) => {
+      const b = face[(i + 1) % face.length]
+      this.beside[a].add(b)
+      this.beside[b].add(a)
+      edges.set(keyOf(a, b), (edges.get(keyOf(a, b)) ?? 0) + 1)
+    })
+    this.rims = new Set()
+    for (const [key, many] of edges) if (many === 1) this.rims.add(key % count).add(Math.floor(key / count))
+    this.on = Array.from({ length: count }, () => []) // of each point the edges on a line, as [the other point, the line]
+    for (const [a, b, which] of lines) {
+      this.on[a].push([b, which])
+      this.on[b].push([a, which])
+    }
+    // Which line a point goes along: 0 for one that goes freely, -1 for one that stays.
+    this.which = this.on.map((list, i) => (!list.length ? 0 : this.stays(list, i) ? -1 : list[0][1]))
   }
-  const at = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
-  const put = (i, p) => {
-    for (let k = 0; k < 3; k++) points[i * 3 + k] = p[k]
+
+  at(i) {
+    return [this.points[i * 3], this.points[i * 3 + 1], this.points[i * 3 + 2]]
   }
-  const cos = Math.cos(TURNS * RAD)
-  const bent = (a, i, b) => {
-    const [u, v] = [at(i).map((n, k) => n - at(a)[k]), at(b).map((n, k) => n - at(i)[k])]
-    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2] < cos * Math.hypot(...u) * Math.hypot(...v)
+
+  put(i, p) {
+    for (let k = 0; k < 3; k++) this.points[i * 3 + k] = p[k]
   }
-  // Which line a point goes along: 0 for one that goes freely, -1 for one that stays. Where a drawn line has its corners is
-  // known from the line.
-  const which = on.map((list, i) => (!list.length ? 0 : list.length !== 2 || list[0][1] !== list[1][1] || (!curves.lines.has(list[0][1]) && bent(list[0][0], i, list[1][0])) ? -1 : list[0][1]))
-  // Each is laid on what it belongs to first: one where lines meet to the first of them.
-  const lay = (i, p) => {
-    const line = which[i] > 0 ? which[i] : (on[i][0]?.[1] ?? 0)
-    const to = (line && curves.near(line, p)) || p
-    return rough.includes(line) ? ground.near(to).at : to
+
+  // stays says whether a point is where lines meet or end, or have a corner. Where a drawn line has its corners is known from the line.
+  stays(list, i) {
+    if (list.length !== 2 || list[0][1] !== list[1][1]) return true
+    return !this.curves.lines.has(list[0][1]) && this.isBent(list[0][0], i, list[1][0])
   }
-  for (let i = 0; i < count; i++) put(i, which[i] ? lay(i, at(i)) : ground.near(at(i)).at)
-  // Where a drawn line bends the nearest point on it goes, and stays.
-  for (const line of new Set(which.filter((one) => one > 0))) {
-    const own = lines.filter((one) => one[2] === line)
-    const long = own.reduce((sum, [a, b]) => sum + distance(at(a), at(b)), 0) / own.length
-    for (const place of curves.bends(line, long)) {
-      let [best, least] = [-1, long]
-      which.forEach((one, i) => {
-        const far = one === line ? distance(at(i), place) : Infinity
-        if (far < least) [best, least] = [i, far]
-      })
-      if (best < 0) continue
-      put(best, place)
-      which[best] = -1
+
+  isBent(a, i, b) {
+    const [here, from, to] = [this.at(i), this.at(a), this.at(b)]
+    const [u, v] = [sub(here, from), sub(to, here)]
+    return dot(u, v) < Math.cos(TURNS * RAD) * Math.hypot(...u) * Math.hypot(...v)
+  }
+
+  // onLine is a place laid on the line that a point belongs to: one where lines meet belongs to the first of them.
+  onLine(i, p) {
+    const line = this.which[i] > 0 ? this.which[i] : (this.on[i][0]?.[1] ?? 0)
+    const to = (line && this.curves.near(line, p)) || p
+    return this.rough.includes(line) ? this.ground.near(to).at : to
+  }
+
+  // lay lays each point on what it belongs to.
+  lay() {
+    for (let i = 0; i < this.count; i++) this.put(i, this.which[i] ? this.onLine(i, this.at(i)) : this.ground.near(this.at(i)).at)
+  }
+
+  // hold has the nearest point on a drawn line go to where that bends, and stay there.
+  hold() {
+    const { which } = this
+    for (const line of new Set(which.filter((one) => one > 0))) {
+      const own = this.lines.filter((one) => one[2] === line)
+      const long = own.reduce((sum, [a, b]) => sum + distance(this.at(a), this.at(b)), 0) / own.length
+      for (const place of this.curves.bends(line, long)) {
+        let [best, least] = [-1, long]
+        which.forEach((one, i) => {
+          const far = one === line ? distance(this.at(i), place) : Infinity
+          if (far < least) [best, least] = [i, far]
+        })
+        if (best < 0) continue
+        this.put(best, place)
+        which[best] = -1
+      }
     }
   }
-  const rims = new Set()
-  for (const [key, many] of edges) if (many === 1) rims.add(key % count).add(Math.floor(key / count))
-  for (let round = 0; round < rounds; round++) {
-    const looks = looksOf(points, faces, count)
+
+  // even has each point go some way to the middle of those beside it, over the surface or along its line.
+  even() {
+    const { points, count, which, on, beside, rims, ground } = this
+    const looks = looksOf(points, this.faces, count)
     const next = points.slice()
     for (let i = 0; i < count; i++) {
       if (which[i] < 0 || (!which[i] && rims.has(i))) continue
       const near = which[i] ? on[i].map(([j]) => j) : [...beside[i]]
       if (!near.length) continue
-      const here = at(i)
+      const here = this.at(i)
       const by = [0, 0, 0]
       for (const j of near) for (let k = 0; k < 3; k++) by[k] += ((points[j * 3 + k] - here[k]) * PART) / near.length
       const n = looks.subarray(i * 3, i * 3 + 3)
-      const up = by[0] * n[0] + by[1] * n[1] + by[2] * n[2]
+      const up = dot(by, n)
       const to = here.map((v, k) => v + by[k] - up * n[k])
-      const place = which[i] ? lay(i, to) : onSide(ground, to, n)
+      const place = which[i] ? this.onLine(i, to) : onSide(ground, to, n)
       if (place) for (let k = 0; k < 3; k++) next[i * 3 + k] = place[k]
     }
     for (let k = 0; k < next.length; k++) points[k] = next[k]
   }
-  return points
 }
 
 // onSide is the place of the surface nearest to another, or null where it is that of the other side of a thin wall.

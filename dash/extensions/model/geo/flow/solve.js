@@ -231,69 +231,79 @@ export class Solver {
   }
 }
 
-// halved is an order of the unknowns: those of the one half of a surface, those of the other, and then those that lie between.
-// Each half is halved again. places are three numbers for each group of them: it is cut across where it is longest.
-function halved(n, wide, many, rows, columns, places) {
-  const groups = Math.ceil(n / wide)
+// besideOf lists for each group of `wide` unknowns those that it is in a sum with: { start, beside }.
+function besideOf(groups, wide, many, rows, columns) {
   const start = new Int32Array(groups + 1)
-  for (let k = 0; k < many; k++) {
-    const [a, b] = [(rows[k] / wide) | 0, (columns[k] / wide) | 0]
-    if (a === b) continue
+  const each = (work) => {
+    for (let k = 0; k < many; k++) {
+      const [a, b] = [(rows[k] / wide) | 0, (columns[k] / wide) | 0]
+      if (a !== b) work(a, b)
+    }
+  }
+  each((a, b) => {
     start[a + 1]++
     start[b + 1]++
-  }
+  })
   for (let i = 0; i < groups; i++) start[i + 1] += start[i]
   const fill = start.slice()
   const beside = new Int32Array(start[groups])
-  for (let k = 0; k < many; k++) {
-    const [a, b] = [(rows[k] / wide) | 0, (columns[k] / wide) | 0]
-    if (a === b) continue
+  each((a, b) => {
     beside[fill[a]++] = b
     beside[fill[b]++] = a
+  })
+  return { start, beside }
+}
+
+// middleOf is where some places are cut across, where they are longest: { axis, middle }.
+function middleOf(list, places) {
+  const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+  for (const i of list) {
+    for (let k = 0; k < 3; k++) {
+      low[k] = Math.min(low[k], places[i * 3 + k])
+      high[k] = Math.max(high[k], places[i * 3 + k])
+    }
   }
+  const far = high.map((h, k) => h - low[k])
+  const axis = far[0] >= far[1] && far[0] >= far[2] ? 0 : far[1] >= far[2] ? 1 : 2
+  const along = Float64Array.from(list, (i) => places[i * 3 + axis]).sort()
+  return { axis, middle: along[along.length >> 1] }
+}
+
+// halved is an order of the unknowns: those of the one half of a surface, those of the other, and then those that lie between.
+// Each half is halved again. places are three numbers for each group of them.
+function halved(n, wide, many, rows, columns, places) {
+  const groups = Math.ceil(n / wide)
+  const { start, beside } = besideOf(groups, wide, many, rows, columns)
   // What comes last is put in first here, and all of it turned round at the end.
   const order = new Int32Array(groups)
   let done = 0
+  const put = (list) => {
+    for (const i of list) order[done++] = i
+  }
   const side = new Int32Array(groups).fill(-1)
-  let cuts = 0
+  const touches = (i, other) => {
+    for (let p = start[i]; p < start[i + 1]; p++) if (side[beside[p]] === other) return true
+    return false
+  }
   const stack = [Int32Array.from({ length: groups }, (_, i) => i)]
-  while (stack.length) {
+  // cut is the number of the side below, cut + 1 that of the one above.
+  for (let cut = 0; stack.length; cut += 2) {
     const list = stack.pop()
     if (list.length <= FEW) {
-      for (const i of list) order[done++] = i
+      put(list)
       continue
     }
-    const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
-    for (const i of list) {
-      for (let k = 0; k < 3; k++) {
-        low[k] = Math.min(low[k], places[i * 3 + k])
-        high[k] = Math.max(high[k], places[i * 3 + k])
-      }
-    }
-    const far = high.map((h, k) => h - low[k])
-    const axis = far[0] >= far[1] && far[0] >= far[2] ? 0 : far[1] >= far[2] ? 1 : 2
-    const along = Float64Array.from(list, (i) => places[i * 3 + axis]).sort()
-    const middle = along[along.length >> 1]
-    // cut is the number of the side below, cut + 1 that of the one above.
-    const cut = cuts
-    cuts += 2
+    const { axis, middle } = middleOf(list, places)
     for (const i of list) side[i] = places[i * 3 + axis] < middle ? cut : cut + 1
     // Of those with one on the other side beside them the ones of the side that has fewer such lie between.
-    const edge = [[], []]
-    for (const i of list) {
-      for (let p = start[i]; p < start[i + 1]; p++) {
-        if (side[beside[p]] !== (side[i] === cut ? cut + 1 : cut)) continue
-        edge[side[i] - cut].push(i)
-        break
-      }
-    }
+    const edge = [cut, cut + 1].map((own) => list.filter((i) => side[i] === own && touches(i, own === cut ? cut + 1 : cut)))
     const between = edge[0].length <= edge[1].length ? edge[0] : edge[1]
-    for (const i of between) order[done++] = i
+    put(between)
     for (const i of between) side[i] = -1
-    const parts = [list.filter((i) => side[i] === cut), list.filter((i) => side[i] === cut + 1)]
+    const parts = [cut, cut + 1].map((own) => list.filter((i) => side[i] === own))
     // All in one place: there is nothing to cut across.
-    if (!between.length && parts.some((part) => !part.length)) for (const i of list) order[done++] = i
-    else for (const part of parts) if (part.length) stack.push(part)
+    if (!between.length && parts.some((part) => !part.length)) put(list)
+    else stack.push(...parts.filter((part) => part.length))
   }
   order.reverse()
   const out = new Int32Array(n)

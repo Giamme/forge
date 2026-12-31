@@ -35,86 +35,104 @@ function finer(on) {
 // belonging finds the crossing that each corner belongs to, as two whole numbers in its own triangle, and where on the surface
 // those crossings are: isThere has the place of one by a point that belongs to it.
 function belonging(on) {
-  const { count, corners, across } = on
+  const { count } = on
   const place = new Int32Array(on.corners.length * 2)
-  // spread tells all corners at a point what one of them belongs to.
-  const spread = (from, u, v) => {
-    const i = corners[from]
-    const many = on.spokes(i)
-    const at = on.round.indexOf(from)
-    place[from * 2] = u
-    place[from * 2 + 1] = v
-    let [x, y] = [u, v]
-    for (let k = at; k < many - 1 || (k < at + many - 1 && !on.isRim(i)); k++) {
-      const over = back(on.round[k % many])
-      ;[x, y] = turned(on.turn[over], x, y)
-      x += on.shift[over * 2]
-      y += on.shift[over * 2 + 1]
-      const e = on.round[(k + 1) % many]
-      place[e * 2] = x
-      place[e * 2 + 1] = y
-    }
-    ;[x, y] = [u, v]
-    if (on.isRim(i)) for (let k = at; k > 0; k--) {
-      const over = across[back(on.round[k - 1])]
-      ;[x, y] = turned(on.turn[over], x, y)
-      x += on.shift[over * 2]
-      y += on.shift[over * 2 + 1]
-      const e = on.round[k - 1]
-      place[e * 2] = x
-      place[e * 2 + 1] = y
-    }
-  }
-  for (let i = 0; i < count; i++) if (on.at[i] >= 0) spread(on.at[i], Math.round(on.on[on.at[i] * 2]), Math.round(on.on[on.at[i] * 2 + 1]))
-  // Those that hang together and belong to one crossing are a part. One that does not have it within goes to its neighbours.
-  const same = (e) => place[e * 2] === place[next(e) * 2] && place[e * 2 + 1] === place[next(e) * 2 + 1]
+  for (let i = 0; i < count; i++) if (on.at[i] >= 0) spread(on, place, on.at[i], Math.round(on.on[on.at[i] * 2]), Math.round(on.on[on.at[i] * 2 + 1]))
   for (let round = 0; ; round++) {
-    const part = new Int32Array(count).fill(-1)
-    let parts = 0
-    for (let i = 0; i < count; i++) {
-      if (on.at[i] < 0 || part[i] >= 0) continue
-      const list = [i]
-      part[i] = parts
-      for (const j of list) {
-        const look = (e, k) => {
-          if (!same(e) || part[k] >= 0) return
-          part[k] = parts
-          list.push(k)
-        }
-        const many = on.spokes(j)
-        for (let k = 0; k < many; k++) look(on.round[k], corners[next(on.round[k])])
-        if (on.isRim(j)) look(back(on.round[many - 1]), corners[back(on.round[many - 1])])
-      }
-      parts++
-    }
+    const { part, parts } = partsOf(on, place)
     const isThere = centresOf(on, place, part, parts)
     const lost = []
     for (let i = 0; i < count; i++) if (on.at[i] >= 0 && !isThere[part[i]]) lost.push(i)
-    if (!lost.length || round > 8) return { place, isThere: (i) => isThere[part[i]] }
-    // From the rim of such a part inwards.
-    let moved = 0
-    for (let list = lost; list.length; ) {
-      const rest = []
-      const go = []
-      for (const i of list) {
-        const votes = new Map()
-        for (let k = 0, many = on.spokes(i); k < many; k++) {
-          const e = on.round[k]
-          for (const c of [next(e), back(e)]) if (isThere[part[corners[c]]]) votes.set(part[corners[c]], [(votes.get(part[corners[c]])?.[0] ?? 0) + 1, e, c])
-        }
-        if (!votes.size) rest.push(i)
-        else go.push([i, [...votes].reduce((a, b) => (b[1][0] > a[1][0] ? b : a))])
-      }
-      if (!go.length) break
-      for (const [i, [own, [, e, c]]] of go) {
-        spread(e, place[c * 2], place[c * 2 + 1])
-        part[i] = own
-        moved++
-      }
-      list = rest
-    }
-    if (!moved) return { place, isThere: (i) => isThere[part[i]] }
+    if (!lost.length || round > 8 || !givenAway(on, place, part, isThere, lost)) return { place, isThere: (i) => isThere[part[i]] }
   }
+}
+
+// spread tells all corners at a point what one of them belongs to.
+function spread(on, place, from, u, v) {
+  const i = on.corners[from]
+  const many = on.spokes(i)
+  const at = on.round.indexOf(from)
+  let [x, y] = [u, v]
+  const put = (e) => {
+    place[e * 2] = x
+    place[e * 2 + 1] = y
+  }
+  const goOver = (over) => {
+    ;[x, y] = turned(on.turn[over], x, y)
+    x += on.shift[over * 2]
+    y += on.shift[over * 2 + 1]
+  }
+  put(from)
+  for (let k = at; k < many - 1 || (k < at + many - 1 && !on.isRim(i)); k++) {
+    goOver(back(on.round[k % many]))
+    put(on.round[(k + 1) % many])
+  }
+  ;[x, y] = [u, v]
+  if (on.isRim(i)) for (let k = at; k > 0; k--) {
+    goOver(on.across[back(on.round[k - 1])])
+    put(on.round[k - 1])
+  }
+}
+
+// partsOf sorts the points: those that hang together and belong to one crossing are a part.
+function partsOf(on, place) {
+  const { count, corners } = on
+  const same = (e) => place[e * 2] === place[next(e) * 2] && place[e * 2 + 1] === place[next(e) * 2 + 1]
+  const part = new Int32Array(count).fill(-1)
+  let parts = 0
+  for (let i = 0; i < count; i++) {
+    if (on.at[i] < 0 || part[i] >= 0) continue
+    const list = [i]
+    part[i] = parts
+    const look = (e, k) => {
+      if (!same(e) || part[k] >= 0) return
+      part[k] = parts
+      list.push(k)
+    }
+    for (const j of list) {
+      const many = on.spokes(j)
+      for (let k = 0; k < many; k++) look(on.round[k], corners[next(on.round[k])])
+      if (on.isRim(j)) look(back(on.round[many - 1]), corners[back(on.round[many - 1])])
+    }
+    parts++
+  }
+  return { part, parts }
+}
+
+// givenAway has the points of parts that do not have their crossing within go to those beside them, from the rim of such a part
+// inwards. It says whether any did.
+function givenAway(on, place, part, isThere, lost) {
+  let moved = 0
+  for (let list = lost; list.length; ) {
+    const rest = []
+    const go = []
+    for (const i of list) {
+      const to = mostBeside(on, part, isThere, i)
+      if (to) go.push([i, to])
+      else rest.push(i)
+    }
+    if (!go.length) break
+    for (const [i, [own, [, e, c]]] of go) {
+      spread(on, place, e, place[c * 2], place[c * 2 + 1])
+      part[i] = own
+      moved++
+    }
+    list = rest
+  }
+  return moved > 0
+}
+
+// mostBeside is the part that most corners beside a point are of: [part, [how many, its corner here, the corner there]], or null.
+function mostBeside(on, part, isThere, i) {
+  const votes = new Map()
+  for (let k = 0, many = on.spokes(i); k < many; k++) {
+    const e = on.round[k]
+    for (const c of [next(e), back(e)]) {
+      const own = part[on.corners[c]]
+      if (isThere[own]) votes.set(own, [(votes.get(own)?.[0] ?? 0) + 1, e, c])
+    }
+  }
+  return votes.size ? [...votes].reduce((a, b) => (b[1][0] > a[1][0] ? b : a)) : null
 }
 
 // centresOf finds for each part the place of its crossing on the surface.
