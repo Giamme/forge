@@ -1770,7 +1770,9 @@ RunDetail:
   `moved` and `trying`. Either all of them are taken or none is.
 - `final_reviews[].repos`: `[{name, base, tip, integration}]`, the ones that were read. One review reads all of them. In its
   `screens`, `notes` begin with the name and `unseen` has `repo`; its `review_screens` have pictures named `api/shot.png`
-  with `repo`, and `missing_references[].repo`. The address of such a picture has the same slash.
+  with `repo`, and `missing_references[].repo`. The address of such a picture has the same slash. A `status` with its
+  `reason` is there once, that of the repository that the `repo` beside it names: of `review_screens` one whose pages were
+  seen, where there is any, and of `after` and `before` one whose pictures did not come.
 - `adoptions[].repo`, `outside` items' `repo` and `sweep.dropped[].repo`.
 
 The other answers:

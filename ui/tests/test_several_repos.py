@@ -1,12 +1,9 @@
-"""A run that works in several repositories (scripts/forge_repos.py says how its folder looks): what the list, its page and the
-lazy answers say of each one. `web` is the plan's first repository and `api` the other; both are real, and task `a` changed
-a.txt in the api and `b` b.txt in the web."""
+"""A run that works in several repositories (several_fixture.py): what the list, its page and the lazy answers say of each one."""
 import http.client
 import json
 import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 import tempfile
 import threading
@@ -15,66 +12,21 @@ from unittest.mock import patch
 
 from forge_ui import export, landing, models, projects, reader, server, storage, worktrees
 import run_fixture as F
-
-ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
-           GIT_COMMITTER_NAME='Ada', GIT_COMMITTER_EMAIL='ada@example.com')
-PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 16
-REVIEW = 'final-review-1760602000-4242'
-TRY = 'integrate-1760603000-4343'
+from several_fixture import PNG, REVIEW, Shop, TRY
 
 
-class Several(unittest.TestCase):
+class Several(Shop, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.base = Path(os.path.realpath(temp.name))
         for known in (landing._SEEN.items, landing._LOOKED, landing._HEADS):
             known.clear()
-        self.repos, self.began, self.ended = {}, {}, {}
-        for name, task in (('web', 'b'), ('api', 'a')):
-            repo = self.repos[name] = self.base / 'shop' / name
-            repo.mkdir(parents=True)
-            self.git(name, 'init', '-q', '-b', 'main')
-            self.git(name, 'config', 'core.autocrlf', 'false')
-            self.began[name] = self.commit(name, 'base.txt', name + '\n')
-            self.git(name, 'checkout', '-q', '-b', 'forge/r1-integration')
-            self.ended[name] = self.commit(name, task + '.txt', 'new\n')
-            self.git(name, 'checkout', '-q', 'main')
-        self.plan = self.base / 'plan'
-        self.write({'run_id': 'r1', 'repo': self.repos['web'], 'goal.txt': 'Both sides',
-                    'repos.tsv': f"web\t{self.repos['web']}\napi\t{self.repos['api']}",
-                    'integration.base': self.began['web'], 'accepted.integration': self.ended['web'],
-                    'repo.identity': {'root': str(self.repos['web']), 'worktree': None, 'branch': 'main'},
-                    'repos/api/repo.identity': {'root': str(self.repos['api']), 'worktree': None, 'branch': 'main'},
-                    'repos/api/repo': self.repos['api'], 'repos/api/run_id': 'r1',
-                    'repos/api/integration.base': self.began['api'], 'repos/api/accepted.integration': self.ended['api'],
-                    'tasks.tsv': 'a\t-\tlow\ta.txt\tluna\topus\tThe api\nb\ta\tlow\tb.txt\tluna\topus\tThe web'})
-        for task, name in (('a', 'api'), ('b', 'web')):
-            self.write({f'tasks/{task}/repo.name': name, f'tasks/{task}/status': 'MERGED', f'tasks/{task}/merged': '',
-                        f'tasks/{task}/changes.diff': self.git(name, 'diff', self.began[name], self.ended[name])})
-            os.utime(self.plan / 'tasks' / task / 'merged', (F.T0 + 100, F.T0 + 100))
+        self.build(Path(os.path.realpath(temp.name)))
         self.catalog = reader.Catalog(plans=[self.plan], registry=False)
         self.key = reader.run_key(self.plan)
         settle = patch.object(reader, '_SETTLE_S', -1)      # the list keeps what it read, however young the files are
         settle.start()
         self.addCleanup(settle.stop)
-
-    def git(self, name, *args):
-        return subprocess.run(['git', '-C', str(self.repos[name]), *args], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
-
-    def commit(self, name, file, text):
-        (self.repos[name] / file).write_bytes(text.encode('utf-8'))
-        self.git(name, 'add', '-A')
-        self.git(name, 'commit', '-qm', file)
-        return self.git(name, 'rev-parse', 'HEAD')
-
-    def write(self, files, plan=None):
-        for name, value in files.items():
-            F.write((plan or self.plan) / name, value if isinstance(value, (dict, list)) else f'{value}\n')
-
-    def merge(self, *names):
-        for name in names:
-            self.git(name, 'merge', '-q', '--no-ff', '-m', 'By hand', self.ended[name])
 
     def summary(self):
         return next(run for run in self.catalog.runs() if run['key'] == self.key)
@@ -137,14 +89,6 @@ class SummaryTests(Several):
         self.assertEqual(self.landed(), ({'branch': 'main', 'at': 1760600200.0}, {'web': {'branch': 'main', 'at': 1760600100.0},
                                                                                  'api': {'branch': 'main', 'at': 1760600200.0}}))
 
-    def try_it(self, **states):
-        first = next(iter(states))
-        stopped = next((name for name, state in states.items() if state not in ('trying', 'held')), first)
-        self.write({f'{TRY}/integrate.result': f'state={states[stopped]}\nbranch=main\ntarget={self.ended[stopped]}\nat=1760603100\n'
-                                               f"repos={' '.join(states)}\nrepo={stopped}"})
-        for name, state in states.items():
-            self.write({f'{TRY}/repos/{name}/integrate.result': f'state={state}\nbranch=main\ntarget={self.ended[name]}\nat=1760603100'})
-
     def test_a_try_that_one_of_them_stood_in_the_way_of(self):
         self.try_it(web='held', api='conflict')
         self.write({f'{TRY}/repos/api/conflict.files': 'a.txt'})
@@ -191,12 +135,7 @@ class SummaryTests(Several):
 class ReviewTests(Several):
     def setUp(self):
         super().setUp()
-        self.write({f'{REVIEW}/verdict': 'PASS', f'{REVIEW}/review.meta': '\n'.join([
-            'base=' + 'd' * 40, 'tip=' + 'e' * 40, 'source=/x', 'spec=opus', 'threshold=P2', 'integration=' + self.ended['web'],
-            *(f'repo.{name}={self.began[name]} {self.ended[name]}' for name in ('web', 'api')),
-            *(f'integration.{name}={self.ended[name]}' for name in ('web', 'api'))]),
-            f'{REVIEW}/qa.last': '- [P1][CONFIRMED] api/a.txt:1 — both sides must agree on this.\n\nFORGE_VERDICT: PASS'})
-        F.link_folder(REVIEW, str(self.plan / 'final-review'))
+        self.review()
 
     def test_it_is_of_all_of_them_until_one_goes_on(self):
         self.assertIs(self.summary()['final_review_outdated'], False)
@@ -219,19 +158,20 @@ class ReviewTests(Several):
         self.assertEqual([file['new'] for file in self.get('tasks/a/diff')['files']], ['a.txt'])
 
     def test_what_it_saw_of_each(self):
-        shot = {'file': 'shot.png', 'route': '/', 'width': 1280, 'title': 'Start page'}
-        for name, more in (('web', {}), ('api', {'notes': ['The page is empty.']})):
-            folder = self.plan / REVIEW / 'repos' / name / 'screens'
-            self.write({'index.json': {'status': 'ok', 'started': F.T0 + 10, 'ended': F.T0 + 20, 'after': {'status': 'ok', 'images': [dict(shot, **more)]},
-                                       'before': {'status': 'ok', 'images': [shot]}}}, folder)
-            for side in ('after', 'before'):
-                (folder / side).mkdir()
-                (folder / side / 'shot.png').write_bytes(PNG + name.encode())
+        self.pictures()
         screens = self.detail()['final_reviews'][0]['screens']
         self.assertEqual((screens['images'], screens['at'], screens['notes']), (2, F.T0 + 20, ['api: The page is empty.']))
         seen = self.get('final-reviews/' + REVIEW)['review_screens']
         self.assertEqual([(image['file'], image['repo']) for image in seen['after']['images']], [('web/shot.png', 'web'), ('api/shot.png', 'api')])
         self.assertEqual((seen['status'], len(seen['before']['images'])), ('ok', 2))
+        # Of a word that is there once, whose it is: that of the one whose pictures did not come.
+        failed = {'status': 'failed', 'reason': 'the hook exited 2', 'images': []}
+        index = self.plan / REVIEW / 'repos/api/screens/index.json'
+        index.write_text(json.dumps(dict(json.loads(index.read_text()), after=failed)))
+        worse = self.get('final-reviews/' + REVIEW)['review_screens']
+        self.assertEqual([(worse[side]['repo'], worse[side]['status'], worse[side]['reason']) for side in ('after', 'before')],
+                         [('api', 'failed', 'the hook exited 2'), ('web', 'ok', None)])
+        self.assertEqual([image['file'] for image in worse['after']['images']], ['web/shot.png'])
         serving = server.make_server(self.catalog, port=0, quiet=True)
         thread = threading.Thread(target=serving.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         thread.start()
@@ -247,17 +187,6 @@ class ReviewTests(Several):
 
 
 class ChecksTests(Several):
-    def checked(self, folder='', **status):
-        """What forge wrote of the checks in each repository, and of them all."""
-        for at, (name, word) in enumerate(status.items()):
-            self.write({f'{folder}repos/{name}/verification.{kind}': value for kind, value in
-                        dict(status=word, command=f'test {name}', log=f'{name} says {word}', commit=self.ended[name],
-                             **{'runs.tsv': f'1\tinitial\t{int(word != "PASS")}\t0\t2\tverification.run-1.log'}).items()})
-            F.execution(self.plan / folder / 'repos' / name, 'verification-' + F.uid(70 + at), 300.0 + 10 * at, 305.0 + 10 * at)
-        worst = 'FAIL' if 'FAIL' in status.values() else 'PASS'
-        self.write({f'{folder}verification.{kind}': value for kind, value in dict(
-            status=worst, command='\n'.join(f'{name}: test {name}' for name in status), log='\n'.join(f'== {name}: {word} ==' for name, word in status.items())).items()})
-
     def test_each_has_its_own_and_the_run_has_them_all(self):
         self.checked(web='PASS', api='FAIL')
         run = self.detail()

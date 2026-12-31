@@ -4277,7 +4277,9 @@ def _review_screens(reader, folder):
 
 
 # Which of several repositories' captures speaks for all of them.
+# Whose word stands for several repositories': of a review one that saw something, of a set of pictures one that did not come.
 _SPEAKS_FIRST = ('running', 'ok', 'failed', 'timeout', 'unseen', 'same')
+_FAILS_FIRST = ('running', 'failed', 'timeout', 'ok')
 
 
 def _review_screens_of_all(reader, folder):
@@ -4291,16 +4293,16 @@ def _review_screens_of_all(reader, folder):
     if not found:
         return None
 
-    def first(told_of):
-        return min(told_of, key=lambda told: _SPEAKS_FIRST.index(told['status']) if told['status'] in _SPEAKS_FIRST else 9)
+    def first(told_of, order):
+        return min(told_of, key=lambda told: order.index(told['status']) if told['status'] in order else 9)
 
     def named(name, items):
         return [dict(item, file=f"{name}/{item['file']}", repo=name) for item in items]
-    sides = {side: dict(first([dict(told[side], repo=name) for name, told in found]),
+    sides = {side: dict(first([dict(told[side], repo=name) for name, told in found], _FAILS_FIRST),
                         images=[item for name, told in found for item in named(name, told[side]['images'])])
              for side in ('after', 'before')}
     started, ended = ([told[key] for _name, told in found if told[key] is not None] for key in ('started', 'ended'))
-    return dict(first([told for _name, told in found]), commit=None, base=None, started=min(started, default=None),
+    return dict(first([told for _name, told in found], _SPEAKS_FIRST), commit=None, base=None, started=min(started, default=None),
                 ended=max(ended) if len(ended) == len(found) else None, after=sides['after'], before=sides['before'],
                 references=[item for name, told in found for item in named(name, told['references'])],
                 missing_references=[dict(item, repo=name) for name, told in found for item in told['missing_references']])
