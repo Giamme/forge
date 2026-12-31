@@ -43,6 +43,74 @@ func (f *fakeActs) AllowControl(key, kind string) (string, error) {
 	return "github", nil
 }
 
+// Skills knows user:github, whose skill is for the person's agents, one that is off, and one that a repository keeps.
+func (f *fakeActs) Skills(key, project string) (BroughtSkills, error) {
+	f.got = append(f.got, key+" "+project)
+	switch key {
+	case "user:github":
+		return BroughtSkills{ID: "github", On: true, Folders: []string{"/data/github/skills/forge-github"}}, nil
+	case "user:off":
+		return BroughtSkills{ID: "off", Folders: []string{"/data/off/skills/off"}}, nil
+	case "user:bare":
+		return BroughtSkills{ID: "bare", On: true}, nil
+	case "project:board":
+		return BroughtSkills{ID: "board", On: true, Folders: []string{"/work/shop/a", "/work/shop/b"}, Repo: project}, nil
+	}
+	return BroughtSkills{}, &Invalid{Detail: "there is no such extension"}
+}
+
+// The page names an extension, and the server its folders. The line in the log and in the dialog is forge's own.
+func TestTheSkillsOfAnExtensionAreForgesCommands(t *testing.T) {
+	h := newHarness(t, "echo", func(o *Options) { o.Extensions = &fakeActs{t: t} })
+	for request, line := range map[string]string{
+		`{"kind":"skills.install","extension":"user:github","expect":"0123456789abcdef"}`: "forge skills install --extension github --from /data/github/skills/forge-github --expect 0123456789abcdef --yes --json --as-saved",
+		`{"kind":"skills.install","extension":"user:github","force":true}`:                "forge skills install --extension github --from /data/github/skills/forge-github --yes --force --json --as-saved",
+		`{"kind":"skills.install","extension":"project:board","root":"/work/shop"}`:       "forge skills install --extension board --from /work/shop/a --from /work/shop/b --in-repo /work/shop --yes --json --as-saved",
+		`{"kind":"skills.update","extension":"user:github"}`:                              "forge skills update --extension github --from /data/github/skills/forge-github --json --as-saved",
+		`{"kind":"skills.remove","extension":"user:github"}`:                              "forge skills remove --extension github --yes --json --as-saved",
+		`{"kind":"skills.remove","extension":"user:off","force":true}`:                    "forge skills remove --extension off --yes --force --json --as-saved",
+	} {
+		state := h.prepare(request)
+		if state.Line != line || state.State != Prepared || state.Extension == "" {
+			t.Errorf("%s:\n%s (%s, of %q)", request, state.Line, state.State, state.Extension)
+		}
+	}
+	state := h.prepare(`{"kind":"skills.install","extension":"user:github"}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.finished(state.ID)
+	if log := h.log.Recent(); len(log) != 1 || log[0].Kind != "skills.install" || log[0].Extension != "github" || log[0].Line != state.Line {
+		t.Errorf("the log has %+v", log)
+	}
+	for request, why := range map[string]string{
+		`{"kind":"skills.install","extension":"user:off"}`:                          "is not on",
+		`{"kind":"skills.update","extension":"user:off"}`:                           "is not on",
+		`{"kind":"skills.install","extension":"user:bare"}`:                         "brings no skill",
+		`{"kind":"skills.install","extension":"user:nobody"}`:                       "no such extension",
+		`{"kind":"skills.install","extension":"user:github","name":"pdf"}`:          "leave name",
+		`{"kind":"skills.install","extension":"user:github","expect":"--force"}`:    "not a digest",
+		`{"kind":"skills.install","name":"pdf","root":"/work/shop","dry_run":true}`: "for the skills of an extension",
+	} {
+		if _, err := h.runner.Prepare(context.Background(), []byte(request)); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v, not %q", request, err, why)
+		}
+	}
+}
+
+func TestAReadOnlyAppInstallsNoSkill(t *testing.T) {
+	h := newHarness(t, "echo", func(o *Options) { o.Extensions = &fakeActs{t: t}; o.Locked = func() bool { return true } })
+	for _, kind := range []string{"skills.install", "skills.update", "skills.remove"} {
+		state := h.prepare(`{"kind":"` + kind + `","extension":"user:github"}`)
+		if _, err := h.runner.Start(state.ID); !errors.Is(err, ErrReadOnly) {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	if log := h.log.Recent(); len(log) != 0 {
+		t.Errorf("ran %+v", log)
+	}
+}
+
 func TestAnExtensionsRunControlIsTheAppsOwnCommandAndNamesIt(t *testing.T) {
 	acts := &fakeActs{t: t, dir: t.TempDir()}
 	h := newHarness(t, "echo", func(o *Options) { o.Extensions = acts })

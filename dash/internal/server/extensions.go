@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/paths"
 )
@@ -30,6 +31,10 @@ import (
 //	POST /app/extensions/update         {key, check}: looks for a newer commit of the ref an extension was
 //	                                    installed from (forge dash ext add owner/repo) and, unless check,
 //	                                    puts it in; one asking for more is off until its card is accepted
+//	GET  /app/extensions/skills?key=K[&project=DIR] the skills the extension brings for the person's agents: their
+//	                                    text, the folders they would go into and for which harnesses, what holds
+//	                                    each now, and the copies that are there. The commands skills.install,
+//	                                    skills.update and skills.remove change them (internal/command/library.go)
 //	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
 //	                                    when installed; kept an hour, and kept to answer when it cannot be read
 //	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins, or
@@ -490,6 +495,27 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) extensionSkills(w http.ResponseWriter, r *http.Request) {
+	project, ok := extensionProject(w, r.URL.Query().Get("project"))
+	if !ok {
+		return
+	}
+	if s.opts.Skills == nil {
+		commandError(w, &command.Unavailable{Detail: "forge was not found, and it is what installs skills"})
+		return
+	}
+	answer, err := s.opts.Skills(r.Context(), r.URL.Query().Get("key"), project)
+	if errors.Is(err, extensions.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": err.Error()})
+		return
+	}
+	if err != nil {
+		commandError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (s *Server) extensionIndex(w http.ResponseWriter, r *http.Request) {

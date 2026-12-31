@@ -815,6 +815,11 @@ func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
 			fmt.Fprintf(c.stdout, "%s has a newer commit: %s, after %s. forge dash ext update %s puts it in.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), e.ID)
 		default:
 			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). %s\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), stands(e.Key))
+			if now, err := installed(""); err == nil {
+				if e, err := find(now, e.Key); err == nil {
+					c.saySkill(e)
+				}
+			}
 		}
 		if err == nil {
 			results = append(results, r)
@@ -956,9 +961,17 @@ func (c *extCmd) setOn(name, project string, on bool) int {
 			fmt.Fprintf(c.stdout, "%s stands back while a copy of it is being written: nothing of it runs.\n", e.Name)
 		default:
 			fmt.Fprintf(c.stdout, "%s is %s.\n", e.Name, e.State)
+			c.saySkill(e)
 		}
 	}
 	return launcher.ExitOK
+}
+
+// saySkill prints what the person has to know of the extension's skill, if anything.
+func (c *extCmd) saySkill(e extensions.Extension) {
+	if said := skillStands(context.Background(), e); said != "" {
+		fmt.Fprintln(c.stdout, said)
+	}
 }
 
 func (c *extCmd) setOnCode(detail string) int {
@@ -995,10 +1008,16 @@ func (c *extCmd) remove(name string) int {
 			return c.fail(launcher.ExitState, "%s was not removed: %v", e.Name, err)
 		}
 	}
+	gone := removeSkill(e)
 	if c.json {
-		c.emit(map[string]any{"removed": e.Key, "dir": e.Dir})
+		said := map[string]any{"removed": e.Key, "dir": e.Dir}
+		if gone != nil {
+			said["skill"] = gone
+		}
+		c.emit(said)
 	} else {
 		fmt.Fprintf(c.stdout, "Removed %s: %s is gone, and so is its consent.\n", e.Name, e.Dir)
+		gone.say(c, e.ID)
 	}
 	return launcher.ExitOK
 }

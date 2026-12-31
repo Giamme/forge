@@ -79,6 +79,10 @@ func (a acts) PrepareAct(key, project string, params json.RawMessage) (command.E
 
 func (acts) AllowControl(string, string) (string, error) { return "", errors.New("no controls here") }
 
+func (acts) Skills(string, string) (command.BroughtSkills, error) {
+	return command.BroughtSkills{}, errors.New("no skills here")
+}
+
 // toolLab is a running app with the tagger extension allowed, and a project with one commit.
 type toolLab struct {
 	t        *testing.T
