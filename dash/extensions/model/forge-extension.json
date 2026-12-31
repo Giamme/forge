@@ -728,7 +728,7 @@
           "for": { "description": "Textures as pictures for this program, with its names, channels and way of bumps, and a .glb whose bodies have the places they go by, all into textures/ in the model’s folder; the answer says how to use them there", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "objects": {
             "type": "array",
-            "description": "With for: these bodies alone; all when left out",
+            "description": "With for: these bodies alone, as pictures and in the .glb; all when left out",
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 200

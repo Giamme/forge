@@ -150,7 +150,7 @@ export async function dressedIn({ scene, body: { object, made }, look: { baked, 
   return { scene: edit.change(next, name, { paint: null, ...dress }), material, files }
 }
 
-// texturesFor makes the pictures of some bodies of a scene for a program, and the model as a .glb whose bodies have the
+// texturesFor makes the pictures of some bodies of a scene for a program, and those bodies as a .glb where they have the
 // places that the pictures go by: { files: [{ name, bytes, about, object }], use, notes }. The scene stays as it is. names are
 // all bodies when left out. for is one of PRESETS; size is how wide the pictures are; pictures are those that the scene's own
 // materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it.
@@ -197,7 +197,10 @@ export async function texturesFor(coats, builder, scene, names, { for: whom, siz
   if (glb !== null) {
     await builder.ready(next)
     await coats.packed(next)
-    files.push({ name: `${glb}.glb`, bytes: glbOf(next, builder, { title, pictures: its }), about: 'the model, whose bodies have the places that the pictures go by', object: null })
+    // Those of some bodies are called after them, so that the next ones do not take their place.
+    const some = all.some((name) => !own.includes(name)) ? own : null
+    const called = some && [glb, ...some.slice(0, 3).map((name) => slugOf(name) || 'object'), ...(some.length > 3 ? [`and-${some.length - 3}-more`] : [])].join('-')
+    files.push({ name: `${called ?? glb}.glb`, bytes: glbOf(next, builder, { title, pictures: its, ...(some ? { bodies: some } : {}) }), about: some ? `${some.length === 1 ? some[0] : `these ${some.length} bodies`} alone, with the places that the pictures go by` : 'the model, whose bodies have the places that the pictures go by', object: null })
   }
   return { files, use: preset.use, notes }
 }

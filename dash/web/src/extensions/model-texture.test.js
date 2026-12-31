@@ -8,6 +8,7 @@ import { MATERIAL } from '../../../extensions/model/doc/looks.js'
 import { Library } from '../../../extensions/model/doc/library.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
+import { opened } from '../../../extensions/model/in/pack.js'
 import { curveOf } from '../../../extensions/model/paint/adjust.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Coats, Hands } from '../../../extensions/model/paint/coats.js'
@@ -837,6 +838,29 @@ describe('pictures for other programs', () => {
     expect(out.use.length).toBeGreaterThan(40)
     // The model is as it was.
     expect(write(out.it)).toBe(write(scene()))
+  })
+
+  it('has a .glb of those bodies alone when it is asked for some, with what they lie in and the bones that bend them', async () => {
+    const box = (name, more) => ({ name, shape: 'box', size: [0.2, 0.2, 0.2], ...more })
+    const it = sceneOf([
+      { name: 'Hip', bone: [0, 1, 0], children: [{ name: 'Chest', bone: [0, 1, 0], position: [0, 1, 0] }] },
+      box('Table', { position: [1, 0, 0], children: [box('Cup', { position: [0, 0.2, 0] }), box('Plate', { position: [0.3, 0.2, 0] }), { name: 'Lamp', light: 'point' }] }),
+      box('Coat', { size: [0.3, 2, 0.3], position: [0, 1, 0], skin: { bones: ['Hip', 'Chest'] } }),
+      { name: 'View', camera: true },
+    ], { clips: { nod: { length: 1, tracks: { Chest: { rotation: [[0, [0, 0, 0]], [1, [20, 0, 0]]] }, Plate: { position: [[0, [0, 0, 0]], [1, [0, 1, 0]]] } } } } }) // prettier-ignore
+    const { coats, builder } = await coatsOf(it)
+    const made = async (names) => {
+      const { files } = await texturesFor(coats, builder, it, names, { for: 'godot', size: 256, glb: 'it' })
+      const { name, bytes, about } = files.at(-1)
+      const { nodes, meshes, skins, cameras, extensions, animations } = opened(bytes)
+      return { name, about, nodes: nodes.map((node) => node.name).sort(), meshes: meshes.length, skins: skins?.length ?? 0, seen: Boolean(cameras || extensions), moves: animations?.[0].channels.length ?? 0, table: nodes.find((node) => node.name === 'Table') }
+    }
+    const cup = await made(['Cup'])
+    expect(cup).toMatchObject({ name: 'it-cup.glb', about: 'Cup alone, with the places that the pictures go by', nodes: ['Cup', 'Table'], meshes: 1, skins: 0, seen: false, moves: 0 })
+    expect([cup.table.mesh, cup.table.translation]).toEqual([undefined, [1, 0, 0]])
+    expect(await made(['Coat'])).toMatchObject({ name: 'it-coat.glb', nodes: ['Chest', 'Coat', 'Hip'], meshes: 1, skins: 1, seen: false, moves: 1 })
+    expect(await made(['Cup', 'Table'])).toMatchObject({ name: 'it-cup-table.glb', nodes: ['Cup', 'Table'], meshes: 2 })
+    expect(await made(['Coat', 'Table', 'Cup', 'Plate'])).toMatchObject({ name: 'it.glb', meshes: 4, seen: true, moves: 2 })
   })
 
   it('has green of the bumps look the way that each program takes it', async () => {

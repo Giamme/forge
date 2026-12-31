@@ -82,7 +82,7 @@ export function openHanding(studio) {
           ${row('For', html`<fd-segmented label="The program" .options=${PROGRAMS} .value=${live(want.for)} @change=${({ detail }) => choose('for', detail.value)}></fd-segmented>`)}
           ${row('Of', html`<fd-segmented label="Of which bodies" .options=${[{ value: 'all', title: all.length === 1 ? all[0] : `All ${all.length} bodies` }, ...(picked.length && picked.length < all.length ? [{ value: 'picked', title: picked.length === 1 ? picked[0] : `The ${picked.length} picked` }] : [])]} .value=${live(want.of === 'picked' && picked.length < all.length ? 'picked' : 'all')} @change=${({ detail }) => choose('of', detail.value)}></fd-segmented>`)}
           ${row('Size', choice({ label: 'Size', value: want.size, options: SIZES, set: (size) => choose('size', size) }))}
-          ${row('With a .glb', html`<fd-switch bare label="The model too, as a .glb" .value=${live(want.glb)} @change=${({ detail }) => choose('glb', detail.value)}></fd-switch>`, 'A .glb whose bodies have the places that the pictures go by')}
+          ${row('With a .glb', html`<fd-switch bare label=${want.of === 'picked' && picked.length < all.length ? 'Those bodies too, as a .glb' : 'The model too, as a .glb'} .value=${live(want.glb)} @change=${({ detail }) => choose('glb', detail.value)}></fd-switch>`, 'A .glb whose bodies have the places that the pictures go by')}
         </div>
         <div class="fd-scroll outcome" role="group" tabindex="0" aria-label="What comes out" aria-busy=${works}>
           ${!want.glb && !job?.done ? html`<p class="quiet">Without the .glb the pictures only fit a body that was laid flat before: Model lays the others flat for that file.</p>` : nothing}

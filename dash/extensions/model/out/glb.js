@@ -79,8 +79,9 @@ const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1
 
 // glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
 // path of a material's picture, and where the builder has coats they have to be packed; title is what others call the scene, and stamp says of what it was made (stampFor). What
-// is hidden is left out.
-export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
+// is hidden is left out. bodies are the names of those that go into it alone, with the bones that bend them and what they lie in: all
+// there is when it is left out.
+export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp, bodies = null } = {}) {
   const pack = new Pack()
   const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [], skins: [] }
   const used = new Set()
@@ -210,6 +211,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
 
   const add = (node) => doc.nodes.push(node) - 1
   const skins = new Skins(scene, builder)
+  const bends = !bodies || bodies.some((name) => find(scene, name)?.object.skin)
   // path is which copy it is of all that it lies in.
   const go = (list, over, matrix, path = []) =>
     list
@@ -224,8 +226,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
           const inner = isStill(post) ? at : product(at, post)
           const children = object.children && !object.join ? go(object.children, own, inner, [...path, [object.name, copy]]) : []
           const holds = {}
-          const bare = builder.of(object, scene)
-          const of = builder.coats?.of(object, bare, own, scene) ?? bare
+          const isIn = !bodies || bodies.includes(object.name)
+          if (!isIn && !children.length && !(object.bone && bends)) return null
+          const bare = isIn ? builder.of(object, scene) : null
+          const of = bare && (builder.coats?.of(object, bare, own, scene) ?? bare)
           if (of?.skin && of.mesh.index.length) {
             skins.body({ object, made: of, copy, path, matrix: matrix16(inner), material: own })
             return null
@@ -233,6 +237,8 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
           if (of) {
             const index = mesh(object, of, own)
             if (index !== undefined) holds.mesh = index
+          } else if (!isIn) {
+            // It is only what they lie in.
           } else if (kind === 'light') {
             // A light of glTF shines along its -z, and ours down: a node within turns it.
             children.push(add({ name: `${object.name} light`, rotation: turnOf([-90, 0, 0]).map((n) => round(n, 7)), extensions: { KHR_lights_punctual: { light: light(object) } } }))
