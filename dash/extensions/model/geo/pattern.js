@@ -2,6 +2,8 @@
 // skins and barks. at(p, n, seed) is how far out it goes at a place, from about -1 to 1, where a bump is about 1 wide;
 // n is where the surface looks there, since a wall has its bricks on each of its sides. The same place has always the
 // same.
+import { RAD, turnBack, turnOf } from './vec.js'
+
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10)
 const mix = (a, b, t) => a + (b - a) * t
 const WAYS = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]] // prettier-ignore
@@ -57,17 +59,17 @@ const step = (low, high, n) => {
 
 // flat has a pattern that is drawn on paper, right and up, on every side of a body: each side shows it as strongly as it
 // looks that way.
-const flat = (draw) => (x, y, z, n, seed) => {
+const flat = (draw) => (x, y, z, n, seed) => sides(n, (axis) => (axis === 0 ? draw(z, y, seed) : axis === 1 ? draw(x, z, seed) : draw(x, y, seed)))
+
+// sides asks each side that a place looks to, by its axis and whether it looks along that or against it: show(axis, 1 or -1).
+function sides(n, show) {
   let [sum, all] = [0, 0]
-  const add = (part, u, v) => {
-    const much = Math.max(0, Math.abs(part) - 0.35) ** 3
-    if (much < 1e-6) return
+  for (let axis = 0; axis < 3; axis++) {
+    const much = Math.max(0, Math.abs(n[axis]) - 0.35) ** 3
+    if (much < 1e-6) continue
     all += much
-    sum += much * draw(u, v, seed)
+    sum += much * show(axis, n[axis] < 0 ? -1 : 1)
   }
-  add(n[0], z, y)
-  add(n[1], x, z)
-  add(n[2], x, y)
   return all ? sum / all : 0
 }
 
@@ -145,6 +147,23 @@ export function patternOf(kind, size, seed = 1, turn = null) {
     if (!back) return at(x / size, y / size, z / size, n, seed)
     const [px, py, pz] = spun(back, x, y, z)
     return at(px / size, py / size, pz / size, spun(back, n[0], n[1], n[2]), seed)
+  }
+}
+
+// repeated is a picture (picture.js) again and again over a body, `size` wide, as patternOf has a pattern: from all six sides, upright
+// and never in the mirror. A number for turn turns it on each side where it lies, three turn all of it about x, y and z.
+export function repeated(relief, size, turn = 0) {
+  const flat = typeof turn === 'number'
+  const back = !flat && turn.some((n) => n) ? turnBack(turnOf(turn)) : null
+  const [cos, sin] = flat ? [Math.cos(turn * RAD), Math.sin(turn * RAD)] : [1, 0]
+  const high = size * relief.shape
+  const draw = (x, y, apart) => relief.at((x * cos + y * sin) / size, (y * cos - x * sin) / high, apart)
+  return (x, y, z, n, apart = 0) => {
+    if (back) {
+      ;[x, y, z] = spun(back, x, y, z)
+      n = spun(back, n[0], n[1], n[2])
+    }
+    return sides(n, (axis, way) => draw(axis === 0 ? -z * way : axis === 1 ? x : x * way, axis === 1 ? -z * way : y, apart / size))
   }
 }
 

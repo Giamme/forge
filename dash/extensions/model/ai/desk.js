@@ -13,6 +13,7 @@ import { filesOf } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
+import { Heights } from '../geo/picture.js'
 import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
 import { Coats, Hands } from '../paint/coats.js'
@@ -46,7 +47,8 @@ export class Bench {
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
     this.scene = null // the scene that was made ready last
     this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }), () => this.files)
-    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order) })
+    this.heights = new Heights((path) => this.library.bytes(path)) // pictures that brushes press in
+    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order), pictures: this.heights })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.hands = new Hands(() => worker('./paint/worker.js', { name: 'paint' }))
     this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make })
@@ -89,6 +91,7 @@ export class Bench {
   // forget has files that are others now read anew.
   forget(paths) {
     if (this.shelf.forget(paths)) this.builder.forget()
+    this.heights.forget(paths)
     this.pictures.forget(paths)
     this.coats.forget(paths)
   }
