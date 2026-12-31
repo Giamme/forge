@@ -11,7 +11,7 @@ import { denseFrom, denseOf } from './flow.js'
 import { SAME, add, cross, determinant, distance, dot, mix, moved, mul, sub, unit } from './vec.js'
 
 const WALKS = 4 // steps in which a strip goes out from its middle to its side
-const PART = 0.25 // of the edge of a face: how near a corner goes to a point that is there when nobody says it
+const PART = 0.4 // of the edge of a face: how near a corner goes to a point that is there when nobody says it
 
 // ---- the surface -----------------------------------------------------------------------------------------------
 

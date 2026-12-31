@@ -68,6 +68,16 @@ describe('faces laid by hand', () => {
     expect(sheet(filled_)).toEqual({ faces: 20, points: 25, rim: 8 })
   })
 
+  it('begins a mesh by hand: with alone nothing of what the body was stays, and later pieces join', () => {
+    const quad = [[-0.1, -0.1, 0.5], [0.1, -0.1, 0.5], [0.1, 0.1, 0.5], [-0.1, 0.1, 0.5]] // prettier-ignore
+    const first = { kind: 'lay', over: 'Sculpt', faces: [{ quad }] }
+    const pyramid = make('mesh')
+    expect(doing(pyramid, ball, first).faces.length).toBe(pyramid.faces.length + 1)
+    const next = quad.map(([x, y, z]) => [x + 0.2, y, z - 0.03])
+    const out = doing(pyramid, ball, { ...first, alone: true }, { kind: 'lay', over: 'Sculpt', faces: [{ quad: next }] })
+    expect(sheet(out)).toEqual({ faces: 2, points: 6, rim: 6 })
+  })
+
   it('says why a piece cannot be laid', () => {
     const quad = [[-0.1, -0.1, 0.5], [0.1, -0.1, 0.5], [0.1, 0.1, 0.5], [-0.1, 0.1, 0.5]] // prettier-ignore
     expect(() => laying(ball, [{ quad }, { quad }])).toThrow('piece 2, quad: the edge at')

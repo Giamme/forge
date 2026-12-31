@@ -1,11 +1,12 @@
 // lay.js: lays faces on the surface of another body by hand: a light mesh over a sculpt, piece by piece (lay.js one folder up).
-import { areaVector } from '../body.js'
+import { areaVector, body } from '../body.js'
 import { Draft, NEW, fail, square } from '../draft.js'
 import { denseIn, groundOf, joinedTo, pieceOn, placeSay, weldOf } from '../lay.js'
 import { say } from '../told.js'
 import { distance, dot, sub, unit } from '../vec.js'
 
 const KINDS = ['quad', 'strip', 'ring', 'patch']
+const SMOOTH = 80 // degrees: what turns by less is smooth on a light body of a sculpt
 const OVER = 0.3 // of the edge of a face: two whose middles are nearer than that lie on one another
 
 const PIECE = {
@@ -39,9 +40,11 @@ export const lay = {
   fields: {
     over: { kind: 'object', of: null, needed: true, own: true, about: 'the object that they lie on, as the sculpt, or a group: as it is by itself, wherever the two stand' },
     faces: { kind: 'list', of: null, needed: true, most: 2000, about: 'the pieces, each one of quad, strip, ring, patch; a later one joins those before it', item: PIECE, check: checked },
-    weld: { kind: 'length', of: null, about: 'how near a corner has to be to a point that is there to become that one; when left out a quarter of how long the edges of the piece are' },
+    weld: { kind: 'length', of: null, about: 'how near a corner has to be to a point that is there to become that one; when left out 0.4 of how long the edges of the piece are' },
+    alone: { kind: 'flag', of: false, about: 'has only these faces be there, whatever the body was before: how a light mesh by hand begins, { "shape": "mesh", "modifiers": [{ "kind": "lay", "over": "Head high", "alone": true, "faces": […] }] }; those of later changes come to them' },
   },
-  make: (of, { over, faces, weld }, { others = {} } = {}) => {
+  make: (was, { over, faces, weld, alone }, { others = {} } = {}) => {
+    const of = alone ? body([], [], null, SMOOTH) : was
     const ground = groundOf(denseIn(others[`${over} by itself`], over))
     const draft = new Draft(of)
     of.faces.forEach((_, f) => draft.keep(f))
@@ -91,7 +94,7 @@ class Edges {
 
 // put lays one piece, and says how many of its corners became points that were there.
 function put(draft, edges, ground, piece, weld) {
-  const near = weld ?? (piece.width ? piece.width * 0.25 : null)
+  const near = weld ?? null
   const ids = [...edges.open.keys()]
   const at = (i) => draft.at(i)
   const made = pieceOn(ground, piece, { there: piece.patch ? ids.map(at) : [], near })

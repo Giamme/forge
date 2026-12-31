@@ -594,7 +594,8 @@ What works on its faces, edges and points:
   - `patch` ([[[x, y, z], …], …]): or four paths, the sides of a field of faces, one after the other round it. A side along points that are there already goes from one of them to the next
   - `along` (a whole number, from 1 to 500): with patch: how many faces lie along its first side and its third
   - `across` (a whole number, from 1 to 500): with patch: how many lie along its second side and its fourth
-- `weld` (metres): how near a corner has to be to a point that is there to become that one; when left out a quarter of how long the edges of the piece are
+- `weld` (metres): how near a corner has to be to a point that is there to become that one; when left out 0.4 of how long the edges of the piece are
+- `alone` (true or false; when left out false): has only these faces be there, whatever the body was before: how a light mesh by hand begins, { "shape": "mesh", "modifiers": [{ "kind": "lay", "over": "Head high", "alone": true, "faces": […] }] }; those of later changes come to them
 
 **tag**: gives faces a name, which a choice of what comes after finds them by, also when they were cut since
 
@@ -738,7 +739,7 @@ How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a f
 
 Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.
 
-By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.
+By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there, and with alone it begins a mesh; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.
 
 After it: unwrap, and what the sculpt looks like baked onto it.
 

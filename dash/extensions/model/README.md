@@ -67,6 +67,10 @@ hollows are pictures on it. Look at the one, the other, or both, the edges of th
 sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you export has the light one
 alone. Your AI does all of it with one call, and knows how many triangles a crate, a sword or a hero may have.
 
+**Draw the edge flow.** For what bends, your AI lays a light mesh over the sculpt whose edges run along lines that it says: rings
+round the eyes, the mouth, a neck, an elbow. All its faces have four corners, both sides are the same, and the sculpt stays as it
+is. Or it lays the faces by hand, one strip after the other, and points that it moves stay on the sculpt.
+
 Each time you let go there is one change more in the file, which you and your AI can read, and one step to undo. The pane
 lists all that was done to a body, its forms and its layers: open a line to change any number, put it earlier or later, or
 take it away. `?` shows all the keys.
@@ -214,7 +218,7 @@ below:
 | Folder | What it is |
 |---|---|
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `pair.js` which body is the light version of which sculpt, `library.js` what the project has, `run.js` what a run changed |
-| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `brush.js` sculpts: `stamp.js`, `picture.js` and `unroll.js` lay a picture on a surface, `large.js` and `riding.js` find the large form and have the detail ride on it. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
+| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `brush.js` sculpts: `stamp.js`, `picture.js` and `unroll.js` lay a picture on a surface, `large.js` and `riding.js` find the large form and have the detail ride on it. `flow.js`, with `flow/`, makes the light mesh of a sculpt along lines, `lay.js` lays faces on one by hand. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`), the looks of a sculpt on its light version (`onto.js`, `lightened.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
