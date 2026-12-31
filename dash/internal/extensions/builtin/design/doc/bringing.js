@@ -3,11 +3,11 @@
 import { fromDtcg, toDtcg } from './dtcg.js'
 import { readDesign, updateDesign, writeDesign } from './designmd.js'
 import { tokensFile } from './links.js'
-import { keyOf, whenOf } from './modes.js'
+import { keyOf, SCHEME, whenOf } from './modes.js'
 import { asCss, fromScss } from './scss.js'
 import { alikeOf } from './shade.js'
 import { fromTailwind, toConfig, toTheme } from './tailwind.js'
-import { addTokens, dropToken, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, setTokens, tokensIn } from './tokens.js'
+import { addTokens, dropToken, hasLight, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, setTokens, tokensIn } from './tokens.js'
 
 export const FORMS = {
   dtcg: 'Design tokens',
@@ -87,6 +87,22 @@ export function readTokens(files, now = null) {
   return { form: forms[0], tokens: [...tokens.values()], problems: all.flatMap(({ problems }) => problems) }
 }
 
+// asHere is a token that comes as the board says one: what always holds is the light there, and the dark is said apart. A project that is
+// dark until somebody asks for the light says it the other way round, for a mode as well: its light is what holds here, and what
+// always held is the dark. A board that is dark by itself has it as it comes.
+export function asHere(now, token) {
+  const lights = Object.keys(token.modes).filter((key) => whenOf(key)[SCHEME] === 'light')
+  if (!lights.length || hasLight(now)) return token
+  const said = { ...(token.value !== null && { base: token.value }), ...token.modes }
+  const { base = null, ...modes } = lights.reduce((all, key) => {
+    const { [SCHEME]: _, ...when } = whenOf(key)
+    const [always, dark] = [keyOf(when), keyOf({ ...when, [SCHEME]: 'dark' })]
+    const { [key]: light, ...rest } = all
+    return { ...rest, ...(rest[dark] === undefined && rest[always] !== undefined && { [dark]: rest[always] }), [always]: light }
+  }, said)
+  return { ...token, value: base, modes }
+}
+
 export const saysSame = (a, b) => a === b || (a !== null && b !== null && a !== undefined && b !== undefined && (alikeOf(a) === alikeOf(b) || a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()))
 const KIN = { length: ['size', 'space', 'radius', 'length', 'tracking', 'line'], number: ['weight', 'line', 'number', 'other'] }
 const isKin = (a, b) => a === b || a === 'other' || b === 'other' || Object.values(KIN).some((all) => all.includes(a) && all.includes(b)) || [a, b].every((one) => /^(size|space|radius|length|tracking|line|number|weight)$/.test(one))
@@ -94,7 +110,8 @@ const isKin = (a, b) => a === b || a === 'other' || b === 'other' || Object.valu
 // compare holds what comes against the board's tokens: [{token, state, was, modes, why}]. state is new, changed, same, or clash:
 // a name that the board has for another kind of thing, or a token made of one that neither has, which why says. modes are
 // those that say something else than now.
-export function compare(now, coming) {
+export function compare(now, all) {
+  const coming = all.map((token) => asHere(now, token))
   const byName = new Map(now.list.map((token) => [token.name, token]))
   const theirs = new Map(coming.map((token) => [token.name, token]))
   const both = { list: [...now.list.filter(({ name }) => !theirs.has(name)), ...coming.filter(({ value }) => value !== null)] }
@@ -142,7 +159,7 @@ export function takeIn(draft, rows, path = null) {
   const keys = [...new Set(fresh.flatMap(({ token }) => Object.keys(token.modes)))].map((key) => keyOf(whenOf(key))).sort((a, b) => a.split('&').length - b.split('&').length)
   for (const key of new Set(keys)) {
     const lines = fresh.flatMap(({ token }) => Object.entries(token.modes).filter(([one, value]) => keyOf(whenOf(one)) === key && value !== first(token)).map(([, value]) => [token.name, value]))
-    addTokens(draft, home, lines, key === 'light' && !tokensIn(draft, home).light ? 'base' : key)
+    addTokens(draft, home, lines, key)
   }
   const changes = there.flatMap(({ token, was, modes }) => [...(token.value !== null && !saysSame(token.value, was.value) ? [[token.name, token.value, 'base']] : []), ...modes.map((key) => [token.name, token.modes[key], key])])
   if (path === null) setTokens(draft, changes)

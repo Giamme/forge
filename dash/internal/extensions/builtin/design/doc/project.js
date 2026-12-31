@@ -17,7 +17,7 @@
 //
 // bridge is the extension's own (studio.own, or the call of a tool). A path is one from the project's root.
 import { at, Board, Draft, SHARED, SYSTEM, unique } from './board.js'
-import { compare, formOf, readTokens, saysSame, takeIn } from './bringing.js'
+import { asHere, compare, formOf, readTokens, saysSame, takeIn } from './bringing.js'
 import * as css from './css.js'
 import { within } from './edit.js'
 import { addFace, faceOf, facesSaid, firstOf, fontName, fontsOf, isSystemFont } from './fonts.js'
@@ -393,9 +393,9 @@ ${isDark ? '  color-scheme: light dark;\n' : ''}}
 // sheetOf is the sheet of tokens that a new board, or a new design system, begins with to look as the project does: {text, left}.
 // faces are its typefaces, as fontsFor has them; left are the names that it cannot say, and why.
 export function sheetOf({ files, tokens, page }, faces = []) {
-  const isDark = tokens.some(({ modes }) => Object.keys(modes).some((key) => key.split('&').includes('dark')))
-  const draft = new Draft({ texts: new Map([['board.json', JSON.stringify({ tokens: TOKENS, frames: [] })], [TOKENS, headOf(files, isDark)]]), assets: [], pageOf: () => null })
   const rows = compare({ list: [] }, tokens)
+  const isDark = rows.some(({ token }) => Object.keys(token.modes).some((key) => key.split('&').includes('dark')))
+  const draft = new Draft({ texts: new Map([['board.json', JSON.stringify({ tokens: TOKENS, frames: [] })], [TOKENS, headOf(files, isDark)]]), assets: [], pageOf: () => null })
   takeIn(draft, rows.filter(({ state }) => state === 'new'))
   dressed(draft, page)
   for (const { path, family, weight, style } of faces) addFace(draft, { path, family, weight, style })
@@ -511,8 +511,8 @@ export async function lookAgain(bridge, board) {
   let [origin, name] = [await originOf(bridge, board.name), board.name]
   if (!origin && board.system) [origin, name] = [await originOf(bridge, SYSTEM), SYSTEM]
   if (!origin) return null
-  const { said } = origin
   const look = await lookOf(bridge, origin.files, { now: tokens })
+  const said = Object.fromEntries(Object.entries(origin.said).map(([one, was]) => [one, asHere(tokens, was)]))
   const has = (one) => tokens.list.find((token) => token.name === one)
   const isOther = (one, token) => !one || !saysSame(one.value, token.value) || [...new Set([...Object.keys(one.modes), ...Object.keys(token.modes)])].some((key) => !saysSame(one.modes[key] ?? one.value, token.modes[key] ?? token.value))
   const rows = compare(tokens, look.tokens).filter(({ state, token }) => state !== 'same' && isOther(said[token.name], token)).map((row) => {

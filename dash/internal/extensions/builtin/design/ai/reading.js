@@ -123,11 +123,13 @@ export function reading(desk) {
   }
 
   return {
-    read(input, call) {
+    async read(input, call) {
       const { board, frame, element, of } = input
       if (of === 'boards') return boards(call)
       if (of === 'picked') return picked(call)
       if (of === 'project') return projectSay(call)
+      // Where there is no board yet, that is what there is to read.
+      if (!board && !frame && !(await boardsOf(call)).length) return boards(call)
       return desk.on(call, board, async (sheet) => {
         if (element && !frame) throw new Error('Say which frame the element is in.')
         if (frame) return frameSay(sheet, input)

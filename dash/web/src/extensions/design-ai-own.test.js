@@ -25,6 +25,11 @@ const setUp = (files) => ({ use } = at = deskOf(files, { rooted: true }))
 const inProject = (path) => at.project.text(path)
 beforeAll(drawsInJsdom)
 
+it('reads that a project has no board yet, and is refused nothing', async () => {
+  setUp({ 'src/app.css': 'main { color: red }' })
+  expect(await use('read', {})).toBe('This project has no design board yet: board with do "new" makes one.')
+})
+
 describe('the look of the project', () => {
   beforeEach(() => {
     serveFiles()

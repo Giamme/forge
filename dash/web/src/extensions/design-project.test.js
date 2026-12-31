@@ -157,6 +157,20 @@ describe('a board that begins with it', () => {
     expect(text).toMatch(/body \{[^}]*background-color: var\(--color-paper\);\s*color: var\(--color-ink\);\s*font-family: var\(--font-sans\);\s*line-height: 1\.6;/)
     expect([text.includes('@theme'), text.includes('color-scheme'), left]).toEqual([false, false, []])
   })
+  it('is light first with its dark, also where the project is dark until somebody asks for the light', async () => {
+    const dark = '--ink: #eee; --paper: #111; --gap: 8px; --line: var(--ink);'
+    const light = '--ink: #222; --paper: #fff;'
+    for (const css of [
+      `:root, [data-theme="dark"] { color-scheme: dark; ${dark} }\n@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { color-scheme: light; ${light} } }\n[data-theme="light"] { color-scheme: light; ${light} }\n`,
+      `:root { ${dark} }\n.light { ${light} }\n`,
+      `:root { --gap: 8px; --line: var(--ink); }\n[data-theme="dark"] { --ink: #eee; --paper: #111; }\n[data-theme="light"] { ${light} }\n`,
+      `:root { --gap: 8px; --line: var(--ink); ${light} }\n.dark { --ink: #eee; --paper: #111; }\n`,
+    ]) {
+      const { text, tokens, left } = await begun({ 'src/app.css': `${css}main { color: var(--ink); background: var(--paper); border: 1px solid var(--line); gap: var(--gap) }\n` })
+      expect(['light', 'dark'].map((scheme) => ['--ink', '--paper', '--line', '--gap'].map((name) => shown(tokens, name, scheme)))).toEqual([['#222', '#fff', '#222', '8px'], ['#eee', '#111', '#eee', '8px']])
+      expect([left, text.match(/--ink:/g).length, text.includes('color-scheme: light dark')]).toEqual([[], 2, true])
+    }
+  })
   it('keeps the numbers of a colour as the project has them, with its dark, and leaves out what only Tailwind asks for', async () => {
     const { text, tokens, look, left } = await begun(SHADCN)
     expect(tokens.list.map(({ name }) => name).sort()).toEqual(['--background', '--font-sans', '--foreground', '--primary', '--primary-foreground', '--radius', '--radius-md'])
@@ -233,6 +247,23 @@ describe('a board that is there', () => {
     // Once more it has nothing to do.
     expect(await fromProject(it2.bridge, board)).toMatchObject({ new: [], changed: [], same: 7 })
     expect(board.steps.list).toHaveLength(1)
+  })
+  it('of a project that is dark first hears no news in what it has, and what is another in its light or its dark', async () => {
+    const css = ':root { --ink: #eee; --gap: 8px; }\n.light { --ink: #222; }\nmain { color: var(--ink); gap: var(--gap) }\n'
+    setUp({ 'src/app.css': css })
+    const board = await open()
+    await fromProject(it2.bridge, board)
+    const ink = () => tokensOf(board).list.find(({ name }) => name === '--ink')
+    expect([ink().value, ink().dark, (await lookAgain(it2.bridge, board)).rows]).toEqual(['#222', '#eee', []])
+    it2.put('src/app.css', css.replace('#eee', '#ddd').replace('#222', '#333'))
+    expect(await fromProject(it2.bridge, board, { again: true })).toMatchObject({ changed: ['--ink'], left: [] })
+    expect([ink().value, ink().dark]).toEqual(['#333', '#ddd'])
+  })
+  it('stays as it is on a board that is dark first itself', async () => {
+    const css = ':root {\n  --ink: #eee;\n  --gap: 8px;\n}\n.light {\n  --ink: #222;\n}\n'
+    setUp({ 'src/app.css': `${css}main { color: var(--ink); gap: var(--gap) }\n` }, css)
+    const board = await open()
+    expect(await fromProject(it2.bridge, board)).toMatchObject({ new: [], changed: [], same: 2 })
   })
   it('hears what the project changed since: new, changed and gone, and what was changed on both sides', async () => {
     const board = await open()

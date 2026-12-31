@@ -238,6 +238,8 @@ function groupsOf(places) {
 const switched = (places, scheme) => places.find(({ key }) => key === scheme)?.worn[0] ?? null
 // lit is what the root wears for the light, where a rule is for that alone: one that is for the root as well holds by itself.
 const lit = (places) => switched(places.filter(({ item, worn }) => worn[0] !== 'media' && !places.some((other) => other.item === item && other.key === 'base')), 'light')
+// hasLight says that what always holds in some tokens is their dark, and that rules of the light alone say the light.
+export const hasLight = ({ places = [] }) => places.some(({ key, item }) => key === 'light' && !places.some((other) => other.item === item && other.key === 'base'))
 const kept = new WeakMap() // the items of a sheet -> what was read of it with the others
 
 function readTokens(sheets, path, texts) {
