@@ -1,7 +1,7 @@
 // gaits.js: how a figure (figure.js) goes: on two legs, on four, on none. The feet come first: one that stands on the ground
 // goes back under the body just as fast as the ground does, so it never slides, and the rest of the body is put over the
 // feet. A figure stays where it is; speed says how fast the ground goes by, and so how fast it has to be moved on.
-import { STILL, add, between, clamp, cross, distance, length, moved, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../geo/vec.js'
+import { STILL, add, between, clamp, cross, distance, length, moved, mul, spin, sub, turnAbout, turnBack, turnBetween, turned, unit } from '../geo/vec.js'
 import { valueAt } from './clip.js'
 import { Stance } from './figure.js'
 
@@ -124,10 +124,9 @@ export function armed(stance, side, { swing = 0, bend = 12, out = 8, turn = 0 })
   const first = turned(swung, turnBetween(way(a, b), hangs(out)))
   const second = turned(turned(swung, about.x(-bend)), turnBetween(way(b, c), hangs(out * 0.5)))
   stance.turn(upper, first)
-  stance.turn(lower, turned(back(first), second))
-  if (figure.has(hand)) stance.turn(hand, turned(back(second), turned(turned(swung, about.x(-bend * 1.15 - 4)), turnBetween(way(c, figure.tip(hand)), hangs(out * 0.3)))))
+  stance.turn(lower, turned(turnBack(first), second))
+  if (figure.has(hand)) stance.turn(hand, turned(turnBack(second), turned(turned(swung, about.x(-bend * 1.15 - 4)), turnBetween(way(c, figure.tip(hand)), hangs(out * 0.3)))))
 }
-export const back = (q) => [-q[0], -q[1], -q[2], q[3]]
 
 // outFor is how far from the body the arms of a figure have to hang so that they do not go through it.
 export function outFor(figure) {

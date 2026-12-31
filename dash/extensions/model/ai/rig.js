@@ -5,7 +5,7 @@ import { figureIn, rootOf } from '../anim/figure.js'
 import { tried } from '../anim/acts.js'
 import { change, insert, near } from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
-import { find, freshName, kindOf, namesOf, walk } from '../doc/scene.js'
+import { find, freshName, kindOf, namesOf, namesWhere } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { inverse, moved, rounded } from '../geo/vec.js'
 import { BONE, SKIN } from '../rig/fields.js'
@@ -126,16 +126,8 @@ function moving(work, { skeleton, set = {}, limits = false, handles = [] }, know
   head.push(Object.keys(list).length ? `${count(Object.keys(list).length, 'joint')} turn only as far as a person’s.` : 'None of its joints is one that has a usual limit: say limits of a bone with set.')
 }
 
-const skinned = (scene) => {
-  const out = []
-  walk(scene, (object) => void (object.skin && out.push(object.name)))
-  return out
-}
-const walked = (scene) => {
-  const out = []
-  walk(scene, (object) => void (kindOf(object) === 'bone' && out.push(object.name)))
-  return out
-}
+const skinned = (scene) => namesWhere(scene, (object) => object.skin)
+const walked = (scene) => namesWhere(scene, (object) => kindOf(object) === 'bone')
 
 // corrected is a scene in which the weights of a body are said otherwise. What is said of the fields there are replaces it,
 // null takes it away, and corrections go on after those that are there.

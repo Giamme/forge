@@ -3,7 +3,7 @@
 // picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
 import { poseOf } from '../anim/pose.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, find, kindOf, walk } from '../doc/scene.js'
+import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
@@ -244,8 +244,7 @@ export function sidesFor(scene, views, { user = null } = {}) {
     }
     const camera = find(scene, words)?.object
     if (camera?.camera) return { caption: words, view: words }
-    const cameras = []
-    walk(scene, (object) => void (object.camera && cameras.push(object.name)))
+    const cameras = namesWhere(scene, (object) => object.camera)
     throw new Error(`There is no view ${words}: there are ${Object.keys(VIEWS).join(', ')}, user${cameras.length ? `, and the cameras ${cameras.join(', ')}` : ''}.`)
   })
 }

@@ -4,7 +4,7 @@
 import { CHANGES, step } from './change.js'
 import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
 import { shaped } from './shapes.js'
-import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, times, STILL } from './vec.js'
+import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
 import { Carried } from '../rig/bring.js'
 import { weighed } from '../rig/weigh.js'
@@ -100,7 +100,7 @@ export class Maker {
   // skin is what the corners of a mesh hold on to: the first copy of its body, and under `more` each other one, which
   // stands elsewhere and so holds on to other bones.
   skin(body, mesh, { copies, ...said }, shift) {
-    const [first, ...more] = copies.map((bones) => holding(mesh, weighed(body, { ...said, bones: bones.map((bone) => ({ ...bone, from: less(bone.from, shift), to: less(bone.to, shift) })) })))
+    const [first, ...more] = copies.map((bones) => holding(mesh, weighed(body, { ...said, bones: bones.map((bone) => ({ ...bone, from: sub(bone.from, shift), to: sub(bone.to, shift) })) })))
     return more.length ? { ...first, more } : first
   }
 
@@ -140,8 +140,6 @@ function short(text) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
   return `${(b >>> 0).toString(36)}.${(a >>> 0).toString(36)}.${text.length}`
 }
-
-const less = (a, b) => a.map((n, k) => n - b[k])
 
 // holding is what each corner of a mesh holds on to, from what the points of its body do.
 function holding({ from }, held) {

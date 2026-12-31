@@ -7,7 +7,7 @@ import { SHAPES } from '../geo/shapes.js'
 import { alike, colour, colourNames, filled, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
 import { named, saidIn } from './refs.js'
-import { MOST, MOVES, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, holds, kindOf, knownFields, namesOf, readClip, readKeys, readLook, readObject, trackOf, tracksIn, walk, whatIs } from './scene.js'
+import { MOST, MOVES, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, holds, kindOf, knownFields, namesOf, namesWhere, readClip, readKeys, readLook, readObject, trackOf, tracksIn, walk, whatIs } from './scene.js'
 
 export class Cannot extends Error {}
 
@@ -513,11 +513,7 @@ export function removeLook(scene, name) {
 }
 
 // usersOf are the names of the objects that say a material.
-export function usersOf(scene, name) {
-  const out = []
-  walk(scene, (object) => void (saidIn(object, 'material').has(name) && out.push(object.name)))
-  return out
-}
+export const usersOf = (scene, name) => namesWhere(scene, (object) => saidIn(object, 'material').has(name))
 
 // unused are the materials that no object says.
 export const unused = (scene) => Object.keys(scene.materials).filter((name) => !usersOf(scene, name).length)

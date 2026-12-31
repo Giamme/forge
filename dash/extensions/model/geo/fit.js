@@ -6,7 +6,7 @@
 // With surface.twins, a list for each axis that says which point mirrors which, all is done on every side at once, so that
 // a body that is the same on both sides stays so to the last bit. No triangle then goes across the middle.
 import { FRESH, NEW } from './select.js'
-import { RAD } from './vec.js'
+import { RAD, dot } from './vec.js'
 
 const LONG = 4 / 3 // of the length that is wanted: an edge longer than that is cut
 const SHORT = 1 / 2 // and one shorter than that is drawn together
@@ -524,7 +524,6 @@ export function kindsOf({ faces, looks, tags }) {
 }
 
 const far2 = (p, a, b) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const unit = ([x, y, z]) => {
   const size = Math.hypot(x, y, z) || 1
   return [x / size, y / size, z / size]

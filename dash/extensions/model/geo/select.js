@@ -3,7 +3,7 @@
 // holds all at once: { "facing": "up", "box": [[-1, 0.5, -1], [1, 2, 1]] } are the faces that look up and lie in the box.
 import { pointOf } from './body.js'
 import { farFrom, loopOf, netOf, ringOf } from './net.js'
-import { RAD, boxOf, distance, dot, unit } from './vec.js'
+import { RAD, boxOf, distance, dot, sub, unit } from './vec.js'
 
 export const WAYS = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1] }
 
@@ -119,23 +119,22 @@ export function farTriangle(p, a, b, c) {
 
 // onTriangle is the place of a triangle that is nearest to p.
 export function onTriangle(p, a, b, c) {
-  const less = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]]
   const along = (x, way_, t) => [x[0] + way_[0] * t, x[1] + way_[1] * t, x[2] + way_[2] * t]
-  const [ab, ac, ap] = [less(b, a), less(c, a), less(p, a)]
+  const [ab, ac, ap] = [sub(b, a), sub(c, a), sub(p, a)]
   const [d1, d2] = [dot(ab, ap), dot(ac, ap)]
   if (d1 <= 0 && d2 <= 0) return a
-  const bp = less(p, b)
+  const bp = sub(p, b)
   const [d3, d4] = [dot(ab, bp), dot(ac, bp)]
   if (d3 >= 0 && d4 <= d3) return b
   const vc = d1 * d4 - d3 * d2
   if (vc <= 0 && d1 >= 0 && d3 <= 0) return along(a, ab, d1 / (d1 - d3 || 1))
-  const cp = less(p, c)
+  const cp = sub(p, c)
   const [d5, d6] = [dot(ab, cp), dot(ac, cp)]
   if (d6 >= 0 && d5 <= d6) return c
   const vb = d5 * d2 - d1 * d6
   if (vb <= 0 && d2 >= 0 && d6 <= 0) return along(a, ac, d2 / (d2 - d6 || 1))
   const va = d3 * d6 - d5 * d4
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return along(b, less(c, b), (d4 - d3) / (d4 - d3 + d5 - d6 || 1))
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return along(b, sub(c, b), (d4 - d3) / (d4 - d3 + d5 - d6 || 1))
   const all = va + vb + vc || 1
   return along(along(a, ab, vb / all), ac, vc / all)
 }

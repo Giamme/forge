@@ -451,6 +451,13 @@ export function namesOf(scene) {
   return out
 }
 
+// namesWhere are the names of the objects for which isIt says so, each before those in it.
+export function namesWhere(scene, isIt) {
+  const out = []
+  walk(scene, (object) => void (isIt(object) && out.push(object.name)))
+  return out
+}
+
 // find is the object of a name with the objects it lies in, from the outermost: { object, path }, or null.
 export function find(scene, name) {
   const go = (list, path) => {
