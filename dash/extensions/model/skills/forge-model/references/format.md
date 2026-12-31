@@ -65,6 +65,7 @@ For every object:
 - `material` (a text): the name of its material; one with none has that of its group
 - `hidden` (true or false; when left out false): is not drawn
 - `locked` (true or false; when left out false): cannot be picked in the view
+- `high` (true or false; when left out false): it is high-poly, or all that lies in the group: a sculpt with as many faces as it likes, whose bumps are baked onto a light body. It is not for the game: export leaves it out, and the check finds it never too heavy. The tool light makes the light version
 - `origin` (center | bottom | top | left | right | front | back, two of them such as "bottom left", or three numbers from -1 to 1): the point of its box that its position is about, and that it turns about
 - `mirror` ("x" | "y" | "z", or a list of them): it is there a second time, mirrored across the middle of its group. Both are one object: a change is of both.
 - `repeat` ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, or a list of them): live copies.
@@ -76,6 +77,12 @@ For every object:
   - `angle` (degrees, from -3600 to 3600; when left out 360): how far round the ring goes
 - `look` (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it
 - `modifiers` ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.
+
+A body with few faces that stands for a high-poly one in a game says so; the tool light writes all of it, and guide game has the whole way:
+
+- `looksOf` (a name, or a list): it is the light version of these high-poly bodies: bake puts their bumps and colours on it when from is left out
+- `budget` (a whole number, from 1 to 250000): how many triangles it may have: the check says when it has more
+- `baked`: what bake writes down of the pictures that it made of looksOf, to make them the same way again, and for the check to see whether something is another since. Leave it to bake
 
 ## Shapes
 
@@ -352,6 +359,13 @@ Another mesh of the same form:
 **quads**: puts pairs of triangles together to faces with four corners, which are cut in loops and smoothed better
 
 - `angle` (degrees, from 0 to 90; when left out 30): by how much two of them may turn at most
+
+**lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
+
+- `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out
+- `triangles` (a whole number, from 20 to 250000; when left out 5000): how many triangles it has at most
+- `how` (fewer | soft | even): fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer
+- `loose` (metres): parts of the other that hang on nothing and are no longer than this stay out of its form, and are only in its bumps: bolts, rivets, stitches. As long as one of its faces when left out; 0 has all of them in it
 
 A place for pictures and paint:
 

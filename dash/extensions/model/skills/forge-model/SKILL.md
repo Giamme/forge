@@ -55,11 +55,13 @@ app: `model__export`, or the person's own hand.
    puts the model before the person.
 
 `model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__texture`, `model__paint` and `model__brush` colour it,
-`model__layers` and `model__mask` arrange that, and `model__bake` puts the looks of a fine body on a light one.
+`model__layers` and `model__mask` arrange that. For a game `model__light` makes a version with few triangles of a sculpted body,
+which wears its bumps and colours, and `model__bake` brings those up to date when the sculpt changes.
 `model__shelf` has smart materials and masks, which fit any body and have sliders, and keeps those that you make.
 `model__export` with `for` writes the textures as Unity, Unreal, Godot, glTF or the web take them.
 
-`references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
+`references/game.md` is the whole way of a game asset, from a high-poly sculpt over the light version into the engine, with budgets
+in triangles: read it when a model is for a game or a phone. `references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
 `references/motion.md` about joints, keys and timing.
 
 ## Hard rules
