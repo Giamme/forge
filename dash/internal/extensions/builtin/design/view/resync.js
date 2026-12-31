@@ -115,8 +115,8 @@ export class Again {
   // weigh says what it would be, with the app's or the person's word on each conflict.
   async weigh() {
     const { board, ids, words, source } = this
-    this.found = await compareAgain(board, source, { frames: ids, words })
-    this.app = this.found.conflicts.length ? await compareAgain(board, source, { frames: ids, words, theirs: new Set(this.found.conflicts.map(({ id }) => id)) }) : this.found
+    this.found = await compareAgain(board, source, { frames: ids, words, how: this.how })
+    this.app = this.found.conflicts.length ? await compareAgain(board, source, { frames: ids, words, how: this.how, theirs: new Set(this.found.conflicts.map(({ id }) => id)) }) : this.found
     for (const id of this.theirs) if (!this.found.conflicts.some((one) => one.id === id)) this.theirs.delete(id)
   }
 

@@ -138,6 +138,21 @@ describe('a screen that is brought in again', () => {
     expect(text(FILE)).toBe(page)
   })
 
+  it('knows the screens of an app that is at another port by now', async () => {
+    const page = text(FILE)
+    const app = appOf({ body: BODY.replace('>Orders<', '>All orders<'), commit: 'b'.repeat(40) })
+    for (const screen of app.data.screens) screen.url = screen.url.replace(/:\d+/, ':4000')
+    app.files.set('capture.json', JSON.stringify(app.data))
+    const done = await bringAgain(board, app)
+    expect([done.missing, done.n]).toEqual([[], 1])
+    expect(text(FILE)).toBe(page.replace('>Orders</h1>', '>All orders</h1>'))
+  })
+
+  it('leaves out the port of an app that was started for it, which is another one each time', async () => {
+    const { name } = await bringNew(project.bridge, appOf(), { title: 'Started', how: { starts: 'copy' } })
+    expect(JSON.parse(project.text(`design/boards/${name}/board.json`)).frames[0].source.url).toBe('http://localhost/orders')
+  })
+
   it('says which screen the app did not show', async () => {
     const other = captureOf([{ id: 'home', route: '/', views: [{ body: '<p>Hi</p>' }] }])
     const { missing, pages } = await compareAgain(board, other)

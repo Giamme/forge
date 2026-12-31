@@ -8,7 +8,7 @@ import { placeOf } from './calling.js'
 import { found, readCapture } from './capture.js'
 import { refreshAll } from './components.js'
 import { addressOf } from './edit.js'
-import { ABOUT, baseOf, bytesOf, LARGEST, knownOf, originOf, pictureFor, remembered, sizeOf, sourceFor } from './landing.js'
+import { ABOUT, asAt, baseOf, bytesOf, LARGEST, knownOf, originOf, pictureFor, remembered, sizeOf, sourceFor, steady } from './landing.js'
 import { Page } from './markup.js'
 import { pairsOf } from './pairing.js'
 import { changesOf, remark } from './remark.js'
@@ -30,6 +30,14 @@ export async function againOf(board, ids = null) {
 }
 
 const isOf = ({ url, state }, screen) => (screen.state ?? null) === state && placeOf(url, screen) !== null && placeOf(url, screen) === placeOf(screen.url, screen)
+
+// asKnown is a capture that says the addresses which the board knows its screens by: a server that is started anew may be at
+// another port. Where screens of the board come from several apps nobody can say that.
+function asKnown(capture, pages) {
+  const origins = [...new Set(pages.map(({ url }) => originOf(url)))]
+  const isThere = capture.data.screens.some((screen) => pages.some((page) => isOf(page, screen)))
+  return isThere || origins.length !== 1 ? capture : asAt(capture, origins[0])
+}
 
 // merged writes what became of the screens of a capture into a draft of the board. theirs is the set of the conflicts, by their
 // ids, that the app is to win, and words says whether what the texts say comes too. It answers {pages, conflicts, n, lost,
@@ -103,10 +111,10 @@ async function merged(board, draft, capture, { pages, about }, { theirs = new Se
 
 // compareAgain says what bringing some screens in again would do, without doing it: {pages, conflicts, n, lost, missing, draft}.
 // A conflict is {id, title, frame, file, key, called, kind, name, mine, theirs}, and draft is the board as it would be.
-export async function compareAgain(board, { read }, { frames = null, theirs, words } = {}) {
+export async function compareAgain(board, { read }, { frames = null, theirs, words, how = {} } = {}) {
   await board.follow()
-  const capture = await readCapture(read)
   const again = await againOf(board, frames)
+  const capture = asKnown(steady(await readCapture(read), how), again.pages)
   const draft = board.draft()
   const result = await merged(board, draft, capture, again, { theirs, words })
   return { ...result, draft }
@@ -115,8 +123,8 @@ export async function compareAgain(board, { read }, { frames = null, theirs, wor
 // bringAgain does it, as one step: {step, n, conflicts, lost, missing}. step is null where nothing changed anywhere.
 export async function bringAgain(board, { read, bytes, picture = bytes, ending }, { frames = null, theirs, words, how = {}, by = 'You' } = {}) {
   await board.follow()
-  const capture = await readCapture(read)
   const again = await againOf(board, frames)
+  const capture = asKnown(steady(await readCapture(read), how), again.pages)
   const probe = await merged(board, board.draft(), capture, again, { theirs, words, ending })
   const there = new Set(board.assets.map(({ path }) => path))
   const files = await bytesOf(new Map(probe.assets.filter((path) => !there.has(path)).map((path) => [path, path])), bytes)

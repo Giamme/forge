@@ -109,6 +109,19 @@ export const originOf = (url) => {
   }
 }
 
+// asAt is a capture as if the app had been at another origin.
+export function asAt(capture, origin) {
+  const at = (url) => (originOf(url) ? origin + url.slice(originOf(url).length) : url)
+  const { data } = capture
+  return { ...capture, data: { ...data, from: origin, screens: data.screens.map((screen) => ({ ...screen, url: at(screen.url) })) } }
+}
+
+// steady has an app that forge started without its port, which is another one each time.
+export function steady(capture, { starts } = {}) {
+  const origin = originOf(capture.data.screens[0]?.url)
+  return starts && origin ? asAt(capture, origin.replace(/:\d+$/, '')) : capture
+}
+
 // landed makes all files of a board of what convert made. has says what is there: {paths, ids, frames, sheet, system}, sheet the
 // shared one that goes on, or null. It answers
 //   texts     a Map(path -> text) of the files that are new
@@ -246,7 +259,7 @@ const noneOf = ([first]) => new Error(first ? `${first.title} did not come: ${fi
 // (ending). only are the ids of the screens to bring, how is what the capture was asked for,
 // and own are the tokens of the project's own files (ownTokens).
 export async function bringNew(bridge, { read, bytes, picture = bytes, ending }, { title, about = '', into = 'board', only = null, how = {}, apart, own: theirOwn = null } = {}) {
-  const capture = await readCapture(read, only)
+  const capture = steady(await readCapture(read, only), how)
   const { data } = capture
   const isSystem = into === 'system'
   const known = theirOwn ?? (await ownTokens(bridge))
@@ -299,7 +312,7 @@ function relead(draft, places) {
 // bringOn brings the screens of a capture onto a board as one step, and answers {step, saved, frames, notes, left}. What it is
 // given is as for bringNew; canvas is the page of the board that they go to, and by who does it.
 export async function bringOn(board, { read, bytes, picture = bytes, ending }, { into = 'board', only = null, how = {}, apart, canvas, own: theirOwn = null, by = 'You' } = {}) {
-  const capture = await readCapture(read, only)
+  const capture = steady(await readCapture(read, only), how)
   const { data } = capture
   await board.follow()
   const before = await board.readAside(ABOUT)
