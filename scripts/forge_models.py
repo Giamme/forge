@@ -31,6 +31,35 @@ MOVING_NAMES = {'opus': 'Opus', 'sonnet': 'Sonnet', 'haiku': 'Haiku', 'fable': '
 NOT_MODELS = ('', '-', 'UNASSIGNED', 'script', 'external')
 
 
+def plain_json(text: str) -> str:
+    """JSON with comments and trailing commas (opencode.jsonc, qwen's settings) as plain JSON."""
+    out, i, n, string = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if string:
+            out.append(c)
+            if c == '\\' and i + 1 < n:
+                out.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                string = False
+        elif c == '"':
+            string = True
+            out.append(c)
+        elif text.startswith('//', i):
+            while i < n and text[i] != '\n':
+                i += 1
+            continue
+        elif text.startswith('/*', i):
+            end = text.find('*/', i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return re.sub(r',(\s*[}\]])', r'\1', ''.join(out))
+
+
 def registry_rows(path=None) -> list:
     path = path or os.environ.get('FORGE_REGISTRY') or str(SKILL / 'registry.tsv')
     rows = []

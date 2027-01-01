@@ -623,9 +623,9 @@ a press away. It is there to read, and to go on with in a terminal. **Go to its 
 open in. When it is in none, **Open in a terminal** opens it in a new one, as its harness does (`claude --resume`,
 `codex resume`). When another terminal has it, outside the app, the app asks first, for both would then write to the same chat.
 
-The app reads the sessions of Claude Code, openclaude, Codex, Pi and Kimi Code. It cannot read those of opencode, Grok Build and
-Antigravity, and these do not say which of their sessions ran forge: the tab then says which agent it was, and opens that one in
-its folder. A session that its harness has cleared up is gone here too: Claude Code keeps one for 30 days, unless its settings
+The app reads the sessions of Claude Code, openclaude, Codex, Pi and Kimi Code. It cannot read those of the others. Copilot
+CLI and Qwen Code say which of their sessions ran forge, so the tab can go on with it in a terminal. opencode, Grok Build, Antigravity and
+Mistral Vibe do not: the tab then says which agent it was, and opens that one in its folder. A session that its harness has cleared up is gone here too: Claude Code keeps one for 30 days, unless its settings
 say otherwise.
 
 For a run from before forge noted this, the app looks for the chat once you open the tab: a talk whose goal the run has, else the
@@ -796,8 +796,8 @@ when you open it again.
 
 ## Harnesses
 
-**Harnesses**, in the Library, lists forge's eight agent CLIs (claude, codex, openclaude, opencode,
-antigravity, grok, pi and kimi): where each is, its version, whether forge's skill is in it, and whether a newer
+**Harnesses**, in the Library, lists forge's eleven agent CLIs (claude, codex, openclaude, opencode,
+antigravity, grok, pi, kimi, copilot, qwen and vibe): where each is, its version, whether forge's skill is in it, and whether a newer
 version is out. **Open** on its row starts a session with it, in the folder and with the model you pick.
 The app checks for new versions once a day (Settings, Harness defaults), and updates a harness only through
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;

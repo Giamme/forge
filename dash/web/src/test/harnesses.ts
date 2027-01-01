@@ -116,7 +116,7 @@ export function catalogue(): Catalogue {
   return {
     about: 'The agent harnesses forge works with.',
     checked: '2026-12-17',
-    harnesses: ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'].map((id) => entry(id)),
+    harnesses: ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe'].map((id) => entry(id)),
   }
 }
 

@@ -119,7 +119,7 @@ run goes on, with the same exit code.
   [Groups and group review](decompose-opt-in.md#groups-and-group-review-opt-in).
 - **Checks:** each attempt's tests, type checks, lints and builds, read from its dwarf's and
   reviewer's logs, with exits, times and counts, a failed one's last lines, and which of the
-  commands its `## Acceptance criteria` name never ran. codex, grok and kimi logs carry no times, so
+  commands its `## Acceptance criteria` name never ran. codex, grok, kimi and qwen logs carry no times, so
   `forge-dispatch.sh` keeps `<role>.clock` (when the log grew, each second) beside each log for
   them; `FORGE_LOG_CLOCK=off` turns it off. An environment problem (Docker, a sandbox's EPERM, a
   port in use, …) that several tasks' failed commands met gets one banner in the run header.

@@ -143,7 +143,7 @@ var (
 	decideKey   = regexp.MustCompile(`^decide\.gate\.[A-Za-z0-9_-]+?(\.(provider|model))?$`)
 )
 
-var harnessNames = []string{"claude", "openclaude", "codex", "opencode", "antigravity", "grok", "pi", "kimi"}
+var harnessNames = []string{"claude", "openclaude", "codex", "opencode", "antigravity", "grok", "pi", "kimi", "copilot", "qwen", "vibe"}
 
 // libraryKinds are the fields each library kind takes besides kind.
 var libraryKinds = map[string][]string{

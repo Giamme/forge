@@ -54,6 +54,9 @@ passes.
 | grok | `--permission-mode acceptEdits --allow Bash`: edits plus an unrestricted shell | the same shell, with `Edit` and `Write` denied; it can still write through Bash | `--always-approve`: every tool, no prompts |
 | pi | every tool, including the shell: pi has no permissions to set | the same shell, without `edit` and `write`; it can still write through bash | nothing for the dwarf; a reviewer gets the edit tools back |
 | kimi | every tool, including the shell: with `-p` it never asks | the same shell, in an agent without the edit tools; it can still write through it | nothing for the dwarf; a reviewer gets the edit tools back |
+| copilot | `--allow-all-tools --allow-all-paths`: every tool, including the shell, and any file | the same shell, without `create`, `edit` and `apply_patch`; it can still write through it | `--allow-all`: the web's addresses too; a reviewer gets the edit tools back |
+| qwen | `--approval-mode yolo`: every tool, including the shell | the same shell, without the edit tools; it can still write through it | nothing for the dwarf; a reviewer gets the edit tools back |
+| vibe | `--auto-approve --trust`: every tool, including the shell, and the project's own instructions count | the same shell, without the edit tools; it can still write through it | nothing for the dwarf; a reviewer gets the edit tools back |
 | antigravity | `--mode accept-edits`: edits, but **no shell command at all** (a denied command aborts the run) | `--mode plan`: reads only, no shell | `--dangerously-skip-permissions`: the only way to run commands |
 
 What protects your work whatever the harness: a dwarf works in a worktree or on your uncommitted

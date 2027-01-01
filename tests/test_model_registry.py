@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / 'registry.tsv'
-HARNESSES = {'codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'}
+HARNESSES = {'codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe'}
 
 
 def rows(text):
