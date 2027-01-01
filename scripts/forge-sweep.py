@@ -40,6 +40,9 @@ A range `adopt` brought in has no task row, and what its review tolerated is swe
 its fix task's reviewer is the adoption's reviewer, and its implementer the plan's low tier, else the
 implementer of the run's first task.
 
+In a run in several repositories a fix task works in the one that its file is in, from that one's own integration
+branch, and what became of a finding is in that one's record.
+
 Each fix task gets at most GROUP_CAP findings; --max (default DEFAULT_MAX) caps the tasks, worst
 severity first. Its implementer is the plan's low tier (the first spec of --dwarf-low, else of
 --dwarf), else the implementer of the task the worst finding came from; its reviewer is that task's.
@@ -66,6 +69,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 DEFAULT_MAX = 5     # fix tasks one sweep may add
 GROUP_CAP = 8       # findings one fix task is given; the rest of its file stays for forge issues
@@ -255,14 +259,13 @@ def attempted_keys(plan: Path) -> dict:
     return found
 
 
-class Context:
-    """What triage reads once per plan: the repository, its checkouts, the finding record (what became of
-    each finding), the findings earlier rounds attempted."""
+class Repository:
+    """What triage reads once of a repository of the plan: its checkouts and the finding record (what became of each finding)."""
 
-    def __init__(self, plan: Path):
-        self.plan = plan
-        self.repo = read(plan / 'repo')
-        wt_root = forge_posix.host_path(read(plan / 'wt_root'))
+    def __init__(self, plan: Path, repo):
+        self.name, self.home = repo.name, repo.home
+        self.repo = read(repo.home / 'repo')
+        wt_root = forge_posix.host_path(read(repo.home / 'wt_root'))
         self.integration = os.path.join(wt_root, '_integration') if wt_root else ''
         rc, tip = git(self.integration, 'rev-parse', 'HEAD') if self.integration else (1, b'')
         self.tip = tip.decode().strip() if not rc else ''
@@ -273,14 +276,13 @@ class Context:
             try:
                 import forge_identity
                 from forge_findings import store
-                self.ident = forge_identity.identity(plan)
+                self.ident = forge_identity.identity(repo.home)
                 self.slug = forge_identity.github_slug(self.ident) or ''
                 # an unreadable record leaves every finding in
                 self.record, earlier = store.carried(self.ident, self.slug, [], keep=False)
                 self.names = [self.slug, *earlier]
             except Exception:
                 self.record = {}
-        self.attempted = attempted_keys(plan)
 
     def status(self, f) -> str:
         """The record's status for a finding: open when it says nothing or cannot be read."""
@@ -291,6 +293,23 @@ class Context:
             return entry['status'] if isinstance(entry, dict) and isinstance(entry.get('status'), str) else 'open'
         except Exception:
             return 'open'
+
+
+class Context:
+    """What triage reads once per plan: its repositories, and the findings that earlier rounds attempted."""
+
+    def __init__(self, plan: Path):
+        self.plan = plan
+        self.repos = {repo.name: Repository(plan, repo) for repo in forge_repos.all_of(plan)}
+        self.attempted = attempted_keys(plan)
+
+    def of(self, f) -> Repository:
+        """The one that a finding is in."""
+        return self.repos.get(f.get('repo') or '') or next(iter(self.repos.values()))
+
+    @property
+    def readable(self) -> bool:
+        return all(repo.tip for repo in self.repos.values())
 
     def candidates(self, include_plausible: bool) -> list:
         found, _ = issues().collect_plan(self.plan, include_plausible)
@@ -325,7 +344,8 @@ def triage(ctx: Context, found: list, severity: str, plausible: bool) -> tuple:
         if SEVERITIES.index(f['severity']) > cut:
             drop('below-severity')
             continue
-        recorded = ctx.status(f)
+        own = ctx.of(f)
+        recorded = own.status(f)
         if recorded == 'dismissed':
             drop('dismissed')
             continue
@@ -341,19 +361,19 @@ def triage(ctx: Context, found: list, severity: str, plausible: bool) -> tuple:
             drop('attempted', task=ctx.attempted[f['key']])
             seen[f['key']] = f['task']
             continue
-        path = relative(f['file'], ctx.roots)
-        if path not in tip_text:
-            tip_text[path] = blob(ctx.integration, ctx.tip, path) if path and ctx.tip else None
-        after = tip_text[path]
+        path = relative(f['file'], own.roots)
+        if (own, path) not in tip_text:
+            tip_text[own, path] = blob(own.integration, own.tip, path) if path and own.tip else None
+        after = tip_text[own, path]
         if after is None:
             drop('no-location' if path is None or not f.get('line') else 'file-gone')
             continue
         commit = f.get('commit') or ''
-        before = blob(ctx.integration, commit, path) if commit and f.get('line') else None
+        before = blob(own.integration, commit, path) if commit and f.get('line') else None
         if before is not None and before != after and 1 <= f['line'] <= len(before.splitlines()):
             line = before.splitlines()[f['line'] - 1].strip()
             if line and line not in {other.strip() for other in after.splitlines()}:
-                drop('changed', merged_since=merged_since(ctx.integration, commit, ctx.tip, path))
+                drop('changed', merged_since=merged_since(own.integration, commit, own.tip, path))
                 continue
         seen[f['key']] = f['task']
         kept.append(dict(f, path=path))
@@ -361,14 +381,15 @@ def triage(ctx: Context, found: list, severity: str, plausible: bool) -> tuple:
 
 
 def groups(kept: list, limit: int) -> tuple:
-    """(groups, dropped): one group per file, worst first, each at most GROUP_CAP findings."""
+    """(groups, dropped): one group per file, worst first, each at most GROUP_CAP findings. Two repositories of a run may each
+    have a file of the same path."""
     by_path = {}
     for f in kept:
-        by_path.setdefault(f['path'], []).append(f)
+        by_path.setdefault((f['path'], f.get('repo') or ''), []).append(f)
     ordered = sorted(by_path.items(), key=lambda item: (min(SEVERITIES.index(f['severity']) for f in item[1]),
                                                          -len(item[1]), item[0]))
     chosen, dropped = [], []
-    for path, items in ordered:
+    for (path, _repo), items in ordered:
         items = sorted(items, key=lambda f: SEVERITIES.index(f['severity']))
         if len(chosen) >= limit:
             dropped += [dict(f, reason='over-max', detail={}) for f in items]
@@ -444,9 +465,11 @@ def plan_markdown(record: dict) -> str:
     if tasks:
         out += ['Each fix task is one implementation and one narrow review: %d dispatches, plus any automatic'
                 % record['estimate']['dispatches'], 'retries (--retry-failed). They run on the integration branch at %s.'
-                % (record['integration'][:12] or '?'), '']
+                % (', '.join('%s of %s' % (tip[:12], name) for name, tip in (record.get('repos') or {}).items())
+                   or record['integration'][:12] or '?'), '']
     for task in tasks:
-        out += ['## %s: %s (implementer %s, reviewer %s)' % (task['id'], task['file'], task['dwarf'], task['qa'])]
+        out += ['## %s: %s (implementer %s, reviewer %s)' % (task['id'], forge_repos.spelled(task.get('repo'), task['file']),
+                                                             task['dwarf'], task['qa'])]
         out += [finding_line(item) for item in task['findings']] + ['']
     if dropped:
         out += ['## Left for forge issues (%d)' % len(dropped)]
@@ -455,7 +478,8 @@ def plan_markdown(record: dict) -> str:
             since = item['detail'].get('merged_since') if item['detail'] else None
             if since:
                 why += ' (merged since: %s)' % ', '.join(since)
-            out.append('- [%s] %s — %s  (task %s): %s' % (item['severity'], location(item), summary(item), item['task'], why))
+            out.append('- [%s] %s — %s  (task %s): %s' % (item['severity'], forge_repos.spelled(item.get('repo'), location(item)),
+                                                          summary(item), item['task'], why))
         out.append('')
     if not tasks and not dropped:
         out += ['No open finding to sweep.', '']
@@ -479,7 +503,7 @@ def eligible_groups(plan: Path, ctx: Context, args) -> tuple:
 def cmd_check(args, plan: Path) -> int:
     """plan --check: how many findings a round would sweep, nothing written."""
     ctx = Context(plan)
-    if not ctx.tip:
+    if not ctx.readable:
         print('forge: sweep: the integration branch cannot be read; nothing swept', file=sys.stderr)
         return 3
     chosen, dropped, _, _ = eligible_groups(plan, ctx, args)
@@ -497,7 +521,7 @@ def cmd_plan(args) -> int:
     rounds = round_paths(plan)
     number = max(rounds, default=0) + 1
     ctx = Context(plan)
-    if not ctx.tip:
+    if not ctx.readable:
         print('forge: sweep: the integration branch cannot be read; nothing swept', file=sys.stderr)
         return 3
     chosen, dropped, table, by_id = eligible_groups(plan, ctx, args)
@@ -517,13 +541,18 @@ def cmd_plan(args) -> int:
         root.mkdir(parents=True, exist_ok=True)
         write_atomic(root / 'prompt.md', prompt_text(run_id, path, entries))
         write_atomic(root / 'sweep.json', json.dumps(dict(file=path, findings=entries), indent=1) + '\n')
-        tasks.append(dict(id=ident, file=path, dwarf=dwarf, qa=qa, title=title, findings=entries))
+        repo = ctx.of(items[0]).name
+        if repo:
+            write_atomic(root / forge_repos.TASK_FILE, repo + '\n')
+        tasks.append(dict(id=ident, file=path, dwarf=dwarf, qa=qa, title=title, findings=entries, **(dict(repo=repo) if repo else {})))
         new_rows.append('\t'.join([ident, '-', 'low', path, dwarf, qa, title]))
+    several = {name: repo.tip for name, repo in ctx.repos.items() if name}
     record = dict(version=1, round=number, at=time.time(), severity=args.severity, plausible=args.plausible,
-                  max=args.max, integration=ctx.tip, tasks=tasks, estimate=dict(dispatches=2 * len(tasks)),
+                  max=args.max, integration=next(iter(ctx.repos.values())).tip, **(dict(repos=several) if several else {}),
+                  tasks=tasks, estimate=dict(dispatches=2 * len(tasks)),
                   dropped=[dict(task=f['task'], severity=f['severity'], confidence=f['confidence'], origin=f['origin'],
                                 file=f['file'], line=f.get('line'), text=f['text'], key=f['key'], reason=f['reason'],
-                                detail=f['detail'])
+                                detail=f['detail'], **(dict(repo=f['repo']) if f.get('repo') else {}))
                            for f in dropped])
     target = sweep_dir if number == 1 else sweep_dir / 'rounds' / str(number)
     target.mkdir(parents=True, exist_ok=True)
@@ -562,17 +591,17 @@ def cmd_ahead(args) -> int:
         if row is None or is_sweep_task(plan, args.task):
             return 0
         scopes = [posixpath.normpath(p) for p in row[3].split(',') if p and p != '-']
-        ctx = Context(plan)
+        ctx, here = Context(plan), forge_repos.task_name(plan, args.task)
         found = [f for f in ctx.candidates(False)
                  if f['origin'] == 'tolerated' and not f.get('decision') and f.get('task') not in (None, args.task)
                  and (plan / 'tasks' / f['task'] / 'merged').exists() and not is_sweep_task(plan, f['task'])]
         mod, picked, seen = issues(), [], set()
         for f in sorted(found, key=lambda f: SEVERITIES.index(f['severity'])):
-            path = relative(f['file'], ctx.roots)
+            path = relative(f['file'], ctx.of(f).roots)
             key = mod.finding_key(f)
-            if path is None or not owns(scopes, path) or key in seen:
+            if path is None or (f.get('repo') or '') != here or not owns(scopes, path) or key in seen:
                 continue
-            if ctx.status(f) not in OPEN:
+            if ctx.of(f).status(f) not in OPEN:
                 continue
             seen.add(key)
             picked.append(dict(key=key, severity=f['severity'], confidence=f['confidence'], task=f['task'],
@@ -617,7 +646,7 @@ def record_fixed(plan: Path, task: str, findings: list) -> None:
         fixed = [f for f in findings if f.get('status') == 'fixed']
         if not fixed:
             return
-        ctx = Context(plan)
+        ctx = Repository(plan, forge_repos.of_task(plan, task))
         if not ctx.ident:
             return
         from forge_findings import fingerprint, store
@@ -629,7 +658,7 @@ def record_fixed(plan: Path, task: str, findings: list) -> None:
         swept = [(by_id[f['id']]['file'], by_id[f['id']]['text']) for f in fixed if f['id'] in by_id]
         fps = [fingerprint(ctx.slug, *finding) for finding in swept]
         fields = dict(reason='sweep ' + task)
-        commit = read(plan / 'accepted.integration')
+        commit = read(ctx.home / 'accepted.integration')
         if store.COMMIT_RE.fullmatch(commit):
             fields['commit'] = commit
         if fps:

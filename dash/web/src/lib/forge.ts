@@ -39,7 +39,26 @@ const TaskStatusEntry = obj('task status', {
   difficulty: nullable(str),
   title: str,
   accepted: bool,
+  repo: optional(str), // where it works, in a run of several repositories
 })
+
+// The branch that has all of a run's work. at: forge took it in then. remote: the branch is a server's, as origin/main, and
+// the user's own does not have the work yet.
+const Landed = obj('landed', { branch: nullable(str), at: nullable(num), remote: optional(bool) })
+
+// A run may work in several repositories, planned, reviewed and taken in as one: this is one of them. The run calls it by
+// its name: what is about one of them alone says so with `repo`, and a path of the whole run begins with it.
+const repoFields = {
+  name: str,
+  path: str,
+  changed: bool, // work of the run was accepted there
+  landed: optional(Landed), // where its part of the work is
+  root: optional(nullable(str)),
+  worktree: optional(nullable(str)),
+  branch: optional(nullable(str)), // the one the run started from
+}
+export const RunRepo = obj('repository of a run', repoFields)
+export type RunRepo = Infer<typeof RunRepo>
 
 // The parts of the tasks that were split, through every level: an id is the part's path in the run (cart/cart-code), and
 // a part comes after the one it is in.
@@ -103,11 +122,11 @@ const runFields = {
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
   split: optional(RunSplit),
   worked: optional(nullable(num)), // seconds, of the commands on it that have ended
-  // The branch that has all of its work. at: forge took it in then. remote: the branch is a server's, as origin/main, and
-  // the user's own does not have the work yet.
-  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num), remote: optional(bool) })),
-  // The last try to take it into this branch came to nothing: conflict, refused, checks, review or moved.
-  not_taken: optional(obj('not taken', { branch: nullable(str), state: str, at: nullable(num) })),
+  repos: optional(arr(RunRepo)), // of a run that works in several, the first of them its repo; absent on every other
+  landed: optional(Landed), // of several repositories: once each has its part
+  // The last try to take it into this branch came to nothing: conflict, refused, checks, review or moved. Of several
+  // repositories: repo is the one that stood in the way, and branches those that were tried.
+  not_taken: optional(obj('not taken', { branch: nullable(str), state: str, at: nullable(num), repo: optional(nullable(str)), branches: optional(rec(nullable(str))) })),
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
   after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
   followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
@@ -156,6 +175,7 @@ export const Execution = obj('Execution', {
   tokens: nullable(obj('tokens', { input: nullable(int), cached: nullable(int), output: nullable(int) })),
   verdict: nullable(str),
   findings: nullable(FindingsSummary),
+  repo: optional(str), // whose checks they are, in a run of several repositories
   purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
   // What became of what this reviewer repaired itself: `findings` of them, `files` and `lines` that forge took, or why not.
   // `unread`: too much of it to go in on its word alone, and no other review has read it yet.
@@ -286,7 +306,7 @@ export type Pause = Infer<typeof Pause>
 
 // Why nobody saw the pages of a change: the reason, a clause, and the command that would start the project's own server,
 // where `forge screens on` could allow it.
-const Unseen = obj('why nobody saw its pages', { reason: nullable(str), offer: nullable(str) })
+const Unseen = obj('why nobody saw its pages', { reason: nullable(str), offer: nullable(str), repo: optional(nullable(str)) })
 export type Unseen = Infer<typeof Unseen>
 
 // Screens is what there is of pictures of the pages of a task, of a group with one review, or of a final review, whose
@@ -317,6 +337,7 @@ const taskFields = {
   deps: arr(str),
   difficulty: nullable(str),
   files: arr(str),
+  repo: optional(nullable(str)), // where it works, in a run of several repositories: its paths are that one's
   dwarf: nullable(str),
   qa: nullable(str),
   wave: nullable(int),
@@ -499,6 +520,15 @@ export type Verification = Infer<typeof Verification>
 const Launch = obj('launch', { command: str, at: num, ended: nullable(num), exit: nullable(int), said: nullable(str) })
 export type Launch = Infer<typeof Launch>
 
+const tryFields = {
+  state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
+  branch: nullable(str),
+  commit: nullable(str), // the merge: the branch is at it once it merged, and one that failed is where a fix can start
+  conflicts: arr(str),
+  said: optional(nullable(str)), // of one that git refused: git's reason
+  checks: optional(nullable(Verification)), // of the newest: the checks of the branch and the run together
+}
+
 // Each time forge took, or tried to take, the run's work into the user's branch, newest first.
 const Integration = obj('integration', {
   base: nullable(str),
@@ -508,12 +538,11 @@ const Integration = obj('integration', {
       name: str,
       at: num,
       ended: nullable(num),
-      state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
-      branch: nullable(str),
-      commit: nullable(str), // the merge: the branch is at it once it merged, and one that failed is where a fix can start
-      conflicts: arr(str),
-      said: optional(nullable(str)), // of one that git refused: git's reason
-      checks: optional(nullable(Verification)), // of the newest: the checks of the branch and the run together
+      ...tryFields,
+      // Of several repositories, all of which take the work in or none: what became of each (held: it was fine, and waits for
+      // another), and the one that stood in the way.
+      repo: optional(nullable(str)),
+      repos: optional(arr(obj('try in a repository', { name: str, ...tryFields }))),
     }),
   ),
 })
@@ -560,7 +589,11 @@ export const RunDetail = obj('RunDetail', {
     // final_reviewer reviews the whole run on its way into your branch, unasked; absent from an older forge.
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str), final_reviewer: optional(nullable(str)) })),
   }),
-  verification: nullable(Verification),
+  verification: nullable(Verification), // of several repositories: of them all together, and each of repos has its own
+  // base and accepted are what integration's are of an ordinary run.
+  repos: optional(
+    arr(obj('repository of a run', { ...repoFields, base: optional(nullable(str)), accepted: optional(nullable(str)), verification: optional(nullable(Verification)) })),
+  ),
   waves: arr(arr(str)),
   tasks: arr(Task),
   timeline: obj('timeline', { started: nullable(num), ended: nullable(num), runs: arr(Execution), verifications: arr(Execution) }),
@@ -581,20 +614,27 @@ export const Remote = obj("the server's branch", {
 })
 export type Remote = Infer<typeof Remote>
 
-// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it. Of a solo run, what
-// became of its change, which its dwarf made in the user's own files.
-export const RunLanding = obj('RunLanding', {
-  run: str,
+const landingFields = {
   gone: bool, // the repository is not there
   branch: nullable(str), // the one checked out in it; null: none is
   has: nullable(bool), // whether it holds the run's work already, however it got there
   remote: optional(nullable(Remote)), // the branch of a server that it follows, when that one holds the work and it does not
   // Forge takes nothing in over these. Of a solo run: those of its own files that are changed and not committed yet.
   dirty: nullable(obj('changes not committed', { total: int, paths: arr(str), new: optional(bool) })), // new: files of the user's own that the run brings too
-  others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own
-  alone: optional(nullable(bool)), // a solo run: nothing but dirty is changed, forge's memory neither
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
   hooks: optional(nullable(arr(str))), // the commit hooks it has, which forge's own commits leave out; absent from an older forge
+}
+
+// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it. Of a solo run, what
+// became of its change, which its dwarf made in the user's own files.
+export const RunLanding = obj('RunLanding', {
+  run: str,
+  ...landingFields,
+  others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own
+  alone: optional(nullable(bool)), // a solo run: nothing but dirty is changed, forge's memory neither
+  // Of a run in several repositories: each one that gets work, and what is above of them together. All of them take it in or
+  // none does.
+  repos: optional(arr(obj('landing in a repository', { name: str, ...landingFields }))),
 })
 export type RunLanding = Infer<typeof RunLanding>
 
@@ -622,6 +662,7 @@ export type Answered = Infer<typeof Answered>
 // it. notes is what stood out as it was taken, in sentences: a button that a click does not reach, a script error.
 export const Shot = obj('picture', {
   file: str,
+  repo: optional(str), // of a review of several repositories: whose page it is, and the file begins with it
   route: nullable(str),
   width: nullable(union(num, str)), // of the window it was taken in
   state: nullable(str),
@@ -630,8 +671,9 @@ export const Shot = obj('picture', {
 })
 export type Shot = Infer<typeof Shot>
 
-// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running.
-const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot) })
+// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running. repo: whose
+// status and reason they are, where the pictures are of several repositories.
+const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot), repo: optional(str) })
 export type Shots = Infer<typeof Shots>
 
 // ReviewScreens is what a review was given to see: the pages with the change and without it, and the pictures that a task's
@@ -641,13 +683,14 @@ const ReviewScreens = obj('pictures for a review', {
   status: nullable(str),
   reason: optional(nullable(str)), // absent from an older forge, and so is offer
   offer: optional(nullable(str)),
+  repo: optional(str), // whose the three above are, in a review of several repositories
   attempt: nullable(str),
   started: nullable(num),
   ended: nullable(num),
   after: Shots,
   before: Shots,
-  references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str) })),
-  missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str) })),
+  references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str), repo: optional(str) })),
+  missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str), repo: optional(str) })),
 })
 
 // GroupDetail is what the app reads of a group beyond what its run tells of it.
@@ -896,14 +939,29 @@ export function waitsForApproval(run: Pick<RunSummary, 'approval' | 'updated' | 
   return at === null || now - at <= APPROVAL_DAYS * 86_400
 }
 
-// repoOf is the repository a run belongs to, the key runs are grouped by.
+// repoOf is the repository a run belongs to, the key runs are grouped by. Of several it is the first: rootsOf has them all.
 export function repoOf(run: Pick<RunSummary, 'repo_root' | 'repo'>): string | null {
   return run.repo_root ?? run.repo ?? null
 }
 
-// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
-export function filesText(files: readonly string[]): string | null {
-  return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null
+export type InRepos = Pick<RunSummary, 'repo_root' | 'repo' | 'repos'>
+
+// rootsOf are the repositories that a run belongs to: it is one of the runs of each.
+export function rootsOf(run: InRepos): string[] {
+  if (run.repos?.length) return run.repos.map((repo) => repo.root ?? repo.path)
+  const repo = repoOf(run)
+  return repo ? [repo] : []
+}
+
+// reposText names where a run works: its repository, or each of several.
+export function reposText(run: InRepos): string {
+  return run.repos?.length ? run.repos.map((repo) => repo.name).join(' + ') : repoName(repoOf(run))
+}
+
+// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task. repo is the one
+// that it works in, in a run in several.
+export function filesText(files: readonly string[], repo?: string | null): string | null {
+  return files.length === 1 && files[0] === '.' ? `anywhere in ${repo || 'the repository'}` : null
 }
 
 // repoName is the last part of a repository path.

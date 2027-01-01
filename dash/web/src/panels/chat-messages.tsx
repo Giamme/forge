@@ -1,7 +1,7 @@
 // The talk of a chat, for Start a run's Chat panel, an extension's and a run's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (one line, that opens), the answer
 // on its way, and a drafted goal as a card to plan at once or to edit, with the runs that were planned from it.
-import { memo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
-import { lastGoal, modelBefore, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import { alsoIn, lastGoal, modelBefore, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
@@ -56,7 +56,7 @@ export function Messages({
   onRetry,
   run,
 }: {
-  chat: Pick<Chat, 'key' | 'repo' | 'messages' | 'turn'>
+  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'messages' | 'turn'>
   sending?: Sending | null
   doing?: Doing | null
   onRetry?: () => void
@@ -72,6 +72,9 @@ export function Messages({
   const { log } = useFollowEnd(box, name, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`, true, !opensAt)
   useOpensAt(box, name, `[data-n="${run?.goal}"]`, opensAt)
   const goal = lastGoal(chat)
+  // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
+  const further = alsoIn(chat).join('\n')
+  const also = useMemo(() => further.split('\n').filter(Boolean), [further])
   return (
     <Talk box={box} name={chat.key} {...log}>
       {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
@@ -82,6 +85,7 @@ export function Messages({
             message={message}
             chat={chat.key}
             repo={chat.repo}
+            also={also}
             latestGoal={goal?.n === message.n}
             newModel={message.model !== modelBefore(messages, i)}
             onRetry={message === last && !working ? onRetry : undefined}
@@ -113,6 +117,7 @@ interface MessageProps {
   drafts?: boolean // it is to be a goal
   chat: string // its key
   repo: string | null
+  also?: readonly string[] // further repositories that the talk is about
   latestGoal?: boolean
   newModel?: boolean
   onRetry?: () => void
@@ -122,7 +127,7 @@ interface MessageProps {
 
 // Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
 // one holds hundreds of them.
-export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, latestGoal = false, newModel = false, onRetry, mark, run }: MessageProps) {
+export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, mark, run }: MessageProps) {
   if (!message) {
     const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
     return (
@@ -147,7 +152,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
       foot={message.kind === 'goal' && <RunsOfGoal chat={chat} goal={message.n} here={run} />}
     >
       {message.kind === 'goal' ? (
-        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} of={{ key: chat, goal: message.n }} repo={repo ?? ''} latest={latestGoal} />} />
+        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} of={{ key: chat, goal: message.n }} repo={repo ?? ''} also={also} latest={latestGoal} />} />
       ) : message.kind === 'error' ? (
         <Failed message={message} name={chat} onRetry={onRetry} />
       ) : message.kind === 'stopped' ? (
@@ -377,16 +382,17 @@ function Steps({ steps, seconds, working = false }: { steps?: ChatStep[]; second
 // ---- the goal
 
 // GoalKeys is what one does with a goal: plan it, or edit it first on Describe. The run knows the chat that it comes from.
-function GoalKeys({ goal, of, repo, latest }: { goal: string; of: Of; repo: string; latest: boolean }) {
+function GoalKeys({ goal, of, repo, also: further = [], latest }: { goal: string; of: Of; repo: string; also?: readonly string[]; latest: boolean }) {
   const store = useCommands()
   const [draft] = useDraft()
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
   const planned = plannedFrom(useRuns().value?.runs, of.key, of.goal).length > 0 // it can be planned again: that is not what comes next
-  const plan = () => planIt({ ...draft, goal, repo, after: null, chat: of })
+  const also = [...further]
+  const plan = () => planIt({ ...draft, goal, repo, also, after: null, chat: of })
   const edit = () => {
-    takeGoal(prefs, { goal, repo, chat: of })
+    takeGoal(prefs, { goal, repo, also, chat: of })
     store.openPlan(null)
   }
   return (

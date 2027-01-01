@@ -295,6 +295,15 @@ describe('Storage', () => {
     expect(lines('forge’s data')).toHaveLength(1)
   })
 
+  it('counts a run that worked in several repositories in each, and names them all', async () => {
+    const { data } = STORAGE
+    const both = { ...data, runs: data.runs.map((run, n) => (n ? run : { ...run, repos: [REPO, '/code/catalog'] })) }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: both } })
+    await screen.findByText('10 GB')
+    expect(lines('By project').map((li) => li.textContent)).toEqual([expect.stringMatching(/^payments-api1 run · about 2\.0 GB can go/), expect.stringMatching(/^catalog2 runs · about 3\.0 GB can go/)])
+    expect(lines('Largest runs')[0]).toHaveTextContent(/payments-api \+ catalog · 1 h ago/)
+  })
+
   it('says so when nothing can go', async () => {
     const packed = { ...STORAGE.data, runs: STORAGE.data.runs.map((run) => ({ ...run, reclaimable: 0 })), totals: { ...STORAGE.data.totals, reclaimable: 0 } }
     await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: packed } })

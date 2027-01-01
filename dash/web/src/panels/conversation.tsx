@@ -48,6 +48,7 @@ import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, ty
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
 import { everyTask, findTask, homeOf } from '@/lib/parts'
+import { folderOf, repoOfTask } from '@/lib/run-repos'
 import { reviewLook, taskLook } from '@/lib/status'
 import { stepLook } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
@@ -336,7 +337,7 @@ function Conversation({
         ? 'No log was kept for this step.'
         : 'Its log holds no conversation.'
   const errors = model?.errors.length ?? 0
-  const roots = [transcript?.repo, run.repo]
+  const roots = [transcript?.repo, folderOf(run, taskID && repoOfTask(run, taskID)?.name)]
   // Nothing was said, or it was not kept: one sentence says so, and there is nothing to search.
   if (empty && !running) return <Say className="m-auto max-w-[56ch] px-4 text-center text-balance">{empty}</Say>
   return (

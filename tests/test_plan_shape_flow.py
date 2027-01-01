@@ -279,7 +279,7 @@ class PlanShapeFlowTests(unittest.TestCase):
             task_row('a', '-', 'low', 'a.txt', 'Short task'),
             task_row(long_id, '-', 'low', 'b.txt', 'Long task'),
         ])
-        (plan / 'tasks' / 'a' / 'approach.md').write_text('Step one.\n')
+        (plan / 'tasks' / 'a' / 'approach.md').write_text('Step one.')      # as a planner's ends: with no line break
         planned = self.plan(plan, '--no-profile')
         self.assertEqual(planned.returncode, 0, planned.stdout)
         lines = planned.stdout.splitlines()

@@ -7,6 +7,9 @@
 # SKILL_DIR. Functions only; nothing runs at source time. forge-solo.sh sources it too, for
 # the severity gate, the guards and the two below.
 
+# Which repository a task is in, and where the run keeps what of it.
+declare -F repos_several >/dev/null || source "${BASH_SOURCE[0]%/*}/forge-lib-repos.sh"
+
 # --- a job that a signal can end --------------------------------------------------
 # bash runs a trap only between commands. A script that runs a dispatch in the foreground ends alone
 # when it gets a TERM, and leaves the dispatch, its harness and the tools they started at work (#129).
@@ -187,7 +190,7 @@ unjudged_attempt_commit() { # unjudged_attempt_commit <plan> <tdir>
   commit="$(cat "$tdir/reviewed.commit")"
   n="$(tr -d '[:space:]' < "$tdir/attempt" 2>/dev/null)"
   case "$n" in ''|*[!0-9]*|0) return 1 ;; esac
-  subject="$(git -C "$(cat "$plan/repo" 2>/dev/null)" log -1 --format=%s "$commit" 2>/dev/null)" || return 1
+  subject="$(git -C "$(cat "$(repos_task_home "$plan" "$(basename "$tdir")")/repo" 2>/dev/null)" log -1 --format=%s "$commit" 2>/dev/null)" || return 1
   case "$subject" in "forge($(basename "$tdir")) attempt $n: "*) ;; *) return 1 ;; esac
   ! awk -F'\t' -v n="$n" '$2 == n { found = 1 } END { exit !found }' "$tdir/attempts.tsv" 2>/dev/null
 }
@@ -205,7 +208,7 @@ resume_valid() { # resume_valid <tdir> <wt>
 resume_check() { # resume_check <plan> <id>
   local tdir="$1/tasks/$2" root
   [ -f "$tdir/resume" ] || return 1
-  root="$(cat "$1/wt_root" 2>/dev/null)"
+  root="$(cat "$(repos_task_home "$1" "$2")/wt_root" 2>/dev/null)"
   [ -n "$root" ] && resume_valid "$tdir" "$root/$2" && return 0
   rm -f "$tdir/resume"
   note "$2: the saved review state no longer matches the worktree — the next attempt runs the full task"
@@ -404,7 +407,7 @@ settle_pin() {
 # This never deletes the marker; resume_check owns that.
 qa_only_next() { # qa_only_next <plan> <id>
   local tdir="$1/tasks/$2" root="" wt=""
-  root="$(cat "$1/wt_root" 2>/dev/null)"
+  root="$(cat "$(repos_task_home "$1" "$2")/wt_root" 2>/dev/null)"
   [ -n "$root" ] && wt="$root/$2"
   if [ "$(cat "$tdir/resume" 2>/dev/null)" = qa ]; then
     [ -n "$wt" ] && reviewed_state_matches "$tdir" "$wt"
@@ -941,10 +944,13 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
         python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$PLAN" "$id" 2>/dev/null | sed 's/^/  /'
         [ ! -s "$tdir/overtaken.why" ] || echo "forge did not review it again on what came in: $(cat "$tdir/overtaken.why")."
         echo
-        local unowned
+        local unowned elsewhere
+        # Of the paths in another repository of the run: which one. This task cannot take those.
+        elsewhere="$(python3 -c 'import json, sys
+print(next((i["repo"] for i in json.load(open(sys.argv[1], encoding="utf-8")) if i.get("repo")), ""))' "$tdir/outside.json" 2>/dev/null)"
         unowned="$(python3 -c 'import json, sys
 items = json.load(open(sys.argv[1], encoding="utf-8"))
-print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for i in items) else "")' "$tdir/outside.json" 2>/dev/null)"
+print(",".join(i["path"] for i in items) if items and not any(i.get("owner") or i.get("repo") for i in items) else "")' "$tdir/outside.json" 2>/dev/null)"
         if [ -n "$unowned" ]; then
           # #199: no task declares any of them, so the simplest plan choice is one command, on a live run too.
           echo "Add the path to this task's files and resume it, on a live run too (no task declares it):"
@@ -955,9 +961,15 @@ print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for
           echo
         fi
         echo "Plan choices (this is a change of the plan, edit $PLAN/tasks.tsv):"
-        echo "  1. add the path to this task's files"
-        echo "  2. make this task depend on the owner (edit its deps)"
-        echo "  3. merge the two rows into one task"
+        if [ -n "$elsewhere" ]; then
+          echo "  1. make this task depend on the owner (edit its deps)"
+          echo "  2. add a task that makes the change: its row, its tasks/<id>/prompt.md, and \`$elsewhere\` in its tasks/<id>/repo.name"
+          echo "     (a task changes one repository, so a path of $elsewhere cannot go to this one)"
+        else
+          echo "  1. add the path to this task's files"
+          echo "  2. make this task depend on the owner (edit its deps)"
+          echo "  3. merge the two rows into one task"
+        fi
         echo "  After editing tasks.tsv: forge-parallel.sh plan $PLAN again when no run is live, then"
         echo "  forge-parallel.sh retry $PLAN $id --decide retry=1 --reason \"...\" --approved"
         echo
@@ -1929,8 +1941,15 @@ report_guard_notes() { # report_guard_notes <plan>
   return 0
 }
 
-report_verify_notes() { # report_verify_notes <dir holding verification.*>
-  local d="$1"
+report_verify_notes() { # report_verify_notes <dir holding verification.*, or a plan in several repositories: then each one's>
+  local d="$1" name said
+  if repos_several "$d"; then
+    for name in $(repos_each "$d"); do
+      said="$(report_verify_notes "$(repos_results "$d" "$name")")"
+      [ -z "$said" ] || printf '%s:\n%s\n\n' "$name" "$said"
+    done
+    return 0
+  fi
   if [ -s "$d/verification.lanes.json" ]; then
     # Lanes: per lane, from the runner's own record
     python3 - "$d" <<'PY'

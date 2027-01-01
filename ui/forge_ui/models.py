@@ -312,19 +312,33 @@ def _reviews(key, ident, execs, shadows):
     return rows
 
 
-def _facts(path, summary, root):
+def _repos_of(summary, identity):
+    """{name: (its checkout, its root)} of the repositories of a run, the first one first; of the one of an ordinary run by ''."""
+    run = reader._with_repo(dict(summary), identity)
+    return {one['name']: (one['path'], one['root']) for one in run['repos']} if 'repos' in run else {'': (summary['repo'], run['repo_root'])}
+
+
+def _facts(path, summary, places):
     rd = reader._Read(path)
     rd.keep = False
     key = summary['key']
-    base_row = dict(run=key, repo=summary['repo'], repo_root=root, created=summary['created'])
+    first = next(iter(places.values()))
+
+    def row_of(where):
+        return dict(run=key, repo=where[0], repo_root=where[1], created=summary['created'])
+
+    # A review has no repo of its own: its row has the grouping key of its task's repository. That of a whole run in several
+    # has the first one's, and all of them.
+    def reviewed(rows, where, **more):
+        return [dict(row, repo_root=where[1], **more) for row in rows]
     tasks, reviews = [], []
     if summary['kind'] == 'solo':
         execs = reader._solo_execs(rd, reader._solo_status(rd), reader._history(rd, 'attempts.tsv'))
-        tasks.append(dict(base_row, task='solo', kind='solo', difficulty=None, explored=False, propensity=None,
+        tasks.append(dict(row_of(first), task='solo', kind='solo', difficulty=None, explored=False, propensity=None,
                           final_status=reader._solo_status(rd), accepted=False,
                           attempts=_attempts(_attempt_rows(rd, 'attempts.tsv'), execs, reader._role_spec(rd, 'dwarf')),
                           escalations=[]))
-        reviews += _reviews(key, 'solo', execs, [])
+        reviews += reviewed(_reviews(key, 'solo', execs, []), first)
     else:
         for task in reader._tasks(rd):
             base = f'tasks/{task["id"]}'
@@ -335,14 +349,15 @@ def _facts(path, summary, root):
             # A scripted task (#142) ran a command, not a model: its attempts are no implementer's result.
             # Its reviews still count for the reviewer.
             scripted = task['dwarf'] in ('script', 'external')
-            tasks.append(dict(base_row, task=task['id'], kind='plan', difficulty=task['difficulty'] or None,
+            where = places.get(task.get('repo', ''), first)
+            tasks.append(dict(row_of(where), task=task['id'], kind='plan', difficulty=task['difficulty'] or None,
                               explored=explored, propensity=propensity, final_status=task['status'],
                               accepted=reader._nonempty(rd, base + '/accepted.by'),
                               attempts=[] if scripted else _censor_steered(
                                   _attempts(_attempt_rows(rd, base + '/attempts.tsv'), execs, task['dwarf']), rd, base),
                               escalations=[{'n': item['attempt'], 'from': item['from'], 'to': item['to']}
                                            for item in reader._history(rd, base + '/escalations.tsv', True)]))
-            reviews += _reviews(key, task['id'], execs, shadows)
+            reviews += reviewed(_reviews(key, task['id'], execs, shadows), where)
         items = executions.review_dirs(rd)[0]
         published = reader._published(rd)
         for index, item in enumerate(items):
@@ -352,33 +367,32 @@ def _facts(path, summary, root):
             run = execs[-1] if execs else None
             model = (run['model'] if run else None) or {}
             spec = review['spec'] or model.get('spec')
-            reviews.append(dict(run=key, task=None, n=None, kind='final', alias=_named(model) or _alias(spec),
-                                spec=spec, verdict=review['verdict'] if review['verdict'] in ('PASS', 'FAIL') else None,
-                                findings=review['findings'], duration_s=review['duration_s'],
-                                tokens=run['tokens'] if run else None, agreement=None, primary_alias=None))
+            row = dict(run=key, task=None, n=None, kind='final', alias=_named(model) or _alias(spec),
+                       spec=spec, verdict=review['verdict'] if review['verdict'] in ('PASS', 'FAIL') else None,
+                       findings=review['findings'], duration_s=review['duration_s'],
+                       tokens=run['tokens'] if run else None, agreement=None, primary_alias=None)
+            reviews += reviewed([row], first, **(dict(repo_roots=[root for _repo, root in places.values()]) if len(places) > 1 else {}))
     order = ('run', 'task', 'kind', 'repo', 'repo_root', 'difficulty', 'created', 'explored', 'propensity',
              'final_status', 'accepted', 'attempts', 'escalations')
-    # Reviews have no repo of their own; every row carries the run's grouping key.
-    reviews = [dict(row, repo_root=root) for row in reviews]
     return dict(tasks=[{name: row[name] for name in order} for row in tasks], reviews=reviews,
                 warnings=[f'{key}: {item}' for item in rd.warnings])
 
 
-def _signature(summary, root):
+def _signature(summary, places):
     # The grouping key is part of the signature: a root that appears later must reach the cached rows.
     return (summary['updated'], summary['task_count'], json.dumps(summary['counts'], sort_keys=True),
-            summary['final_review'], root)
+            summary['final_review'], tuple(root for _repo, root in places.values()))
 
 
-def _cached(path, summary, now, root, give_way):
+def _cached(path, summary, now, places, give_way):
     real = os.path.realpath(path)
-    sig = _signature(summary, root)
+    sig = _signature(summary, places)
     hit = _RUNS.get(real)
     if hit is not None and hit[0] == sig and not ('RUNNING' in summary['counts'] and now - hit[1] > _RUNNING_S):
         _RUNS.move_to_end(real)
         return hit[2]
     give_way(lambda: _WAITING[0])
-    facts = _facts(path, summary, root)
+    facts = _facts(path, summary, places)
     _RUNS[real] = (sig, now, facts)
     _RUNS.move_to_end(real)
     while len(_RUNS) > _SIZE:
@@ -410,7 +424,7 @@ def _collect(found, give_way):
             if len(tasks) + summary['task_count'] > _MAX_ROWS:
                 truncated = True
                 break
-            facts = _cached(path, summary, now, reader.repo_root(identity, summary['repo']), give_way)
+            facts = _cached(path, summary, now, _repos_of(summary, identity), give_way)
             tasks += facts['tasks']
             reviews += facts['reviews']
             warnings += facts['warnings']

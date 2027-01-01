@@ -279,7 +279,7 @@
       sums.replaceChildren(el('strong', `${t.onDisk} on disk`), el('span', ` · ${humanBytes(t.bytes)}${t.pending ? ` so far, ${t.pending} still being measured` : ''} · ${t.count - t.onDisk} removed or missing · ${t.count} listed${hidden > 0 ? ` · ${hidden} more hidden by the filters` : ''}`));
     }
     function drawGroups() {
-      const items = list(s.data && s.data.runs).filter(g => g.command && (!s.filter.run || g.key === s.filter.run) && (!s.filter.repo || g.repo === s.filter.repo));
+      const items = list(s.data && s.data.runs).filter(g => g.command && (!s.filter.run || g.key === s.filter.run) && (!s.filter.repo || (g.repos || [g.repo]).includes(s.filter.repo)));
       if (!items.length) { groups.replaceChildren(); return; }
       const d = el('details', undefined, 'wt-groups'); d.dataset.keep = 'wt-groups';
       d.append(el('summary', `Whole runs (${items.length})`));

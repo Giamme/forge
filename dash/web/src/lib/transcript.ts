@@ -1,7 +1,7 @@
 // A dwarf's or a reviewer's transcript as the Session panel prints it: one line per thing it said or
 // did, a label in the left column (as a terminal session would read) and the text beside it. Also which
 // step the panel shows (lib/say.ts: what one can say to its task).
-import { relPath } from './conversation'
+import { relPath, type Root } from './conversation'
 import { cutOff, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
 import { findTask, partsOf, triesOn, workedOn } from './parts'
 import { taskThatStopped, verdictLook, verdictOn } from './status'
@@ -47,7 +47,7 @@ function inputWords(input: string | undefined): string {
 
 // toolWords is a tool call in a line: "Read src/a.py offset 40", "Grep TODO in src". roots are the folders its
 // paths are named from.
-function toolWords(event: TranscriptEvent, roots: readonly (string | null | undefined)[]): string {
+function toolWords(event: TranscriptEvent, roots: readonly Root[]): string {
   const about = event.target ? relPath(event.target, ...roots) : ''
   const input = inputWords(event.input)
   const search = /grep|search/i.test(event.tool ?? '') && input !== '' && about !== ''
@@ -56,7 +56,7 @@ function toolWords(event: TranscriptEvent, roots: readonly (string | null | unde
 
 // eventLines are the lines one event prints. role is the agent's label: dwarf or qa. roots are the folders
 // it worked in, which its paths are named from.
-export function eventLines(event: TranscriptEvent, index: number, role: string, roots: readonly (string | null | undefined)[] = []): Line[] {
+export function eventLines(event: TranscriptEvent, index: number, role: string, roots: readonly Root[] = []): Line[] {
   const key = String(index)
   const line = (label: string, text: string, tone: Tone, labelTone: Tone = 'dim', part = ''): Line => ({ key: key + part, label, labelTone, text, tone })
   switch (event.kind) {

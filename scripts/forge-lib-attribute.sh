@@ -8,8 +8,11 @@
 # be monotonic over the merges (1 breaks it, 2 fixes it, 3 breaks it again): a binary search finds
 # *a* verified pass->fail boundary, not the earliest failing merge, and nothing here says "first".
 #
-#   forge-parallel.sh attribute <plan> [--force]
+#   forge-parallel.sh attribute <plan> [--repo NAME] [--force]
 #   forge-parallel.sh run <plan> --attribute        (the same search after a failed verification)
+#
+# In a run of several repositories the search is in one of them, the one whose checks failed: in its merges, with its own checks, beside
+# what the run has of the others (ATTR_HOME and ATTR_RESULTS are what forge_repos.py calls its home and its results).
 #
 # Every step verifies a prefix in a scratch worktree with the verification the run used (its
 # verification.lanes.d/, or its verification.command), never today's config and never discovery.
@@ -85,7 +88,7 @@ attribute_verify() { # attribute_verify <k>
   forge_worktree_event created "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
   note "attribute: verifying prefix $k of $ATTR_N (${commit:0:12})"
   populate_submodules "$ATTR_REPO" "$ATTR_SCRATCH" "$dir" "prefix $k"
-  setup_cmd="$(worktree_setup_command "$ATTR_PLAN" "$ATTR_REPO")"
+  setup_cmd="$(worktree_setup_command "$ATTR_HOME" "$ATTR_REPO")"
   if [ -n "$setup_cmd" ]; then
     # Stoppable like the verification: a stop reaches the setup command's whole group.
     ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER="" FORGE_VERIFY_KEEPS=1
@@ -113,7 +116,7 @@ attribute_verify() { # attribute_verify <k>
   t0="$(date +%s)"
   # In the background, as `run` does: a stop reaches this shell, which passes it on, and the
   # verification stops its command's whole group.
-  ( FORGE_RUN_STOPPABLE=1; verify_result_body "$ATTR_PLAN" "$ATTR_SCRATCH" "$dir" "$ATTR_SOURCE" ) <&0 &
+  ( FORGE_RUN_STOPPABLE=1; verify_result_body "$ATTR_HOME" "$ATTR_SCRATCH" "$dir" "$ATTR_SOURCE" ) <&0 &
   ATTR_CHILD=$!
   [ "$ATTR_STOP" = 1 ] && kill -TERM "$ATTR_CHILD" 2>/dev/null
   run_wait "$ATTR_CHILD"; rc=$run_rc
@@ -149,9 +152,9 @@ attribute_bisect() { # attribute_bisect <lo> <hi>
 
 # attribution.json (atomically), from merges.tsv and steps.tsv.
 attribute_write_json() { # attribute_write_json <culprit prefix or empty> <base_fails 0|1> <inconclusive text>
-  python3 - "$ATTR_PLAN" "$ATTR_DIR" "$1" "$2" "$3" <<'PY'
+  python3 - "$ATTR_PLAN" "$ATTR_DIR" "$1" "$2" "$3" "$ATTR_NAME" <<'PY'
 import json, os, sys
-plan, adir, culprit_k, base_fails, inconclusive = sys.argv[1:6]
+plan, adir, culprit_k, base_fails, inconclusive, repo = sys.argv[1:7]
 
 def rows(name):
     try:
@@ -179,6 +182,8 @@ doc = {
     'verification_runs': sum(1 for s in steps if s['source'] == 'search' and not s['status'].startswith('SETUP_')),
     'gate': gate,
 }
+if repo != '.':
+    doc['repo'] = repo      # of a run in several: the merges and the steps are this one's
 tmp = os.path.join(plan, '.attribution.json.tmp')
 with open(tmp, 'w', encoding='utf-8') as fh:
     json.dump(doc, fh, indent=2)
@@ -195,7 +200,7 @@ attribute_write_log() { # attribute_write_log <prefix k>
   case "$id" in adopt-*) return 0 ;; esac                  # no task dir: the summary names the range
   dir="$ATTR_DIR/$k-${commit:0:12}"
   log="$dir/verification.log"
-  [ -f "$log" ] || log="$ATTR_PLAN/verification.log"       # the tip, known FAIL from the run itself
+  [ -f "$log" ] || log="$ATTR_RESULTS/verification.log"    # the tip, known FAIL from the run itself
   mkdir -p "$ATTR_PLAN/tasks/$id" || return 0
   tmp="$ATTR_PLAN/tasks/$id/.verification.md.$$"
   {
@@ -215,44 +220,61 @@ attribute_conclude() { # attribute_conclude <culprit prefix or empty> <base_fail
   attribute_write_json "$1" "$2" "$3" || return 1
   [ -z "$1" ] || attribute_write_log "$1"
   forge_dataset_event attribution --dir "$ATTR_PLAN" --file attribution="$ATTR_PLAN/attribution.json"
+  local of; of="$(repos_label "$ATTR_NAME")"
   runs="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["verification_runs"])' "$ATTR_PLAN/attribution.json" 2>/dev/null)"
   if [ -n "$1" ]; then
-    printf 'integration failure: merge %s breaks verification (prefix %s passes, %s fails; %s verification runs)%s\n' \
+    printf 'integration failure: %smerge %s breaks verification (prefix %s passes, %s fails; %s verification runs)%s\n' "$of" \
       "$(awk -F'\t' -v k="$1" '$1 == k { print $3; exit }' "$ATTR_DIR/merges.tsv")" "$(( $1 - 1 ))" "$1" "$runs" \
       "$([ "$ATTR_GATE_OUTCOME" = confirmed ] && printf " (the decision model's first guess)")"
   elif [ "$2" = 1 ]; then
-    printf 'integration failure: the base already fails verification (%s runs)\n' "$runs"
+    printf 'integration failure: %sthe base already fails verification%s (%s runs)\n' "$of" \
+      "$([ -z "$of" ] || echo " beside what this run did in the other repositories, so no merge in this one is the cause")" "$runs"
   else
-    printf 'integration failure: attribution inconclusive — %s (%s runs)\n' "$3" "$runs"
+    printf 'integration failure: %sattribution inconclusive — %s (%s runs)\n' "$of" "$3" "$runs"
   fi
 }
 
 # Everything the search needs, checked before anything runs. Each refusal is exit 2.
-attribute_evidence() { # attribute_evidence <plan> <force>
-  local plan="$1" force="$2" repo run_id
-  [ -s "$plan/wt_root" ] && [ -s "$plan/repo" ] || die "this plan has never been run: there is nothing to attribute"
-  repo="$(cat "$plan/repo")"; run_id="$(cat "$plan/run_id" 2>/dev/null)"
+attribute_evidence() { # attribute_evidence <plan> <force> <home> <results> <name>
+  local plan="$1" force="$2" home="$3" results="$4" repo run_id
+  [ -s "$home/wt_root" ] && [ -s "$home/repo" ] || die "this plan has never been run: there is nothing to attribute"
+  repo="$(cat "$home/repo")"; run_id="$(cat "$plan/run_id" 2>/dev/null)"
   if [ "$force" != 1 ]; then
     local vstatus
-    vstatus="$(cat "$plan/verification.status" 2>/dev/null)"
+    vstatus="$(cat "$results/verification.status" 2>/dev/null)"
     if [ "$vstatus" = STALE ]; then
       die "the failed verification was not of the accepted integration commit (verification.status is 'STALE'): it says nothing about the tip; --force verifies the tip itself"
     fi
     [ "$vstatus" = FAIL ] \
-      || die "the run's verification did not fail (verification.status is '$vstatus'): nothing to attribute; --force verifies the tip itself"
-    [ -s "$plan/verification.commit" ] && [ -s "$plan/accepted.integration" ] \
-      && [ "$(cat "$plan/verification.commit")" = "$(cat "$plan/accepted.integration")" ] \
+      || die "$(repos_label "$5")the run's verification did not fail (verification.status is '$vstatus'): nothing to attribute; --force verifies the tip itself"
+    [ -s "$results/verification.commit" ] && [ -s "$home/accepted.integration" ] \
+      && [ "$(cat "$results/verification.commit")" = "$(cat "$home/accepted.integration")" ] \
       || die "the failed verification was not of the accepted integration commit: it says nothing about the tip; --force verifies the tip itself"
   fi
-  [ -s "$plan/integration.base" ] || die "$plan/integration.base is missing: no base to search from"
-  git -C "$repo" rev-parse --verify --quiet "$(cat "$plan/integration.base")^{commit}" >/dev/null \
-    || die "the integration base $(cat "$plan/integration.base") is not a commit of $repo"
+  [ -s "$home/integration.base" ] || die "$home/integration.base is missing: no base to search from"
+  git -C "$repo" rev-parse --verify --quiet "$(cat "$home/integration.base")^{commit}" >/dev/null \
+    || die "the integration base $(cat "$home/integration.base") is not a commit of $repo"
   git -C "$repo" rev-parse --verify --quiet "forge/$run_id-integration^{commit}" >/dev/null \
     || die "the integration branch forge/$run_id-integration does not exist in $repo"
-  if [ "$force" != 1 ] && [ "$(git -C "$repo" rev-parse "forge/$run_id-integration")" != "$(cat "$plan/verification.commit")" ]; then
+  if [ "$force" != 1 ] && [ "$(git -C "$repo" rev-parse "forge/$run_id-integration")" != "$(cat "$results/verification.commit")" ]; then
     die "the integration branch moved since the failed verification: it says nothing about the tip; --force verifies the tip itself"
   fi
   return 0
+}
+
+# Which of the run's repositories: the one that is named, else the first one whose checks failed.
+attribute_repo_of() { # attribute_repo_of <plan> <force> [<name>]
+  local name failed=""
+  if ! repos_several "$1"; then
+    [ -z "${3:-}" ] || die "attribute: --repo is for a run in several repositories, and this one works in $(cat "$1/repo" 2>/dev/null)"
+    echo .; return 0
+  fi
+  for name in $(repos_each "$1"); do
+    if [ -n "${3:-}" ]; then [ "$3" != "$name" ] || { echo "$name"; return 0; }; continue; fi
+    [ "$(cat "$(repos_results "$1" "$name")/verification.status" 2>/dev/null)" != FAIL ] || { echo "$name"; return 0; }
+  done
+  [ -n "${3:-}" ] || [ "$2" = 1 ] || die "the checks of no repository of this run failed (verification.status is '$(cat "$1/verification.status" 2>/dev/null)'): nothing to attribute; --repo NAME --force verifies the tip of one itself"
+  die "attribute: say in which of the run's repositories with --repo NAME: $(repos_each "$1" | tr '\n' ' ' | sed 's/ $//')"
 }
 
 # The log of the failing verification the model reads: the tip's own step when it was verified
@@ -263,7 +285,7 @@ attribute_tip_log() {
     dir="$ATTR_DIR/$c-$(attribute_short "$c")"
     if [ -f "$dir/verification.log" ]; then printf '%s\n' "$dir/verification.log"; return 0; fi
   done
-  printf '%s\n' "$ATTR_PLAN/verification.log"
+  printf '%s\n' "$ATTR_RESULTS/verification.log"
 }
 attribute_short() { local commit; commit="$(attribute_commit "$1")"; printf '%s\n' "${commit:0:12}"; }
 
@@ -308,7 +330,7 @@ attribute_gate_ask() {
   local mode rc=0 top
   ATTR_GATE_MODE="" ATTR_GATE_RANK="" ATTR_GATE_TRIED="" ATTR_GATE_OUTCOME="" ATTR_GUESS=""
   declare -F forge_decide_active >/dev/null || return 0
-  declare -F forge_decide_env >/dev/null && forge_decide_env "$ATTR_REPO" "$ATTR_PLAN"
+  declare -F forge_decide_env >/dev/null && repos_decide_env "$ATTR_PLAN" "$ATTR_REPO"
   forge_decide_active attribution || return 0
   mode="$(attribute_gate_mode)"
   case "$mode" in on|shadow) ;; *) return 0 ;; esac
@@ -333,19 +355,21 @@ attribute_gate_ask() {
 # The search. Runs as a subshell of its caller (`( attribute_search ... )`): it owns its scratch
 # worktree, its traps and its globals. Exit 0 when it finished (a culprit or not), 1 when a step
 # could not run at all, 2 on a refusal.
-attribute_search() { # attribute_search <plan> <force 0|1>
+attribute_search() { # attribute_search <plan> <force 0|1> [<repository>]
   ATTR_PLAN="$1"; local force="$2" run_id rc=0 line k=0 src kind loc lo=0 hi
-  attribute_evidence "$ATTR_PLAN" "$force"
-  ATTR_REPO="$(cat "$ATTR_PLAN/repo")"; run_id="$(cat "$ATTR_PLAN/run_id")"
+  ATTR_NAME="$(attribute_repo_of "$ATTR_PLAN" "$force" "${3:-}")" || exit $?
+  ATTR_HOME="$(repos_home "$ATTR_PLAN" "$ATTR_NAME")"; ATTR_RESULTS="$(repos_results "$ATTR_PLAN" "$ATTR_NAME")"
+  attribute_evidence "$ATTR_PLAN" "$force" "$ATTR_HOME" "$ATTR_RESULTS" "$ATTR_NAME"
+  ATTR_REPO="$(cat "$ATTR_HOME/repo")"; run_id="$(cat "$ATTR_PLAN/run_id")"
   ATTR_DIR="$ATTR_PLAN/attribute"
-  ATTR_BASE="$(git -C "$ATTR_REPO" rev-parse "$(cat "$ATTR_PLAN/integration.base")^{commit}")"
+  ATTR_BASE="$(git -C "$ATTR_REPO" rev-parse "$(cat "$ATTR_HOME/integration.base")^{commit}")"
   ATTR_TIP="$(git -C "$ATTR_REPO" rev-parse "forge/$run_id-integration^{commit}")"
   ATTR_SCRATCH="" ATTR_SCRATCH_OWNED=0
   ATTR_STOP=0 ATTR_CHILD="" ATTR_STATUS="" ATTR_REASON="" ATTR_LO="" ATTR_HI="" ATTR_SOURCE=""
   ATTR_GATE_MODE="" ATTR_GATE_RANK="" ATTR_GATE_TRIED="" ATTR_GATE_OUTCOME="" ATTR_GUESS=""
   trap 'ATTR_STOP=1; [ -n "$ATTR_CHILD" ] && kill -TERM "$ATTR_CHILD" 2>/dev/null' HUP TERM INT
   trap 'attribute_scratch_remove' EXIT
-  attribute_scratch_pick "$(cat "$ATTR_PLAN/wt_root")"
+  attribute_scratch_pick "$(cat "$ATTR_HOME/wt_root")"
   rm -rf "$ATTR_DIR" "$ATTR_PLAN/attribution.json"
   mkdir -p "$ATTR_DIR" || die "could not create $ATTR_DIR" 1
   : > "$ATTR_DIR/steps.tsv"
@@ -361,10 +385,10 @@ attribute_search() { # attribute_search <plan> <force 0|1>
 
   # The run's own predicate. Lanes win: a lanes verification leaves a verification.command that
   # only describes them.
-  if verify_lanes_present "$ATTR_PLAN/verification.lanes.d"; then ATTR_SOURCE="lanes:$ATTR_PLAN/verification.lanes.d"
-  elif [ -s "$ATTR_PLAN/verification.command" ]; then ATTR_SOURCE="command:$ATTR_PLAN/verification.command"
+  if verify_lanes_present "$ATTR_RESULTS/verification.lanes.d"; then ATTR_SOURCE="lanes:$ATTR_RESULTS/verification.lanes.d"
+  elif [ -s "$ATTR_RESULTS/verification.command" ]; then ATTR_SOURCE="command:$ATTR_RESULTS/verification.command"
   elif [ "$force" = 1 ]; then
-    src="$(verify_source_for "$ATTR_PLAN" "$ATTR_REPO" "$(cat "$ATTR_PLAN/wt_root" 2>/dev/null)/_integration")"; kind="${src%%$'\t'*}"; loc="${src#*$'\t'}"
+    src="$(verify_source_for "$ATTR_HOME" "$ATTR_REPO" "$(repos_int_wt "$ATTR_HOME")")"; kind="${src%%$'\t'*}"; loc="${src#*$'\t'}"
     case "$kind" in
       lanes:*) ATTR_SOURCE="lanes:$loc" ;;
       command:*) ATTR_SOURCE="command:$loc" ;;
@@ -437,13 +461,14 @@ attribute_search() { # attribute_search <plan> <force 0|1>
   return 0
 }
 
-# forge-parallel.sh attribute <plan> [--force]
+# forge-parallel.sh attribute <plan> [--repo NAME] [--force]
 do_attribute() {
   local PLAN="${1:?attribute needs a plan dir}"; shift
-  local force=0 job="" rc=0 stopped=0
+  local force=0 job="" rc=0 stopped=0 which=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
+      --repo) [ $# -ge 2 ] || die "attribute: --repo needs the name of one of the run's repositories"; which="$2"; shift 2 ;;
       *) die "attribute: unknown option '$1'" ;;
     esac
   done
@@ -452,7 +477,8 @@ do_attribute() {
   [ "${JEV_OPTS:-0}" = 1 ] && [ -d "$PLAN" ] && forge_jev_restore "$PLAN"
   # A job this shell can stop: a TERM here reaches the search, which stops its verification.
   trap 'stopped=1; [ -n "$job" ] && kill -TERM "$job" 2>/dev/null' HUP TERM INT
-  ( attribute_search "$PLAN" "$force" ) <&0 &
+  repos_links_all "$PLAN"
+  ( attribute_search "$PLAN" "$force" "$which" ) <&0 &
   job=$!
   [ "$stopped" = 1 ] && kill -TERM "$job" 2>/dev/null
   run_wait "$job"; rc=$run_rc

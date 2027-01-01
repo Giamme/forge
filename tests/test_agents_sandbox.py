@@ -217,6 +217,19 @@ class ClosedTests(Base):
         self.assertIn(self.way_out, done.stderr)
 
 
+    def test_a_run_in_several_repositories_is_refused_for_the_one_that_is_closed(self):
+        plan, web = self.root / 'several', self.root / 'web'
+        (plan / 'repos/web').mkdir(parents=True)
+        self.git('init', '-q', str(web))
+        (plan / 'repo').write_text(f'{self.repo}\n')
+        (plan / 'repos/web/repo').write_text(f'{web}\n')
+        before = self.closed(web / '.git')
+        script = f'. "{SCRIPTS}/forge-lib-env.sh"; forge_need_writing_for "$1"; echo went on'
+        done = subprocess.run([*before, 'bash', '-c', script, 'sh', str(plan)], env=self.env, text=True, capture_output=True)
+        self.assertEqual((done.returncode, done.stdout), (3, ''))
+        self.assertTrue(done.stderr.startswith(f"forge: cannot write in {web / '.git'}: "), done.stderr)
+
+
 class KeptFromReadingTests(Base):
     @unittest.skipUnless(getattr(os, 'geteuid', int)(), 'root reads everything')
     def test_what_may_not_be_read_is_not_told_as_nothing(self):

@@ -8,7 +8,8 @@ leaves a plan: new task worktrees and branches (forge/<new id>/<task>) and a new
 runs begin from the same code. It dispatches nothing: it prints what a second run would cost (the
 forecast when the dataset has history for it) and the command that starts it. `--run --yes`
 starts it. Nothing is ever merged: a rerun only writes its own forge/<new id>... branches and never
-touches the branch you work on, the original run or its branches.
+touches the branch you work on, the original run or its branches. The copy of a run in several
+repositories works in the same ones, in each from the commit that the original started from there.
 
 `forge runs compare <run-dir-A> <run-dir-B>` sets two runs of one repo side by side, per task:
 status, attempts, tokens, time and diff size. It reads the plan directories (and the dataset for
@@ -38,6 +39,7 @@ sys.path.insert(0, str(SKILL / 'ui'))
 import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_worktrees  # noqa: E402
 
 # Plan options that travel with a rerun, so it is judged the way the original was. Not the ones
@@ -50,7 +52,9 @@ OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_se
 # The feature files are rewritten from the source's effective settings (copy_plan), not only copied.
 FEATURE_FILES = ('retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model')
 PLAN_FILES = ('repo.identity', 'goal.txt', 'request.md')
-TASK_FILES = ('prompt.md', 'approach.md', 'agent', 'skills')
+TASK_FILES = ('prompt.md', 'approach.md', 'agent', 'skills', forge_repos.TASK_FILE)
+# What the plan has of its own for each repository beside the first (forge_repos.py): what a person chose there.
+HOME_FILES = ('repo.identity', 'setup_cmd', 'verify_cmd', 'no_memory')
 NAME = re.compile(r'[^A-Za-z0-9._-]+')
 
 
@@ -94,22 +98,24 @@ def source(run_dir: str) -> dict:
     rows = table(plan / 'tasks.tsv')
     if not rows:
         raise Refusal('%s has an empty tasks.tsv' % plan)
-    repo = text(plan / 'repo')
-    if not repo or not Path(repo).is_dir():
-        raise Refusal("the plan's repository '%s' does not exist" % repo)
-    base = text(plan / 'integration.base')
-    if not base:
-        raise Refusal('%s has no integration.base: that plan never started a run, so there is no starting commit '
-                      'to rerun from (use it as it is: forge-parallel.sh run)' % plan)
-    if git(repo, 'rev-parse', '--verify', '--quiet', base + '^{commit}')[0] != 0:
-        raise Refusal('the commit %s that the run started from is not in %s any more' % (base[:7], repo))
+    repos = []
+    for one in forge_repos.all_of(plan):
+        repo, base = one.path, text(one.home / 'integration.base')
+        if not repo or not Path(repo).is_dir():
+            raise Refusal("the plan's repository '%s' does not exist" % repo)
+        if not base:
+            raise Refusal('%s has no integration.base: that plan never started a run, so there is no starting commit '
+                          'to rerun from (use it as it is: forge-parallel.sh run)' % one.home)
+        if git(repo, 'rev-parse', '--verify', '--quiet', base + '^{commit}')[0] != 0:
+            raise Refusal('the commit %s that the run started from is not in %s any more' % (base[:7], repo))
+        repos.append(dict(name=one.name, path=repo, base=base))
     if forge_legacy.was_fractal(plan):
         raise Refusal(forge_legacy.refusal('this plan') + ' It cannot be rerun.')
     running = [r['id'] for r in rows if text(plan / 'tasks' / r['id'] / 'status') == 'RUNNING']
     if running:
         raise Refusal('task %s is RUNNING (or a run was killed); let it finish, or settle it with '
                       '"forge-parallel.sh run %s", before rerunning' % (', '.join(running), plan))
-    return dict(plan=plan, rows=rows, repo=repo, base=base, run_id=text(plan / 'run_id') or plan.name)
+    return dict(plan=plan, rows=rows, repos=repos, base=repos[0]['base'], run_id=text(plan / 'run_id') or plan.name)
 
 
 # --- the dataset, read-only -------------------------------------------------------------
@@ -163,20 +169,26 @@ def slug(spec: str) -> str:
 def target(src: dict, to, spec: str) -> dict:
     new = Path(to).resolve() if to else src['plan'].with_name('%s-%s' % (src['plan'].name, slug(spec)))
     rid = re.sub(r'^forge-', '', new.name)
-    repo = src['repo']
     if new.exists():
         raise Refusal('%s already exists; pick another directory with --to' % new)
+    repo = src['repos'][0]['path']
     if git(repo, 'check-ref-format', '--branch', 'forge/%s-integration' % rid)[0] != 0 \
             or git(repo, 'check-ref-format', '--branch', 'forge/%s/x' % rid)[0] != 0:
         raise Refusal("'%s' cannot be part of a branch name; pick another directory with --to" % rid, 2)
-    clash = git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/forge/%s' % rid,
-                'refs/heads/forge/%s-integration' % rid, 'refs/heads/forge/%s/' % rid)[1]
-    if clash:
-        raise Refusal('branches already exist for run id %s (%s); pick another directory with --to' % (rid, clash.splitlines()[0]))
+    for one in src['repos']:
+        clash = git(one['path'], 'for-each-ref', '--format=%(refname:short)', 'refs/heads/forge/%s' % rid,
+                    'refs/heads/forge/%s-integration' % rid, 'refs/heads/forge/%s/' % rid)[1]
+        if clash:
+            raise Refusal('branches already exist for run id %s (%s); pick another directory with --to' % (rid, clash.splitlines()[0]))
     wt_root = Path(forge_worktrees.wt_root_to_use(repo, rid))
     if wt_root.exists() and any(wt_root.iterdir()):
         raise Refusal("worktree root '%s' already exists; pick another directory with --to" % wt_root)
     return dict(plan=new, run_id=rid, branch='forge/%s-integration' % rid, wt_root=wt_root)
+
+
+def commits(repos: list, letters=lambda _commit: 7) -> str:
+    """The commit that a run started from; of a run in several repositories each one's, with its name."""
+    return ', '.join(('%s ' % one['name'] if one['name'] else '') + one['base'][:letters(one['base'])] for one in repos)
 
 
 def write_table(path: Path, rows: list) -> None:
@@ -190,14 +202,19 @@ def copy_plan(src: dict, new: dict, rows: list) -> None:
     plan, out = src['plan'], new['plan']
     out.mkdir(parents=True)
     write_table(out / 'tasks.tsv', rows)
-    (out / 'repo').write_text(src['repo'] + '\n')
-    (out / 'run_id').write_text(new['run_id'] + '\n')      # `target` found it free; its branch is there before `plan` could ask again
-    (out / 'integration.base').write_text(src['base'] + '\n')
-    for name in PLAN_FILES + OPTION_FILES:
-        if (plan / name).is_file():
-            shutil.copy2(plan / name, out / name)
-    if (plan / 'verify.d').is_dir():
-        shutil.copytree(plan / 'verify.d', out / 'verify.d')
+    if len(src['repos']) > 1:
+        (out / forge_repos.FILE).write_text(''.join('%s\t%s\n' % (one['name'], one['path']) for one in src['repos']))
+    for at, one in enumerate(src['repos']):
+        home = forge_repos.FOLDER + '/' + one['name'] if at else '.'
+        (out / home).mkdir(parents=True, exist_ok=True)
+        (out / home / 'repo').write_text(one['path'] + '\n')
+        (out / home / 'run_id').write_text(new['run_id'] + '\n')     # `target` found it free; its branch is there before `plan` could ask again
+        (out / home / 'integration.base').write_text(one['base'] + '\n')
+        for name in HOME_FILES if at else PLAN_FILES + OPTION_FILES:
+            if (plan / home / name).is_file():
+                shutil.copy2(plan / home / name, out / home / name)
+        if (plan / home / 'verify.d').is_dir():
+            shutil.copytree(plan / home / 'verify.d', out / home / 'verify.d')
     # Retro, brief and summaries as the source resolved them, `off` included: the new plan has
     # no waves.tsv yet, so a missing file would let its `plan` take the user setting instead.
     from forge_side import plan_files
@@ -210,7 +227,7 @@ def copy_plan(src: dict, new: dict, rows: list) -> None:
             if (plan / 'tasks' / row['id'] / name).is_file():
                 (out / 'tasks' / row['id']).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(plan / 'tasks' / row['id'] / name, out / 'tasks' / row['id'] / name)
-    (out / 'rerun-of.txt').write_text('rerun of %s\nrun_id %s\nstarted from %s\n' % (plan, src['run_id'], src['base']))
+    (out / 'rerun-of.txt').write_text('rerun of %s\nrun_id %s\nstarted from %s\n' % (plan, src['run_id'], commits(src['repos'], len)))
 
 
 def forecast_lines(new: Path) -> list:
@@ -276,7 +293,7 @@ def rerun_plan(args) -> int:
         raise Refusal('every task already ran on %s with that reviewer: a rerun would compare a run with itself' % args.dwarf)
     new = target(src, args.to, args.dwarf)
     runs = history()
-    print('rerun of %s (run %s, started from %s)' % (src['plan'], src['run_id'], src['base'][:7]))
+    print('rerun of %s (run %s, started from %s)' % (src['plan'], src['run_id'], commits(src['repos'])))
     print('  new plan:  %s' % new['plan'])
     print('  branches:  %s and forge/%s/<task>; worktrees in %s' % (new['branch'], new['run_id'], new['wt_root']))
     print('  implementer %s for %d task%s; %s' % (args.dwarf, len(rows), '' if len(rows) == 1 else 's',
@@ -286,13 +303,16 @@ def rerun_plan(args) -> int:
             print(line)
         print('(dry run: nothing created, nothing dispatched)')
         return 0
-    created = []
+    if len(src['repos']) > 1:
+        print('  repositories: %s' % ', '.join('%s (%s)' % (one['name'], one['path']) for one in src['repos']))
+    created, branches = [], []
     try:
         copy_plan(src, new, rows)
         created.append('plan')
-        if git(src['repo'], 'branch', new['branch'], src['base'])[0] != 0:
-            raise Refusal('could not create %s' % new['branch'])
-        created.append('branch')
+        for one in src['repos']:
+            if git(one['path'], 'branch', new['branch'], one['base'])[0] != 0:
+                raise Refusal('could not create %s%s' % (new['branch'], ' in ' + one['path'] if one['name'] else ''))
+            branches.append(one['path'])
         # The source's frozen profile was copied and plan keeps it. A source that froze none must not
         # take the user's default now: it would replace the options just copied.
         profile = [] if (new['plan'] / 'profile.json').is_file() else ['--no-profile']
@@ -304,8 +324,8 @@ def rerun_plan(args) -> int:
         if changed:
             raise Refusal('plan chose another implementer for %s; a head-to-head needs %s on every task' % (', '.join(changed), args.dwarf))
     except BaseException:
-        if 'branch' in created:
-            git(src['repo'], 'branch', '-D', new['branch'])
+        for repo in branches:
+            git(repo, 'branch', '-D', new['branch'])
         if 'plan' in created:
             shutil.rmtree(new['plan'], ignore_errors=True)
         raise
@@ -341,11 +361,11 @@ def attempts_of(plan: Path, task: str) -> tuple:
 
 def diff_size(side: dict, task: str):
     """(added, deleted) lines on the task's branch since the commit it started from, or None."""
-    base = text(side['plan'] / 'tasks' / task / 'base_ref')
+    base, repo = text(side['plan'] / 'tasks' / task / 'base_ref'), forge_repos.of_task(side['plan'], task).path
     branch = 'forge/%s/%s' % (side['run_id'], task)
-    if not base or git(side['repo'], 'rev-parse', '--verify', '--quiet', branch)[0] != 0:
+    if not base or git(repo, 'rev-parse', '--verify', '--quiet', branch)[0] != 0:
         return None
-    code, out = git(side['repo'], 'diff', '--numstat', base, branch)
+    code, out = git(repo, 'diff', '--numstat', base, branch)
     if code != 0:
         return None
     added = deleted = 0
@@ -365,6 +385,8 @@ def load_side(run_dir: str, runs) -> dict:
     statuses = {t['id']: t['status'] for t in reader.summarize(plan).get('task_statuses') or []}
     side = dict(plan=plan, run_id=text(plan / 'run_id') or plan.name, repo=text(plan / 'repo'), uid=text(plan / 'dataset.uid') or None,
                 base=text(plan / 'integration.base') or None, tasks={})
+    if forge_repos.several(plan):
+        side['repos'] = [dict(name=one.name, path=one.path, base=text(one.home / 'integration.base')) for one in forge_repos.all_of(plan)]
     for row in rows:
         tid = row['id']
         n, first = attempts_of(plan, tid)
@@ -374,6 +396,15 @@ def load_side(run_dir: str, runs) -> dict:
                                   attempts=n, first=first, tokens=tokens, seconds=seconds,
                                   diff=diff_size(side, tid))
     return side
+
+
+def repos_of(side: dict) -> list:
+    return side.get('repos') or [dict(name='', path=side['repo'], base=side['base'])]
+
+
+def bases(side: dict) -> dict:
+    """The folder of each repository of a run, and the commit that it started from there."""
+    return {os.path.normcase(os.path.realpath(one['path'])): one['base'] for one in repos_of(side) if one['path']}
 
 
 def summary(a: dict, b: dict) -> dict:
@@ -406,8 +437,9 @@ def report(a: dict, b: dict, s: dict) -> list:
         specs = sorted({t['dwarf'] for t in side['tasks'].values()})
         out.append('  %s  %s  (%s; %d task%s)  %s' % (label, side['run_id'], ', '.join(specs) or '?', len(side['tasks']),
                                                      '' if len(side['tasks']) == 1 else 's', side['plan']))
-    if a['base'] and b['base'] and a['base'] != b['base']:
-        out.append('  note: the runs started from different commits (%s and %s), so the tasks did not see the same code' % (a['base'][:7], b['base'][:7]))
+    if a['base'] and b['base'] and bases(a) != bases(b):
+        out.append('  note: the runs started from different commits (%s and %s), so the tasks did not see the same code' % (
+            commits(repos_of(a)), commits(repos_of(b))))
     rows = [('task', 'tier', 'status A → B', 'attempts', 'tokens', 'time', 'diff lines')]
     for t in [t for t in a['tasks'] if t in b['tasks']]:
         x, y = a['tasks'][t], b['tasks'][t]
@@ -467,8 +499,9 @@ def compare(argv) -> int:
         a, b = load_side(args.run_a, runs), load_side(args.run_b, runs)
         if a['plan'] == b['plan']:
             raise Refusal('both arguments are the same run', 2)
-        if a['repo'] and b['repo'] and os.path.realpath(a['repo']) != os.path.realpath(b['repo']):
-            raise Refusal('the runs belong to different repositories (%s and %s)' % (a['repo'], b['repo']))
+        if a['repo'] and b['repo'] and bases(a).keys() != bases(b).keys():
+            raise Refusal('the runs belong to different repositories (%s and %s)' % tuple(
+                ', '.join(one['path'] for one in repos_of(side)) for side in (a, b)))
         s = summary(a, b)
         if not s['tasks']:
             raise Refusal('the runs have no task in common')

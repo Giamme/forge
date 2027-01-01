@@ -568,6 +568,26 @@ class RetroIssuesTests(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.writes(), [])
 
+    def test_every_repository_of_a_run_is_kept_out_of_an_issue_and_one_never_send_is_enough(self):
+        second = self.root / 'nightjar-backend'
+        (second / '.git').mkdir(parents=True)
+        (second / '.git' / 'config').write_text('[remote "origin"]\n\turl = git@github.com:NightjarInc/nightjar-core.git\n', encoding='utf-8')
+        (self.plan / 'repos.tsv').write_text('%s\t%s\nnightjar-backend\t%s\n' % (REPO_NAME, self.root / REPO_NAME, second), encoding='utf-8')
+        home = self.plan / 'repos' / 'nightjar-backend'
+        home.mkdir(parents=True)
+        (home / 'integration.base').write_text('customer-hotfix\n', encoding='utf-8')
+        notes = self.plan / 'retro' / 'notes.jsonl'
+        notes.write_text(notes.read_text(encoding='utf-8').replace(
+            'beta clean pattern', 'beta: nightjar-backend of NightjarInc (nightjar-core) on customer-hotfix'), encoding='utf-8')
+        said = self.invoke().stdout
+        self.assertIn('beta: <repo> of <repo> (<repo>) on <branch>', said)
+        self.assertNotIn('ightjar', said)
+        (second / '.forge').mkdir()
+        (second / '.forge' / 'decide.json').write_text('{"privacy": "never-send"}\n', encoding='utf-8')
+        self.write_state()
+        self.assertIn('never-send', self.invoke('--apply', '--approve', 'ab' * 32, code=3).stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_gh_missing_or_unauthenticated_prints_the_drafts_and_posts_nothing(self):
         empty = self.root / 'empty'
         empty.mkdir()

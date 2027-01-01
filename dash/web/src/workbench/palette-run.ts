@@ -8,7 +8,7 @@ import { useAsk, type Ask } from '@/lib/ask'
 import { useChain } from '@/lib/chain'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import { useRun } from '@/lib/live'
-import { heldBy, nextOf, type Act } from '@/lib/next'
+import { heldBy, nextOf, triedWith, type Act } from '@/lib/next'
 import { findTask } from '@/lib/parts'
 import { runTitle } from '@/lib/runview'
 import { retryAsk } from '@/lib/say'
@@ -56,7 +56,7 @@ const HOLDS: Record<Hold, Look> = {
 const asCommand = (ask: Ask) => ask.title.replace(/\?$/, '')
 
 function nameOf(act: Act, run: RunDetail, landing: RunLanding | null | undefined): string {
-  if (act.do === 'by-hand') return `Merge this run with ${landing?.branch ?? 'your branch'} by hand`
+  if (act.do === 'by-hand') return `Merge this run with ${triedWith(run, landing)} by hand`
   if (act.do === 'commit') return 'Commit what this run changed'
   if (act.do === 'look') return 'See how this run looks'
   const ask = askOfAct(act, run, landing)

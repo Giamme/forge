@@ -1,6 +1,6 @@
 // The run filters of Every run (board 13): by state, repository, kind, model, age and final review.
 // A run that does not match fades and stays where it is, as in forge-ui. Filters are kept per layout.
-import { repoName, repoOf, type RunSummary } from './forge'
+import { repoName, rootsOf, type InRepos, type RunSummary } from './forge'
 import { endedOn } from './results'
 import { judgedBy, RUN_STATES, runState, type Judged, type RunState } from './status'
 import { weekDay } from './time'
@@ -90,10 +90,16 @@ function startOfDay(now: number): number {
 
 const JUDGED: Record<'pass' | 'fail', Judged> = { pass: 'passed', fail: 'changes' }
 
+// namesOf are the repositories of a run as the filter names them.
+export function namesOf(run: InRepos): string[] {
+  const roots = rootsOf(run)
+  return roots.length ? [...new Set(roots.map(repoName))] : [repoName(null)]
+}
+
 // matches says whether run passes filter at time now (ms).
 export function matches(run: RunSummary, filter: RunFilter, now: number): boolean {
   if (filter.hiddenStates.includes(runState(run))) return false
-  if (filter.hiddenRepos.includes(repoName(repoOf(run)))) return false
+  if (namesOf(run).every((name) => filter.hiddenRepos.includes(name))) return false
   if (filter.kind !== 'any' && run.kind !== filter.kind) return false
   if (filter.model !== null && !run.models.some((spec) => usesModel(spec, filter.model as string))) return false
   if (filter.age !== 'all') {

@@ -1,9 +1,10 @@
-// The Tasks panel: the selected run's tasks, one line each. A row has the task's lamp, id and title (or what it did in a
-// sentence, when the run has summaries), its state in words (what its agent does now, what it waits for, how it ended),
-// its model, its tries, its findings and the time agents worked on it. A column with nothing to say is not there; the
-// reviewer and the wave are shown from Columns. Tasks their planner put in groups stand under its words for them. The
-// bank above keeps the tasks of one state. A task that was split has its parts under it, through every level, open until
-// all of them are in. Picking a row shows it beside the table; Session opens what its dwarf says.
+// The Tasks panel: the selected run's tasks, one line each. A row has the task's lamp, id and title (or what it did in
+// a sentence, when the run has summaries), its state in words (what its agent does now, what it waits for, how it
+// ended), its repository in a run of several, its model, its tries, its findings and the time agents worked on it. A
+// column with nothing to say is not there; the reviewer and the wave are shown from Columns. Tasks their planner put in
+// groups stand under its words for them. The bank above keeps the tasks of one state. A task that was split has its
+// parts under it, through every level, open until all of them are in. Picking a row shows it beside the table; Session
+// opens what its dwarf says.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
@@ -18,12 +19,13 @@ import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { taskDiff } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
+import type { DecompositionNode, PlanGroup, RunDetail, RunRepo, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
 import { groupReview, inGroups } from '@/lib/plan-groups'
 import { everyTask, findTask, ownName, partsLeft, partsOf, triesOn } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
+import { projectIn, projectOf, rootOf } from '@/lib/run-repos'
 import { bySeverity, foundIn } from '@/lib/results'
 import { useMost, useSeen } from '@/lib/settled'
 import { look, taskLook } from '@/lib/status'
@@ -46,14 +48,16 @@ export interface TaskRow {
   all?: readonly Task[] // the tasks beside it: what this one waits for is among them
   node?: DecompositionNode
   group: string // of the plan's groups, '' for none; a part is in its task's
+  repo?: RunRepo // where it works, in a run of several repositories
   subRows?: TaskRow[]
 }
 
-function taskRows(tasks: readonly Task[], all: readonly Task[]): TaskRow[] {
+function taskRows(tasks: readonly Task[], all: readonly Task[], repos?: readonly RunRepo[]): TaskRow[] {
   return tasks.map((task) => {
     const group = task.group ?? ''
     const parts = partsOf(task)
-    return { id: task.id, task, all, group, subRows: parts.length ? taskRows(parts, parts).map((row) => ({ ...row, group })) : nodeRows(task, task.id, group) }
+    const row = { id: task.id, task, all, group, repo: repos?.find(({ name }) => name === task.repo) }
+    return { ...row, subRows: parts.length ? taskRows(parts, parts, repos).map((part) => ({ ...part, group })) : nodeRows(task, task.id, group) }
   })
 }
 
@@ -68,7 +72,7 @@ function modelSpec(spec: string | null | undefined) {
   return <ModelPlate model={alias} effort={effort} title={spec.replace(':', ' ')} />
 }
 
-// Where is the run the rows are of: its key, and its project's root folder.
+// Where is the run the rows are of: its key, and its project's root folder, unless a row has a repository of its own.
 interface Where {
   run: string
   project: string
@@ -77,9 +81,9 @@ interface Where {
 const NAME = 150 // px of the cell for the lamp and enough of the task's name
 
 function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean; where: Where }) {
-  const { task, node } = row
+  const { task, node, repo } = row
   const cell = useRef<HTMLSpanElement>(null)
-  const placed = useRowSlot('task.row', task ? aboutTask(where.project, where.run, task) : null, cell)
+  const placed = useRowSlot('task.row', task ? aboutTask(repo ? rootOf(repo) : where.project, where.run, task) : null, cell)
   const state = task ? taskLook(task) : look(node?.status)
   const id = ownName(row.id)
   const line = saysMore(id, task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title)
@@ -155,8 +159,10 @@ function capText({ attempt_cap: cap, attempts_total: spent }: Task, tries: numbe
 const stateWord = (row: TaskRow) => (row.task ? taskLook(row.task).word : look(row.node?.status).word)
 const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
 
-// What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either.
+// What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either,
+// and only one that works in several repositories has one for where each task does.
 interface Says {
+  repos: boolean
   tries: boolean
   findings: number // px that they take in the row with the most of them, 0 without any
 }
@@ -205,6 +211,14 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       sortFn: (a, b) => stateRank(a.original) - stateRank(b.original),
       sortDescFirst: false,
       meta: { title: 'State, and what it does now', filter: 'select' },
+    },
+    says.repos && {
+      id: 'repo',
+      header: 'Repository',
+      accessorFn: (row) => row.repo?.name ?? '',
+      cell: ({ getValue }) => <span className="block truncate mono-meta text-ink-2">{getValue() as string}</span>,
+      size: 116,
+      meta: { title: 'The repository it works in', filter: 'select', drop: 1 },
     },
     {
       id: 'wave',
@@ -339,13 +353,15 @@ export default function TasksPanel() {
   const [filters, setFilters] = useState(false)
   const [which, setWhich] = useState<Which>('all')
   const tasks = run?.tasks
-  const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which), tasks ?? []), [tasks, which])
+  const places = run?.repos
+  const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which), tasks ?? [], places), [tasks, which, places])
   const key = run?.key ?? ''
-  const project = (run && repoOf(run)) ?? ''
+  const project = run ? projectIn(run) : ''
   const every = useMemo(() => everyTask(tasks ?? []), [tasks])
   const tries = useMost(key, every.some((task) => triesOn(task) > 1) ? 1 : 0) > 0
   const findings = useMost(key, Math.max(0, ...every.map(roomOf)))
-  const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
+  const repos = !!places
+  const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { repos, tries, findings }), [summaries, key, project, repos, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
   const [folded, setFolded] = useKept(`tasks-folded:${key}`, NONE)
@@ -369,7 +385,7 @@ export default function TasksPanel() {
     'task.row',
     (id) => {
       const task = run && findTask(run, id)
-      return task ? { context: aboutTask(project, key, task), own: taskEntries(commands, key, id, taskDiff(run, id)) } : null
+      return task ? { context: aboutTask(projectOf(run, id), key, task), own: taskEntries(commands, key, id, taskDiff(run, id)) } : null
     },
     picked.task,
   )

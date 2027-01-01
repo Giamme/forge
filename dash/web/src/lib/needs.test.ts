@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { partsIn, runSummary } from '@/test/runs'
+import { inTwo, partsIn, runSummary } from '@/test/runs'
 import { failedPlans, inAll, isAside, itemsOf, needsOf, plansBeside, putOff, stoppedOnYou, waitsOnYou } from './needs'
 import type { RunSummary } from './forge'
 import type { Plan } from './plans'
@@ -80,6 +80,14 @@ describe('what waits for you', () => {
     const runs = [plan('p1'), plan('p2', { goal: ' Add a cart ' }), plan('p3', { goal: 'Add a card' }), plan('p4', { repo_root: '/src/other' }), plan('p5', { approval: undefined }), plan('p6', { approval: 'failed' }), plan('p7', { goal: null })]
     expect(plansBeside(runs, { key: 'p1', goal: 'Add a cart', repo: '/src/shop/' }).map((run) => run.key)).toEqual(['p2'])
     expect(plansBeside(runs, { key: 'p7', goal: null, repo: '/src/shop' })).toEqual([])
+  })
+
+  it('knows them of a goal for several repositories by all of these', () => {
+    const plan = (key: string, over: Partial<RunSummary> = {}) => runSummary({ ...inTwo(), key, goal: 'Gift cards', approval: 'waiting', ...over })
+    const two = plan('p2')
+    const runs = [two, plan('p3', { repos: [...two.repos!].reverse() }), plan('p4', { repos: undefined }), plan('p5', { repos: two.repos!.map((repo) => (repo.name === 'api' ? { ...repo, root: '/src/blog/api' } : repo)) })]
+    expect(plansBeside(runs, { key: 'p1', goal: 'Gift cards', repo: '/src/web', repos: two.repos }).map((run) => run.key)).toEqual(['p2', 'p3'])
+    expect(plansBeside(runs, { key: 'p1', goal: 'Gift cards', repo: '/src/web' }).map((run) => run.key)).toEqual(['p4'])
   })
 
   it('has a goal that came to no plan, for three days, and once when the run list has it too', () => {

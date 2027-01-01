@@ -488,7 +488,8 @@ models, how long its agents worked and when it last changed. The rows stand unde
 their state or their day, each heading with its totals. Find runs by the words of their goal, repository
 or branch, and keep one state with a press; **Filters**, beside the selected run, has the rest
 (repository, start, kind, model, final review), and each filter that is on stands over the table, to
-take off. **Columns** picks what the table shows, a heading sorts it, and an edge between two headings
+take off. A run in several repositories stands under a heading with the names of all of them, and the filter for any of
+them keeps it. **Columns** picks what the table shows, a heading sorts it, and an edge between two headings
 can be dragged. The same runs also show as blocks by repository, each with a mark for each task, how it
 ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
@@ -644,6 +645,24 @@ typed for you, and leaves Enter to you. It takes the run's own files alone when 
 
 Such a run is not taken up again: to go on, start it again where you started it.
 
+### A run in several repositories
+
+One run can change several of your projects, such as a service and the page that calls it
+([what that means](decomposed-runs.md#a-run-in-several-repositories)). On Home, in New run and in a planning chat, the **+**
+beside the repository adds another one for the run to change, and the cross on its chip leaves it out again. A chat keeps
+the repository it began in; one that you add counts from your next message on, so a talk about one project can become one
+about two.
+
+The plan says which repository each task changes, before you approve it. The run is then among the runs of each of these
+projects, and lists name it after all of them: `shop-api + shop-web`. Its page is that of any run, and says whose a thing is
+where that matters. **Changes**, the pictures and what the review of the whole found have the repository in
+front of each file, and **Verification** has the checks of each one.
+
+**Take it into shop-api and shop-web** brings the work into both branches or into neither. When one of them stands in the
+way, with a conflict, checks that fail or changes of yours that are not committed, the page says which and what to do there, and the same key
+then takes it into both. Where you merged the run by hand in one of them, the key names only those that are left. **Plan a
+fix** and **Plan a follow-up** begin with the repositories of the run, and the same **+** adds one more.
+
 ### Needs you
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
@@ -656,7 +675,8 @@ answered in its own row.
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
 (from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
 folder; or with **Browse folders**: a folder inside a repository will do) and press **Plan it**: the app
-runs `forge run plan` there. A folder that is no repository yet [is made one](#a-folder-that-is-no-repository-yet)
+runs `forge run plan` there. The **+** beside it adds another repository, for [one run that changes
+several](#a-run-in-several-repositories). A folder that is no repository yet [is made one](#a-folder-that-is-no-repository-yet)
 first, and a repository without a commit is refused before a model is called, with a key that makes the first one. New run
 also lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the planner, how far
 to split the work, the tasks at once and the time limit, and sends only what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,

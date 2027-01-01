@@ -11,7 +11,7 @@ import (
 type Answer struct {
 	Key    string // the chat's
 	Title  string
-	Repo   string
+	Repo   string // its folder, or the names of several
 	Goal   bool   // they asked for a draft of the goal
 	Failed bool   // nothing came
 	Text   string // what the model wrote, in Markdown, or in a sentence why nothing came

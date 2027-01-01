@@ -8,12 +8,13 @@ import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/l
 import { useChatModels } from '@/lib/chats'
 import type { CommandRequest } from '@/lib/commands'
 import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
-import { repoOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
+import { rootsOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
 import { lastTry, type Fix } from '@/lib/next'
-import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
+import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, placesOf, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useRepoToStart } from '@/lib/repos'
+import { namesOf, reposIn } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { quoted } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
@@ -39,6 +40,11 @@ const PLANNING: Record<Gate, string> = {
   never: 'forge makes one task of it, and stops at the plan for you to approve: nothing runs before you do.',
 }
 
+// inAll says what becomes of a goal for several repositories.
+function inAll({ repo, also }: Pick<Draft, 'repo' | 'also'>): string {
+  return also.length ? `It is one run in ${reposIn(namesOf([repo, ...also]))}: each task changes one of them, and they are reviewed and taken in together. ` : ''
+}
+
 // usePlanIt asks to plan a goal: the command shows first, and at most a planner is called. The plan opens once
 // forge has it, and keeps the goal it was made from.
 export function usePlanIt() {
@@ -48,7 +54,7 @@ export function usePlanIt() {
   return (draft: Draft, { again = false, replaces, note = '', request = planRequest(draft), onPlanned }: PlanOptions = {}) =>
     ask({
       title: again || replaces ? 'Plan this goal again?' : 'Plan this run?',
-      text: `${PLANNING[request.kind === 'run.next' ? 'always' : gateOf(draft)]} ${
+      text: `${PLANNING[request.kind === 'run.next' ? 'always' : gateOf(draft)]} ${inAll(draft)}${
         draft.after ? `It goes on from the work of ${quoted(draft.after.title)}${draft.after.at ? ' together with your branch' : ''}. ` : ''
       }${replaces ? 'It takes the place of the one that failed.' : again ? 'The plan you have now stays until you discard it.' : 'Closing the app loses nothing.'}${note}`,
       action: 'Plan it',
@@ -71,7 +77,7 @@ export function usePlanOnce(plan: Plan, request?: string | null): ((options: Pla
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const readOnly = useAppStatus()?.read_only ?? false
-  const whole = { ...draft, goal: goalOf(prefs, plan, request), repo: plan.repo ?? '', after: afterOf(plan), chat: ofPlan(plan) }
+  const whole = { ...draft, goal: goalOf(prefs, plan, request), ...placesOf(plan), after: afterOf(plan), chat: ofPlan(plan) }
   if (readOnly || draftProblem(whole) !== null) return null
   return (options) => planIt(whole, { ...options, ...(plan.follows?.stage ? { request: stageRequest(plan.follows.key, draft) } : {}) })
 }
@@ -120,7 +126,8 @@ export function useGoOnFrom() {
       goal = reviewGoal(run, found?.findings ?? [])
       if (!way.here()) return
     }
-    takeGoal(prefs, { goal, repo: repoOf(run), after: { key: run.key, title: runTitle(run), ...at } })
+    const [repo, ...also] = rootsOf(run)
+    takeGoal(prefs, { goal, repo, also, after: { key: run.key, title: runTitle(run), ...at } })
     store.openPlan(null)
   }
 }
@@ -130,7 +137,7 @@ export function useDiscardPlan() {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const store = useCommands()
-  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'state' | 'request' | 'follows' | 'origin'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) => {
+  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'repos' | 'state' | 'request' | 'follows' | 'origin'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) => {
     // A stage is planned from the run before it, which has its goal.
     const stage = !!plan.follows?.stage
     ask({
@@ -142,7 +149,7 @@ export function useDiscardPlan() {
       request: { kind: 'run.discard', plan: plan.key },
       onDone: () => {
         const shown = store.leavePlan(plan.key)
-        if (!stage) giveBack(prefs, { goal: goalOf(prefs, plan, request), repo: plan.repo, after: afterOf(plan), chat: ofPlan(plan) }, shown)
+        if (!stage) giveBack(prefs, { goal: goalOf(prefs, plan, request), ...placesOf(plan), after: afterOf(plan), chat: ofPlan(plan) }, shown)
       },
     })
   }
@@ -156,9 +163,9 @@ export function useNextRun() {
   const store = useCommands()
   const planIt = usePlanIt()
 
-  // clear empties the composer: its goal went out, and the next one starts anew.
+  // clear empties the composer: its goal went out, and the next one starts anew, in one repository.
   const clear = () => {
-    change({ goal: '', after: null, chat: null })
+    change({ goal: '', also: [], after: null, chat: null })
     clearDesk(NEW_RUN)
   }
 
@@ -167,7 +174,7 @@ export function useNextRun() {
     const project = draft.repo.trim()
     if (!project) return say('Pick the repository to talk about first.')
     const way = fromHere(store)
-    const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project })
+    const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project, ...(draft.also.length ? { also: draft.also } : {}) })
     if (!chat) return
     clear()
     way.go(() => store.openChat(chat.key), 'Your chat has started')

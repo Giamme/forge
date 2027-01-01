@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """forge run: plan a run, look at its approval table and start it, with no agent session (#328).
 
-usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--chat CHAT_DIR [--chat-goal N]]
-                      [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
+usage: forge run plan --repo DIR [--repo DIR...] --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]]
+                      [--chat CHAT_DIR [--chat-goal N]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach]
+                      [auto flags...] [-- run flags...]
        forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
        forge run show PLAN_DIR [--log-lines N] [--planner-events N]
        forge run start PLAN_DIR [run flags...]
@@ -30,6 +31,10 @@ plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmd
          or not that is in the user's branch yet. Taking in the last plan of such a chain brings all of it.
          --at names a commit that has that work in it to start from instead: the merge of the user's branch and
          the run that failed its checks, which integrate writes down as `commit` in its integrate.result.
+         With --repo given more than once it is one run that works in several repositories: the planner, which starts in
+         the first and reads them all, gives each task the one it changes, one review reads the changes of all, and
+         integrate brings them into each repository's branch, or into none. --at is then given for each repository that
+         starts elsewhere, as --at NAME=COMMIT.
          --chat names the planning chat (forge run chat) that the goal comes from, and --chat-goal the number of the goal's
          message in it. The plan keeps it as its origin; without --chat that is the agent's session in whose shell plan
          runs, where there is one, or that of the plan it replaces.
@@ -70,20 +75,23 @@ chat     Talks the run over with a model you choose before planning it (read-onl
          drafts the goal for plan from the talk: see `forge run chat --help` (scripts/forge_chat.py).
 
 Each command prints one JSON object on stdout (plan without --detach: once auto has ended):
-  plan_dir, state, repo, goal (the request's first line), made (epoch seconds, when plan made it), follows (null, or
+  plan_dir, state, repo, repos ([], or the repositories of a run that works in several, repo being the first:
+  [{name, path}]), goal (the request's first line), made (epoch seconds, when plan made it), follows (null, or
   the plan it goes on from: {plan_dir, goal, stage, at}, stage the number of the stage it is of a larger goal and at
-  the commit --at named), origin (null where nobody noted it, or what started it: {kind: chat, chat, title?, message?, at}, a
-  planning chat; {kind: session, harness, session?, home?, dir?, terminal?, at}, an agent's session; or {kind: hand,
-  terminal?, at}, a person: scripts/forge_origin.py), and:
+  the commit --at named, [NAME=COMMIT, ...] with several repositories), origin (null where nobody noted it, or what
+  started it: {kind: chat, chat, title?, message?, at}, a planning chat; {kind: session, harness, session?, home?, dir?,
+  terminal?, at}, an agent's session; or {kind: hand, terminal?, at}, a person: scripts/forge_origin.py), and:
   state "planning"  auto is at work            plan: {pid, log, started}
         "failed"    auto ended without a plan  plan: {exit, log}, log: [its last lines], failure: why, below
         "stopped"   auto was stopped before it ended (it wrote no exit code)   failure
         "waiting"   planned; nothing has run   run_id, planner (its spec), tasks: [{id, title, difficulty,
-                    deps, files, dwarf, qa, wave}], groups: [{id, title, goal, members, review}], waves,
+                    deps, files, dwarf, qa, wave, repo}] (repo: the name in repos, null in a run of one), groups: [{id,
+                    title, goal, members, review}], waves,
                     later: [{title, goal}] (the stages of its goal that are planned after it),
                     screens: null, or how the reviews see the project's pages: what `forge screens --json` says, with
                     tasks (those that are looked at, or ought to be where nobody can) and unasked (UI tasks that the
-                    project's own .forge/screenshots passes over, without a ## Screens section),
+                    project's own .forge/screenshots passes over, without a ## Screens section). With several
+                    repositories it is null, and each one in repos has its own,
                     start: {argv, line} (this command's start),
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
@@ -93,13 +101,14 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
                     `split` (into so many parts), `whole` (the planner keeps it in one piece, and text is why),
                     `failed` (it gave no subtasks: failure, as below), `refused` (the task went on in the meantime,
                     or the run said no) or `stopped`; waits is the forge command that the subtasks wait for
-  failure is {text, code, cause?, harness?, model?, reset_at?, hint?, words?, said?, log?}: text says in a sentence why
+  failure is {text, code, cause?, harness?, model?, reset_at?, hint?, words?, said?, log?, repo?}: text says in a sentence why
   there is no plan; code is auto's exit code (null: it wrote none); cause is a cause of forge_infra.py, or `timeout`,
   `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `not_yours`
   (another user's repository: words is the command that allows it), `no_commit` (the repository has none), `no_plan`
   (the planner answered without one), `refused` (its plan has a mistake), `sent_back` (the plan gates sent it back
   twice) or `unassigned` (no model is set for some of its tasks); words is the line that says why, said what the planner
-  answered instead of a plan or what the gates want, log the last lines a person can read.
+  answered instead of a plan or what the gates want, log the last lines a person can read, repo the folder that is not_git,
+  not_yours or has no_commit.
   show also gives request (the whole goal) and log (the last --log-lines lines of plan.log, 40 by default) while
   planning, failed or stopped, and planner_events (the planner's transcript, its last --planner-events events, 30 by
   default, read the way forge-ui reads one) in every state but started. A refusal (exit 3) adds error.
@@ -138,6 +147,7 @@ import forge_infra  # noqa: E402
 import forge_origin  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -153,6 +163,7 @@ LOG_LINES, PLANNER_EVENTS = 40, 30
 WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
 # plan's own, with --detach; the others are auto's
 VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--chat', '--chat-goal', '--plan-dir', '--replace')
+SEVERAL_FLAGS = ('--repo', '--at')      # of those, the ones a run in several repositories is given more than once
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
 LOOKS_S = 0.2                     # how often a planning in front looks whether it is asked to stop
@@ -259,7 +270,7 @@ def tasks_of(plan: Path) -> list[dict]:
         out.append(dict(id=ident, title=title or ident, difficulty=difficulty or None,
                         deps=[] if deps in ('', '-') else [d for d in deps.split(',') if d],
                         files=[] if files in ('', '-') else [f for f in files.split(',') if f],
-                        dwarf=dwarf or None, qa=qa or None, wave=waves.get(ident)))
+                        dwarf=dwarf or None, qa=qa or None, wave=waves.get(ident), repo=forge_repos.task_name(plan, ident) or None))
     return out
 
 
@@ -273,14 +284,14 @@ def groups_of(plan: Path) -> list[dict]:
         return []       # start refuses a table forge cannot read, and says what is wrong with it
 
 
-def screens_of(plan: Path):
-    """How the reviews of this plan see the pages of its project (forge-screenshots.py), or None where no task shows on
-    one."""
+def screens_of(plan: Path, repo, name=''):
+    """How the reviews of this plan see the pages of a project (forge-screenshots.py), or None where no task shows on
+    one. `name` is the repository's, in a run of several."""
     try:
         spec = importlib.util.spec_from_file_location('forge_run_screens', _SCRIPTS / 'forge-screenshots.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        found = module.plan_screens(plan, Path(repo_line(plan)))
+        found = module.plan_screens(plan, Path(repo), name)
     except Exception:   # noqa: BLE001  -- a word beside the plan: what cannot be told is left out
         return None
     return found if found['tasks'] or found['unasked'] else None
@@ -358,7 +369,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
     has_tasks = (plan / 'tasks.tsv').is_file()
     if not state and not has_tasks:
         raise Usage(f'{plan} is not a plan dir: it has no tasks.tsv, and forge run plan did not make it')
-    out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or repo_line(plan),
+    out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or repo_line(plan), repos=forge_repos.shown(plan) or state.get('repos') or [],
                goal=first_line(plan / 'goal.txt') or first_line(plan / 'request.md'), made=state.get('made'),
                follows=follows(plan, state), origin=forge_origin.read(plan))
     planning = state.get('plan') or {}
@@ -380,7 +391,9 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['start'] = dict(argv=start, line=quoted(start))
         command = [str(PARALLEL), 'run', str(plan), *run_flags(plan, state.get('run_args', []))]
         out['run_command'] = dict(argv=command, line=quoted(command))
-        out['screens'] = screens_of(plan)
+        out['screens'] = None if out['repos'] else screens_of(plan, repo_line(plan))
+        for repo in out['repos']:
+            repo['screens'] = screens_of(plan, repo['path'], repo['name'])
         out['planner_events'] = planner_transcript(plan, planner_events)
         return out
     if not planning:
@@ -475,6 +488,11 @@ def follow(argv, plan: Path, log: Path, done: Path) -> int:
 def split_plan_args(argv):
     """forge run plan's own flags, auto's flags and the run flags (after `--`)."""
     own, auto, run = {}, [], []
+
+    def keep(flag, value):
+        name = flag[2:].replace('-', '_')
+        own[name] = [*own.get(name, []), value] if flag in SEVERAL_FLAGS else value
+
     i = 0
     while i < len(argv):
         arg = argv[i]
@@ -488,12 +506,12 @@ def split_plan_args(argv):
         if arg in VALUE_FLAGS:
             if i + 1 >= len(argv):
                 raise Usage(f'{arg} needs a value')
-            own[arg[2:].replace('-', '_')] = argv[i + 1]
+            keep(arg, argv[i + 1])
             i += 2
             continue
         for flag in VALUE_FLAGS:
             if arg.startswith(flag + '='):
-                own[flag[2:].replace('-', '_')] = arg.split('=', 1)[1]
+                keep(flag, arg.split('=', 1)[1])
                 break
         else:
             auto.append(arg)
@@ -510,10 +528,11 @@ def plain_name(name: str) -> str:
     return plain.strip('-._')[:NAME_MAX].rstrip('-._') or 'repo'
 
 
-def new_plan_dir(repo: Path) -> Path:
+def new_plan_dir(names: list) -> Path:
+    """A new folder, named after the repositories: api-web-20261231-190000."""
     stamp = time.strftime('%Y%m%d-%H%M%S')
     base = data_home() / 'plans'
-    name = plain_name(repo.name)
+    name = plain_name('-'.join(names if len(names) < 4 else [*names[:2], 'and', str(len(names) - 2), 'more']))
     for n in range(1, 100):
         path = base / (f'{name}-{stamp}' if n == 1 else f'{name}-{stamp}-{n}')
         try:
@@ -530,10 +549,7 @@ def cmd_plan(argv) -> int:
         raise Usage('plan needs --repo DIR')
     if not own.get('goal_file'):
         raise Usage('plan needs --goal-file FILE (or - for stdin)')
-    repo = Path(own['repo']).expanduser()
-    if not repo.is_dir():
-        raise Usage(f'--repo {own["repo"]} is not a directory')
-    repo = repo.resolve()
+    repos, notes = repos_for(own['repo'])
     if own['goal_file'] == '-':
         goal = sys.stdin.read()
     else:
@@ -548,12 +564,14 @@ def cmd_plan(argv) -> int:
         raise Usage('--at goes with --after: it is a commit that has the work of that plan in it')
     chat = chat_of(own)
     old = to_replace(own)
-    plan = empty_plan_dir(own, repo)
+    plan = empty_plan_dir(own, repos)
     (plan / 'request.md').write_text(goal, encoding='utf-8')
+    for note in notes:
+        print(f'forge run plan: {note}', file=sys.stderr)
     forge_origin.note(plan, old and old['plan_dir'], chat)
-    return begin(plan, repo, ['auto', str(plan), '--repo', str(repo), '--goal-file', str(plan / 'request.md'),
-                              *(['--after', str(after)] if after else []), *(['--at', own['at']] if own.get('at') else []),
-                              *auto_args], run_args, own, old, after)
+    return begin(plan, repos, ['auto', str(plan), *repo_flags(repos), '--goal-file', str(plan / 'request.md'),
+                               *(['--after', str(after)] if after else []), *(word for at in own.get('at') or [] for word in ('--at', at)),
+                               *auto_args], run_args, own, old, after)
 
 
 def chat_of(own: dict) -> dict | None:
@@ -571,12 +589,37 @@ def chat_of(own: dict) -> dict | None:
         raise Usage(f'--chat {own["chat"]} is not a chat: forge run chat makes one') from None
 
 
-def repo_of(plan) -> Path:
-    """The repository of a plan or a run, refused where its folder was moved or deleted since."""
-    repo = Path(repo_line(plan) or plan)
-    if not repo.is_dir():
-        raise Refused(f'its repository {repo} is not there any more: nothing was started')
-    return repo
+def repos_for(folders) -> tuple[list, list]:
+    """[(name, path)] of the repositories that --repo names, and what to tell about it."""
+    found = [Path(folder).expanduser() for folder in folders]
+    for folder, path in zip(folders, found):
+        if not path.is_dir():
+            raise Usage(f'--repo {folder} is not a directory')
+    if len(found) == 1:
+        repo = found[0].resolve()
+        return [(repo.name, repo)], []
+    try:
+        chosen, notes = forge_repos.choose([path.resolve() for path in found])
+    except forge_repos.NotOne:      # the planning says what is wrong with it, as it does of a run in one, and what to do about it
+        return [(path.resolve().name, path.resolve()) for path in found], []
+    except forge_repos.Refused as error:
+        raise Usage(str(error)) from None
+    return [(name, Path(path)) for name, path in chosen], notes
+
+
+def repo_flags(repos) -> list:
+    return [word for _name, path in repos for word in ('--repo', str(path))]
+
+
+def repos_of(plan) -> list:
+    """[(name, path)] of the repositories of a plan or a run, refused where the folder of one was moved or deleted since."""
+    several = forge_repos.shown(plan)
+    one = Path(repo_line(plan) or plan)
+    repos = [(repo['name'], Path(repo['path'])) for repo in several] or [(one.resolve().name, one)]
+    for _name, path in repos:
+        if not path.is_dir():
+            raise Refused(f'its repository {path} is not there any more: nothing was started')
+    return repos
 
 
 def cmd_next(argv) -> int:
@@ -587,9 +630,9 @@ def cmd_next(argv) -> int:
     for name in ('repo', 'goal_file', 'after', 'at', 'chat', 'chat_goal'):
         if own.get(name):
             raise Usage(f'next takes no --{name.replace("_", "-")}: PLAN_DIR says it')
-    repo = repo_of(before)
+    repos = [(name, path.resolve()) for name, path in repos_of(before)]
     old = to_replace(own)
-    plan = empty_plan_dir(own, repo.resolve())
+    plan = empty_plan_dir(own, repos)
     import forge_decompose
     try:
         forge_decompose.next_stage(before, plan)
@@ -598,7 +641,7 @@ def cmd_next(argv) -> int:
         raise Refused(str(error)) from None
     forge_origin.note(plan, before)
     kept = list((read_state(before) or {}).get('run_args') or [])   # of a flag given twice, the later wins
-    return begin(plan, repo.resolve(), ['next', str(before), str(plan), *auto_args], [*kept, *run_args], own, old, before)
+    return begin(plan, repos, ['next', str(before), str(plan), *auto_args], [*kept, *run_args], own, old, before)
 
 
 def to_replace(own: dict) -> dict | None:
@@ -609,7 +652,7 @@ def to_replace(own: dict) -> dict | None:
     return old
 
 
-def empty_plan_dir(own: dict, repo: Path) -> Path:
+def empty_plan_dir(own: dict, repos: list) -> Path:
     if own.get('plan_dir'):
         plan = Path(own['plan_dir']).expanduser()
         if plan.exists() and (not plan.is_dir() or any(plan.iterdir())):
@@ -617,19 +660,23 @@ def empty_plan_dir(own: dict, repo: Path) -> Path:
         plan.mkdir(parents=True, exist_ok=True)
         plan = plan.resolve()
     else:
-        plan = new_plan_dir(repo)
-    with contextlib.suppress(ValueError):
-        plan.relative_to(repo)
-        shutil.rmtree(plan, ignore_errors=True)
-        raise Usage(f'the plan dir {plan} is inside the repository: forge would see its own files as changes')
+        plan = new_plan_dir([name for name, _path in repos])
+    for _name, repo in repos:
+        with contextlib.suppress(ValueError):
+            plan.relative_to(repo)
+            shutil.rmtree(plan, ignore_errors=True)
+            raise Usage(f'the plan dir {plan} is inside {"the repository" if len(repos) == 1 else repo}: forge would see its own files as changes')
     return plan
 
 
-def begin(plan: Path, repo: Path, argv: list, run_args: list, own: dict, old: dict | None, before: Path | None) -> int:
+def begin(plan: Path, repos: list, argv: list, run_args: list, own: dict, old: dict | None, before: Path | None) -> int:
     """Start the planning, a command of forge-parallel.sh: in the background with --detach, else to its end."""
     log, done = plan / PLAN_LOG, plan / PLAN_DONE
-    write_state(plan, dict(v=1, made=int(time.time()), repo=str(repo), run_args=run_args,
-                           **(dict(follows=str(before)) if before else {}), **(dict(follows_at=own['at']) if own.get('at') else {}),
+    at, several = own.get('at') or [], len(repos) > 1
+    write_state(plan, dict(v=1, made=int(time.time()), repo=str(repos[0][1]), run_args=run_args,
+                           **(dict(follows=str(before)) if before else {}),
+                           **(dict(follows_at=at if several else at[-1]) if at else {}),
+                           **(dict(repos=[dict(name=name, path=str(path)) for name, path in repos]) if several else {}),
                            plan=dict(log=str(log), done=str(done), started=int(time.time()))))
     command = [str(PARALLEL), *argv, *(['--', *run_args] if run_args else [])]
     if own.get('detach'):
@@ -670,7 +717,7 @@ def cmd_start(argv) -> int:
     now = describe(plan, 0, 0)
     if now['state'] != 'waiting':
         raise Refused(f'the plan is {now["state"]}, not waiting for approval: nothing was started', now)
-    repo_of(plan)
+    repos_of(plan)
     try:
         fd = os.open(plan / START_MARK, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
@@ -709,7 +756,7 @@ def cmd_after(verb: str, argv) -> int:
     now = describe(plan, 0, 0)
     if now['state'] != 'started':
         raise Refused(f'the plan is {now["state"]}, and has no run to {verb}: nothing was started', now)
-    repo_of(plan)
+    repos_of(plan)
     stamp = int(time.time())
     log, done = plan / f'{verb}-{stamp}.log', plan / f'{verb}-{stamp}.done'
     command = [str(PARALLEL), verb, str(plan), *extra]
@@ -760,7 +807,7 @@ def cmd_split(argv) -> int:
     now = describe(plan, 0, 0)
     if now['state'] != 'started':
         raise Refused(f'the plan is {now["state"]}: a task is split once its run was started', now)
-    repo_of(plan)
+    repos_of(plan)
     plan, task = forge_decompose.place_of(plan, args.task)
     if not (plan / 'tasks.tsv').is_file():
         raise Refused(f'no task {args.task!r} in {args.plan_dir}', now)
@@ -818,27 +865,31 @@ def throw_away(now: dict) -> None:
         if not forge_proc.within_reach(process):
             raise Refused('it is being planned by a program that cannot be ended from in here: do this outside of the sandbox', now)
         forge_proc.end_group(process['pid'], process.get('id'))
-    repo = str(now['repo'])
+    repos = forge_repos.all_of(plan)
 
-    def git(*args):
-        subprocess.run(['git', '-C', repo, *args], stdin=subprocess.DEVNULL, capture_output=True)
+    def git(repo, *args):
+        subprocess.run(['git', '-C', repo.path or str(now['repo']), *args], stdin=subprocess.DEVNULL, capture_output=True)
 
     if (plan / 'tasks.tsv').is_file():
-        run_id, start = first_line(plan / 'run_id'), first_line(plan / 'integration.base')
+        run_id, starts = first_line(plan / 'run_id'), [(repo, first_line(repo.home / 'integration.base')) for repo in repos]
         # `plan` registered it and told the dataset: forge runs rm takes all of that back.
         result = subprocess.run([sys.executable, str(_SCRIPTS / 'forge-runs-rm.py'), str(plan), '--yes', '--no-archive', '--json'],
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if result.returncode != 0:
             sys.stderr.write(result.stderr)
             raise Refused('forge runs rm could not remove the plan: ' + (result.stderr.strip().splitlines() or ['?'])[-1], now)
-        if now['follows'] and run_id and start:
-            # The branch `plan` made for a plan that goes on from another, while it stands where that one ended.
-            git('update-ref', '-d', f'refs/heads/forge/{run_id}-integration', start)
+        if now['follows'] and run_id:
+            for repo, start in starts:
+                # The branch `plan` made for a plan that goes on from another, while it stands where that one ended.
+                if start:
+                    git(repo, 'update-ref', '-d', f'refs/heads/forge/{run_id}-integration', start)
     else:
         try:
-            if (plan / 'planner.tree').exists():    # what the planner of such a plan was reading
-                forge_proc.unlink_junctions(plan / 'planner.tree')
-                git('worktree', 'remove', '--force', str(plan / 'planner.tree'))
+            for repo in repos:
+                tree = plan / (f'planner.tree.{repo.name}' if repo.name else 'planner.tree')
+                if tree.exists():    # what the planner of such a plan was reading
+                    forge_proc.unlink_junctions(tree)
+                    git(repo, 'worktree', 'remove', '--force', str(tree))
             forge_proc.remove_tree(plan)
         except OSError as error:
             raise Refused(f'the plan could not be removed: {error}', now) from None

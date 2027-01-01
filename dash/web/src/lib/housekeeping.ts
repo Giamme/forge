@@ -111,6 +111,7 @@ export const StorageRun = obj('run dir', {
   path: str,
   run_id: nullable(str),
   repo: nullable(str),
+  repos: optional(arr(str)), // all of them, of a run in several: what it takes counts for the first
   updated: optional(nullable(num)),
   total: num,
   snapshots: num,

@@ -6,7 +6,7 @@
 // Palette.tsx's: they do something rather than go somewhere.
 import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
@@ -80,7 +80,7 @@ const LEFT_OUT = new Set(['take-the-tour', 'what-moved', 'quit-the-app', 'forge'
 function runMeta(run: RunSummary): string {
   const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
   const state = RUN_STATES[runState(run)].word.toLowerCase()
-  return [repoName(repoOf(run)), merged ? `${merged} merged` : state].join(' · ')
+  return [reposText(run), merged ? `${merged} merged` : state].join(' · ')
 }
 
 // runAddress is where a run's result goes: its page (in the tab in front there), or, for a run being
@@ -285,7 +285,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         meta: task.title,
         lamp: taskLook(task).lamp,
         note: note ? { text: note, alert: true } : undefined,
-        words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
+        words: `${runTitle(run)} ${task.repo ?? run.repo ?? ''} ${taskLook(task).word}`,
         address,
         qualifier: runName(run),
         beside: PICK,

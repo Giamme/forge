@@ -150,19 +150,20 @@ def _locations():
     return forge_locations
 
 
-def register_run_dir(repo: Path, run_dir: Path) -> None:
+def register_run_dir(repo: Path, run_dir: Path, located: bool = True) -> None:
     """Record an absolute run-dir path for this repo, deduplicated.
 
     Never raises and never blocks: failing to note where a run lives must not fail the run,
     and ``forge ui open`` calls this before any of its own timeouts. The registry lock is
     tried for at most ``REGISTER_LOCK_WAIT_S``; if it stays busy the line is appended without
     it (see the module docstring), and appended again if an unregister replaced the file
-    it went to.
+    it went to. ``located`` false leaves out forge's location list, which keeps one repository of a run.
     """
     try:
         # Into forge's location list as well, with the repository's git dir and not only this checkout. Like
         # the registry, it never raises: forge_locations swallows its own errors.
-        _locations().add_run(run_dir, str(repo))
+        if located:
+            _locations().add_run(run_dir, str(repo))
     except Exception:   # noqa: BLE001 -- an import that fails must not cost the registry line
         pass
     try:
@@ -324,9 +325,13 @@ def _register(run_dir_arg: str) -> None:
     if os.environ.get('FORGE_RUN_REGISTRY', '').strip().lower() == 'off':
         return
     run_dir = Path(run_dir_arg).resolve()
-    repo = _repo_of(run_dir)
-    if repo is not None:
-        register_run_dir(repo, run_dir)
+    # A run in several repositories is one of each one's runs. Its own first: the location list keeps one repository
+    # of a run, and that is the one its `repo` names.
+    homes = sorted((run_dir / 'repos').glob('*/repo')) if (run_dir / 'repos.tsv').is_file() else []
+    for home in [run_dir, *(found.parent for found in homes)]:
+        repo = _repo_of(home)
+        if repo is not None:
+            register_run_dir(repo, run_dir, located=home is run_dir)
 
 
 def main() -> int:

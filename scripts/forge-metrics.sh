@@ -61,14 +61,17 @@ forge_worktree_event() { # forge_worktree_event created|removed <run dir> <repo>
 forge_outcomes_harvest() { # forge_outcomes_harvest <plan dir>
   forge_dataset_off && return 0
   case "${FORGE_OUTCOMES:-on}" in off|OFF|Off|0|no|false) return 0 ;; esac
-  local repo limit pid watcher
+  local repo limit pid watcher name more=()
   repo="$(cat "$1/repo" 2>/dev/null)"
   [ -n "$repo" ] && [ -d "$repo" ] || return 0
   limit="${FORGE_OUTCOMES_TIMEOUT:-20}"
   case "$limit" in ''|*[!0-9]*) limit=20 ;; esac
   [ "$limit" -gt 0 ] || return 0
+  if [ -s "$1/repos.tsv" ]; then      # a run in several repositories
+    for name in $(repos_each "$1"); do more+=(--repo "$(cat "$(repos_home "$1" "$name")/repo" 2>/dev/null)"); done
+  fi
   python3 "$SKILL_DIR/scripts/forge-dataset.py" outcomes --repo "$repo" --deadline "$limit" --quiet \
-    </dev/null >/dev/null 2>&1 &
+    ${more[@]+"${more[@]}"} </dev/null >/dev/null 2>&1 &
   pid=$!
   ( sleep $(( limit + 10 )); forge_kill "$pid" KILL ) >/dev/null 2>&1 &
   watcher=$!

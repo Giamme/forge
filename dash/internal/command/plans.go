@@ -18,10 +18,10 @@ import (
 // or throw the plan away (E12, E13: #328, #329), go on with one that stopped, and end one whose tasks are in.
 // forge works on its own in each: the command ends at once, and the run says how it goes (`forge run show`).
 //
-//	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO --goal-file - --detach
+//	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO [--repo REPO]... --goal-file - --detach
 //	               decompose_level?, gate?,           [--replace PLAN_DIR] [--planner SPEC] [--profile NAME]
-//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR [--at COMMIT]]
-//	               replaces?, after?, at?,            [--chat CHAT_DIR [--chat-goal N]]
+//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR [--at COMMIT]...]
+//	               also?, replaces?, after?, at?,     [--chat CHAT_DIR [--chat-goal N]]
 //	               chat?, chat_goal?                  [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
 //	run.next       plan, planner?,                  forge run next PLAN_DIR --detach [--replace PLAN_DIR]
 //	               decompose_level?,                  [--planner SPEC] [--decompose-level L]
@@ -42,7 +42,9 @@ import (
 //
 // plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So are replaces, the plan that failed or
 // was not approved and that the new one takes the place of, and after, the run whose work it goes on from: at a commit
-// that has that work in it, where at names one (the merge with the user's branch that failed its checks). chat is the key of
+// that has that work in it, where at names one (the merge with the user's branch that failed its checks). also are further
+// repositories: it is one run that changes several, repo being the first, and at then a list of NAME=COMMIT, one for each
+// repository that starts elsewhere, by its name in the run before. chat is the key of
 // the planning chat that the goal comes from and chat_goal the number of the goal's message in it: the run's page has that
 // chat. run.next plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
 // dialog that shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started
@@ -68,11 +70,12 @@ const (
 	planTimeout = 2 * time.Minute // `forge run plan --detach` and `forge run start` return once it started
 	maxGoal     = 32000           // characters: a goal is a paragraph or a short spec
 	maxRetried  = 64              // tasks one run.resume tries again
+	maxRepos    = 12              // that one run works in (forge_repos.MOST)
 	maxPath     = 4096
 )
 
 var runKinds = map[string][]string{
-	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after", "at", "chat", "chat_goal"},
+	"run.plan":       {"repo", "also", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after", "at", "chat", "chat_goal"},
 	"run.next":       {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
 	"run.start":      {"plan", "max_parallel", "timeout"},
 	"run.discard":    {"plan"},
@@ -92,6 +95,7 @@ var (
 type runRequest struct {
 	Kind           string   `json:"kind"`
 	Repo           string   `json:"repo"`
+	Also           []string `json:"also"`
 	Goal           string   `json:"goal"`
 	Planner        *string  `json:"planner"`
 	Profile        *string  `json:"profile"`
@@ -101,7 +105,7 @@ type runRequest struct {
 	Timeout        *int     `json:"timeout"`
 	Replaces       string   `json:"replaces"`
 	After          string   `json:"after"`
-	At             string   `json:"at"`
+	At             any      `json:"at"`
 	Chat           string   `json:"chat"`
 	ChatGoal       int      `json:"chat_goal"`
 	Plan           string   `json:"plan"`
@@ -114,6 +118,29 @@ type runRequest struct {
 	Task           string   `json:"task"`
 	Reason         string   `json:"reason"`
 	Fresh          bool     `json:"fresh"`
+}
+
+// startsOf are the commits that a run in so many repositories starts from in place of the end of the run before it: one, or
+// a list with at most one for each, which has the name of its repository in front (NAME=COMMIT) to say whose it is.
+func startsOf(at any, repos int) ([]string, error) {
+	list, ok := at.([]any)
+	if one, single := at.(string); single && one != "" {
+		list = []any{one}
+	} else if !ok && !single && at != nil {
+		return nil, invalid("at has the wrong type")
+	}
+	starts := make([]string, len(list))
+	for i, one := range list {
+		text, _ := one.(string)
+		commit := text
+		if name, rest, named := strings.Cut(text, "="); named && repoWord.MatchString(name) {
+			commit = rest
+		}
+		if starts[i] = text; !wholeCommit.MatchString(commit) || len(list) > repos {
+			return nil, invalid("at must be a commit, or NAME=COMMIT for each of several repositories")
+		}
+	}
+	return starts, nil
 }
 
 // runKind is the kind of a New run request, if the body is one.
@@ -167,26 +194,37 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 	var before [][]string // what runs before it
 	switch kind {
 	case "run.plan":
-		repo, err := repoOf(q.Repo)
-		if err != nil {
-			return State{}, err
+		args = []string{"run", "plan"}
+		if len(q.Also) >= maxRepos {
+			return State{}, invalid("a run works in at most %d repositories", maxRepos)
+		}
+		for _, path := range append([]string{q.Repo}, q.Also...) {
+			repo, err := repoOf(path)
+			if err != nil {
+				return State{}, err
+			}
+			args = append(args, "--repo", repo)
 		}
 		goal, err := goalOf(q.Goal)
 		if err != nil {
 			return State{}, err
 		}
-		args = []string{"run", "plan", "--repo", repo, "--goal-file", "-", "--detach"}
+		args = append(args, "--goal-file", "-", "--detach")
 		if args, c.lock, err = r.withPlan(ctx, args, "--replace", "replaces", q.Replaces); err != nil {
 			return State{}, err
 		}
-		if q.At != "" && (q.After == "" || !wholeCommit.MatchString(q.At)) {
-			return State{}, invalid("at must be a commit, and goes with after")
+		starts, err := startsOf(q.At, 1+len(q.Also))
+		if err != nil {
+			return State{}, err
+		}
+		if len(starts) > 0 && q.After == "" {
+			return State{}, invalid("at goes with after: it is a commit that has the work of that run in it")
 		}
 		if args, _, err = r.withPlan(ctx, args, "--after", "after", q.After); err != nil {
 			return State{}, err
 		}
-		if q.At != "" {
-			args = append(args, "--at", q.At)
+		for _, at := range starts {
+			args = append(args, "--at", at)
 		}
 		if args, err = r.withChat(ctx, args, q.Chat, q.ChatGoal); err != nil {
 			return State{}, err
