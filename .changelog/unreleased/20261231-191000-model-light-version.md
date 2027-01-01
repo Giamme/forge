@@ -2,7 +2,7 @@
 type: added
 breaking: false
 audience: user
-commits: 1d1d17ef9, 3e8c2d6a9, 2f49752fa, f4e3ab195, 1591f86c8, f127a52e6, 01f29b8a1, 7c9f0f0fb, 59824f2ae
+commits: 1d1d17ef9, 3e8c2d6a9, 2f49752fa, f4e3ab195, 1591f86c8, f127a52e6, 01f29b8a1, 7c9f0f0fb, 59824f2ae, 5e11db4c7
 ---
 
 **From a sculpt to a game in one step.** **Make the light version…** in Model gives a high-poly body a twin with as many
