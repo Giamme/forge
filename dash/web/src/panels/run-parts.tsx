@@ -5,7 +5,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { runLook, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
@@ -71,7 +71,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
           <Strip tasks={stripOf(run)} room={STRIP_ROOM} />
-          <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{reposText(run)}</span>
           <PieceMarks placed={placed} plain beside={REST} />
           {tag && <span className={cn('mono-meta whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           {state !== 'running' && <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}

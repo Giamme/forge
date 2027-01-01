@@ -7,7 +7,7 @@ import { appWindow, type AppWindow } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runSummary } from '@/test/runs'
-import { RepoChip } from '@/panels/chat-parts'
+import { RepoChip } from '@/panels/repo-chips'
 
 afterEach(() => {
   vi.unstubAllGlobals()

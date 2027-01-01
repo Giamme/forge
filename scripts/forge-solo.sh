@@ -193,11 +193,15 @@ forge_profile_py() { PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" 
 
 OUTPUT=summary
 REPO="$PWD"; DWARF=""; QA="opus"; APPROACH=""; YD=""; YQ=""; NATIVE=""; TIMEOUT=""; DRY=0; FAIL_FIRST=0; QA_THR=; QA_TEST_MINS=
-FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; PF_NAME=""; PF_NONE=0; REVIEW_FIXES=""
+FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; REPO_GIVEN=0; PF_NAME=""; PF_NONE=0; REVIEW_FIXES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) OUTPUT="${2:?}"; shift 2 ;;
-    --repo)       REPO="${2:?--repo needs a value}"; shift 2 ;;
+    --repo)
+      # The second one used to win, and the work went into that repository alone.
+      [ "$REPO_GIVEN" = 0 ] || [ "$REPO" = "${2:?--repo needs a value}" ] \
+        || die "one implementer works in one repository. A goal for several is one run with a task for each: forge run plan --repo '$REPO' --repo '$2' --goal-file FILE"
+      REPO="${2:?--repo needs a value}"; REPO_GIVEN=1; shift 2 ;;
     --dwarf)      DWARF="${2:?--dwarf needs a spec}"; shift 2 ;;
     --qa)         QA="${2:?--qa needs a spec}"; QA_GIVEN=1; shift 2 ;;
     --profile)    PF_NAME="${2:?--profile needs a profile name}"; shift 2 ;;

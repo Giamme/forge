@@ -89,10 +89,10 @@ describe('a desk that turns to another of its chats', () => {
   })
 
   it('leaves what was being written with the one that it was for', () => {
-    changeDesk(HERE, { text: 'Make it', model: 'sonnet:low', pictures: [PICTURE], problem: 'The last one failed' })
+    changeDesk(HERE, { text: 'Make it', model: 'sonnet:low', also: ['/src/api'], pictures: [PICTURE], problem: 'The last one failed' })
     attachTo(HERE, [item('a')])
     showChat(HERE, 'c2')
-    expect(deskAt(HERE)).toMatchObject({ chat: 'c2', text: '', attached: [], pictures: [], model: null, problem: null })
+    expect(deskAt(HERE)).toMatchObject({ chat: 'c2', text: '', attached: [], pictures: [], model: null, also: null, problem: null })
     changeDesk(HERE, { text: 'And this' })
     showChat(HERE, 'c1')
     expect(deskAt(HERE)).toMatchObject({ text: 'Make it', pictures: [PICTURE] })

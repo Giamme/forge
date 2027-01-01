@@ -15,6 +15,7 @@ import stat
 import sys
 import threading
 import time
+from typing import NamedTuple
 import urllib.parse
 
 _SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'scripts')
@@ -27,6 +28,7 @@ try:
     import forge_origin  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
+    import forge_repos  # noqa: E402
     import forge_split  # noqa: E402
     import forge_talk  # noqa: E402
 finally:
@@ -269,11 +271,19 @@ class _Read:
         self.truncated = []
         self.present_files = set()
         self.updated = None
+        self._places = None
         self.exists('')
 
     def at(self, name):
         """The path of a name in the run dir, as text."""
         return _under(self.dir, name)
+
+    @property
+    def places(self):
+        """The repositories of a run that works in several, the first one first; none for any other run."""
+        if self._places is None:
+            self._places = _several(self)
+        return self._places
 
     def warn(self, name, reason):
         self.warnings.append(f'{name}: {reason}')
@@ -515,6 +525,44 @@ def _external(reader, prefix, prompt):
     return dict(owner=found['owner'], done_when=found['done_when'], since=since, done=done)
 
 
+# --- a run that works in several repositories (scripts/forge_repos.py says how its folder looks then) ---------------------
+# What an ordinary run, which works in one, has of all this is nothing: its JSON is what it always was.
+
+class _Place(NamedTuple):
+    """One repository of a run, and where the run keeps what it has of it: each a folder of the run with a / behind it, '' for
+    its own."""
+    name: str           # '' for the one of an ordinary run
+    path: str | None    # the checkout
+    home: str           # integration.base, accepted.integration, wt_root and so on
+    results: str        # what came of it there: what its checks said, and how it landed
+
+
+def _several(reader):
+    listed = forge_repos.parsed(reader.text(forge_repos.FILE) or '') if reader.exists(forge_repos.FILE) else []
+    if len(listed) < 2:
+        return []
+    folders = [f'{forge_repos.FOLDER}/{name}/' for name, _path in listed]
+    return [_Place(name, path, folder if at else '', folder) for at, ((name, path), folder) in enumerate(zip(listed, folders))]
+
+
+def _places_of(reader):
+    """The repositories of any run: one without a name for an ordinary one."""
+    return reader.places or [_Place('', reader.folder('repo'), '', '')]
+
+
+def _home(reader, place):
+    """The folder that `place.home` is, as a path."""
+    return reader.at(place.home.rstrip('/'))
+
+
+def _place_of(reader, ident):
+    """The repository that a task changes."""
+    if not reader.places:
+        return _places_of(reader)[0]
+    said = reader.line(f'tasks/{ident}/{forge_repos.TASK_FILE}')
+    return next((place for place in reader.places if place.name == said), reader.places[0])
+
+
 def _tasks(reader):
     tasks = []
     for label, row in reader.rows('tasks.tsv', 7):
@@ -531,6 +579,8 @@ def _tasks(reader):
                           difficulty=difficulty, files=_list(files), dwarf=_nullable(dwarf),
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
+        if reader.places:
+            tasks[-1]['repo'] = _place_of(reader, ident).name
     _mark_stale(reader, tasks)
     _mark_splitting(reader, tasks)
     _mark_awaiting(reader, tasks)
@@ -827,30 +877,81 @@ _TAKEN = frozenset(('MERGED', 'NOCHANGES'))
 _ASKED_ABOUT_S = 90 * 86400
 
 
+class _Work(NamedTuple):
+    """What a run did in one repository, for what git and other runs say of it."""
+    told: dict              # `landed` is written on it: the run itself, or that one of its `repos`
+    name: str               # the repository's, '' in an ordinary run
+    path: str | None        # the checkout
+    root: str | None        # the repository
+    branch: str | None      # the one that the run began on
+    home: str               # the folder of the run with what it has of this repository
+    accepted: str | None    # the commit with the work; None where there is none
+
+
+def _work_of(run):
+    """The work of a run of the list, or of a run's page, in each of its repositories."""
+    kept = _ACCEPTED.get(run['path']) or {}
+    if 'repos' not in run:
+        return [_Work(run, '', run.get('repo'), run.get('repo_root'), run.get('repo_branch'), run['path'], kept.get(''))]
+    return [_Work(item, item['name'], item['path'], item.get('root'), item.get('branch'),
+                  os.path.join(run['path'], forge_repos.FOLDER, item['name']) if at else run['path'], kept.get(item['name']))
+            for at, item in enumerate(run['repos'])]
+
+
+def _all_landed(repos):
+    """`landed` of a run in several repositories: once each one that has work of it took that in, since the last of them did."""
+    took = [item.get('landed') for item in repos if item['changed']]
+    if not took or not all(took):
+        return None
+    ats = [one['at'] for one in took]
+    landed = dict(branch=took[0]['branch'], at=None if None in ats else max(ats))
+    if any(one.get('remote') for one in took):
+        landed['remote'] = True
+    return landed
+
+
+def _settle(run):
+    """What follows from where its work is for the run as a whole. A try of forge's that came to nothing is over once it landed."""
+    if 'repos' in run and 'landed' not in run:
+        landed = _all_landed(run['repos'])
+        if landed is not None:
+            run['landed'] = landed
+    if 'landed' in run:
+        run.pop('not_taken', None)
+
+
+def _tried(run, work):
+    """The branch that the last `forge integrate`, which came to nothing, would have taken the work into."""
+    tried = run.get('not_taken') or {}
+    return tried['branches'].get(work.name) if 'branches' in tried else tried.get('branch')
+
+
 def _note_taken(runs):
     """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
     hand, or through a pull request (landing.py). A try of forge's that came to nothing is over with that."""
     wanted, since = {}, time.time() - _ASKED_ABOUT_S
     for run in runs:
-        accepted = _ACCEPTED.get(run['path'])
-        if not accepted or 'landed' in run or not run['repo'] or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
+        if not _ACCEPTED.get(run['path']) or 'landed' in run or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
             continue
-        # A worktree that is gone has left its branches to the repository.
-        repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
-        wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
+        for work in _work_of(run):
+            if not work.accepted or 'landed' in work.told or not work.path:
+                continue
+            # A worktree that is gone has left its branches to the repository.
+            repo = work.path if os.path.isdir(work.path) else work.root
+            wanted.setdefault(repo, {}).setdefault(work.accepted, []).append((work, _tried(run, work)))
     for repo, asked in wanted.items():
-        began = {accepted: (same[0].get('not_taken') or {}).get('branch') or same[0]['repo_branch'] for accepted, same in asked.items()}
+        began = {accepted: same[0][1] or same[0][0].branch for accepted, same in asked.items()}
         for accepted, landed in landing.taken_into(repo, began).items():
-            for run in asked[accepted]:
-                run['landed'] = dict(landed)
-                run.pop('not_taken', None)
+            for work, _tried_into in asked[accepted]:
+                work.told['landed'] = dict(landed)
     for run in runs:
-        if run.get('not_taken'):
-            landed = landing.squashed_into(run['repo'], run['not_taken']['branch'], _first_line(run['path'], 'integration.base'),
-                                           _first_line(run['path'], 'accepted.integration'))
+        for work in _work_of(run) if run.get('not_taken') else ():
+            if 'landed' in work.told or not work.accepted:
+                continue
+            landed = landing.squashed_into(work.path, _tried(run, work), _first_line(work.home, 'integration.base'), work.accepted)
             if landed:
-                run['landed'] = landed
-                del run['not_taken']
+                work.told['landed'] = landed
+        _settle(run)
 
 
 def _land_before(runs):
@@ -859,40 +960,83 @@ def _land_before(runs):
     for run in runs:
         while run.get('landed') and run.get('after'):
             before = by_path.get(run['after']['path'])
-            if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
+            if before is None or before.get('landed') or not _lands_with(before, run):
                 break
-            before['landed'] = dict(run['landed'])
-            before.pop('not_taken', None)
             run = before
+
+
+def _lands_with(before, run):
+    """`run` goes on from the run `before` and was taken in: set `landed` on what that one left in each repository where this one
+    began from there. True once it is all of its work."""
+    both = 'repos' in before or 'repos' in run
+    for work in _work_of(before):
+        if work.told.get('landed') or work.told.get('changed') is False:
+            continue
+        for later in _work_of(run):
+            if (not both or later.root == work.root) and _starts_where(later.home, work.home):
+                work.told['landed'] = dict(later.told.get('landed') or run['landed'])
+    _settle(before)
+    return 'landed' in before
 
 
 def _starts_where(path, before):
     """Whether the plan `path` started from the commit the run `before` ended with, or from a merge of it
-    (`plan --at`), and that one did no more since."""
+    (`plan --at`), and that one did no more since. Each is the folder with what the run has of the repository."""
     base = _first_line(path, 'after.accepted') or _first_line(path, 'integration.base')
     return base is not None and base == _first_line(before, 'accepted.integration')
 
 
-def _landed_after(found, path):
-    """`landed` of a run of discover() that goes on from `path`, or from one that does, once that one was taken in;
-    or None."""
+def _note_landed_after(found, run):
+    """Set `landed` on a run whose work a branch has because it took in a run of discover() that goes on from it, or one that
+    goes on from that one."""
     links = {}
     for follower, _source in found:
         named = _first_line(follower, 'after')
         if named is not None:
             links.setdefault(_real_path(named), []).append(_real_path(follower))
-    todo, seen = [path], {path}
+    for work in _work_of(run):
+        if 'landed' in work.told or work.told.get('changed') is False:
+            continue
+        landed = _landed_after(links, run['path'], work, 'repos' not in run)
+        if landed is not None:
+            work.told['landed'] = landed
+    _settle(run)
+
+
+def _landed_after(links, path, work, alone):
+    """`landed` of the work of the run `path` in one repository, once a run that goes on from there was taken in; or None.
+    `alone`: it works in no other."""
+    todo, seen = [(path, work.home)], {path}
     while todo:
-        before = todo.pop()
+        before, ended = todo.pop()
         for follower in links.get(before, ()):
-            if follower in seen or not _starts_where(follower, before):
+            if follower in seen:
                 continue
-            landed = _landed(_Read(follower)) or landing.seen(_first_line(follower, 'accepted.integration'))
+            reader = _Read(follower)
+            place = _place_in(reader, work.root, alone)
+            if place is None or not _starts_where(_home(reader, place), ended):
+                continue
+            landed = _landed_at(reader, place)[1] or landing.seen(reader.line(place.home + 'accepted.integration'))
             if landed is not None:
                 return landed
             seen.add(follower)
-            todo.append(follower)
+            todo.append((follower, _home(reader, place)))
     return None
+
+
+def _place_in(reader, root, alone):
+    """Where a run works in the repository `root`; None where it does not. One that goes on from a run of one repository
+    (`alone`), and works in one, is in the same."""
+    places = _places_of(reader)
+    if alone and len(places) == 1:
+        return places[0]
+    return next((place for place in places if place.path and _root_of(_home(reader, place), place.path) == root), None)
+
+
+def _root_of(home, path):
+    """The repository of a checkout, as repos.py resolves it for the run that has this folder of it."""
+    known = repos.known(home, path)
+    return repo_root(known if known is not None else repos.resolve([(home, path, 'plan')])[home], path)
 
 
 def _followers(found, target):
@@ -1226,8 +1370,13 @@ def _summary(reader, source):
         result['at_work'] = at_work
     if split is not None:
         result['split'] = split
+    # Each repository of a run in several, with what it has of the run. Absent on any other.
+    kept = {}
+    if reader.places:
+        result['repos'] = [_repo_told(reader, place, kept) for place in reader.places]
     # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
-    landed = _landed(reader)
+    landed = _all_landed(result['repos']) if reader.places else _landed_at(reader, _ONLY, kept)[1]
+    _ACCEPTED[str(reader.path)] = kept
     if landed is not None:
         result['landed'] = landed
     # The last try of it that came to nothing. Absent once the work is in a branch, however it got there.
@@ -1246,26 +1395,42 @@ def _summary(reader, source):
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
-                                      title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
+                                      title=_brief(task['title']), accepted=task['accepted'],
+                                      **({'repo': task['repo']} if 'repo' in task else {})) for task in tasks],
                   models=sorted(set(dwarf_models) | set(qa_models)), dwarf_models=dwarf_models, qa_models=qa_models,
                   scripted=scripted, final_review=final_review, final_review_outdated=final_review_outdated,
                   after=after)
     return result, tasks
 
 
-# run dir -> the commit with the run's work, None while it has merged none: what a summary leaves out for _note_taken.
+# run dir -> {the name of each repository that has work of the run, '' in an ordinary one: the commit with it}: what a summary leaves
+# out for _note_taken.
 _ACCEPTED = {}
+_ONLY = _Place('', None, '', '')    # the one repository of an ordinary run, for what asks no more than what the run has of it
 
 
-def _landed(reader):
-    """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted; else None. One that got there another way: _note_taken."""
-    accepted = reader.line('accepted.integration')
-    _ACCEPTED[str(reader.path)] = landing.commit(accepted) if accepted != reader.line('integration.base') else None
-    record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
+def _landed_at(reader, place, kept=None):
+    """(whether the run accepted work in this repository, {branch, at} of the last `forge integrate` that took it in there
+    (`integrated`, a copy of its integrate.result) while the commit it took is still all the run accepted, else None). One that got
+    there another way: _note_taken, for which `kept` gets the commit."""
+    accepted = reader.line(place.home + 'accepted.integration')
+    changed = accepted is not None and accepted != reader.line(place.home + 'integration.base')
+    if changed and kept is not None and landing.commit(accepted):
+        kept[place.name] = accepted
+    record = executions.parse_resolved(reader.text(place.results + 'integrated')) if reader.exists(place.results + 'integrated') else {}
     if not record.get('target') or record['target'] != accepted:
-        return None
-    return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+        return changed, None
+    return changed, dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+
+
+def _repo_told(reader, place, kept):
+    """RunSummary `repos`: {name, path, changed, landed?} of one repository. `changed` says that work of the run was accepted there:
+    one may be there to be read alone. _with_repo adds what repos.py knows of it."""
+    changed, landed = _landed_at(reader, place, kept)
+    told = dict(name=place.name, path=place.path, changed=changed)
+    if landed is not None:
+        told['landed'] = landed
+    return told
 
 
 # The states of an integrate.result in which a try to take a run in has ended with nothing changed in the user's branch.
@@ -1274,12 +1439,24 @@ _NOT_TAKEN = ('conflict', 'refused', 'checks', 'review', 'moved')
 
 def _not_taken(reader):
     """{branch, state, at} of the newest `forge integrate` when it did not take this run in, while the commit it tried is
-    still all the run accepted; else None."""
+    still all the run accepted; else None. In several repositories it takes the work into all of them or into none: `branches` are
+    those that it tried, by repository, and `repo` the one that stood in the way."""
     name = executions.last_try(reader)
     record = executions.parse_resolved(reader.text(name + '/integrate.result')) if name else {}
-    if record.get('state') not in _NOT_TAKEN or not record.get('target') or record['target'] != reader.line('accepted.integration'):
+    if record.get('state') not in _NOT_TAKEN:
         return None
-    return dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
+    told = dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
+    if not reader.places:
+        return told if record.get('target') and record['target'] == reader.line('accepted.integration') else None
+    branches = {}
+    for place in reader.places:
+        if place.name not in (record.get('repos') or '').split():
+            continue
+        tried = executions.parse_resolved(reader.text(f'{name}/{place.results}integrate.result'))
+        if not tried.get('target') or tried['target'] != reader.line(place.home + 'accepted.integration'):
+            return None
+        branches[place.name] = tried.get('branch') or None
+    return dict(told, repo=record.get('repo') or None, branches=branches) if branches else None
 
 
 # What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
@@ -1522,10 +1699,25 @@ def _solo_execs(reader, status, attempts):
 
 
 def _run_execs(reader):
+    """What the run did as a whole: its schedulers, and its checks. Those of a run in several repositories are of one of them
+    (`repo`), and are kept with what else came of the run there."""
     found = executions.scan(reader, 'attempts', True, ('parallel', 'verification'))
+    if reader.places:
+        found += _checks_in(reader, '', True)
+        found.sort(key=lambda item: (item['started'] is None, item['started'] or 0.0, item['id']))
     for item in found:
         if item['state'] == 'running' and not _in_hand(reader, item['started']):
             item['state'] = 'orphaned'
+    return found
+
+
+def _checks_in(reader, folder, live):
+    """The executions of the checks of each repository of a run in several, or of a try to take it in (`folder`)."""
+    found = []
+    for place in reader.places:
+        for item in executions.scan(reader, posixpath.join(folder, place.results, 'attempts'), live, ('verification',)):
+            item['repo'] = place.name
+            found.append(item)
     return found
 
 
@@ -1925,8 +2117,9 @@ def _decision(reader, prefix, status):
 
 
 def _outside(reader, prefix, warn=True):
-    """[{path, owner, owner_status, came_in?, waits?}] of tasks/<id>/outside.json (scripts/forge_outside.py writes it):
-    `owner` is the task that declares the path, or None; `came_in` what has changed it since the copy that was reviewed was
+    """[{path, owner, owner_status, repo?, came_in?, waits?}] of tasks/<id>/outside.json (scripts/forge_outside.py writes it):
+    `owner` is the task that declares the path, or None; `repo` the repository of the run that it is in where that is
+    another than the task's; `came_in` what has changed it since the copy that was reviewed was
     made, [{task, commit}]; `waits` is `owner` where forge reviews the task again by itself once the owner's change has
     merged, and `task` where the owner starts only once this task has merged."""
     try:
@@ -1949,6 +2142,8 @@ def _outside(reader, prefix, warn=True):
             told['came_in'] = came_in
         if item.get('waits') in ('owner', 'task'):
             told['waits'] = item['waits']
+        if _str(item.get('repo')):      # of another repository of the run than the task's
+            told['repo'] = item['repo']
         found.append(told)
     return found
 
@@ -2003,8 +2198,10 @@ def _adoptions(reader):
             reader.warn(label, 'invalid epoch')
             continue
         name = row[6] if _ADOPT_NAME.fullmatch(row[6] or '') and reader.exists(row[6]) else None
+        # In a run of several repositories the last field is the one that has the commits.
+        repo = {'repo': row.pop()} if len(row) > 8 and any(place.name == row[-1] for place in reader.places) else {}
         result.append(dict(at=at, base=row[1], tip=row[2], verdict=row[3], approved=row[4] == '1', spec=_nullable(row[5]),
-                           review=_nullable(row[6]), reason=_nullable('\t'.join(row[7:])),
+                           review=_nullable(row[6]), reason=_nullable('\t'.join(row[7:])), **repo,
                            findings=executions.qa_result(reader, name + '/qa.last')[1] if name else None,
                            diff=bool(name) and reader.exists(name + '/range.diff')))
     return result
@@ -2265,12 +2462,13 @@ def _forge_dataset():
     return _DATASET
 
 
-def _github_origin(reader):
-    """The run repo's origin URL, from the plan's `repo` file then `.git/config`. No git, no network.
+def _github_origin(reader, repo=None):
+    """The run repo's origin URL, from the plan's `repo` file then `.git/config`; that of `repo`, of a run in several. No git,
+    no network.
 
     A missing config is not a warning: `#N` then has a null url.
     """
-    repo = reader.folder('repo')
+    repo = repo or reader.folder('repo')
     module = _forge_dataset() if repo else None
     if module is None:
         return None
@@ -2903,6 +3101,22 @@ def _screens(reader, folders, at_work):
                 unseen=None if shown else next((told['unseen'] for _, told in found if told['unseen']), None))
 
 
+def _screens_of_all(reader, folder, at_work):
+    """_screens of a final review. Of a run in several repositories it has pictures of each, in a folder of its own: here they are
+    together, and what stands out says in which one."""
+    if not reader.places:
+        return _screens(reader, [folder + '/screens'], at_work)
+    found = [(place.name, told) for place in reader.places
+             if (told := _screens(reader, [f'{folder}/{place.results}screens'], at_work)) is not None]
+    if not found:
+        return None
+    images = sum(told['images'] for _name, told in found)
+    return dict(images=images, taking=max((told['taking'] for _name, told in found if told['taking'] is not None), default=None),
+                at=max((told['at'] for _name, told in found if told['at'] is not None), default=None),
+                notes=[f'{name}: {note}' for name, told in found for note in told['notes']][:_MAX_NOTES],
+                unseen=None if images else next((dict(told['unseen'], repo=name) for name, told in found if told['unseen']), None))
+
+
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------
 
 _MAX_SWEEP = 200
@@ -2961,7 +3175,7 @@ def _sweep(reader, tasks):
         dropped.append(dict(task=_text_or_none(item.get('task'), 200), severity=_text_or_none(item.get('severity'), 8),
                             location=f'{where}:{line}' if where and line else where,
                             summary=_text_or_none((item.get('text') or '').split('\n')[0] if isinstance(item.get('text'), str) else None),
-                            reason=_text_or_none(item.get('reason'), 40),
+                            reason=_text_or_none(item.get('reason'), 40), **({'repo': item['repo']} if _str(item.get('repo')) else {}),
                             merged_since=[x for x in list(detail.get('merged_since') or []) if isinstance(x, str)][:20]))
     at = obj.get('at')
     return dict(at=float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) else None,
@@ -3098,20 +3312,50 @@ def _merge_pairs(tasks):
 _COMMIT = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})')
 
 
-def _meta_integration(reader, name, meta):
+def _meta_integration(reader, name, meta, key='integration'):
     """The `integration=` commit of a review.meta, or None.
 
     Missing or empty is absent (older runs record no integration commit). Any other value
     that is not a commit object name is malformed: null, and a warning, so freshness uses
     the next rule instead of treating the text as the commit the review judged.
     """
-    value = meta.get('integration') or None
+    value = meta.get(key) or None
     if not value:
         return None
     if _COMMIT.fullmatch(value):
         return value
-    reader.warn(name, 'integration is not a commit')
+    reader.warn(name, key + ' is not a commit')
     return None
+
+
+def _parts_read(reader, name, meta):
+    """FinalReviewSummary `repos`, of a run in several repositories: {name, base, tip, integration} of each as the review read it.
+    `base` and `tip` are null where there was nothing of the run to read."""
+    parts = []
+    for place in reader.places:
+        base, _, tip = meta.get('repo.' + place.name, '').partition(' ')
+        parts.append(dict(name=place.name, base=base or None, tip=tip or None,
+                          integration=_meta_integration(reader, name, meta, 'integration.' + place.name)))
+    return parts
+
+
+def _as_one(commits):
+    """Several repositories' commits, (name, commit) each, in one text to hold against another; None without any."""
+    return ' '.join(f'{name}={commit}' for name, commit in commits if commit) or None
+
+
+def _accepted_now(reader):
+    """The commit that the run accepted, to hold against the one that a final review read (_judged)."""
+    if not reader.places:
+        return reader.line('accepted.integration')
+    return _as_one((place.name, reader.line(place.home + 'accepted.integration')) for place in reader.places)
+
+
+def _judged(summary):
+    """The commit of the run that a final review read, of a run in several repositories that of each: as _accepted_now has it."""
+    if 'repos' not in summary:
+        return summary['integration']
+    return _as_one((part['name'], part['integration']) for part in summary['repos'])
 
 
 def _review_freshness(accepted, integration, tip, source, at, merges, verdict):
@@ -3142,7 +3386,7 @@ def _review_freshness(accepted, integration, tip, source, at, merges, verdict):
 
 def _stamp_review(summary, accepted, merges):
     summary['outdated'], summary['merged_since'] = _review_freshness(
-        accepted, summary['integration'], summary['tip'], summary['source'], summary['at'], merges,
+        accepted, _judged(summary), summary['tip'], summary['source'], summary['at'], merges,
         summary['verdict'])
     return summary
 
@@ -3157,11 +3401,11 @@ def _published_outdated(reader, tasks):
     if found is None:
         return None
     source, at = found
+    name = 'final-review/review.meta'
     verdict = reader.word('final-review/verdict')
-    meta = executions.parse_resolved(reader.text('final-review/review.meta'))
-    return _review_freshness(reader.line('accepted.integration'),
-                             _meta_integration(reader, 'final-review/review.meta', meta),
-                             meta.get('tip') or None, source, at, _merge_pairs(tasks), verdict)[0]
+    meta = executions.parse_resolved(reader.text(name))
+    judged = dict(repos=_parts_read(reader, name, meta)) if reader.places else dict(integration=_meta_integration(reader, name, meta))
+    return _review_freshness(_accepted_now(reader), _judged(judged), meta.get('tip') or None, source, at, _merge_pairs(tasks), verdict)[0]
 
 
 def _final_review(reader, item, newest, published):
@@ -3196,7 +3440,9 @@ def _final_review(reader, item, newest, published):
     if state == 'infra':
         fields = executions.parse_resolved(reader.text(rel + '/qa.infra'))
         summary['infra'] = _infra_told(reader, rel, dict(fields, stage=fields.get('role')), name)
-    screens = _screens(reader, [rel + '/screens'], state == 'running')
+    if reader.places:
+        summary['repos'] = _parts_read(reader, rel + '/review.meta', meta)
+    screens = _screens_of_all(reader, rel, state == 'running')
     if screens is not None:
         summary['screens'] = screens
     return summary, execs, meta
@@ -3430,10 +3676,51 @@ class _Within:
         return lambda path, *rest: method(self._folder + path, *rest)
 
 
+def _checked(reader, folder, status, execs):
+    """(RunDetail.verification of a run in several repositories, or of a try to take it in, which is `folder`; {name: that of each
+    repository that was checked}). The whole has what forge joined of them (scripts/forge_repos.py join), what runs now, and each
+    run of a command and each failing test with the repository (`repo`) that it is of."""
+    each = {}
+    for place in reader.places:
+        within = _Within(reader, posixpath.join(folder, place.results[:-1]))
+        told = _verification(within, within.word('verification.status'), [item for item in execs if item['repo'] == place.name])
+        if told is not None:
+            each[place.name] = told
+    whole = _verification(_Within(reader, folder) if folder else reader, status, execs)
+    if whole is None:
+        return None, each
+    if whole['status'] == 'INTERRUPTED' and status is None and 'INTERRUPTED' not in [one['status'] for one in each.values()] \
+            and _in_hand(reader, max((item['started'] for item in execs if item['started'] is not None), default=None)):
+        whole.update(status='RUNNING', state='running')     # between the checks of one and those of the next
+    whole.update(mode='single', lanes=None, live=next((dict(one['live'], repo=name) for name, one in each.items() if one['live']), None),
+                 runs=[dict(run, repo=name) for name, one in each.items() for run in one['runs']],
+                 failing=[dict(test, repo=name) for name, one in each.items() for test in one['failing']][:_FAILING_MAX],
+                 mutated=any(one['mutated'] for one in each.values()))
+    return whole, each
+
+
+def _try_in(reader, name, place, checks):
+    """What a try to take a run of several repositories in came to in one of them; `checks` are those of the newest."""
+    folder = f'{name}/{place.results}'
+    result = executions.parse_resolved(reader.text(folder + 'integrate.result'))
+    state = result.get('state') or None
+    told = dict(name=place.name, state=state, branch=result.get('branch') or None, commit=result.get('commit') or None,
+                conflicts=_conflicts(reader, folder), verification_status=reader.word(folder + 'verification.status'), checks=checks)
+    if state == 'refused':
+        told['said'] = _git_said(reader, folder + 'merge.log')
+    return told
+
+
+def _conflicts(reader, folder):
+    return [line.strip() for line in (reader.text(folder + 'conflict.files') or '').splitlines() if line.strip()][:50]
+
+
 def _integration(reader, tasks, integrations, reviews, published):
     """RunDetail.integration: where the work started, the commit the run accepted, what merged, and each `integrate`
     (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null). The
-    newest has its checks too, those of the branch and the run together, as RunDetail.verification has the run's own."""
+    newest has its checks too, those of the branch and the run together, as RunDetail.verification has the run's own.
+    Of a run in several repositories `base` and `accepted` are the first one's (each of RunDetail `repos` has its own), and a
+    try has `repos`, what it came to in each that it was to take in, and `repo`, the one that stood in its way."""
     base, accepted = reader.line('integration.base'), reader.line('accepted.integration')
     merged = sorted((dict(id=task['id'], at=task['merged_at']) for task in tasks if task['merged_at'] is not None),
                     key=lambda item: (item['at'], item['id']))
@@ -3447,21 +3734,31 @@ def _integration(reader, tasks, integrations, reviews, published):
         if review is None and item is not None:  # older than the reviews RunDetail lists
             review = _final_review(reader, item, False, published)[0]
         # Nothing records when an integration ended: its verification and its review did.
-        ran = executions.scan(reader, name + '/attempts', index == 0, ('verification',))
+        ran = _checks_in(reader, name, index == 0) if reader.places else executions.scan(reader, name + '/attempts', index == 0, ('verification',))
         ends = [item['ended'] for item in ran]
         if review is not None:
             ends.append(review['ended'])
         result = executions.parse_resolved(reader.text(name + '/integrate.result'))
         state = result.get('state') or None
-        conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
         status = reader.word(name + '/verification.status')
-        checks = _verification(_Within(reader, name), status, ran) if index == 0 else None
-        entries.append(dict(name=name, at=at, verification_status=status, checks=checks,
-                            final_review=name + '/final-review' if review is not None else None,
-                            ended=max(ends) if ends and None not in ends else None,
-                            state=state, branch=result.get('branch') or None,
-                            commit=result.get('commit') or None, conflicts=conflicts[:50],
-                            **(dict(said=_git_said(reader, name + '/merge.log')) if state == 'refused' else {})))
+        told = dict(name=name, at=at, verification_status=status, checks=None,
+                    final_review=name + '/final-review' if review is not None else None,
+                    ended=max(ends) if ends and None not in ends else None,
+                    state=state, branch=result.get('branch') or None,
+                    commit=result.get('commit') or None, conflicts=_conflicts(reader, name + '/'))
+        if state == 'refused':
+            told['said'] = _git_said(reader, name + '/merge.log')
+        if not reader.places:
+            told['checks'] = _verification(_Within(reader, name), status, ran) if index == 0 else None
+        else:
+            told['checks'], each = _checked(reader, name, status, ran) if index == 0 else (None, {})
+            took = (result.get('repos') or '').split()
+            told['repos'] = [_try_in(reader, name, place, each.get(place.name)) for place in reader.places if place.name in took]
+            stopped = next((part for part in told['repos'] if part['name'] == result.get('repo')), None)
+            told.update(repo=stopped and stopped['name'], conflicts=[f"{part['name']}/{path}" for part in told['repos'] for path in part['conflicts']][:50])
+            if state == 'refused' and stopped is not None:
+                told['said'] = stopped.get('said')
+        entries.append(told)
     return dict(base=base, accepted=accepted, merged=merged, integrations=entries)
 
 
@@ -3744,11 +4041,11 @@ def _plan_tasks(reader, tasks, run_id, request, wave_map):
     does."""
     branches = {row[0]: _nullable(row[2]) for _, row in reader.rows('results.tsv', 3)}
     max_attempts = _max_attempts(reader)
-    origin, queues = _github_origin(reader), _queued_retries(reader)
+    origins, queues = {place.name: _github_origin(reader, place.path) for place in _places_of(reader)}, _queued_retries(reader)
     pool = []
     for task in tasks:
         pool += _task_detail(reader, task, run_id, wave_map, branches, max_attempts,
-                             origin, request, queues.get(task['id'], ()))
+                             origins[task.get('repo', '')], request, queues.get(task['id'], ()))
     for name in _RUN_CONTROLS:
         reader.stat(name)
     scheduler = _scheduler(reader)
@@ -3781,8 +4078,14 @@ def detail(path, source='plan') -> dict:
     result['launch'] = _launch(reader, result.get('at_work'))
     result['sweep'] = _sweep(reader, tasks)
     run_execs = _run_execs(reader)
-    result['verification'] = _verification(reader, result['verification_status'],
-                                           [item for item in run_execs if item['role'] == 'verification'])
+    checks = [item for item in run_execs if item['role'] == 'verification']
+    if reader.places:
+        result['verification'], each = _checked(reader, '', result['verification_status'], checks)
+        for place, told in zip(reader.places, result['repos']):
+            told.update(base=reader.line(place.home + 'integration.base'), accepted=reader.line(place.home + 'accepted.integration'),
+                        verification=each.get(place.name))
+    else:
+        result['verification'] = _verification(reader, result['verification_status'], checks)
     if (result['verification'] or {}).get('status') == 'INTERRUPTED':
         result['verification_status'] = 'INTERRUPTED'
     result['attribution'] = _attribution(reader)
@@ -3793,10 +4096,9 @@ def detail(path, source='plan') -> dict:
         summary, execs, _ = _final_review(reader, item, index == 0, published)
         reviews.append(summary)
         pool += execs
-    result['timeline'] = _timeline(pool + run_execs, [item for item in run_execs if item['role'] == 'parallel'],
-                                   [item for item in run_execs if item['role'] == 'verification'])
+    result['timeline'] = _timeline(pool + run_execs, [item for item in run_execs if item['role'] == 'parallel'], checks)
     result['integration'] = _integration(reader, tasks, integrations, reviews, published)
-    accepted = result['integration']['accepted'] if result['integration'] is not None else None
+    accepted = _accepted_now(reader) if result['integration'] is not None else None
     merges = [(item['id'], item['at']) for item in result['integration']['merged']] if result['integration'] else []
     for summary in reviews:
         _stamp_review(summary, accepted, merges)
@@ -3974,6 +4276,37 @@ def _review_screens(reader, folder):
                 after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
 
 
+# Whose word stands for several repositories': of a review one that saw something, of a set of pictures one that did not come.
+_SPEAKS_FIRST = ('running', 'ok', 'failed', 'timeout', 'unseen', 'same')
+_FAILS_FIRST = ('running', 'failed', 'timeout', 'ok')
+
+
+def _review_screens_of_all(reader, folder):
+    """`review_screens` of a final review, in a run of several repositories those of each together: the file of a picture has the
+    repository's name in front (`api/shot.png`), which `repo` says too, as in its address (review_capture_file). What there is
+    but once, a status and its reason, is that of the one that `repo` beside it names."""
+    if not reader.places:
+        return _review_screens(reader, folder + '/screens/')
+    found = [(place.name, dict(told, repo=place.name)) for place in reader.places
+             if (told := _review_screens(reader, f'{folder}/{place.results}screens/')) is not None]
+    if not found:
+        return None
+
+    def first(told_of, order):
+        return min(told_of, key=lambda told: order.index(told['status']) if told['status'] in order else 9)
+
+    def named(name, items):
+        return [dict(item, file=f"{name}/{item['file']}", repo=name) for item in items]
+    sides = {side: dict(first([dict(told[side], repo=name) for name, told in found], _FAILS_FIRST),
+                        images=[item for name, told in found for item in named(name, told[side]['images'])])
+             for side in ('after', 'before')}
+    started, ended = ([told[key] for _name, told in found if told[key] is not None] for key in ('started', 'ended'))
+    return dict(first([told for _name, told in found], _SPEAKS_FIRST), commit=None, base=None, started=min(started, default=None),
+                ended=max(ended) if len(ended) == len(found) else None, after=sides['after'], before=sides['before'],
+                references=[item for name, told in found for item in named(name, told['references'])],
+                missing_references=[dict(item, repo=name) for name, told in found for item in told['missing_references']])
+
+
 def _capture_request(reader, prefix):
     """TaskDetail.capture_request: the implementer's capture round (FORGE_CAPTURE), or None."""
     obj = reader.object(prefix + 'capture-request/index.json')
@@ -4009,16 +4342,19 @@ def capture_file(path, task_id, folder, name, source='plan'):
 def review_capture_file(path, kind, ident, folder, name, source='plan'):
     """(bytes, content type) of one image that the review of a group (`kind` groups) or of the whole run (final-reviews)
     saw, or None. `ident` is the group's id or the review's name, `folder` one of the qa-screens of CAPTURE_FOLDERS, as in
-    the address of a task's."""
+    the address of a task's. Of a run in several repositories the name of a final review's has the repository's in front."""
     parts = CAPTURE_FOLDERS.get(folder)
     names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
+    where, _, name = name.rpartition('/')
     if parts is None or parts[0] != 'qa-screens' or _kind(path) != 'plan' or not names.fullmatch(name):
         return None
     reader = _Read(path)
     if kind == 'groups':
-        base = f'groups/{ident}' if any(one['id'] == ident for one in groups.groups(reader)) else None
+        base = f'groups/{ident}' if not where and any(one['id'] == ident for one in groups.groups(reader)) else None
     else:
         base = next((item[3] for item in executions.review_dirs(reader)[0] if item[0] == ident), None)
+        if base is not None and (where or reader.places):
+            base = next((f'{base}/{place.results[:-1]}' for place in reader.places if place.name == where), None)
     return None if base is None else _picture(reader.path / base, ('screens', *parts[1:]), name, names)
 
 
@@ -4083,7 +4419,7 @@ def task_detail(path, task_id, source='plan'):
         task = _plan_task(reader, _tasks(reader), task_id)
         if task is None:
             return None
-        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'))
+        agents = skillsets.task_agents(reader, task_id, task.get('difficulty'), task.get('repo'))
         base, wanted = f'tasks/{task_id}/', [field for field, _ in _TEXTS]
         execs = _task_execs(reader, task)
         shadows = _shadows(reader, task_id, execs)
@@ -4136,6 +4472,8 @@ def _execution(reader, name):
         owner, owner_dir = dict(kind='task', id='solo'), ''
     elif parts[0] == 'attempts':
         execs, owner, owner_dir = _run_execs(reader), dict(kind='run', id=None), ''
+    elif parts[0] == forge_repos.FOLDER:        # the checks of one of the run's repositories
+        execs, owner, owner_dir = _run_execs(reader), dict(kind='run', id=None), f'{parts[0]}/{parts[1]}'
     elif parts[0] == 'groups' and len(parts) >= 4 and parts[2] == 'attempts':
         # A review=group group's QA dispatch lives in groups/<gid>/attempts, and its prompts in the group dir.
         gid = parts[1]
@@ -4369,7 +4707,7 @@ def final_review_detail(path, name, source='plan'):
     if index is None:
         return None
     summary, _, meta = _final_review(reader, items[index], index == 0, _published(reader))
-    _stamp_review(summary, reader.line('accepted.integration'), _merge_pairs(_tasks(reader)))
+    _stamp_review(summary, _accepted_now(reader), _merge_pairs(_tasks(reader)))
     rel = items[index][3]
     qa_last = reader.text(rel + '/qa.last')
     result = dict(summary)
@@ -4378,7 +4716,7 @@ def final_review_detail(path, name, source='plan'):
                   qa_last=reader.clip(qa_last, 20000, 8000, 'qa_last'),
                   known_issues=reader.excerpt(rel + '/known_issues.md', 20000, 8000, 'known_issues'),
                   findings=findings.listing(qa_last), tests=findings.tests(qa_last),
-                  review_screens=_review_screens(reader, rel + '/screens/'),
+                  review_screens=_review_screens_of_all(reader, rel),
                   truncated=reader.truncated, warnings=reader.warnings)
     return result
 
@@ -4699,9 +5037,47 @@ def run_landing(path, source='plan'):
     kind = _kind(reader.path)
     if kind != 'plan':
         return _solo_landing(reader) if kind == 'solo' else None
-    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
-    return dict(found or dict(branch=None, has=None, remote=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
-                gone=found is None)
+    if reader.places:
+        return dict(_landing_of_all(reader), run=run_key(reader.path))
+    return dict(_landing_in(reader, _places_of(reader)[0]), run=run_key(reader.path))
+
+
+def _landing_in(reader, place):
+    """RunLanding for one repository of a run."""
+    found = landing.landing(place.path if place.name else reader.line('repo'), reader.line(place.home + 'integration.base'),
+                            reader.line(place.home + 'accepted.integration'))
+    return dict(found or dict(branch=None, has=None, remote=None, dirty=None, change=None, hooks=None), gone=found is None)
+
+
+def _landing_of_all(reader):
+    """RunLanding of a run in several repositories: `repos` is that of each one that an integrate takes work into, {name, ...}: those
+    that the run changed, and those where a run before it left work that is in no branch of the person's yet (`before`). All of
+    them take it in or none does, so the rest is of them together: `has` once each has it, and `change` of them all. What an integrate
+    asks of a repository (`branch`, `dirty`, `hooks`) is asked of those alone that do not have the work yet: it leaves the others be."""
+    listed = []
+    for place in reader.places:
+        told = dict(name=place.name, **_landing_in(reader, place))
+        if not _landed_at(reader, place)[0]:
+            if told['has'] is not False or not reader.exists('after'):
+                continue
+            told['before'] = True
+        listed.append(told)
+    has = [told['has'] for told in listed]
+    waits = [told for told in listed if told['has'] is not True]
+    dirty = [(told['name'], told['dirty']) for told in waits if (told['dirty'] or {}).get('total')]
+    sizes = [told['change'] for told in listed if told['change'] is not None]
+    first = (waits or listed or [None])[0] or {}
+    whole = dict(branch=first.get('branch') if all(told['branch'] for told in waits or listed) else None,
+                 has=False if False in has else None if None in has or not has else True,
+                 remote=first.get('remote') if waits and all(told['remote'] for told in waits) else None,
+                 dirty=dict(paths=[f'{name}/{path}' for name, one in dirty for path in one['paths']][:landing.MAX_DIRTY],
+                            total=sum(one['total'] for _name, one in dirty)),
+                 change={key: sum(size[key] for size in sizes) for key in ('files', 'added', 'removed')} if sizes else None,
+                 hooks=sorted({hook for told in waits or listed for hook in told['hooks'] or ()}),
+                 gone=any(told['gone'] for told in listed), repos=listed)
+    if dirty and all(one.get('new') for _name, one in dirty):
+        whole['dirty']['new'] = True
+    return whole
 
 
 def run_diff(path, source='plan'):
@@ -4710,7 +5086,10 @@ def run_diff(path, source='plan'):
     reader = _Read(path)
     if _kind(reader.path) != 'plan':
         return None
-    loaded, reason = landing.whole_diff(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    if reader.places:
+        loaded, reason = _whole_diff_of_all(reader)
+    else:
+        loaded, reason = landing.whole_diff(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
     reviews, published = [], _published(reader)
     if published is not None and _published_outdated(reader, _tasks(reader)) is False:
         # `final-review-<e>-<p>`, or the `final-review` of an `integrate-<e>-<p>`.
@@ -4723,6 +5102,28 @@ def run_diff(path, source='plan'):
     key = run_key(reader.path)
     origin = dict(kind='run', id=key, which=None, execution=None, attempt=None, file=None)
     return _diff_detail(reader, key, origin, [], loaded, reason, reviews)
+
+
+def _whole_diff_of_all(reader):
+    """landing.whole_diff of a run in several repositories, each file with its repository's name in front, as a final review
+    reads them, and `repo`."""
+    parts, reason = [], 'no task has merged yet'
+    for place in reader.places:
+        if not _landed_at(reader, place)[0]:
+            continue
+        loaded, why = landing.whole_diff(place.path, reader.line(place.home + 'integration.base'),
+                                         reader.line(place.home + 'accepted.integration'))
+        if loaded is None:
+            reason = f'{place.name}: {why}'
+        else:
+            parts.append((place.name, loaded))
+    if not parts:
+        return None, reason
+
+    def named(name, file):
+        return dict(file, repo=name, **{key: f'{name}/{file[key]}' for key in ('old', 'new') if file[key]})
+    return dict(bytes=sum(loaded['bytes'] for _name, loaded in parts), truncated=any(loaded['truncated'] for _name, loaded in parts),
+                files=[named(name, file) for name, loaded in parts for file in loaded['files']]), None
 
 
 # --- findings: every review's findings of a run, for the stage's marks ---------------------
@@ -4750,7 +5151,7 @@ def run_findings(path, source='plan'):
         rows, task_ids, merges, accepted = None, ['solo'], [], None
     else:
         rows = _tasks(reader)
-        task_ids, merges, accepted = [task['id'] for task in rows], _merge_pairs(rows), reader.line('accepted.integration')
+        task_ids, merges, accepted = [task['id'] for task in rows], _merge_pairs(rows), _accepted_now(reader)
     tasks = []
     for task_id in task_ids:
         ctx = _diff_task(reader, task_id, rows)
@@ -4758,6 +5159,8 @@ def run_findings(path, source='plan'):
                    for review in (ctx['reviews'] if ctx else []) for found in [_findings_of(reader, review)] if found]
         if reviews:
             tasks.append(dict(id=task_id, reviews=reviews))
+            if reader.places:       # whose files the findings of its reviews name
+                tasks[-1]['repo'] = _place_of(reader, task_id).name
     finals = []
     if kind == 'plan':
         items, published = executions.review_dirs(reader)[0], _published(reader)
@@ -4798,6 +5201,11 @@ def _overlap(left, right):
     return any(x == '.' or y == '.' or _covers(x, y) or _covers(y, x) for x in left for y in right)
 
 
+def _spelled(repo):
+    """What puts a repository's name in front of its paths; a task that plans all of it plans the folder of that name."""
+    return (lambda paths: [repo if path == '.' else f'{repo}/{path}' for path in paths]) if repo else lambda paths: paths
+
+
 def files_detail(path, source='plan'):
     """Files of a run: which tasks planned, touched, drifted into or conflicted on each one."""
     reader = _Read(path)
@@ -4821,20 +5229,24 @@ def files_detail(path, source='plan'):
         deferrals = _lines(reader, 'deferrals.txt')
     entries, raw = [], {}
     for task, base, execs in rows:
+        # A task names the files of its own repository: in a run of several, that one's name stands in front of each here.
+        spelled = _spelled(task.get('repo'))
         attempts = []
         for item in execs:
             if item['role'] == 'qa' and not item['shadow']:
                 prompt = _first(reader, _prompts(item, base))
                 paths = diffs.touched_of(reader, prompt, fence=True) if prompt else None
                 if paths is not None:
-                    attempts.append(dict(attempt=item['attempt'], execution=item['id'], files=paths))
+                    attempts.append(dict(attempt=item['attempt'], execution=item['id'], files=spelled(paths)))
         planned = [_scope(entry) for entry in task['files']]
         raw[task['id']] = task['files']
-        entry = dict(id=task['id'], wave=wave_map.get(task['id']), status=task['status'], planned=planned,
+        entry = dict(id=task['id'], wave=wave_map.get(task['id']), status=task['status'], planned=spelled(planned),
                      planned_all='.' in planned, attempts=attempts,
-                     current=diffs.touched_of(reader, posixpath.join(base, 'changes.diff')) or [],
-                     drift=_lines(reader, base + '/drift.txt') if base else [],
-                     conflicts=_lines(reader, base + '/conflict.files') if base else [])
+                     current=spelled(diffs.touched_of(reader, posixpath.join(base, 'changes.diff')) or []),
+                     drift=spelled(_lines(reader, base + '/drift.txt')) if base else [],
+                     conflicts=spelled(_lines(reader, base + '/conflict.files')) if base else [])
+        if 'repo' in task:
+            entry['repo'] = task['repo']
         if kind == 'solo':
             entry['existing'] = diffs.touched_of(reader, 'existing.diff') or []
         entries.append(entry)
@@ -4862,7 +5274,7 @@ def files_detail(path, source='plan'):
             if scope == '.':
                 continue
             # A planned entry is a dir when it says so or holds a file the run changed.
-            if given.endswith('/') or (scope not in files and any(_covers(scope, name) for name in files)):
+            if given.endswith('/') or _scope(given) == '.' or (scope not in files and any(_covers(scope, name) for name in files)):
                 planners = dirs.setdefault(scope + '/', [])
                 if entry['id'] not in planners:
                     planners.append(entry['id'])
@@ -4978,10 +5390,10 @@ def _log_range(stream, info, name, first):
     return dict(name=name, size=info.st_size, first_line=first, lines=lines, truncated=True)
 
 
-def verification_log(path, lane=None, k=None, first=None, retry=False, within=None, source='plan'):
+def verification_log(path, lane=None, k=None, first=None, retry=False, within=None, repo=None, source='plan'):
     """The run's own verification log (with `retry`, its rerun's), a lane's or one run of a lane's, or that of a try to
-    take the run in (`within`, its folder): its last 64 KB from a line start, with that line's number, or LOG_LINES
-    lines from line `first`.
+    take the run in (`within`, its folder), and of a run in several repositories that of one of them (`repo`, its name):
+    its last 64 KB from a line start, with that line's number, or LOG_LINES lines from line `first`.
     None (a 404) for a solo run, a name no lane can have, and a log that is missing, a symlink or
     not a regular file."""
     if _kind(path) != 'plan' or (lane is not None and not LANE_NAME.fullmatch(lane)):
@@ -4990,6 +5402,8 @@ def verification_log(path, lane=None, k=None, first=None, retry=False, within=No
         return None
     name = _log_name(lane, k, retry)
     folder = os.path.realpath(path)
+    if repo:
+        within = os.path.join(within or '', forge_repos.FOLDER, repo)
     if within:
         folder = os.path.join(folder, within)
         if os.path.realpath(folder) != folder:      # it leads elsewhere
@@ -5042,9 +5456,15 @@ def repo_root(identity, repo):
 
 def _with_repo(result, identity):
     """A run summary or detail with its repository fields: repo_root (the grouping key), repo_worktree
-    (the checkout it started in, null when that is the root) and repo_branch (null when unknown)."""
+    (the checkout it started in, null when that is the root) and repo_branch (null when unknown). Of a run in several
+    repositories they are the first one's, and each of its `repos` has them as root, worktree and branch."""
     result.update(repo_root=repo_root(identity, result['repo']), repo_worktree=identity['worktree'],
                   repo_branch=identity['branch'])
+    if 'repos' in result:
+        homes = [(os.path.join(result['path'], forge_repos.FOLDER, item['name']), item['path'], 'plan') for item in result['repos'][1:]]
+        known = repos.resolve(homes)
+        result['repos'] = [dict(item, root=repo_root(found, item['path']), worktree=found['worktree'], branch=found['branch'])
+                           for item, found in zip(result['repos'], [identity, *(known[home] for home, _path, _kind in homes)])]
     return result
 
 
@@ -5138,10 +5558,7 @@ class Catalog:
         result['followed_by'] = _followers(found, result['path'])
         _note_taken([result])
         if result['followed_by'] and 'landed' not in result:
-            landed = _landed_after(found, result['path'])
-            if landed is not None:
-                result['landed'] = landed
-                result.pop('not_taken', None)
+            _note_landed_after(found, result)
         return result
 
     def task(self, key, task_id):
@@ -5236,8 +5653,8 @@ class Catalog:
     def findings(self, key):
         return self._find_whole(key, run_findings)
 
-    def verification_log(self, key, lane=None, k=None, first=None, retry=False, within=None):
-        return self._find(key, verification_log, lane, k, first, retry, within)
+    def verification_log(self, key, lane=None, k=None, first=None, retry=False, within=None, repo=None):
+        return self._find(key, verification_log, lane, k, first, retry, within, repo)
 
     def models(self):
         from forge_ui import models  # it reads runs through this module

@@ -10,6 +10,9 @@ export function listed(items: readonly string[], word = 'and'): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`
 }
 
+// shared is the one name that all of these have, null where they differ or one has none.
+export const shared = (names: readonly (string | null | undefined)[]): string | null => (names.length && names.every((name) => name === names[0]) && names[0]) || null
+
 // counted is a number of things: "1 file", "1,200 files".
 export const counted = (n: number, one: string): string => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`
 

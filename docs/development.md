@@ -31,6 +31,8 @@ forge/
 │   ├── forge-memory.sh          inject / note / record / spend project memory
 │   ├── forge-lib-decompose.sh   subtasks: a split task's sub-plan, `retry --decide split`, `run --auto-split`, `next`
 │   ├── forge_decompose.py       the node model of a split: limits, validation, the tree, `decomposition.json`
+│   ├── forge-lib-repos.sh       a run in several repositories: each one's place in the plan, its commands and its checks
+│   ├── forge_repos.py           the same for the Python parts: `repos.tsv`, which repository a task and a file are of
 │   ├── forge-planner.py         the planner's prompt and the strict parse of its reply (tasks, subtasks, later stages)
 │   ├── forge_legacy.py          read-only compatibility for runs made with Fractal, removed in 0.23
 │   ├── forge-compare.py         `forge runs rerun|compare`: a plan under another implementer, side by side
@@ -54,6 +56,7 @@ forge/
     ├── decompose-recovery.md    retries, NEEDS_DECISION, INFRA stops, accept, split and combine
     ├── decompose-integration.md chained plans, branches and worktrees, verification
     ├── decompose-opt-in.md      groups, retro notes, brief mode, task summaries
+    ├── decompose-repos.md       one run in several repositories
     ├── memory.md                FORGE_LEARNING grammar, promotion and pruning rules
     └── dataset.md               the run dataset: what is captured, where, and its invariants
 ```

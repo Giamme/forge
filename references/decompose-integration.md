@@ -30,13 +30,14 @@ final review, failed on it together with your branch: `commit` in `integrate-<ep
 merge of the two. A plan that starts there can put right what fails only there, and `integrate` of it brings `<prev>`
 too. `integration.base` is that commit, and `after.accepted` keeps `<prev>`'s accepted commit of that moment.
 
-`<prev>` has to be a plan of the same repository. Every refusal below is exit 2, and it leaves
+`<prev>` has to be a plan of the same repository, or of [several](decompose-repos.md#runs-that-follow-each-other) of which this
+plan works in one at least; what follows is then so for each that they share. Every refusal below is exit 2, and it leaves
 the plan directory and the branches as they were:
 
 - `<prev>` is not a directory, `--after` was given no directory, or the directory has no
   `tasks.tsv`, `run_id` and `repo`
 - the plan would come after itself
-- the two plans belong to different repositories
+- the two plans have no repository in common
 - a task of `<prev>` is not `MERGED`
 - `forge/<prev-run>-integration` is missing, `<prev>` has no `accepted.integration`, or the
   branch tip is not that accepted commit. Extra commits on the branch are adopted into

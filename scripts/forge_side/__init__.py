@@ -51,6 +51,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_proc  # noqa: E402
 from forge_decide import load_user
 from forge_decide.providers import privacy_floor
+import forge_repos
 
 DISPATCH = SCRIPTS / 'forge-dispatch.sh'
 
@@ -454,8 +455,7 @@ def allowed(kind, plan, task=None):
         model = found['summaries']['model']
     if not on:
         return False, 'off'
-    repo = _read(plan / 'repo')
-    if repo and privacy_floor(repo):
+    if any(privacy_floor(repo) for repo in forge_repos.paths(plan)):
         return False, 'never-send'
     if not model:
         return False, 'no-model'
@@ -639,8 +639,8 @@ def run(kind, plan, task, prompt, spec, timeout=900) -> dict:
         return _finish(plan, task, kind, spec, False, None, None, 'cap')
     except OSError:
         return _finish(plan, task, kind, spec, False, None, None, 'error')
-    return _dispatch_and_wait(dest, _read(plan / 'repo'), prompt, spec, _seconds(timeout, 900),
-                              plan, task, kind)
+    repo = forge_repos.of_task(plan, task).path if forge_repos.several(plan) else _read(plan / 'repo')
+    return _dispatch_and_wait(dest, repo, prompt, spec, _seconds(timeout, 900), plan, task, kind)
 
 
 def _path_or_none(value):

@@ -75,7 +75,7 @@ def read_request(source: str) -> str:
 def new_run(repo: str) -> str:
     front = script('forge-run')
     try:
-        run = os.path.abspath(front.new_plan_dir(Path(repo).resolve()))
+        run = os.path.abspath(front.new_plan_dir([Path(repo).resolve().name]))
     except OSError as error:
         raise Stop(f'could not make a run directory: {forge_sandbox.words(error)}') from None
     except front.Usage as error:

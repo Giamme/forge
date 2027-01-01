@@ -7,7 +7,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { stripLabel } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { runLook, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
@@ -29,7 +29,7 @@ interface District {
 function districtsOf(runs: RunSummary[], faded: ReadonlySet<string>): District[] {
   const groups = new Map<string, RunSummary[]>()
   for (const run of runs) {
-    const name = repoName(repoOf(run))
+    const name = reposText(run)
     groups.set(name, [...(groups.get(name) ?? []), run])
   }
   return [...groups]

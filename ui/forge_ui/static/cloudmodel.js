@@ -63,7 +63,7 @@
     if (state === 'live' && num(now) !== null && num(run.updated) !== null && now - run.updated > 7200) state = 'stale';
     const n = Math.max(1, num(run.task_count) || tasks.length || 1);
     const aliases = specs => new Set(list(specs).map(RM.alias).filter(Boolean));
-    return { key: run.key, run, project: projectId(run), checkout: hashId(run.repo || '?'), n, bucket: bucket(n), diff, dominant, state, t: startOf(run),
+    return { key: run.key, run, project: projectId(run), checkout: hashId(run.repo || '?'), others: RM.reposOf(run).slice(1).map(one => hashId(one.root || one.path)), n, bucket: bucket(n), diff, dominant, state, t: startOf(run),
       dwarf: aliases(run.dwarf_models || run.models), qa: aliases(run.qa_models || []), all: aliases(run.models),
       review: RM.runReviewStatus(run) || null, verification: run.verification_status || null, decompose: run.decompose_level || null, kind: run.kind };
   }
@@ -88,11 +88,12 @@
     const r = fact.run;
     const text = f.text.trim().toLowerCase();
     if (text) {
-      const hay = [r.goal, r.repo, r.run_id, r.path, ...list(r.models), ...list(r.task_statuses).flatMap(t => [t.id, t.title])];
+      const hay = [r.goal, r.repo, ...RM.reposOf(r).map(one => one.path), r.run_id, r.path, ...list(r.models), ...list(r.task_statuses).flatMap(t => [t.id, t.title])];
       if (!hay.some(v => String(v || '').toLowerCase().includes(text))) return false;
     }
-    // a saved project may be the checkout a run started in (a worktree, before it joined its root): the run still matches it
-    if (f.projects.length && !f.projects.includes(fact.project) && !f.projects.includes(fact.checkout)) return false;
+    // a saved project may be the checkout a run started in (a worktree, before it joined its root): the run still matches it.
+    // A run in several repositories stands with those of its first one, and is one of the others' too.
+    if (f.projects.length && ![fact.project, fact.checkout, ...fact.others].some(id => f.projects.includes(id))) return false;
     if (f.states.length && !f.states.includes(fact.state)) return false;
     if (f.kinds.length && !f.kinds.includes(fact.kind)) return false;
     if (f.difficulty.levels.length) {

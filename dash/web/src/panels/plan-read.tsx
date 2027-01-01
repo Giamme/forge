@@ -121,7 +121,11 @@ function Row({ task, ...picks }: Picks & { task: PlannedTask }) {
           <span className="truncate font-mono text-[13px] text-ink-strong">{ownName(task.id)}</span>{' '}
           {saysMore(ownName(task.id), task.title) && <span className="line-clamp-2 text-[12px] leading-4 text-ink-2">{task.title}</span>}
         </span>{' '}
-        <span className="flex-none pt-px">{parts.length ? <span className="mono-meta text-muted-foreground">in {parts.length} parts</span> : <Spec spec={task.dwarf} />}</span>
+        <span className="flex max-w-[45%] flex-none flex-col items-end gap-0.5 pt-px">
+          {parts.length ? <span className="mono-meta text-muted-foreground">in {parts.length} parts</span> : <Spec spec={task.dwarf} />}{' '}
+          {/* The parts of a task work where it does. */}
+          {task.repo && !wholeOf(task.id) && <span className="max-w-full truncate mono-meta text-muted-foreground">{task.repo}</span>}
+        </span>
       </button>
       {parts.length > 0 && (
         <ul aria-label={`The parts of ${ownName(task.id)}`} className="m-0 ml-4 flex list-none flex-col gap-0.5 p-0 pt-0.5">
@@ -227,9 +231,14 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
               {task.deps.length ? task.deps.map(go) : <span className="text-ink-2">{whole ? `nothing: it starts with ${ownName(whole)}` : 'nothing: it can start at once'}</span>}
             </Fact>
             {then.length > 0 && <Fact name="Then">{then.map(go)}</Fact>}
+            {task.repo && (
+              <Fact name="Repository">
+                <span className="font-mono text-[12.5px] wrap-anywhere">{task.repo}</span>
+              </Fact>
+            )}
             <Fact name="Files">
               {task.files.length ? (
-                (filesText(task.files) ?? (
+                (filesText(task.files, task.repo) ?? (
                   <span className="flex min-w-0 flex-col gap-1">
                     {task.files.map((file) => (
                       <PathName key={file} path={file} />

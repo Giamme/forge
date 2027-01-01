@@ -317,7 +317,7 @@ def parser() -> argparse.ArgumentParser:
     p.set_defaults(func=run_export)
     p = sub.add_parser('outcomes', help='what happened to integrated work afterwards (read-only git)')
     p.add_argument('--horizon-days', type=int, default=14, help='how long after integrate to look (default 14)')
-    p.add_argument('--repo', help='only this repo')
+    p.add_argument('--repo', action='append', help='only this repo; may be given more than once')
     p.add_argument('--include-temp', action='store_true', help='also repos under temp dirs (test runs)')
     p.add_argument('--dry-run', action='store_true', help='report what would be recorded, write nothing')
     p.add_argument('--deadline', type=float, metavar='SECONDS',

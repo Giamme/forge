@@ -22,6 +22,7 @@ from collections import namedtuple
 from pathlib import Path
 
 import forge_posix
+import forge_repos
 
 Group = namedtuple('Group', 'id review qa members title goal')
 
@@ -156,6 +157,11 @@ def validate(plan, groups, max_tasks=6) -> None:
                 other, via = hit
                 how = 'through ' + ', '.join(via) if via else 'directly'
                 raise GroupError('group %s: member %s depends on member %s (%s)' % (g.id, member, other, how))
+        where = {forge_repos.task_name(plan, member): member for member in reversed(g.members)}
+        if len(where) > 1:
+            (one, a), (other, b) = sorted(where.items(), key=lambda item: g.members.index(item[1]))[:2]
+            raise GroupError('group %s: member %s works in %s and member %s in %s: a group is reviewed and merged as one, which it '
+                             'can be in one repository' % (g.id, a, one, b, other))
         for i, a in enumerate(g.members):
             for b in g.members[i + 1:]:
                 if overlap(tasks[a][3], tasks[b][3]):
@@ -170,7 +176,7 @@ def validate(plan, groups, max_tasks=6) -> None:
 def derive(plan, review='task', max_tasks=6) -> list:
     """One group per computed wave with at least two tasks (w1, w2, ...). A wave larger
     than max_tasks splits into w3a, w3b, ... in tasks.tsv order. With review='group',
-    high-difficulty tasks stay out and keep their own review."""
+    high-difficulty tasks stay out and keep their own review, and a run in several repositories gets groups for each."""
     if review not in REVIEWS:
         raise GroupError('review must be task or group, not %r' % review)
     if max_tasks < 2:
@@ -195,7 +201,10 @@ def derive(plan, review='task', max_tasks=6) -> list:
         members = [t for t in tasks if t in waves[wave] and tasks[t][4] != 'external']
         if review == 'group':
             members = [t for t in members if tasks[t][2] != 'high']
-        chunks = [members[i:i + max_tasks] for i in range(0, len(members), max_tasks)]
+        lots = {}
+        for task in members:
+            lots.setdefault(forge_repos.task_name(plan, task) if review == 'group' else '', []).append(task)
+        chunks = [lot[i:i + max_tasks] for lot in lots.values() for i in range(0, len(lot), max_tasks)]
         for index, chunk in enumerate(chunks):
             if len(chunk) < 2:
                 continue

@@ -88,13 +88,13 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	}
 
 	// A new chat with no words yet still says who answers it; with words, its first message does.
-	if _, err := m.New(context.Background(), repo, "sol", Message{Setup: setup}); err != nil {
+	if _, err := m.New(context.Background(), []string{repo}, "sol", Message{Setup: setup}); err != nil {
 		t.Fatal(err)
 	}
 	if last := fake.calls[len(fake.calls)-1]; last[2] != "new" || len(flag(last, "--setup")) != 1 {
 		t.Errorf("new ran %q", last)
 	}
-	if _, err := m.New(context.Background(), repo, "sol", Message{Text: "hi", Setup: setup}); err != nil {
+	if _, err := m.New(context.Background(), []string{repo}, "sol", Message{Text: "hi", Setup: setup}); err != nil {
 		t.Fatal(err)
 	}
 	made, said := fake.calls[len(fake.calls)-2], fake.calls[len(fake.calls)-1]

@@ -88,6 +88,9 @@ forge:test_prompt_drift_schedule
 forge:test_registry
 forge:test_repo_identity
 forge:test_report_replay
+forge:test_repos_after
+forge:test_repos_front
+forge:test_repos_run
 forge:test_retro_wiring
 forge:test_retry
 forge:test_retry_failed_held

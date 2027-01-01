@@ -25,13 +25,20 @@
   const basename = p => p ? String(p).split(/[\\/]/).filter(Boolean).pop() || String(p) : '—';
   // What a run (or a models row) is grouped under: its repository root, else the checkout it started in (an older server).
   const repoKey = run => (run && (run.repo_root || run.repo)) || null;
+  // The repositories of a run that works in several of them ([] of any other), and their names where a run's repository is named.
+  const reposOf = run => list(run && run.repos).filter(r => r && typeof r.path === 'string');
+  const repoNames = run => reposOf(run).map(r => basename(r.root || r.path)).join(', ') || basename(run && run.repo);
+  // Whether a run works in this repository, named by its root or by the checkout that the run started in.
+  const worksIn = (run, repo) => repoKey(run) === repo || run.repo === repo || reposOf(run).some(r => r.root === repo || r.path === repo);
   // The run list's "by repo" order: the name of each run's repository root.
   const compareRepo = (a, b) => basename(repoKey(a)).localeCompare(basename(repoKey(b)));
   // What a run shows where its repository is named. `name` is the root's basename. `worktree` is the
   // checkout it started in when that is not the root — "forge-c2 (fix/milestone-c2)", or the basename
   // alone when the branch is unknown — and null for the main checkout. A summary that lacks
-  // repo_root, repo_worktree and repo_branch (an older server or export) keeps basename(repo).
+  // repo_root, repo_worktree and repo_branch (an older server or export) keeps basename(repo). A run in
+  // several repositories names them all, and none of its checkouts.
   const repoLabel = run => {
+    if (reposOf(run).length) return { name: repoNames(run), worktree: null };
     const name = basename(run && (run.repo_root || run.repo));
     const path = run && typeof run.repo_worktree === 'string' ? run.repo_worktree : '';
     if (!path) return { name, worktree: null };
@@ -127,10 +134,10 @@
   function matchRun(run, f, now) {
     f = f || {};
     const text = String(f.text || '').trim().toLowerCase();
-    if (text && ![run.goal, run.repo, run.run_id, run.path, ...list(run.models)].some(v => String(v || '').toLowerCase().includes(text))) return false;
+    if (text && ![run.goal, run.repo, ...reposOf(run).map(r => r.path), run.run_id, run.path, ...list(run.models)].some(v => String(v || '').toLowerCase().includes(text))) return false;
     if (f.state && runState(run) !== f.state) return false;
     // a saved filter may name the checkout a run started in (a worktree) rather than its root: it still matches that run
-    if (f.repo && repoKey(run) !== f.repo && run.repo !== f.repo) return false;
+    if (f.repo && !worksIn(run, f.repo)) return false;
     if (f.kind && run.kind !== f.kind) return false;
     if (f.model && !list(run.models).some(m => alias(m) === f.model)) return false;
     if (f.ageDays && num(now) !== null && !(num(run.updated) !== null && run.updated >= now - f.ageDays * 86400)) return false;
@@ -145,8 +152,7 @@
   function filterOptions(runs) {
     const repos = new Map(), models = new Set();
     for (const r of list(runs)) {
-      const key = repoKey(r);
-      if (key && !repos.has(key)) repos.set(key, basename(key));
+      for (const key of [repoKey(r), ...reposOf(r).map(one => one.root || one.path)]) if (key && !repos.has(key)) repos.set(key, basename(key));
       for (const m of list(r.models)) if (alias(m)) models.add(alias(m));
     }
     return { repos: [...repos].map(([path, name]) => ({ path, name })), models: [...models].sort() };
@@ -905,14 +911,14 @@
     const out = [];
     for (const r of list(runs)) {
       const goal = String(r.goal || 'Untitled run').split('\n')[0], n = num(r.task_count) || list(r.task_statuses).length;
-      out.push({ id: 'run:' + r.key, kind: 'run', key: r.key, label: goal, sub: `${basename(r.repo)} · ${r.run_id || r.key} · ${r.kind === 'solo' ? 'solo' : n + ' task' + (n === 1 ? '' : 's')}`,
-        ids: [r.run_id, r.key].filter(Boolean), words: [basename(r.repo), ...list(r.models)], t: num(r.updated) || 0, state: runState(r), href: '#/runs/' + encodeURIComponent(r.key) });
+      out.push({ id: 'run:' + r.key, kind: 'run', key: r.key, label: goal, sub: `${repoNames(r)} · ${r.run_id || r.key} · ${r.kind === 'solo' ? 'solo' : n + ' task' + (n === 1 ? '' : 's')}`,
+        ids: [r.run_id, r.key].filter(Boolean), words: [repoNames(r), ...list(r.models)], t: num(r.updated) || 0, state: runState(r), href: '#/runs/' + encodeURIComponent(r.key) });
       if (r.kind === 'solo') continue;
       for (const t of list(r.task_statuses)) {
         if (!t || !t.id) continue;
         const shown = taskStatus(t);
         out.push({ id: `task:${r.key}:${t.id}`, kind: 'task', key: r.key, task: t.id, label: t.title ? `${t.id} · ${t.title}` : t.id, sub: `${goal} · ${String(shown).toLowerCase()}`,
-          ids: [t.id], words: [r.run_id, basename(r.repo)].filter(Boolean), t: num(r.updated) || 0, status: shown, subSearch: false,   // not found through its run's goal
+          ids: [t.id], words: [r.run_id, repoNames(r)].filter(Boolean), t: num(r.updated) || 0, status: shown, subSearch: false,   // not found through its run's goal
           href: `#/runs/${encodeURIComponent(r.key)}/tasks/${encodeURIComponent(t.id)}` });
       }
     }
@@ -980,7 +986,7 @@
     for (const r of list(next)) {
       const p = before.get(r.key); if (!p) continue;
       if (t !== null && num(r.updated) !== null && t - r.updated > staleAfter) continue;
-      const goal = String(r.goal || 'Untitled run').split('\n')[0], base = { key: r.key, run_id: r.run_id || '', goal, repo: basename(r.repo), t: num(r.updated) };
+      const goal = String(r.goal || 'Untitled run').split('\n')[0], base = { key: r.key, run_id: r.run_id || '', goal, repo: repoNames(r), t: num(r.updated) };
       const was = runState(p), is = runState(r);
       if (was === 'live' && (is === 'done' || is === 'failed')) out.push({ ...base, kind: is === 'done' ? 'run-done' : 'run-failed', id: `run|${r.key}|${is}`, href: '#/runs/' + encodeURIComponent(r.key) });
       const old = new Map(list(p.task_statuses).map(x => [x.id, x.status]));
@@ -1059,7 +1065,7 @@
     return { pos, edges, cols, rows: next };
   }
 
-  return { liveNow, runState, execStatus, matchRun, filterOptions, atlasModel, repoKey, repoLabel, compareRepo, columns, planModel, finishState,
+  return { liveNow, runState, execStatus, matchRun, filterOptions, atlasModel, repoKey, repoLabel, repoNames, reposOf, compareRepo, columns, planModel, finishState,
     finalStatus, runReviewStatus, reviewSinceLine, reviewAt, taskStatus, statusText, statusLabel, causeLabel, resetText, taskVerdict, attemptStatus, attemptNote, attemptFailed, isWaiting,
     attributionLine, taskParts,
     taskTimes, metricValue, overlap, projectSchedule, clockOf, runClock, execModel, verifyLeds, criticalPath, concurrency, stateAt, timeRange, events, lineage, structureKey, innerKey,

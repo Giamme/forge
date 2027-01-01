@@ -25,13 +25,14 @@ export function LookTiles({ screens }: { screens: readonly Screen[] }) {
   const [all, setAll] = useState(false)
   const [at, setAt] = useState<string | null>(null)
   const notes = useMemo(() => notesOf(screens), [screens])
+  const several = screens.some(({ repo }) => repo !== screens[0].repo)
   const shown = all ? screens : screens.slice(0, MOST)
   return (
     <>
       <ul aria-label="The pages" className={LIST}>
         {shown.map((screen) => (
           <li key={screen.id} className="min-w-0">
-            <Tile screen={screen} news={notes.filter((note) => !note.before && note.screens.includes(screen)).length} onOpen={() => setAt(screen.id)} />
+            <Tile screen={screen} whose={several} news={notes.filter((note) => !note.before && note.screens.includes(screen)).length} onOpen={() => setAt(screen.id)} />
           </li>
         ))}
       </ul>
@@ -71,15 +72,17 @@ export function Looked({ folder, screens, unseen, tasks, about }: LookedProps) {
 }
 
 // Tile is a page small: the top of it, as wide as the tile. A phone's stands upright in it. news is how many things stand
-// out on it that did not before. The words on it are its name, so that a person can call it by what they see.
-function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: () => void }) {
+// out on it that did not before. The words on it are its name, so that a person can call it by what they see. whose: there
+// are pages of another repository beside it, so it says which one has it.
+function Tile({ screen, whose, news, onOpen }: { screen: Screen; whose: boolean; news: number; onOpen: () => void }) {
   const look = screen.looks[screen.looks.length - 1]
   const { url, lost } = usePicture(look.address)
+  const under = [whose && screen.repo, look.state].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
       onClick={onOpen}
-      title={[screen.name, screen.route, screen.width, look.state].filter(Boolean).join(' · ')}
+      title={[screen.name, screen.repo, screen.route, screen.width, look.state].filter(Boolean).join(' · ')}
       className={cn('group relative cursor-pointer rounded-small', TILE)}
     >
       <span className={cn('relative group-hover:border-rule-2', PAGE)}>
@@ -99,7 +102,7 @@ function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: 
           </span>
         )}
       </span>{' '}
-      {look.state && <span className="truncate mono-meta text-muted-foreground">{look.state}</span>}{' '}
+      {under && <span className="truncate mono-meta text-muted-foreground">{under}</span>}{' '}
       {news > 0 && <span className="sr-only">{`${counted(news, 'thing')} ${news === 1 ? 'stands' : 'stand'} out`}</span>}
     </button>
   )

@@ -32,6 +32,7 @@ function partOf(whole: Task, run: string, task: Task): Part {
       ...task.decision,
       outside: task.decision.outside?.map((file) => ({ ...file, owner: its(file.owner), came_in: file.came_in?.map((change) => ({ ...change, task: its(change.task) })) })),
     },
+    ...(whole.repo && { repo: whole.repo }), // in a run of several repositories a part works in its task's
     home: { run, task: task.id },
   }
   SEEN.set(task, part)

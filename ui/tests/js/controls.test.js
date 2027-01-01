@@ -407,6 +407,9 @@ test('a task\'s agent per role: its own, else the tier\'s, else the role\'s, and
   assert.equal(none.known, false);
   assert.deepEqual(none.dwarf, { agent: null, from: null, forced: [], blocked: [], plan: null });
   assert.deepEqual(none.lines, []);
+  c.agents.tasks.docs.qa.kept = 'api/rev';
+  assert.deepEqual(C.agentState(c, 'docs').qa, { agent: 'rev', from: 'role', kept: 'api/rev', forced: [], blocked: [], plan: 'rev' },
+    'the one of its own repository, where a run has several');
   assert.equal(C.agentChoice(page.dwarf), 'front');
   assert.equal(C.agentChoice(C.agentState(c, 'docs').dwarf), 'none', 'set to none for the task');
   assert.equal(C.agentChoice(page.qa), 'inherit');

@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button'
 import { FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useChatModels } from '@/lib/chats'
+import { talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { alsoIn, useChatModels } from '@/lib/chats'
 import { TIER_NAME, TIERS, useControls } from '@/lib/controls'
-import { DEFAULT_DRAFT, gateOf, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
+import { DEFAULT_DRAFT, gateOf, placesOf, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
 import { useSettled } from '@/lib/settled'
 import { cn } from '@/lib/utils'
-import { usePickedPlan } from '@/workbench/context'
+import { useAddress, usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
 import { PlanModels } from './plan-models'
@@ -23,11 +24,22 @@ import { usePlanOnce } from './use-next-run'
 
 export default function PlanSettingsPanel() {
   const [key] = usePickedPlan()
+  const also = useAlsoInChat()
   return (
     <div data-slot="plan-settings" className="flex h-full min-h-0 flex-col">
-      {key ? <BesidePlan key={key} planKey={key} /> : <Settings />}
+      {key ? <BesidePlan key={key} planKey={key} /> : <Settings also={also} />}
     </div>
   )
+}
+
+// useAlsoInChat are the further repositories of the chat that is open, for the goal that comes of it is about them all; undefined
+// where none is.
+function useAlsoInChat(): readonly string[] | undefined {
+  const { path, query } = useAddress()
+  const key = path[0] === 'new' && path[1] === 'chat' ? (query.chat ?? null) : null
+  const desk = useDesk(talkPlace(key ?? ''))
+  const { chat } = useDeskChat(desk, key)
+  return chat ? (desk.also ?? alsoIn(chat)) : undefined
 }
 
 function BesidePlan({ planKey }: { planKey: string }) {
@@ -46,7 +58,12 @@ function BesidePlan({ planKey }: { planKey: string }) {
   if (!known) return null
   return (
     <>
-      <Settings title={next ? 'For your next plan' : 'To plan it again'} stage={!next && !!plan?.follows?.stage} before={waits ? <PlanModels planKey={planKey} /> : undefined} />
+      <Settings
+        title={next ? 'For your next plan' : 'To plan it again'}
+        stage={!next && !!plan?.follows?.stage}
+        also={!next && plan ? placesOf(plan).also : undefined}
+        before={waits ? <PlanModels planKey={planKey} /> : undefined}
+      />
       {waits && plan && <PlanAgain plan={plan} request={run.value?.request} />}
     </>
   )
@@ -78,9 +95,16 @@ const GATES: { value: Draft['gate']; label: string }[] = [
   { value: 'never', label: 'Never, as one task' },
 ]
 
-// stage: what is planned again is a stage of a larger goal. Its models are those of the run before it.
-function Settings({ title, stage = false, before }: { title?: string; stage?: boolean; before?: ReactNode }) {
+interface SettingsProps {
+  title?: string
+  stage?: boolean // what is planned again is a stage of a larger goal: its models are those of the run before it
+  also?: readonly string[] // the further repositories of what is planned again, or talked over; else those of the goal that is written
+  before?: ReactNode
+}
+
+function Settings({ title, stage = false, also, before }: SettingsProps) {
   const [draft, change] = useDraft()
+  const several = (also ?? draft.also).length > 0
   const profiles = useProfiles()
   const { models } = useChatModels()
   const id = useId()
@@ -145,7 +169,14 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
           </Setting>
           {!stage && (
             <Setting label="Make a plan" htmlFor={`${id}-gate`}>
-              <NativeSelect id={`${id}-gate`} wide value={gateOf(draft)} onChange={(event) => pickGate(event.target.value as Draft['gate'])}>
+              <NativeSelect
+                id={`${id}-gate`}
+                wide
+                disabled={several}
+                aria-describedby={several ? `${id}-gate-why` : undefined}
+                value={several ? 'always' : gateOf({ ...draft, also: [] })}
+                onChange={(event) => pickGate(event.target.value as Draft['gate'])}
+              >
                 {GATES.map((g) => (
                   <NativeSelectOption key={g.value} value={g.value}>
                     {g.label}
@@ -153,6 +184,11 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
                 ))}
               </NativeSelect>
             </Setting>
+          )}
+          {!stage && several && (
+            <FieldDescription id={`${id}-gate-why`} className="pl-[100px]">
+              Each task changes one repository, so a goal for several is always split.
+            </FieldDescription>
           )}
         </div>
         {!stage && <WhoDoesWhat routing={profile?.routing} repairs={!!profile?.repairs} reading={!profiles.value && !profiles.error} />}

@@ -17,10 +17,10 @@ import (
 //	GET    /app/chats                 every chat forge keeps, newest first, without their messages
 //	GET    /app/chats/{key}?events=N  one chat, with the last N events of the answer on its way
 //	GET    /app/chats/{key}/picture?name=N  a picture of one of its messages
-//	POST   /app/chats                 {repo, model, text?, …}: a new chat, and its first message
-//	POST   /app/chats/{key}/say       {text, model?, …}: the user's message; the model answers in the background
-//	POST   /app/chats/{key}/goal      {model?}: the model drafts the run's goal from the talk
-//	POST   /app/chats/{key}/retry     {model?, …}: what failed or was stopped last, again
+//	POST   /app/chats                 {repo, also?, model, text?, …}: a new chat, and its first message
+//	POST   /app/chats/{key}/say       {text, model?, repo?, also?, …}: the user's message; the model answers in the background
+//	POST   /app/chats/{key}/goal      {model?, repo?, also?}: the model drafts the run's goal from the talk
+//	POST   /app/chats/{key}/retry     {model?, repo?, also?, …}: what failed or was stopped last, again
 //	POST   /app/chats/{key}/stop      stops the answer on its way
 //	DELETE /app/chats/{key}           removes the chat
 //
@@ -28,6 +28,9 @@ import (
 // confirm dialog, and the page shows its forge command under the composer. Read-only mode refuses it
 // all the same (a model call costs), as it refuses making and removing a chat; stopping one is allowed.
 // Changes go out on the "chats" topic.
+//
+// also are the further repositories of a talk about a run that changes several, beside repo, which the model is started
+// in: with it the talk is about those from then on ([] for repo alone), and without it about what it was.
 //
 // A message may say what it is about (context: [{title, text, icon}]) and carry pictures (pictures:
 // [{data}], in base64). An extension's chat sends extension: {key, chat} with each message: the app looks
@@ -45,6 +48,7 @@ const toolServer = "forge"
 
 type chatBody struct {
 	Repo      string          `json:"repo"`
+	Also      *[]string       `json:"also"`
 	Model     string          `json:"model"`
 	Text      string          `json:"text"`
 	Context   []chats.Item    `json:"context"`
@@ -58,6 +62,9 @@ type chatBody struct {
 // message is what the page sent, with who answers it when the chat is an extension's.
 func (s *Server) message(body chatBody) (chats.Message, error) {
 	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures}
+	if body.Also != nil {
+		m.Repos = append([]string{body.Repo}, *body.Also...)
+	}
 	if body.Extension == nil {
 		return m, nil
 	}
@@ -171,12 +178,16 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 		var out json.RawMessage
 		switch verb {
 		case "new":
-			message.Model = ""
-			out, err = s.opts.Chats.New(ctx, body.Repo, body.Model, message)
+			repos := message.Repos
+			if repos == nil {
+				repos = []string{body.Repo}
+			}
+			message.Model, message.Repos = "", nil // the chat is made with them
+			out, err = s.opts.Chats.New(ctx, repos, body.Model, message)
 		case "say":
 			out, err = s.opts.Chats.Say(ctx, key, message)
 		case "goal":
-			out, err = s.opts.Chats.Goal(ctx, key, body.Model)
+			out, err = s.opts.Chats.Goal(ctx, key, message)
 		case "retry":
 			out, err = s.opts.Chats.Retry(ctx, key, message)
 		case "stop":

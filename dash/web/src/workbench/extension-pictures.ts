@@ -6,6 +6,7 @@ import { BridgeError, flag, text, type CallContext, type PageMethods, type Param
 import { FinalReviewDetail, GroupDetail, TaskDetail, type RunDetail } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { pictured, screensOfRun, type Pictures, type Screen } from '@/lib/looks'
+import { ownRepo } from '@/lib/run-repos'
 import type { Shape } from '@/lib/shape'
 import { ask } from '@/lib/token'
 
@@ -15,16 +16,26 @@ const SHAPES = { task: TaskDetail, group: GroupDetail, run: FinalReviewDetail }
 const nowOf = ({ looks }: Screen) => looks[looks.length - 1]
 const beforeOf = ({ looks }: Screen) => looks.find(({ of }) => of === 'before')
 
-export function pictureMethods(data: ForgeData, runOf: (params: Params, call: CallContext) => Promise<RunDetail>): PageMethods {
+interface Asked {
+  run: RunDetail
+  project: string // the folder of the one that the frame is about
+}
+
+export function pictureMethods(data: ForgeData, askedOf: (params: Params, call: CallContext) => Promise<Asked>): PageMethods {
   const screensFor = async (params: Params, call: CallContext): Promise<Screen[]> => {
-    const run = await runOf(params, call)
-    const sources = pictured(run).slice(-MOST)
+    const { run, project } = await askedOf(params, call)
+    // Of a run in several repositories a project has its own pages, under the ids that they have in a run of it alone.
+    const own = ownRepo(run, project)?.name
+    const sources = pictured(run)
+      .filter(({ is, repo }) => !own || is === 'run' || repo === own)
+      .slice(-MOST)
     await Promise.all(sources.map(({ is, path, from }) => data.read(path, SHAPES[is] as Shape<unknown>, from)))
     // One that cannot be read lacks its pictures, and the others are there.
-    return screensOfRun(run, new Map(sources.flatMap(({ path }): [string, Pictures][] => {
+    const screens = screensOfRun(run, new Map(sources.flatMap(({ path }): [string, Pictures][] => {
       const { value } = data.readState(path)
       return value ? [[path, value as Pictures]] : []
     })))
+    return own ? screens.flatMap((screen) => (screen.repo === own ? [{ ...screen, id: screen.id.slice(own.length + 1) }] : [])) : screens
   }
 
   return {

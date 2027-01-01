@@ -157,6 +157,40 @@ class ExitCodeTests(DispatchBase):
         self.assertEqual(self.dispatch('dwarf', 'sol').returncode, 2)
 
 
+class OtherRepositoriesTests(DispatchBase):
+    """--also: another repository to read, for a plan, a review or a question about several."""
+
+    def setUp(self):
+        super().setUp()
+        self.other = self.root / 'the web'
+        self.other.mkdir()
+
+    def command(self, role, spec, *args):
+        """The command line without the prompt, which Antigravity has in it."""
+        result = self.dispatch(role, spec, '--dry-run', *args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return [word for word in shlex.split(self.read(role + '.cmd')) if not word.startswith('--print=')]
+
+    def test_a_harness_that_keeps_to_its_folders_is_told_and_the_others_go_as_they_did(self):
+        for role in ('qa', 'planner', 'side'):
+            for spec, words in (('opus', [str(self.other)]), ('opus::openclaude', [str(self.other)]),
+                                ('gemini', ['--add-dir', str(self.other)]), ('sol', []), ('opus::opencode', []), ('grok', [])):
+                with self.subTest(role=role, spec=spec):
+                    alone = self.command(role, spec)
+                    told = self.command(role, spec, '--also', self.other)
+                    at = next((n for n, (one, other) in enumerate(zip(alone, told)) if one != other), len(alone))
+                    self.assertEqual(told[at:at + len(words)], words)
+                    self.assertEqual(told[:at] + told[at + len(words):], alone)
+
+    def test_an_implementer_works_in_one_and_a_folder_has_to_be_there(self):
+        result = self.dispatch('dwarf', 'opus', '--dry-run', '--also', self.other)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('an implementer works in one repository', result.stdout)
+        result = self.dispatch('qa', 'opus', '--dry-run', '--also', self.root / 'nowhere')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--also needs a directory', result.stdout)
+
+
 class ContinueSessionTests(DispatchBase):
     """--continue-session: the argv per harness, exit 9, and the <role>.continue record."""
     SESSION = 'abcd1234-ef56-7890-abcd-ef1234567890'

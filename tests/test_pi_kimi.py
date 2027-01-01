@@ -221,6 +221,19 @@ class KimiTests(PiKimiBase):
         self.assertEqual(self.dispatch('qa', 'kimi:high:kimi', '--yolo').returncode, 0)
         self.assertNotIn('--agent-file', self.argv())
 
+    def test_a_reviewer_of_several_repositories_is_told_of_each(self):
+        self.play(events=[{'role': 'assistant', 'content': 'FORGE_VERDICT: PASS'}])
+        others = [self.root / name for name in ('web', 'my docs')]
+        for folder in others:
+            folder.mkdir()
+        self.assertEqual(self.dispatch('qa', 'kimi:high:kimi', '--also', others[0], '--also', others[1]).returncode, 0)
+        args = self.argv()
+        told = [args[at + 1] for at, word in enumerate(args) if word == '--add-dir']
+        self.assertEqual(len(told), 3)
+        for one, other in zip(told, (self.run_dir, *others)):
+            self.same(one, other)
+        self.same(self.seen()['cwd'], self.repo)
+
     def test_the_error_it_ends_with_is_kept_and_classified(self):
         self.play(events=KIMI[:1], rc=1, stderr=['npm warn', 'error: provider.auth_error: 401 Invalid Authentication', 'See log: /x'])
         result = self.dispatch('dwarf', 'kimi:high:kimi')

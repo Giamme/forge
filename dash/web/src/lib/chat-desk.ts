@@ -16,6 +16,9 @@ const LONGEST = 2048 // px of a picture's longer side: past it a model sees no m
 // NEW_RUN is the desk of the next run's goal, which Home, a new chat and Describe share.
 export const NEW_RUN = 'new run'
 
+// talkPlace is the desk of a planning chat.
+export const talkPlace = (chat: string) => `talk\n${chat}`
+
 // ContextItem is one thing a message is about.
 export interface ContextItem extends ChatItem {
   id: string
@@ -39,6 +42,7 @@ export interface Desk {
   // chat is the chat shown: undefined for the latest of this project's, null for a new one.
   chat: string | null | undefined
   model: string | null // picked for the next message, where the chat has another
+  also: readonly string[] | null // likewise the repositories it is about beside its first; null: those that the chat has
   send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
   behind: boolean // whether the panel stays where it is for them, unless they cannot go out
   focus: number // counts up when the composer is to take the keys
@@ -48,7 +52,7 @@ export interface Desk {
   problem: string | null
 }
 
-const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
+const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, also: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
 // What was being written in a chat when its desk was turned to another: it is there again once the desk comes back.
@@ -105,7 +109,7 @@ export function showChat(place: string, chat: string | null) {
   const key = draftKey(place, chat)
   const own = drafts.get(key) ?? { text: '', attached: [], pictures: [] }
   drafts.delete(key)
-  changeDesk(place, { chat, model: null, problem: null, ...own })
+  changeDesk(place, { chat, model: null, also: null, problem: null, ...own })
 }
 
 function keepDraft(place: string, chat: string | null | undefined, draft: Draft) {
@@ -122,7 +126,7 @@ export async function actIn(place: string, what: () => Promise<Chat>, failed: st
   changeDesk(place, { problem: null, doing })
   try {
     const answered = await what()
-    changeDesk(place, { answered, ...(deskAt(place).chat === shown ? { chat: answered.key, model: null } : {}), doing: null })
+    changeDesk(place, { answered, ...(deskAt(place).chat === shown ? { chat: answered.key, model: null, also: null } : {}), doing: null })
     return answered
   } catch (error) {
     changeDesk(place, { problem: `${failed}: ${wordsOf(error)}`, doing: null })
@@ -170,12 +174,13 @@ export interface Outgoing {
   to: Chat | null // null starts a chat
   model: string
   project: string
+  also?: readonly string[] // further repositories it is about, where that is new to the chat
   extension?: { key: string; chat: string }
 }
 
 // sendFrom sends a message with what is on the desk; one that does not go out is back on it, or waits for the desk to come
 // back to its chat where that was turned to another meanwhile. It answers the chat, or null.
-export async function sendFrom(place: string, { text, items = [], to, model, project, extension }: Outgoing): Promise<Chat | null> {
+export async function sendFrom(place: string, { text, items = [], to, model, project, also, extension }: Outgoing): Promise<Chat | null> {
   const { pictures, attached, chat: shown } = deskAt(place)
   const about = [...items, ...attached].slice(0, MAX_ITEMS)
   const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
@@ -191,9 +196,9 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
     place,
     async () => {
       const images = [...pictures, ...(await Promise.all(looks.map(({ item, image }) => pictureFrom(image, item.title))))].map((p) => ({ data: bytesOf(p.url) }))
-      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(extension ? { extension } : {}) }
+      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(also ? { also } : {}), ...(extension ? { extension } : {}) }
       if (!to) return chatApi.create(project, model, text, more)
-      return chatApi.say(to.key, text, model === to.model ? undefined : model, extension ? { ...more, repo: project } : more)
+      return chatApi.say(to.key, text, model === to.model ? undefined : model, extension || also ? { ...more, repo: project } : more)
     },
     to || extension ? 'The message was not sent' : 'The chat could not start',
   )

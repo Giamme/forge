@@ -24,7 +24,6 @@ import {
   ExecutionDetail,
   filesText,
   FinalReviewDetail,
-  repoOf,
   TaskChecks,
   TaskDetail,
   type DecompositionNode,
@@ -44,6 +43,7 @@ import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { reachOf } from '@/lib/reach'
 import { bySeverity, said, sureWord } from '@/lib/results'
+import { projectIn } from '@/lib/run-repos'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -200,9 +200,14 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <Checks run={run} task={task} />
       </Section>
       <Section title="Task">
+        {task.repo && (
+          <KeyValue name="Repository">
+            <span className="mono-code wrap-anywhere text-ink">{task.repo}</span>
+          </KeyValue>
+        )}
         <KeyValue name="Difficulty">{task.difficulty ? begun(task.difficulty) : '—'}</KeyValue>
         <KeyValue name="Files">
-          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.files.join(', ') || '—'} /></span>}
+          {filesText(task.files, task.repo) ?? <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.files.join(', ') || '—'} /></span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -619,6 +624,7 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
   if (!review) return <Reading small what="the review" error={detail.error} />
   const state = reviewLook(review)
   const { screens, wanted } = screensOfReview(run.key, name, review)
+  const unseen = unseenOf(review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -641,7 +647,7 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
       {review.findings ? (
         <FindingList whole findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
       ) : null}
-      <Looked folder={repoOf(run)} screens={[...screens, ...wanted]} unseen={unseenOf(review)} about={aboutPictures(review, placesOfReview(review))} />
+      <Looked folder={projectIn(run, unseen?.repo)} screens={[...screens, ...wanted]} unseen={unseen} about={aboutPictures(review, placesOfReview(review))} />
     </div>
   )
 }

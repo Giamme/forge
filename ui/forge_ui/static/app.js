@@ -231,10 +231,18 @@ window.ForgeApp = (() => {
   // and, on a second line, the full branch, since the branch can be truncated on screen.
   // No worktree: the name span alone, as before.
   function appendRepo(parent, run, linked) {
-    const label = RM.repoLabel(run);
-    const href = linked && !SNAP && window.ForgeProjects ? projectHref(RM.repoKey(run)) : null;
-    const name = el(href ? 'a' : 'span', label.name, 'repo');
-    if (href) { name.href = href; name.title = 'This repository\'s project: its runs, findings and memories'; name.classList.add('project-link'); }
+    const named = (text, key) => {
+      const href = linked && !SNAP && window.ForgeProjects ? projectHref(key) : null;
+      const name = el(href ? 'a' : 'span', text, 'repo');
+      if (href) { name.href = href; name.title = 'This repository\'s project: its runs, findings and memories'; name.classList.add('project-link'); }
+      return name;
+    };
+    const several = RM.reposOf(run);      // each one a run works in, where it works in several
+    if (several.length) {
+      several.forEach((one, i) => parent.append(...(i ? [document.createTextNode(', ')] : []), named(RM.basename(one.root || one.path), one.root || one.path)));
+      return;
+    }
+    const label = RM.repoLabel(run), name = named(label.name, RM.repoKey(run));
     if (!label.worktree) { parent.append(name); return; }
     const line = el('span', undefined, 'repo-line');
     const wt = el('span', undefined, 'muted repo-wt');
@@ -847,7 +855,7 @@ window.ForgeApp = (() => {
       const row = el('div', undefined, 'run-title-row');
       const lamp = el('i', undefined, 'lamp st-' + LAMP[RM.runState(run)]);
       const title = el('h2', String(run.goal || 'Untitled run').split('\n')[0]); title.title = run.goal || '';
-      const where = el('span', undefined, 'run-where'); where.title = `${run.repo || ''}\n${run.run_id || ''}`;
+      const where = el('span', undefined, 'run-where'); where.title = `${RM.reposOf(run).map(one => one.path).join('\n') || run.repo || ''}\n${run.run_id || ''}`;
       appendRepo(where, run, true);
       where.append(el('span', run.run_id, 'mono'));
       if (solo) where.append(document.createTextNode(' · solo run'));

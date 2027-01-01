@@ -83,7 +83,7 @@ PP_SWEEP=""
 PP_SWEEP_MAX=5
 PP_SWEEP_MAX_SET=0
 PP_SWEEP_PLAUSIBLE=0
-PP_LANES_FRESH=0   # the first --verify-lane of an invocation, or the first after a --verify, starts a fresh verify.d/
+PP_LANES_AT=()     # where this invocation has written lanes: the first --verify-lane, or the first after a --verify, starts a fresh verify.d/
 
 # --verify-lane 'name[opt,opt]=command' -> $PLAN/verify.d/name: the options become the lane
 # file's first line, `#forge: opt opt`, and the command follows, as in a lane file.
@@ -94,13 +94,22 @@ pp_lane() { # pp_lane <plan> <argument>
     || die "--verify-lane '$arg': expected name[options]=command (a name of letters, digits, _ and -, at most 64; options in closed brackets)"
   local name="${BASH_REMATCH[1]}" opts="${BASH_REMATCH[3]}" cmd="${BASH_REMATCH[4]}"
   [ -n "${cmd//[[:space:]]/}" ] || die "--verify-lane '$arg': the command is empty"
-  if [ "$PP_LANES_FRESH" = 0 ]; then
+  local at fresh=1
+  for at in ${!PP_LANES_AT[@]}; do [ "${PP_LANES_AT[$at]}" != "$plan" ] || fresh=0; done
+  if [ "$fresh" = 1 ]; then
     rm -rf "$plan/verify.d" && mkdir "$plan/verify.d" || die "could not create $plan/verify.d"
-    PP_LANES_FRESH=1
+    PP_LANES_AT+=("$plan")
   fi
   { [ -z "$opts" ] || printf '#forge: %s\n' "${opts//,/ }"; printf '%s\n' "$cmd"; } > "$plan/verify.d/$name" \
     || die "could not write $plan/verify.d/$name"
   rm -f "$plan/verify_cmd"
+}
+
+# --verify takes the place of the lanes there are.
+pp_verify() { # pp_verify <plan> <command>
+  local at
+  printf '%s' "$2" > "$1/verify_cmd"; rm -rf "$1/verify.d"
+  for at in ${!PP_LANES_AT[@]}; do [ "${PP_LANES_AT[$at]}" != "$1" ] || PP_LANES_AT[$at]=""; done
 }
 
 pp_nonneg() { # pp_nonneg <flag> <value>
@@ -181,7 +190,8 @@ forge_pp_flag() {
       printf '%s' "$2" > "$plan/verify_retries" ;;
     --verify-lane)
       case "$cmd" in run|retry) ;; *) return 1 ;; esac
-      pp_lane "$plan" "${2-}" ;;
+      repos_command "$plan" --verify-lane "${2-}"      # NAME=LANE=COMMAND in a run in several repositories
+      pp_lane "$REPOS_AT" "$REPOS_CMD" ;;
     --verify-parallel)
       case "$cmd" in run|retry|integrate|verify) ;; *) return 1 ;; esac
       case "${2:-}" in ''|*[!0-9]*) die "--verify-parallel needs an integer from 1 to 32" ;; esac

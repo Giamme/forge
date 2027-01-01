@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { ControlTask, Controls, Execution, ExecutionDetail, FinalReviewSummary, Finding, PlanGroup, RunDetail, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, FinalReviewSummary, Finding, PlanGroup, RunDetail, RunRepo, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -28,6 +28,21 @@ export function runSummary(over: Partial<RunSummary> = {}): RunSummary {
     final_review_outdated: null,
     final_review: null,
     ...over,
+  }
+}
+
+// inTwo is what forge says besides of a run that works in web and in api: the first is its own repository, as of any run.
+export function inTwo(web: Partial<RunRepo> = {}, api: Partial<RunRepo> = {}) {
+  const of = (name: string, over: Partial<RunRepo>): RunRepo => ({ name, path: `/src/${name}`, root: `/src/${name}`, branch: 'main', changed: true, ...over })
+  return {
+    repo: '/src/web',
+    repo_root: '/src/web',
+    repos: [of('web', web), of('api', api)],
+    task_statuses: [
+      { id: 'page', status: 'MERGED', difficulty: 'easy', title: 'The page', accepted: false, repo: 'web' },
+      { id: 'codes', status: 'MERGED', difficulty: 'easy', title: 'The codes', accepted: false, repo: 'api' },
+    ],
+    counts: { MERGED: 2 },
   }
 }
 

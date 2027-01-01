@@ -23,9 +23,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import SCRIPTS, put_blob, put_file, sha256
+from . import SCRIPTS, put_blob, put_file, repo_id, sha256
 import forge_decompose  # noqa: E402  (scripts/ is on sys.path once the package is imported)
 import forge_legacy  # noqa: E402
+import forge_repos  # noqa: E402
 
 DISPATCH_ROLES = ('dwarf', 'qa', 'planner', 'side')
 # The file role stays `side`. Harvest records side_<kind> (see dispatch_event);
@@ -299,6 +300,32 @@ def blobs(**refs) -> dict:
 
 # --- where an execution belongs ------------------------------------------------------
 
+def checked_in(folder: Path) -> tuple:
+    """(plan, the repository, whether an integrate checked it) of a folder where the checks of a run write: the plan dir or one of its
+    integrate-*, or in a run of several repositories the folder that one of them has in either, repos/<name>/ (forge_repos.py)."""
+    name = None
+    if folder.parent.name == forge_repos.FOLDER:
+        name, folder = folder.name, folder.parent.parent
+    tried = folder.name.startswith('integrate-')
+    plan = folder.parent if tried else folder
+    return plan, (name and forge_repos.named(plan, name)) or forge_repos.all_of(plan)[0], tried
+
+
+def repo_of(plan: Path, task: str | None = None, group: str | None = None) -> str | None:
+    """The repository that something in a plan is about: the task's own, or that of a group's tasks, where the run works in several of
+    them, else the plan's."""
+    if forge_repos.several(plan):
+        if group and not task:
+            import forge_groups
+            try:
+                task = next((one.members[0] for one in forge_groups.load(plan) if one.id == group), None)
+            except (forge_groups.GroupError, OSError, ValueError):
+                task = None
+        if task:
+            return forge_repos.of_task(plan, task).path
+    return first_line(plan / 'repo')
+
+
 def locate(root: str | Path, role: str | None = None) -> dict:
     """Which run, mode and task a dispatch or pipeline root belongs to, from the path alone.
 
@@ -345,13 +372,17 @@ def locate(root: str | Path, role: str | None = None) -> dict:
         plan, ctx['scope'] = p.parent.parent, 'final_review'
     elif p.name.startswith('integrate-') and (p.parent / 'tasks.tsv').exists():
         plan, ctx['scope'] = p.parent, 'integrate'
+    elif p.parent.name == forge_repos.FOLDER and (checked_in(p)[0] / 'tasks.tsv').exists():
+        # <plan>/repos/<name>, or the same in an integrate-*: the checks of one repository of the run
+        plan, where, tried = checked_in(p)
+        ctx.update(scope='integrate' if tried else 'plan', repo=where.path)
     elif p.name.startswith('adopt-') and (p.parent / 'tasks.tsv').exists():
         plan, ctx['scope'] = p.parent, 'adopt'
     elif (p / 'tasks.tsv').exists() or (p / 'run_id').exists():
         plan, ctx['scope'] = p, 'plan'
     if plan is not None:
-        ctx.update(mode='parallel', run_dir=plan, plan=plan,
-                   repo=first_line(plan / 'repo'), run_id=first_line(plan / 'run_id') or plan.name)
+        ctx.update(mode='parallel', run_dir=plan, plan=plan, repo=ctx['repo'] or repo_of(plan, ctx['task'], ctx.get('group')),
+                   run_id=first_line(plan / 'run_id') or plan.name)
         return ctx
     if (p / 'prompt.md').exists() and role != 'planner':
         ctx.update(mode='solo', repo=first_line(p / 'repo'))
@@ -849,16 +880,16 @@ def solo_event(attempt: Path, run: Path, rc, prov: dict, src: str = 'live') -> d
 def verification_events(attempt: Path, out: Path, rc, prov: dict, src: str = 'live') -> list:
     before = prov.get('files')
     made = lambda name: produced(out, before, name) if before is not None else (out / name).exists()
-    plan = out.parent if out.name.startswith('integrate-') else out
-    repo = first_line(plan / 'repo')
+    plan, where, tried = checked_in(out)
+    home, repo = where.home, where.path if where.name else first_line(plan / 'repo')
     command = first_line(out / 'verification.command') if made('verification.command') else None
     jev = read_json(out / 'verification.jev.json') if made('verification.jev.json') else None
     lanes = made('verification.lanes.json')
     if not command:
         source = None
     elif lanes:
-        source = 'lanes:plan' if (plan / 'verify.d').is_dir() else 'lanes:repo'
-    elif (plan / 'verify_cmd').exists():
+        source = 'lanes:plan' if (home / 'verify.d').is_dir() else 'lanes:repo'
+    elif (home / 'verify_cmd').exists():
         source = 'flag'
     elif jev and jev.get('discovered'):
         source = 'jev'
@@ -885,7 +916,7 @@ def verification_events(attempt: Path, out: Path, rc, prov: dict, src: str = 'li
                              log='verification.retry.log'))
     status = first_line(out / 'verification.status') if made('verification.status') else None
     data = dict(
-        scope='integrate' if out != plan else 'run', status=status, exit=as_int(rc), command=command,
+        scope='integrate' if tried else 'run', status=status, exit=as_int(rc), command=command,
         commit=first_line(out / 'verification.commit') if made('verification.commit') else None,
         command_source=source, retries_allowed=as_int(first_line(plan / 'verify_retries')),
         flaky=kv(out / 'verification.flaky') if made('verification.flaky') else None,
@@ -914,6 +945,9 @@ def run_end_event(attempt: Path, plan: Path, rc, prov: dict, src: str = 'live') 
     data = dict(exit=as_int(rc), results=results,
                 accepted_integration=first_line(plan / 'accepted.integration'),
                 blobs=blobs(memory=put_file(_memory_md(repo)) if repo else None))
+    if forge_repos.several(plan):
+        data['repos'] = {one.name: dict(repo=repo_id(one.path), accepted_integration=first_line(one.home / 'accepted.integration'))
+                         for one in forge_repos.all_of(plan)}
     return dict(rid=attempt.name, kind='run_end', ts=prov.get('wall_ended') or time.time(), src=src,
                 run=prov.get('run'), run_id=prov.get('run_id'), mode='parallel', parent=prov.get('parent'),
                 inv=prov.get('inv'), data=data)
@@ -933,24 +967,29 @@ def _git(repo: str, *args: str, limit: int = 1 << 20) -> str | None:
     return result.stdout[:limit].decode('utf-8', 'replace')
 
 
-def decision_snapshot(repo: str, rows: dict, head: str | None) -> dict | None:
+def decision_snapshot(repo: str, rows: dict, head: str | None, at: dict | None = None) -> dict | None:
     """What the declared files looked like when the plan was made.
 
     Routing, drift and coupling questions are about code as it was at decision time,
     and by the time anyone trains on this the repo has moved on.
+
+    `at` is {task: (its repository's name, path, head)} in a run of several repositories: a file is
+    there under its name in the whole run, api/src/a.ts.
     """
     if not repo or not head:
         return None
     excerpts, total = {}, 0
-    for row in rows.values():
+    for task, row in rows.items():
+        where, path, commit = (at or {}).get(task) or ('', repo, head)
         for name in split_list(row.get('files')):
-            if name in excerpts or len(excerpts) >= 40 or total >= 256 << 10:
+            key = forge_repos.spelled(where, name)
+            if key in excerpts or len(excerpts) >= 40 or total >= 256 << 10:
                 continue
             if name.endswith('/'):
                 continue
-            body = _git(repo, 'show', '%s:%s' % (head, name), limit=4096)
+            body = _git(path, 'show', '%s:%s' % (commit, name), limit=4096) if commit else None
             if body is not None:
-                excerpts[name] = body
+                excerpts[key] = body
                 total += len(body)
     return excerpts
 
@@ -998,7 +1037,26 @@ def decomposition_of(plan: Path) -> tuple:
     return parent, decomposition, chain
 
 
-def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True, head: str | None = None) -> dict:
+def _repos_of(plan: Path, heads: dict | None, live: bool) -> tuple:
+    """({name: {repo, head}}, {task: (name, path, head)}, the files of all) of a run in several repositories; ({}, {}, None) of one."""
+    if not forge_repos.several(plan):
+        return {}, {}, None
+    found, listing = {}, []
+    for one in forge_repos.all_of(plan):
+        head = (heads or {}).get(one.name) or ((_git(one.path, 'rev-parse', 'HEAD') or '').strip() or None if live else None)
+        found[one.name] = (one, head)
+        listing += [forge_repos.spelled(one.name, file) for file in
+                    ((_git(one.path, 'ls-tree', '-r', '--name-only', head) if head else None) or '').splitlines()]
+    at = {}
+    for task in tasks_rows(plan / 'tasks.tsv'):
+        name = forge_repos.task_name(plan, task)
+        at[task] = (name, found[name][0].path, found[name][1])
+    return ({name: dict(repo=repo_id(one.path), head=head) for name, (one, head) in found.items()}, at,
+            ''.join(line + '\n' for line in listing) or None)
+
+
+def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True, head: str | None = None,
+               heads: dict | None = None) -> dict:
     rows = tasks_rows(plan / 'tasks.tsv')
     declared_path = plan / 'tasks.declared.tsv'
     declared = tasks_rows(declared_path) if declared_path.exists() else None
@@ -1007,6 +1065,7 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
     # passes the commit the tasks branched from.
     if head is None and src == 'live' and repo:
         head = (_git(repo, 'rev-parse', 'HEAD') or '').strip() or None
+    repos, at, files = _repos_of(plan, heads, src == 'live')
     per_task = {}
     for tid, row in rows.items():
         tdir = plan / 'tasks' / tid
@@ -1028,6 +1087,8 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
         decisions = jsonl(tdir / 'route.jsonl')
         if decisions:
             per_task[tid]['route'] = decisions   # exploratory routing (forge-route.py), oldest first
+        if tid in at:
+            per_task[tid]['repo'] = at[tid][0]
     waves = {}
     for line in (text(plan / 'waves.tsv') or '').splitlines():
         cells = line.split('\t')
@@ -1065,12 +1126,16 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
         later['decomposition'] = [decomposition['limits'], decomposition['nodes']]
     if chain is not None:
         later['chain'] = chain
+    if repos:
+        later['repos'] = [{name: one['repo'] for name, one in repos.items()}, {tid: where[0] for tid, where in at.items()}]
     inputs = json.dumps([text(plan / 'goal.txt'), text(plan / 'tasks.tsv'), text(declared_path),
                          {t: [r['prompt'], r['approach']] for t, r in per_task.items()}] + ([later] if later else []),
                         sort_keys=True, default=str)
     threshold, threshold_source = effective_threshold(plan)
-    snapshot_excerpts = decision_snapshot(repo, rows, head) if repo else None
-    listing = _git(repo, 'ls-tree', '-r', '--name-only', head) if inventory and repo and head else None
+    snapshot_excerpts = decision_snapshot(repo, rows, head, at) if repo else None
+    listing = files if repos else _git(repo, 'ls-tree', '-r', '--name-only', head) if repo and head else None
+    if not inventory:
+        listing = None
     data = dict(
         goal=first_line(plan / 'goal.txt'), decompose_level=first_line(plan / 'decompose_level'),
         planner=first_line(plan / 'planner'), author='planner' if list(plan.glob('attempts/planner-*')) else 'orchestrator',
@@ -1122,6 +1187,8 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
         data['decomposition'] = decomposition
     if chain is not None:
         data['chain'] = chain
+    if repos:
+        data['repos'] = repos
     # Who started the plan: `auto` for forge-parallel.sh auto. Absent for a plan built by hand.
     orchestrator = first_line(plan / 'orchestrator')
     if orchestrator:

@@ -7,7 +7,7 @@ Reads the findings that forge-contract.py lists. Exits 1, and writes nothing, un
 one that blocks names a file outside the task, and no such file is one of the task's own. Otherwise it writes
 tasks/<task>/outside.json, one object per path:
 
-    path          as the finding names it
+    path          as the finding names it; one of another repository of the run has that one's name in front
     owner         the first task that declares it, or null; owners: all of them (forge_owner.py)
     owner_status  that task's status: MERGED, what its status file says, PENDING without one; null without an owner
     came_in       only where the integration branch has changed the path since the base that this task's work was
@@ -16,7 +16,7 @@ tasks/<task>/outside.json, one object per path:
                   task has merged. `owner`: forge reviews this task again once the owner's change has merged, which
                   it does where every blocking finding names such a path or one that came in
 
-and prints `overtaken` when one path at least of each blocking finding came in. Tasks run side by side: what a review
+and `repo`, the name of the repository, where it is another one than the task's. Prints `overtaken` when one path at least of each blocking finding came in. Tasks run side by side: what a review
 asks for may be there by the time it ends, done by the task that owns the file. The review is then about a state that is
 gone, and forge looks again before it asks a person (overtaken_task in forge-lib-remerge.sh).
 
@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_owner  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 
 MERGE = re.compile(r'forge: merge (\S+)$')       # merge_task's message
 
@@ -52,8 +53,16 @@ def _status(plan: Path, task: str) -> str:
 
 
 def came_in(plan: Path, task: str, path: str) -> list:
-    """What changed the path on the integration branch since the task's base, oldest first."""
-    root, base = _text(plan / 'wt_root'), _text(plan / 'tasks' / task / 'base_ref')
+    """What changed the path on the integration branch since the task's base, oldest first. In another repository of the run it is
+    since the state that the task's review saw there."""
+    where, path = forge_repos.locate(plan, task, path)
+    if where and where != forge_repos.own(plan, task):
+        home = forge_repos.named(forge_repos.run_of(plan)[0], where).home
+        seen = dict(line.split('\t', 1) for line in _text(plan / 'tasks' / task / forge_repos.OTHERS).splitlines() if '\t' in line)
+        base = seen.get(where) or _text(home / 'integration.base')
+    else:
+        home, base = forge_repos.of_task(plan, task).home, _text(plan / 'tasks' / task / 'base_ref')
+    root = _text(home / 'wt_root')
     if not root or not base or path.startswith('-'):
         return []
     integration = os.path.join(forge_posix.host_path(root), '_integration')
@@ -89,12 +98,15 @@ def report(plan: Path, task: str, findings: list) -> tuple:
     if not blocking or any(not f.get('outside') for f in blocking):
         return None, False
     items, later = {}, _after(plan, task)
+    blocking = [dict(f, outside=[forge_repos.told(plan, task, path) for path in f['outside']]) for f in blocking]
     for path in dict.fromkeys(p for f in blocking for p in f['outside']):
         if not forge_owner.outside(plan, task, path):
             return None, False
-        owners = forge_owner.owners(plan, path)
+        owners, where = forge_owner.owners(plan, path, task), forge_repos.locate(plan, task, path)[0]
         items[path] = dict(path=path, owner=owners[0] if owners else None, owners=owners,
                            owner_status=_status(plan, owners[0]) if owners else None)
+        if where != forge_repos.own(plan, task):
+            items[path]['repo'] = where
         changes = came_in(plan, task, path)
         if changes:
             items[path]['came_in'] = changes
@@ -126,6 +138,8 @@ def describe(items: list) -> list:
             line += ': once a change of it has merged, forge reviews this task again by itself'
         elif item.get('owner_status') == 'MERGED':
             line += ', and unchanged since the copy that was reviewed was made'
+        elif item.get('repo') and not owner:
+            line += f', and this task changes another repository than {item["repo"]}'
         lines.append(line)
     return lines
 

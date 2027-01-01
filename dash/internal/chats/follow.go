@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // A model takes minutes over an answer, and whoever asked is elsewhere by then. The app follows what it asked for to
@@ -27,7 +29,7 @@ const Looked = "chat:"
 type Answer struct {
 	Key    string
 	Title  string // the chat's
-	Repo   string
+	Repo   string // its folder, or the names of several
 	Goal   bool   // it was asked to draft the run's goal
 	Failed bool   // nothing came
 	Text   string // what the model wrote, in Markdown, or in a sentence why nothing came
@@ -66,9 +68,10 @@ func (m *Manager) follow(ctx context.Context) {
 			continue
 		}
 		var chat struct {
-			Title string `json:"title"`
-			Repo  string `json:"repo"`
-			State string `json:"state"`
+			Title string       `json:"title"`
+			Repo  string       `json:"repo"`
+			Repos []paths.Repo `json:"repos"`
+			State string       `json:"state"`
 			About *struct {
 				Extension string `json:"extension"`
 			} `json:"about"`
@@ -91,7 +94,7 @@ func (m *Manager) follow(ctx context.Context) {
 		if last.Role != "assistant" || last.Kind == "stopped" { // the user stopped it
 			continue
 		}
-		m.opts.Answered(Answer{Key: key, Title: chat.Title, Repo: chat.Repo, Goal: last.Kind == "goal" || last.Asked == "goal",
+		m.opts.Answered(Answer{Key: key, Title: chat.Title, Repo: paths.Where(chat.Repo, chat.Repos), Goal: last.Kind == "goal" || last.Asked == "goal",
 			Failed: last.Kind == "error", Text: last.Text, At: time.UnixMilli(int64(last.At * 1000))})
 	}
 }

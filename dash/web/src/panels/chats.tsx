@@ -6,8 +6,7 @@ import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
-import { chatApi, chatTitle, useChats, type ChatSummary } from '@/lib/chats'
-import { repoName } from '@/lib/forge'
+import { chatApi, chatRepos, chatTitle, useChats, type ChatSummary } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -76,7 +75,7 @@ function Row({ chat, picked }: { chat: ChatSummary; picked: boolean }) {
             <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{chatTitle(chat)}</span>
           </span>
           <span className="mono-meta text-muted-foreground">
-            {[chat.repo ? repoName(chat.repo) : null, `${chat.count} message${chat.count === 1 ? '' : 's'}`, chat.updated ? ago(now - chat.updated * 1000) : null]
+            {[chatRepos(chat), `${chat.count} message${chat.count === 1 ? '' : 's'}`, chat.updated ? ago(now - chat.updated * 1000) : null]
               .filter(Boolean)
               .join(' · ')}
           </span>

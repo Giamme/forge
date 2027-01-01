@@ -50,12 +50,13 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { useOverscan } from '@/lib/finding'
-import { repoOf, type RunDetail, type Task } from '@/lib/forge'
+import type { RunDetail, Task } from '@/lib/forge'
 import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { everyTask, findTask, ownName } from '@/lib/parts'
 import { reachOf } from '@/lib/reach'
 import { allSaid, said, sureWord } from '@/lib/results'
+import { fileIn, ownPath, projectOf } from '@/lib/run-repos'
 import { verdictLook, verdictOn } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -96,8 +97,8 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const authors = useMemo<Authors | null>(() => {
     if (where?.kind !== 'run' || !touched.value) return null
     const by = new Map(touched.value.files.map((file) => [file.path, file.touched_by]))
-    return { of: (path) => by.get(path) ?? [], onOpen: (task, path) => selection.pickDiff({ run: run.key, url: diffURL.task(run.key, task), file: path }) }
-  }, [where?.kind, touched.value, selection, run.key])
+    return { of: (path) => by.get(path) ?? [], onOpen: (task, path) => selection.pickDiff({ run: run.key, url: diffURL.task(run.key, task), file: ownPath(run.repos, path) }) }
+  }, [where?.kind, touched.value, selection, run.key, run.repos])
   const [at, setAt] = useState<At>(NOWHERE)
   const steps = useRef<Steps | null>(null)
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
@@ -228,7 +229,10 @@ function Sources({
   const current = detail ? (detail.source.kind === 'task' ? (detail.source.which ?? 'current') : detail.source.id) : null
   const others = detail?.sources.filter((s) => s.url) ?? []
   const now = useNow(60_000)
-  const placed = usePlaced('diff.toolbar', { project: repoOf(run) ?? '', run: run.key, task: where?.task ?? '', file: at.path })
+  // Where the file in view is: the paths of a task's changes are its own project's.
+  const task = (kind === 'task' && where?.task) || undefined
+  const place = task ? { project: projectOf(run, task), file: at.path } : fileIn(run, at.path)
+  const placed = usePlaced('diff.toolbar', { project: place.project, run: run.key, task: where?.task ?? '', file: place.file })
   return (
     <Bar>
       {options.length > 1 && <Choices label="Diff source" value={kind} options={options} onChange={choose} />}
@@ -277,7 +281,7 @@ function Sources({
         </NativeSelect>
       )}
       <span className="flex-1" />
-      {at.path && <OpenWith file={at.path} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
+      {at.path && <OpenWith file={place.file} project={place.project || undefined} run={run.key} task={task} />}
       <PieceKeys placed={placed} />
       {detail?.available && <Counts {...sizeOf(detail.files)} />}
       {/* Where there is no room for the list of the files, they are picked here. */}
