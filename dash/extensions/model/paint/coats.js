@@ -11,7 +11,7 @@ import { pack } from '../geo/body.js'
 import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
 import { Brush } from './brush.js'
-import { linked, needsOf } from './fields.js'
+import { linked, needsOf, stacked } from './fields.js'
 import { rowsIn } from './laying.js'
 import { Live } from './live.js'
 import { pngOf, readPicture } from './png.js'
@@ -310,7 +310,10 @@ export class Coats {
       const l = filled(MATERIAL, look)
       const masks = this.masksOn(object, name === over)
       const own = this.layersOf(object, look, masks).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      if (paint.length || (own.length && (!l.tile || masks.length))) return { name, look, own: true, coat: coatOf(look, l, [...own, ...paint]) }
+      if (paint.length || (own.length && (!l.tile || masks.length))) {
+        const { layers, order } = stacked(own, paint)
+        return { name, look, own: true, order, coat: coatOf(look, l, layers) }
+      }
       if (own.length) return { name, look, square: l.tile, size: l.size ?? 1024, coat: coatOf(look, l, own) }
       return !look.three && isParted(look) ? { name, look, joined: true, coat: coatOf(look, l, []) } : { name, look }
     })
@@ -501,8 +504,9 @@ export class Coats {
     return looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
       const own = this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      const coat = coatOf(look, l, [...own, ...(object.paint?.layers ?? [])])
-      return { name, look, own: true, before: own, coat, told: JSON.stringify(coat) }
+      const { layers, order } = stacked(own, object.paint?.layers ?? [])
+      const coat = coatOf(look, l, layers)
+      return { name, look, own: true, before: own, order, coat, told: JSON.stringify(coat) }
     })
   }
 
@@ -519,9 +523,9 @@ export class Coats {
     const layers = (look ? scene.materials[look]?.layers : object.paint?.layers) ?? []
     const own = pathOf(layers, path)
     const row = rowsOf(layers, { up: true }).findIndex((one) => String(one.path) === String(own))
-    const rows = runs.map(({ name: worn, before }) => (look ? (worn === look ? row : null) : rowsIn(before) + row))
+    const rows = runs.map(({ name: worn, before, order }) => (look && worn !== look ? null : inOrder(order, look ? row : rowsIn(before) + row)))
     // It is another one when it changes, or what lies beneath it, which its masks may go by.
-    const under = runs.map(({ coat, before }, r) => rows[r] !== null && [coat.under, coat.layers.slice(0, (look ? 0 : before.length) + own[0] + 1)])
+    const under = runs.map(({ coat, before, order }, r) => rows[r] !== null && [coat.under, order ? coat.layers : coat.layers.slice(0, (look ? 0 : before.length) + own[0] + 1)])
     const key = JSON.stringify([made.key, size, mask, rows, under])
     if (!this.smalls.has(key)) {
       while (this.smalls.size > SMALLS) this.smalls.delete(this.smalls.keys().next().value)
@@ -548,7 +552,7 @@ export class Coats {
     // On many faces it is as large as the texture: what is reckoned of the body for that is at hand, and takes long for another size.
     const wide = (isLarge(made.mesh) && this.plan(object, made, over, scene)?.size) || QUICK
     for (const [row, { said, layer, look: of }] of own.entries()) {
-      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: wide, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map((_, r) => (r === run ? row : null)), placed: true })
+      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: wide, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map(({ order }, r) => (r === run ? inOrder(order, row) : null)), placed: true })
       const [u, v] = [0, 1].map((k) => parts.reduce((sum, part, c) => sum + mesh.uvs[mesh.index[t * 3 + c] * 2 + k] * part, 0))
       const [x, y] = [u, v].map((n) => Math.min(size - 1, Math.max(0, Math.floor(n * size))))
       out.push({ look: of, said, layer, part: data[(y * size + x) * 4 + 3] / 255 })
@@ -635,7 +639,7 @@ export class Coats {
   async bake(object, made, over, scene, { size, occlusion }) {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const layers = [...this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
+      const { layers } = stacked(this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => ({ times: l.scale, ...layer })), object.paint?.layers ?? [])
       return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
     })
     const { bright, parts } = brightness(runs.map(({ look }) => look))
@@ -710,8 +714,9 @@ export class Coats {
     const materials = {}
     const paint = { covers: [], area: 0 }
     runs?.forEach((run, r) => {
-      const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
-      if (!covers) return
+      const laid = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
+      if (!laid) return
+      const covers = run.order ? run.order.map((row) => laid[row]) : laid
       const many = rowsIn(run.look.layers ?? [])
       const area = areaOf(mesh, mesh.runs[r])
       const add = (to, more) => {
@@ -965,6 +970,9 @@ const hexOf = (three) => `#${three.map((n) => Math.round(Math.min(1, Math.max(0,
 // isParted says whether the pictures of a material have to be put together before a graphics card or a .glb takes them: how
 // solid it is goes with its colour, bumps come out of heights, and what is rough and what is metal are one picture.
 const isParted = (look) => Boolean(look.opacityMap || look.heightMap || ((look.roughnessMap || look.metalnessMap) && look.roughnessMap !== look.metalnessMap))
+
+// inOrder is which row of all that lies on a run one is, of its material's own rows and then those of the paint (stacked).
+const inOrder = (order, row) => (order ? order[row] : row)
 
 // coatOf is what brush.js is told of a material: { under, layers, occlusion }.
 function coatOf(look, l, layers) {

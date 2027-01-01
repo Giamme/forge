@@ -218,12 +218,14 @@ const KINDS = {
   // fields is an object with fields of its own, list a list of such objects: item is what each may say. With short a text alone
   // is that field of it.
   fields: (value, { fields, short }) => readStrictly(fields, short && typeof value === 'string' ? { [short]: value } : value),
-  list: (value, { item, least = 1, most = 1000 }) => {
+  list: (value, { item, each, least = 1, most = 1000 }) => {
     const out = list(value, least, `a list of ${least} or more, each { ${Object.keys(item).join(', ')} }`)
     if (out.length > most) throw new Error(`a list of ${most} at most`)
     return out.map((one, i) => {
       try {
-        return readStrictly(item, one)
+        const own = readStrictly(item, one)
+        each?.(own)
+        return own
       } catch (error) {
         throw new Error(`a list, whose ${i + 1}. has a fault: ${error.message}`, { cause: error })
       }

@@ -44,7 +44,7 @@ export async function pngOf(data, size) {
 // readPicture reads a picture: { width, height, data }, four bytes a pixel, row by row from above. A very large one comes
 // smaller: no more than `most` across. whole is how wide it is by itself.
 export async function readPicture({ bytes, mime }, most = 2048) {
-  const own = isPng(bytes) ? await plainPng(bytes) : null
+  const own = isPng(bytes) ? await plainPng(bytes) : isDrawing(bytes) ? await fromDrawing(bytes, most) : null
   const { width, height, data } = own ?? (await byBrowser(bytes, mime))
   const by = Math.ceil(Math.max(width, height) / most)
   if (by <= 1) return { width, height, data, whole: width }
@@ -60,14 +60,46 @@ export async function readPicture({ bytes, mime }, most = 2048) {
   return { width: w, height: h, data: out, whole: width }
 }
 
+// isDrawing says whether a file is an .svg, and fromDrawing has the browser draw it, as large as the largest picture may be: it
+// has no pixels of its own.
+const isDrawing = (bytes) => /<svg[\s>]/.test(new TextDecoder().decode(bytes.subarray(0, 4000)))
+
+async function fromDrawing(bytes, most) {
+  const root = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'image/svg+xml').documentElement
+  if (root.localName !== 'svg') throw new Error('this is no SVG drawing')
+  const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  const own = ['width', 'height'].map((side) => (/%/.test(root.getAttribute(side) ?? '') ? NaN : parseFloat(root.getAttribute(side))))
+  const [wide, high] = own.every((n) => n > 0) ? own : box.length === 4 && box[2] > 0 && box[3] > 0 ? box.slice(2) : [300, 150]
+  if (box.length !== 4 || !box.every(Number.isFinite)) root.setAttribute('viewBox', `0 0 ${wide} ${high}`)
+  const k = most / Math.max(wide, high)
+  const [width, height] = [wide, high].map((n) => Math.max(1, Math.round(n * k)))
+  root.setAttribute('width', width)
+  root.setAttribute('height', height)
+  const image = new Image()
+  const href = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' }))
+  try {
+    image.src = href
+    await image.decode()
+    return pixelsOf(image, width, height)
+  } finally {
+    URL.revokeObjectURL(href)
+  }
+}
+
+// pixelsOf are the pixels of what a canvas can draw, four bytes each, row by row from above.
+function pixelsOf(image, width, height) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  const paper = canvas.getContext('2d', { willReadFrequently: true })
+  paper.drawImage(image, 0, 0, width, height)
+  return { width, height, data: new Uint8Array(paper.getImageData(0, 0, width, height).data.buffer) }
+}
+
 // byBrowser has the browser read a picture: four bytes a pixel. how is what createImageBitmap takes besides.
 export async function byBrowser(bytes, mime, how = {}) {
   const image = await createImageBitmap(new Blob([bytes], { type: mime }), { premultiplyAlpha: 'none', ...how })
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
-  const paper = canvas.getContext('2d', { willReadFrequently: true })
-  paper.drawImage(image, 0, 0)
+  const out = pixelsOf(image, image.width, image.height)
   image.close?.()
-  return { width: canvas.width, height: canvas.height, data: new Uint8Array(paper.getImageData(0, 0, canvas.width, canvas.height).data.buffer) }
+  return out
 }
 
 // plainPng reads a .png of eight or sixteen bits, or null where it is of another kind.

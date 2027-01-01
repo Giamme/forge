@@ -13,7 +13,7 @@ import { LAYER, readLayer } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { STROKES } from '../paint/strokes.js'
 import { followed } from '../paint/smart.js'
-import { at, change as reworked, drop, duplicate, group, hide, move, belowOf, named, pathOf, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
+import { alongWith, at, change as reworked, drop, duplicate, group, hide, move, belowOf, named, pathOf, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
 import { looksAs } from './paint-tools.js'
 
 const samePlace = (one, other) => one.look === other.look && `${one.path}` === `${other.path}`
@@ -351,9 +351,10 @@ export class Texturing {
     return this.mask(place, [...own, { by: 'strokes', ...(stroke.erase && !own.length ? { full: true } : {}), strokes: [stroke] }], title)
   }
 
-  // addPaint puts a layer on this body over what is picked, or on top of all its paint.
+  // addPaint puts a layer on this body over what is picked, or on top of all its paint. What is pressed on goes along with the
+  // coat of the material, where that chips off.
   addPaint(layer, title) {
-    this.add([layer], title, this.one?.look === null ? this.above : { look: null, path: [this.listOf(null).length] })
+    this.add([alongWith(layer, this.studio.scene.materials[this.looks[0]]?.layers)], title, this.one?.look === null ? this.above : { look: null, path: [this.listOf(null).length] })
   }
 
   // ---- masks

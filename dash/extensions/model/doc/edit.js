@@ -139,6 +139,7 @@ export function resized(object, [x, y, z]) {
     cylinder: () => round && { radius: of.radius * x, height: of.height * y, ...(of.top === null ? {} : { top: of.top * x }) },
     torus: () => even && { radius: of.radius * x, tube: of.tube * x },
     lathe: () => round && { profile: of.profile.map(([out, up]) => [out * x, up * y]) },
+    text: () => Math.abs(x - y) < 1e-6 && { size: of.size * x, depth: of.depth * z, bevel: of.bevel * Math.min(x, z) },
     extrude: () => Array.isArray(of.path) && { path: of.path.map(([a, b]) => [a * x, b * y]), depth: of.depth * z },
     part: () => ({ size: rounded(sizeOf(PARTS[of.part], of.size).map((n, k) => n * [x, y, z][k]), 5) }),
     sweep: () => even && { points: of.points.map((p) => mul(p, x)), size: rounded(sectionOf(of).map((n) => n * x), 5), ...(of.wall === null ? {} : { wall: of.wall * x }), bend: of.bend * x, bevel: of.bevel * x },

@@ -242,7 +242,7 @@ below:
 | `ai/` | The 38 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `draped.js` for the picture that lies there before it is pressed in, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions, `flow-start.js`, `pen.js`, `flowing.js`, `laying.js`, `tracing.js` and `beneath.js` for a light mesh that is drawn over one, `staying.js` for its points, which stay on it, `lying.js` for how it shows there, `covering.js` for what is picked of it, told by where it lies, and `about-flow.js` and `goodness.js` for how good it is), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The six starters, models as any other |
-| `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
+| `vendor/` | three.js, Manifold, earcut and the decoder of Draco, and `faces.js`: the outlines of nine typefaces |
 
 `index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a
 piece shows (`pieces.html`).
@@ -278,7 +278,8 @@ What holds it together:
   (`studio.went`).
 
 `vendor/` is written by `npm run kit` in `dash/web`, out of the packages its `package.json` pins; `kit.mjs --check` fails
-when a file is not what they give. `skills/forge-model/references/` is written by
+when a file is not what they give. Only `vendor/faces.js` has another writer, `dash/web/scripts/faces.py`, which makes it out
+of the typefaces' own files. `skills/forge-model/references/` is written by
 `UPDATE_SKILLS=1 npx vitest run src/extensions/model-ai`.
 
 ### Trying it

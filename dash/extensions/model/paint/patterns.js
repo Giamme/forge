@@ -328,7 +328,7 @@ export const LAYERS = {
   },
   picture: {
     label: 'Picture',
-    about: 'a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',
+    about: 'a .png, .jpg, .webp or .svg of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',
     flat: true,
     own: true,
     fields: {

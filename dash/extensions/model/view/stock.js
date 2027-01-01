@@ -61,7 +61,7 @@ export class Stock {
     if (kind === 'tips' || kind === 'stencils') {
       // What the shelf has by a name of its own is not there once more by its form.
       const names = new Set(all.map(({ name }) => name.toLowerCase()))
-      return [...all, ...(kind === 'tips' ? tipsFor : stencilsFor)(this.studio.images).filter(({ name }) => !names.has(name.toLowerCase()))]
+      return [...all, ...(kind === 'tips' ? tipsFor : stencilsFor)(this.studio.photos).filter(({ name }) => !names.has(name.toLowerCase()))]
     }
     if (kind !== 'materials') return all
     // The ready ones with layers are among those of Model's shelf; the plain ones are not.

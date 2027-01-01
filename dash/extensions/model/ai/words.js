@@ -23,12 +23,14 @@ import { PARTS } from '../geo/parts.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
+import { EMBLEMS, FRAMES } from '../paint/emblems.js'
 import { SAYS } from '../paint/formula.js'
 import { MASKS, PLACED } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
 import { parametersOf } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
 import { TIP } from '../paint/tips.js'
+import { FONTS } from '../paint/type.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -182,6 +184,7 @@ const fieldSay = ([name, { kind, of, from, min, max, most, about, needed, item, 
 const partSay = ([name, { about, usual, tags = [], wears = {} }]) =>
   `  ${name} (${usual.map((n) => plain(n * 1000)).join(' x ')}): ${about}${tags.length ? `. pieces: ${tags.map((tag) => `${tag}${wears[tag] ? ` (${wears[tag]})` : ''}`).join(', ')}` : ''}`
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
+const namesSay = (of) => Object.entries(of).map(([name, { about }]) => `${name} (${about})`).join('; ')
 const table = (of) => Object.entries(of).flatMap(([name, { about, fields = {} }]) => [`${name}: ${about}`, ...fieldsSay(fields)])
 
 const changesOf = (group) => [`${KINDS[group]}:`, ...table(Object.fromEntries(Object.entries(CHANGES).filter(([, one]) => one.group === group)))]
@@ -215,6 +218,16 @@ export const TOPICS = {
     'onto has an object of create or add stand on the surface of another, and the tool attach does it to one that is there: { "name": "Lid bolts", "shape": "hex bolt", "size": 0.008, "material": "steel", "onto": { "object": "Lid", "side": "top", "pattern": "edges", "inset": 0.015, "spacing": 0.08 } }. All of them are one object, whose copies stand where its repeat says; what it stands on may be made in the same call, before it. It takes:',
     ...fieldsSay(ONTO),
     'What a body runs round or along is a sweep: a frame of steel angle, a seal, a strap, a hose (guide shapes). What belongs on the eight corners of a box: a corner guard with { "side": "front back", "pattern": "corners" }. A part that is not here: build it once as a group with its back at z 0, and set that.',
+  ],
+  marks: () => [
+    'What is written on a thing, as paint on its body: { "kind": "text" | "label" | "decal", "at": [x, y, z], … } for the tool paint. Real things have many of them: what it is called, a number, a data plate with small print, a warning, which side is up, a barcode, a maker.',
+    ...table(Object.fromEntries(['text', 'label', 'decal'].map((kind) => [kind, PAINTS[kind]]))),
+    `Fonts: ${namesSay(FONTS)}.`,
+    `Signs: ${namesSay(EMBLEMS)}.`,
+    `Frames of signs: ${namesSay(FRAMES)}.`,
+    'On a material whose paint chips off (the worn ones), the tool paint lays them right on that paint ("on": "Paint"): a letter is gone where the paint is, and scratches and dirt go over it. That is what makes them part of the thing.',
+    'They are as fine as the texture of the body: with 1,024 on a body of 1 m a pixel is about 2 mm, so capitals of 3 cm are sharp and small print is a grey line, as it is on a photo. What has to be read from near gets a thin plate of its own (the part sheet or a box, 0.5 mm thick, set on with onto), and a texture of 512 for that alone.',
+    'Stamped, cast and engraved words are text with height: -0.0008 is punched in, 0.001 is cast on. Letters that stand out as a body of their own are the shape text.',
   ],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
@@ -298,7 +311,8 @@ export const TOPICS = {
     'parameters say what somebody turns of a material, of a group or of a mask from the shelf: { "Wear": { "about": "how far the paint is gone", "sets": { "at": "Paint/mask/1/from", "low": 0.9, "high": 0.2 } } }. at is a field of the material ("roughness"), or the name of a layer and its field ("Rust/opacity"), or the number of one of its masks and its field; of a mask on the shelf "mask/1/from". low and high are what 0 and 1 stand for; without them it takes what the field takes. A list turns several at once. guide smart says how a good one is made.',
     'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
     `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
-    ...table(Object.fromEntries(['strokes', 'clone', 'smudge', 'blur', 'sharpen', 'stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    ...table(Object.fromEntries(['strokes', 'clone', 'smudge', 'blur', 'sharpen', 'stroke'].map((kind) => [kind, PAINTS[kind]]))),
+    'Words, numbers, labels, signs and pictures in one place are kinds of it too: text, label and decal. guide marks has them.',
     'A tip of a stroke is the name of a form, or:',
     ...fieldsSay(TIP),
     'and masks by:',

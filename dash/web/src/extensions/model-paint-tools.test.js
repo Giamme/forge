@@ -133,7 +133,7 @@ describe('paint', () => {
   it('says of words that are wider than the side they are on how wide they are, and where they run off', async () => {
     const { call } = desk()
     // The side of the crate that looks right is 0.6 m wide.
-    const words = (more) => call('paint', { object: 'Crate', size: 256, layers: [{ kind: 'text', text: 'FRAGILE', at: [1.3, 0.3, 0], size: 0.2, ...more }] })
+    const words = (more) => call('paint', { object: 'Crate', size: 256, layers: [{ kind: 'text', text: 'FRAGILE', font: 'round', at: [1.3, 0.3, 0], size: 0.2, ...more }] })
     expect(await words()).toMatch(/Layer 1, the words "FRAGILE", is 1\.2\d* m wide and 0\.2\d* m high, more than fits there: its left and right run off the side of the body/)
     expect(await words({ size: 0.08 })).not.toContain('more than fits')
     expect(await words({ size: 0.08, at: [1.3, 0.58, 0] })).toMatch(/its top runs off/)
@@ -141,6 +141,24 @@ describe('paint', () => {
     const round = (size) => call('paint', { object: 'Ball', size: 256, look: false, layers: [{ kind: 'text', text: 'BALL', at: [3, 0.3, 0.3], facing: 'front', size }] })
     expect(await round(0.1)).not.toContain('more than fits')
     expect(await round(0.25)).toContain('its left and right run off')
+    expect(await call('paint', { object: 'Crate', size: 256, look: false, layers: [{ kind: 'label', at: [1.3, 0.3, 0], size: 0.8, rows: [{ text: 'LOT 4471' }] }] })).toMatch(/Layer 1, the label, is 0\.8 m wide and 0\.1\d* m high, more than fits there: its left and right run off/)
+  })
+
+  it('has words and labels lie on the coat of a worn material, says so, and tells of letters that no face has', async () => {
+    const { call, scene } = desk()
+    await call('texture', { material: 'worn painted steel', set: { size: 256 }, objects: ['Crate'] })
+    const said = await call('paint', { object: 'Crate', size: 256, add: [{ kind: 'text', text: 'LOT 漢', at: [1.3, 0.3, 0], size: 0.1 }, { kind: 'label', at: [1.3, 0.15, 0], size: 0.3, rows: [{ text: 'NET 42 kg' }] }, { kind: 'stroke', points: [[1.3, 0.45, 0]], radius: 0.03 }] })
+    expect(scene().objects[0].paint.layers.map(({ kind, on }) => [kind, on])).toEqual([['text', 'Paint'], ['label', 'Paint'], ['stroke', undefined]])
+    expect(said).toContain('It lies on the layer Paint of the material (on), so it chips off along with that')
+    expect(said).toContain('Layer 1: nothing here has the letter 漢, and a box stands in its place.')
+    expect(said).toMatch(/ {2}1\. text: .*on \d/)
+    expect(said).not.toContain('on nothing')
+    await call('paint', { object: 'Crate', size: 256, add: [{ kind: 'text', text: '7', at: [1.3, 0.3, 0.1], size: 0.1, on: null }] })
+    expect(scene().objects[0].paint.layers.at(-1).on).toBeUndefined()
+    // Another name of the layer goes along, and one that is not there is told.
+    await call('texture', { material: 'worn painted steel', change: [{ at: 'Paint', set: { name: 'Green' } }] })
+    expect(scene().objects[0].paint.layers[0].on).toBe('Green')
+    await expect(call('paint', { object: 'Crate', size: 256, change: [{ at: 1, set: { on: 'Blue' } }] })).rejects.toThrow(/would show nowhere on Crate: on names the layer Blue, and the material of Crate has none of that name: it has .*Green/)
   })
 
   it('refuses what lies beside the body, what finds no face, and an object without a body', async () => {

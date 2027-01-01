@@ -9,6 +9,7 @@ import { RAD } from '../geo/vec.js'
 import { lit } from '../doc/looks.js'
 import { adjusted } from './adjust.js'
 import { PAINTS, coatedWith } from './fields.js'
+import { labelled, shapeOf } from './label.js'
 import { letteredBy } from './letters.js'
 import { PLACED } from './masks.js'
 import { clouds, step } from './noise.js'
@@ -294,7 +295,7 @@ function alone(raw, room, told, under, peek, anchor) {
   const [allColour, allRough] = [!own && color2 !== null, !own && roughness2 !== null]
   const from = color2 ?? color
   const picture = kind === 'picture' && layer.as !== 'height'
-  const decal = kind === 'decal' && layer.file
+  const decal = (kind === 'decal' && layer.file) || kind === 'label' // it brings its own colours
   const paints = !bare && (color || picture || decal)
   const shades = !bare && !color && kind === 'brushed'
   // Between what heights lies what was there, for masks and for what fills it up.
@@ -408,7 +409,7 @@ function stencilled(pattern) {
 function patternOf(layer, room) {
   const { kind, seed, turn, warp } = layer
   if (kind === 'stroke' || kind === 'strokes') return (i, bit, out) => ((out[0] = out[1] = 1), (out[3] = 0))
-  if (kind === 'decal' || kind === 'text') return pressed(layer, room)
+  if (kind === 'decal' || kind === 'text' || kind === 'label') return pressed(layer, room)
   const one = LAYERS[kind]
   const { box, tile, px } = room
   const picture = kind === 'picture' ? room.pictures[layer.file] : null
@@ -533,13 +534,12 @@ function patternOf(layer, room) {
 
 // pressed is a picture or a text that is pressed on a body at a place, as seen from where the body looks there.
 function pressed(layer, room) {
-  const { at, facing, size, turn, depth, mirror, bump } = layer
+  const { at, facing, turn, depth, mirror, bump, worn, seed } = layer
   const { ground, pictures, px } = room
-  const picture = layer.kind === 'text' ? letteredBy(layer) : pictures[layer.file]
-  if (!picture) return (i, bit, out) => ((out[0] = out[1] = out[2] = out[3] = 0), (PIXEL[3] = 0))
+  const printed = printOf(layer, pictures, px)
+  if (!printed) return (i, bit, out) => ((out[0] = out[1] = out[2] = out[3] = 0), (PIXEL[3] = 0))
+  const { picture, wide, high } = printed
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const wide = layer.kind === 'text' ? (size * picture.width) / picture.em : size
-  const high = (wide * picture.height) / picture.width
   const places = mirrored([[at]], mirror).map(([place], n) => {
     const p = ground.onto(place)
     const look = facing && !n ? wayOf(facing) : ground.lookAt(p)
@@ -551,6 +551,14 @@ function pressed(layer, room) {
   const deep = depth ?? Math.max(wide, high) / 2
   const fine = (px / wide) * picture.width // pixels of the picture that a spot covers
   const reads = fine > 1.5 ? Math.min(4, Math.ceil(fine)) : 1
+  // What wears off goes in flakes as large as a letter, at the corners and the rim first.
+  const flake = (layer.kind === 'text' ? layer.size : Math.min(wide, high)) * 0.4
+  const limit = worn * 1.5 - 0.75
+  const left = (p, u, v) => {
+    const rim = 1 - step(0, 0.3, Math.min(Math.min(u, 1 - u) * wide, Math.min(v, 1 - v) * high) / Math.min(wide, high))
+    const own = clouds(p[0] / flake, p[1] / flake, p[2] / flake, 5, 311 + seed) * 0.8 - (layer.kind === 'text' ? 0 : rim * 0.35 * Math.min(1, worn * 3))
+    return step(limit - 0.03, limit + 0.03, own)
+  }
   return (i, { at: spots, looks }, out) => {
     out[0] = 1
     out[1] = out[2] = out[3] = 0
@@ -580,10 +588,25 @@ function pressed(layer, room) {
         PIXEL[2] = b / a
       }
       out[2] = (a / (reads * reads)) * sees
+      if (worn > 0 && out[2] > 0) out[2] *= left([spots[i * 3], spots[i * 3 + 1], spots[i * 3 + 2]], u, v)
       out[1] = bump === false ? 0 : out[2]
       return
     }
   }
+}
+
+// printOf is what is pressed on, as a picture, and how wide and high it lies there. Words and labels are printed as fine as the
+// spots of the texture can show, in steps, so that one that is only a little larger need not be made anew.
+function printOf(layer, pictures, px) {
+  const { kind, size } = layer
+  const stepped = (n, low, most) => Math.min(most, Math.max(low, 2 ** (Math.ceil(Math.log2(Math.max(1, n)) * 2) / 2)))
+  if (kind === 'text') {
+    const picture = letteredBy(layer, Math.round(stepped((size / px) * 1.2, 48, 1024)))
+    const wide = (size * picture.width) / picture.em
+    return { picture, wide, high: (wide * picture.height) / picture.width }
+  }
+  const picture = kind === 'label' ? labelled(layer, Math.round(stepped((size / px) * 1.2, 128, 3000))) : pictures[layer.file]
+  return picture && { picture, wide: size, high: kind === 'label' ? size * shapeOf(layer).high : (size * picture.height) / picture.width }
 }
 
 const SIDES = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1] }

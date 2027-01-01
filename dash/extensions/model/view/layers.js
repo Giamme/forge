@@ -103,6 +103,6 @@ export class Layers {
 // pictureFor has somebody choose one of the project's pictures, and gives add the layer that shows it.
 export async function pictureFor(studio, add) {
   await studio.findImages()
-  if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
+  if (!studio.images.length) throw new Error('There is no .png, .jpg, .webp or .svg in the project: drop one on the page first')
   return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => studio.attempt(() => add([{ kind: 'picture', file }], 'A picture')) })))
 }

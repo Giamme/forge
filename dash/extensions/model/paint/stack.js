@@ -42,6 +42,17 @@ export function belowOf(layers, path) {
   return rowsOf(layers).filter((row) => before(row.path))
 }
 
+// PRESSED are the kinds that are pressed on a body in one place.
+export const PRESSED = new Set(['text', 'decal', 'label'])
+
+// alongWith has words, a picture or a label lie right on the coat of a material that chips off, so that they go off along with it:
+// that is the uppermost layer with a name that lies where nothing has worn off. One that says on, or null for it, stays as it is.
+export function alongWith(layer, layers) {
+  if (!PRESSED.has(layer?.kind) || layer.on !== undefined) return layer
+  const coat = rowsOf(layers ?? [], { up: true }).map((row) => row.layer).findLast((one) => one.name && !one.hidden && [one.mask ?? []].flat().some((mask) => mask.by === 'wear' && mask.invert))
+  return coat ? { ...layer, on: coat.name } : layer
+}
+
 // pathOf finds the layer that somebody means: its path.
 export function pathOf(layers, said) {
   if (Array.isArray(said)) {

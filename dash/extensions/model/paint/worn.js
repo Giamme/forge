@@ -84,7 +84,7 @@ export const WORN = {
       ...bare(),
       dents(0.35),
       fill('Paint', { color: '#434e3c', roughness: 0.56, metalness: 0, height: 0.0003, mask: [{ by: 'wear', amount: 0.4, patchy: 0.95, size: 0.016, invert: true }, by('Dents', { grow: 0.005, torn: 0.011, how: 'less' })] }),
-      grained('Orange peel', { roughness: 0.44, roughness2: 0.66, mask: by('Paint') }),
+      grained('Orange peel', { opacity: 0.08, roughness: 0.47, roughness2: 0.63, mask: by('Paint') }),
       uneven('Faded', { scale: 0.5, mask: by('Paint') }),
       { kind: 'adjust', name: 'Thin paint', only: ['color'], lightness: 0.3, saturation: 0.7, mask: [by('Paint', { grow: -0.004, band: 0.004, torn: 0.003 }), { by: 'noise', scale: 0.03, detail: 4, from: 0.4, to: 0.6 }] },
       ...rusted('Paint'),

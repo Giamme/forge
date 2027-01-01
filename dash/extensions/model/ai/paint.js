@@ -5,7 +5,7 @@ import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
 import { BAKED, TEXTURES } from '../doc/library.js'
-import { EMPTY, find, kindOf, walk } from '../doc/scene.js'
+import { EMPTY, find, kindOf, lookOf, walk } from '../doc/scene.js'
 import { adriftIn, aged } from '../doc/check.js'
 import { forGame, highsIn, lightsOut } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
@@ -14,13 +14,14 @@ import { looksOf } from '../out/glb.js'
 import { apartIn, bakedFrom, wornOf } from '../out/onto.js'
 import { PRESETS, bakedOn, dressedIn, texturesFor } from '../out/textures.js'
 import { Sheet, bodiesOf } from '../paint/coats.js'
-import { PAINTED, PAINTS, readPaint } from '../paint/fields.js'
+import { PAINTED, PAINTS, coatedWith, readPaint, unlinked } from '../paint/fields.js'
 import { PLACED } from '../paint/masks.js'
 import { layerFrom, maskFrom } from '../paint/shelf.js'
 import { followed, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { LAYERS } from '../paint/patterns.js'
-import { letteredBy } from '../paint/letters.js'
+import { shapeOf } from '../paint/label.js'
+import { letteredBy, without } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
 import { Eye, START } from '../view/eye.js'
 import { picturesOf } from '../view/pictures.js'
@@ -29,10 +30,10 @@ import { aloneIn, bared, hidSay } from './look.js'
 import { frameOf, intoBody } from './within.js'
 import { clip, count, listed, lookSay, plain, point, turnsSay } from './words.js'
 
-const { at, pathOf, put, rowsOf, saidOf } = stack
+const { PRESSED, alongWith, at, pathOf, put, rowsOf, saidOf } = stack
 
 const NOTHING = 1e-6 // of a body: a layer that is on less of it shows nowhere
-const PLACED_ONES = new Set(['decal', 'text', 'stroke', 'strokes', 'clone', 'smudge', 'blur', 'sharpen'])
+const PLACED_ONES = new Set([...PRESSED, 'stroke', 'strokes', 'clone', 'smudge', 'blur', 'sharpen'])
 const sized = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 const percent = (part) => (part >= 0.995 ? 'all of it' : part < 0.001 ? 'less than 0.1 %' : `${Number((part * 100).toPrecision(part < 0.1 ? 1 : 2))} %`)
 
@@ -340,6 +341,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const shelf = await bench.smart()
         const [name] = known(doc.scene, [object])
         const lost = []
+        const went = new Set()
         let spot = null
         let off = []
         const done = await bench.change(doc, `Paint ${name}`, async (scene) => {
@@ -348,7 +350,14 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           const before = was?.layers ?? []
           // A place is told in the scene, and kept in the body's own place.
           const into = (kind, value) => (places === 'body' ? value : intoBody({ ...PAINTS[kind]?.fields, ...PAINTED }, value, frame))
-          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one), lost)
+          const { object: body, path: about } = find(scene, name)
+          const coats = lookOf(scene, body.material ?? about.findLast((one) => one.material)?.material)?.layers ?? []
+          const along = (one) => {
+            const own = alongWith(one, coats)
+            if (own !== one) went.add(own.on)
+            return own
+          }
+          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : along(into(one?.kind ?? 'group', one)), lost)
           const others = change?.map((one) => ({ ...one, set: maskedBy(shelf, into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {})) }))
           const { layers, fresh, names } = worked(before, { whole: whole && [whole].flat().map(read), add: [add].flat().map(read), at: place, change: others, drop }, name)
           const all = { ...(size ?? was?.size ? { size: size ?? was.size } : {}), ...(was?.masks ? { masks: was.masks } : {}) }
@@ -357,12 +366,15 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if (!layers.length) return next
           const own = fresh.map((path) => [saidOf(path), at(paint.layers, path)])
           reached(frame, own)
-          off = overrun(frame, own)
+          off = [...overrun(frame, own), ...[...went].map((coat) => `It lies on the layer ${coat} of the material (on), so it chips off along with that, and what comes over that goes over it too. on: null would have it on top of all, whole.`), ...unwritten(own)]
           spot = spotOf(frame, own.map(([, layer]) => layer))
           const shows = await seenWith(bench, next, [name])
           must(bench, [name])
           const { paint: covers } = bench.coats.coversOf(find(shows, name).object)
-          finds(fresh, paint.layers, [{ name, covers }], (layer) => (PLACED_ONES.has(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)))
+          finds(fresh, paint.layers, [{ name, covers }], (layer) => {
+            if (layer.on && unlinked([layer], coats).length) return `on names the layer ${layer.on}, and the material of ${name} ${coats.length ? `has none of that name: it has ${listed(rowsOf(coats).map((row) => row.layer.name).filter(Boolean), 20)}` : 'has no layers'}`
+            return PLACED_ONES.has(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)
+          })
           return next
         }, { names: () => [name] }) // prettier-ignore
         if (!done && !look) return nothing
@@ -508,6 +520,15 @@ export function reached({ made }, layers) {
   }
 }
 
+// unwritten tells of letters that no face has: an empty box stands for each.
+function unwritten(layers) {
+  return layers.flatMap(([n, layer]) => {
+    const words = layer?.kind === 'text' ? [[layer.text, layer.font]] : layer?.kind === 'label' ? layer.rows.flatMap((row) => (row.text ? [[row.text, row.font ?? layer.font ?? 'block']] : [])) : []
+    const gone = [...new Set(words.flatMap(([text, font]) => without(text, font)))]
+    return gone.length ? [`Layer ${n}: nothing here has the ${gone.length > 1 ? 'letters' : 'letter'} ${gone.join(' ')}, and a box stands in ${gone.length > 1 ? 'their' : 'its'} place.${layer.kind === 'text' && layer.font === 'round' ? ' Another font may have it.' : ''}`] : []
+  })
+}
+
 // overrun says of words and pictures that are pressed on where they run off the side of the body that they are on, and how
 // large they are: whoever writes a word seldom knows how wide it comes out.
 function overrun({ made, size: scale }, layers) {
@@ -515,11 +536,11 @@ function overrun({ made, size: scale }, layers) {
   const shift = made.shift ?? [0, 0, 0]
   let tree = null
   return layers.flatMap(([n, layer]) => {
-    if (!layer?.at || !['text', 'decal'].includes(layer.kind)) return []
+    if (!layer?.at || !PRESSED.has(layer.kind)) return []
     const { size, turn = 0, facing } = { size: PAINTS[layer.kind].fields.size.of, ...layer }
     const letters = layer.kind === 'text' ? letteredBy(layer) : null
     const wide = letters ? (size * letters.width) / letters.em : size
-    const high = letters ? (wide * letters.height) / letters.width : size
+    const high = letters ? (wide * letters.height) / letters.width : layer.kind === 'label' ? size * shapeOf(coatedWith(layer)).high : size
     tree ??= new Tree(positions.map((one, i) => one - shift[i % 3]), index)
     const nearest = (p) => {
       const t = tree.nearest(...p)
@@ -550,7 +571,7 @@ function overrun({ made, size: scale }, layers) {
     const [x, y] = [a * 0.485, b * 0.485]
     const ends = Object.entries({ left: [[-x, 0]], right: [[x, 0]], top: [[-x / 2, y], [0, y], [x / 2, y]], bottom: [[-x / 2, -y], [0, -y], [x / 2, -y]] }).filter(([, places]) => places.some(([u, v]) => isOff(u, v))).map(([word]) => word)
     if (!ends.length) return []
-    return [`Layer ${n}, ${layer.kind === 'text' ? `the words ${JSON.stringify(clip(layer.text, 30))}` : layer.file}, is ${plain(wide * a * scale)} m wide and ${plain(high * b * scale)} m high, more than fits there: its ${ends.join(' and ')} ${ends.length > 1 ? 'run' : 'runs'} off the side of the body that it is on. A smaller size, or another place for its middle, mends that.`]
+    return [`Layer ${n}, ${layer.kind === 'text' ? `the words ${JSON.stringify(clip(layer.text, 30))}` : layer.kind === 'label' ? 'the label' : layer.file}, is ${plain(wide * a * scale)} m wide and ${plain(high * b * scale)} m high, more than fits there: its ${ends.join(' and ')} ${ends.length > 1 ? 'run' : 'runs'} off the side of the body that it is on. A smaller size, or another place for its middle, mends that.`]
   })
 }
 

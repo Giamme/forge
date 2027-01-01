@@ -7,6 +7,7 @@ import { capOf } from './flat.js'
 import { PARTS, partOf } from './parts.js'
 import { OUTLINES, SECTIONS, loft, sweep } from './sweep.js'
 import { crossing, drawIn, linesOf, nest, reach, roundOff, signed, through } from './path.js'
+import { FONTS, LINE, typeset } from '../paint/type.js'
 import { RAD, add, clamp, cross, dot, mul, spin, sub, turnAbout, turnBetween, unit } from './vec.js'
 
 const FULL = 360
@@ -291,6 +292,16 @@ function extrude(p) {
   return together(shapes.map((loops) => extruded(loops, p)))
 }
 
+// lettered is a text as a body, about the middle of its capitals. Each letter is a piece, and what runs into the next, as in
+// handwriting, is one with it.
+function lettered(p) {
+  const { loops, width, rows } = typeset({ ...p, near: 0.006 / finer(p) })
+  if (!loops.length) throw new Error('it has no letters')
+  const [x, y] = [width / 2, (1 + (rows - 1) * LINE) / 2]
+  const own = loops.map((loop) => loop.map(([a, b]) => [(a - x) * p.size, (b - y) * p.size]))
+  return together(nest(crossing(own, true) ? united(own) : own).map((one) => extruded(one, { twist: 0, taper: 1, ...p })))
+}
+
 function extruded(loops, { depth, bevel, bevelSteps, twist, taper }) {
   const half = depth / 2
   const b = Math.min(bevel, half * 0.999)
@@ -538,6 +549,22 @@ export const SHAPES = {
       taper: { kind: 'factor', of: 1, max: 100, about: 'how large its front is against its back' },
     },
     make: extrude,
+  },
+  text: {
+    label: 'Text',
+    about: 'words as a body, which read from the front: cast letters, a name in chrome, a shop sign, a number on a door. Words that only lie on a surface are paint (guide marks)',
+    fields: {
+      text: { kind: 'text', of: 'Text', most: 120, about: 'the words; \\n begins a new line' },
+      font: { kind: 'choice', of: 'block', from: Object.keys(FONTS).filter((one) => one !== 'round'), about: 'its letters' },
+      size: { kind: 'length', of: 0.1, some: true, about: 'how tall a capital is' },
+      depth: { kind: 'length', of: 0.02, some: true, about: 'its thickness, front to back' },
+      bevel: bevel(),
+      bevelSteps,
+      weight: { kind: 'part', of: 0.4, about: 'how bold it is; .4 is as the face was drawn' },
+      spacing: { kind: 'factor', of: 0, min: -0.2, max: 3, about: 'how much further apart its letters stand, in capitals' },
+      align: { kind: 'choice', of: 'center', from: ['left', 'center', 'right'], about: 'how its lines stand to one another' },
+    },
+    make: lettered,
   },
   tube: {
     label: 'Tube',

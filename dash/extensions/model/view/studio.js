@@ -569,14 +569,19 @@ export class Studio {
   // menu has only so many of them.
   async findImages() {
     const { library } = this
-    const { entries } = await library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
+    const { entries } = await library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp', 'svg'] })
     if (library === this.library) this.images = entries.filter((one) => !one.dir).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((one) => one.path)
+  }
+
+  // photos are those of them that have pixels of their own: a drawing can be pressed on, and is no picture of a material.
+  get photos() {
+    return (this.images ?? []).filter((path) => !/\.svg$/i.test(path))
   }
 
   // heard is told by the app which files of the project are others now: once the pictures were looked up, one that came since is
   // among them, and one that went is not. None of them named means that it cannot say.
   async heard(paths) {
-    if (!this.images || (paths.length && !paths.some((path) => /\.(png|jpe?g|webp)$/i.test(path)))) return
+    if (!this.images || (paths.length && !paths.some((path) => /\.(png|jpe?g|webp|svg)$/i.test(path)))) return
     await this.findImages()
     this.draw('panes')
   }

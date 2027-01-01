@@ -125,7 +125,7 @@ export class AboutLook {
     const put = (path) => () => studio.attempt(() => set({ map: path }, false))
     const pick = async ({ currentTarget: at }) => {
       const [ways] = await Promise.all([elsewhere(studio, called, map), studio.attempt(() => studio.findImages())])
-      const images = (studio.images ?? []).slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
+      const images = studio.photos.slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
       return studio.bridge.menu(at, [{ title: 'None', checked: !map, run: put(null) }, null, ...(images.length ? images : [{ title: 'No .png, .jpg or .webp in the project', disabled: true }]), ...ways])
     }
     const why = studio.pictures.wrong.get(map)

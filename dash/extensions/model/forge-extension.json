@@ -76,7 +76,7 @@
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
+            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "marks", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }

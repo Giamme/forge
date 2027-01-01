@@ -50,7 +50,7 @@ export class AboutChanges {
   async other(anchor, { name }, file) {
     const { studio } = this
     await studio.findImages()
-    const all = studio.images.filter((path) => path !== file).slice(0, 60)
+    const all = studio.photos.filter((path) => path !== file).slice(0, 60)
     if (!all.length) throw new Error('There is no other .png, .jpg or .webp in the project: drop one on the page first')
     return studio.bridge.menu(anchor, all.map((path) => ({ title: path, run: () => studio.attempt(() => studio.edit(`Another picture on ${name}`, (scene) => repictured(scene, name, file, path))) })))
   }
