@@ -1,8 +1,8 @@
 // spec.js: a spec as somebody reads it: what the project does now, which change made each requirement so, and which of its
 // scenarios have a test.
 import { html, nothing } from '../~kit/html.js'
-import { calledBy, deltasOf, saysOf } from '../read/change.js'
-import { dayOf } from '../desk/words.js'
+import { calledBy, deltasOf } from '../read/change.js'
+import { dayOf, saysOf } from '../desk/words.js'
 import { notCommitted } from './archiving.js'
 import { bare, icon, key, lamp, link, onDay, pill, trouble, wait } from './bits.js'
 import { fact, headRow, more, reading, tabs } from './head.js'

@@ -9,6 +9,15 @@ export const listed = (names) => (names.length < 2 ? (names[0] ?? '') : `${names
 // fewOf names the first few of many: "a, b, c and 10 more".
 export const fewOf = (names, most = 3) => (names.length > most + 1 ? `${names.slice(0, most).join(', ')} and ${(names.length - most).toLocaleString('en')} more` : listed(names))
 
+const DONE = { added: 'new', modified: 'changed', removed: 'removed', renamed: 'renamed' }
+
+// saysOf counts what a change does to a spec, in words: "2 new and 1 changed requirement".
+export function saysOf(deltas) {
+  const counts = Object.entries(DONE).map(([kind, word]) => [deltas.filter((one) => one.kind === kind).length, word]).filter(([count]) => count)
+  if (!counts.length) return ''
+  return `${listed(counts.map(([count, word]) => `${count} ${word}`))} ${counts.at(-1)[0] === 1 ? 'requirement' : 'requirements'}`
+}
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 export const DAY = 24 * HOUR

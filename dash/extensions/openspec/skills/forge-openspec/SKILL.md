@@ -51,8 +51,9 @@ under Extensions in the app, and you must not try to.
 The goal of a run has to name the change's folder: by that the app knows which change a run is about. **Build it** in the app
 writes such a goal. From a terminal it is this, and the forge skill says how to start a run:
 
-> Build the OpenSpec change in openspec/changes/add-discount-codes. Tick each task in tasks.md once it is done. Write a test
-> for every scenario, and give it the scenario's name. Leave archiving the change to me.
+> Build the OpenSpec change in openspec/changes/add-discount-codes. Tick each task in
+> openspec/changes/add-discount-codes/tasks.md once it is done. Write a test for every scenario, and give it the scenario's
+> name. Leave archiving the change to me.
 
 Commit the change's files first. A run works on what is committed, and would not see them.
 

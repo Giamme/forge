@@ -2,10 +2,10 @@
 // and which test carries the name of which scenario.
 import { html, live, nothing } from '../~kit/html.js'
 import { against } from '../read/against.js'
-import { deltasOf, saysOf } from '../read/change.js'
+import { deltasOf } from '../read/change.js'
 import { stepsOf } from '../desk/stands.js'
 import { proofOf } from '../desk/work.js'
-import { plural } from '../desk/words.js'
+import { plural, saysOf } from '../desk/words.js'
 import { takesMore } from './app.js'
 import { willWrite } from './archiving.js'
 import { key, link, pill, trouble, wait, when } from './bits.js'

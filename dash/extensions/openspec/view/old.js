@@ -1,8 +1,8 @@
 // old.js: a change of the archive, as it was when it went in.
 import { html, nothing } from '../~kit/html.js'
-import { calledBy, deltasOf, saysOf } from '../read/change.js'
+import { calledBy, deltasOf } from '../read/change.js'
 import { sizeOf } from '../desk/stands.js'
-import { upper } from '../desk/words.js'
+import { saysOf, upper } from '../desk/words.js'
 import { notCommitted } from './archiving.js'
 import { link, onDay, pill, trouble, wait } from './bits.js'
 import { fact, headRow, more, reading, tabs } from './head.js'

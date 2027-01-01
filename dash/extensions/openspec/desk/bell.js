@@ -1,7 +1,6 @@
 // bell.js: what the bell tells: that the work of a change came into the person's branch, so its requirements can go into the
 // specs. The app tells it once for each run, and a press on it opens the change, where the key for it is.
-import { saysOf } from '../read/change.js'
-import { clip } from './words.js'
+import { clip, saysOf } from './words.js'
 
 const NEW = 24 * 3600_000 // ms after which it is no news: a project may have many, and somebody turned the extension on today
 

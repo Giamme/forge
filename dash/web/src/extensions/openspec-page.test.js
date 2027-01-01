@@ -164,7 +164,7 @@ describe('a change', () => {
   it('goes to New run with its goal in the words of its files', async () => {
     await open({ context: { change: 'add-discount-codes' } })
     press('Build it')
-    expect(asked('startRun')).toEqual([{ goal: expect.stringMatching(/^Add discount codes\n\nBuild the OpenSpec change in openspec\/changes\/add-discount-codes\. Its proposal\.md says why/) }])
+    expect(asked('startRun')).toEqual([{ goal: expect.stringMatching(/^Add discount codes\n\nBuild the OpenSpec change in openspec\/changes\/add-discount-codes: its proposal says why/) }])
     await key(document.body, 'b')
     expect(asked('startRun')).toHaveLength(2)
   })
@@ -183,7 +183,7 @@ describe('a change', () => {
   it('asks for the tests that its run left out, once that is done', async () => {
     await open({ before: ({ runs }) => runs.forEach((run) => run.key === 'run-search-while-typing' && Object.assign(run, { at_work: null, counts: { MERGED: 3 }, task_statuses: run.task_statuses.map(({ id }) => ({ id, status: 'MERGED' })), verification_status: 'PASS', final_review: 'PASS' })), context: { change: 'search-while-typing', tab: 'tests' } })
     press('Ask for one')
-    expect(asked('startRun')).toEqual([{ goal: expect.stringContaining('- A typing mistake (specs/search/spec.md'), after: 'run-search-while-typing' }])
+    expect(asked('startRun')).toEqual([{ goal: expect.stringContaining('- A typing mistake (search, “Nothing found”)'), after: 'run-search-while-typing' }])
   })
 
   it('says what is wrong with it, where that is', async () => {
@@ -203,7 +203,7 @@ describe('the archive', () => {
 
   it('is written by OpenSpec, once the person said yes', async () => {
     await open({ context: { change: NAME } })
-    expect($$('.archiving li').map((el) => $$('span, small', el).map(words).join(' '))).toEqual(['specs/cart/spec.md 1 requirement changes', 'specs/payments/spec.md 1 new requirement', `changes/archive/${folder()} its folder moves`])
+    expect($$('.archiving li').map((el) => $$('span, small', el).map(words).join(' '))).toEqual(['specs/cart/spec.md 1 changed requirement', 'specs/payments/spec.md 1 new requirement', `changes/archive/${folder()} its folder moves`])
     world.answer = 'no'
     press('Archive it')
     await settled()

@@ -8,6 +8,7 @@ import { changeIn, Ties } from '../../../extensions/openspec/desk/ties.js'
 import { ago, dateIn, fewOf, lasted, today } from '../../../extensions/openspec/desk/words.js'
 import { changeOf, deltasOf } from '../../../extensions/openspec/read/change.js'
 import { CHANGES, changeFiles } from '../../e2e/fixtures/openspec/shop.mjs'
+import { finderOf, pathsIn } from '../lib/checkout'
 import { fakeBridge } from './fake-bridge.js'
 
 const NOW = Date.parse('2027-01-01T12:00:00Z')
@@ -186,9 +187,9 @@ describe('the goal of a run', () => {
   it('names the change, its papers and when it is done', () => {
     expect(goalOf(codes())).toBe(`Add discount codes
 
-Build the OpenSpec change in openspec/changes/add-discount-codes. Its proposal.md says why, design.md how, specs/ what has to be true afterwards, and tasks.md the steps.
+Build the OpenSpec change in openspec/changes/add-discount-codes: its proposal says why, its design how, its specs what has to be true afterwards, and its tasks the steps.
 
-Tick each task in tasks.md once it is done. Write a test for every scenario, and give it the scenario’s name. Leave archiving the change to me.
+Tick each task in openspec/changes/add-discount-codes/tasks.md once it is done. Write a test for every scenario, and give it the scenario’s name. Leave archiving the change to me.
 
 Done when the tests pass and openspec validate add-discount-codes finds nothing wrong.`)
     expect(goalOf(codes(2), { command: false })).toContain('The ones that are ticked are done already.')
@@ -197,7 +198,7 @@ Done when the tests pass and openspec validate add-discount-codes finds nothing 
 
   it('has only what there is, and papers of a project’s own by their names', () => {
     const own = changeOf('one', new Map([['proposal.md', '## Why\nx'], ['plan.md', 'y']]))
-    expect(goalOf(own)).toBe('One\n\nBuild the OpenSpec change in openspec/changes/one. Its proposal.md says why. Read plan.md too.\n\nLeave archiving the change to me.\n\nDone when the tests pass and openspec validate one finds nothing wrong.')
+    expect(goalOf(own)).toBe('One\n\nBuild the OpenSpec change in openspec/changes/one: its proposal says why. Read openspec/changes/one/plan.md too.\n\nLeave archiving the change to me.\n\nDone when the tests pass and openspec validate one finds nothing wrong.')
   })
 
   it('can be to write the tests that are not there', () => {
@@ -205,9 +206,18 @@ Done when the tests pass and openspec validate add-discount-codes finds nothing 
     const late = { spec: 'discounts', requirement: valid.name, scenario: valid.scenarios[1] }
     const goal = goalOfTests(codes(), [late])
     expect(goal).toMatch(/^Test “Code too late”\n/)
-    expect(goal).toContain('- Code too late (specs/discounts/spec.md, “Valid codes”): WHEN SPRING10 is entered the day after, THEN it is refused with “This code has expired”')
+    expect(goal).toContain('- Code too late (discounts, “Valid codes”): WHEN SPRING10 is entered the day after, THEN it is refused with “This code has expired”')
     expect(goalOfTests(codes(), [late, late])).toMatch(/^Write 2 tests that Add discount codes lacks\n/)
     expect(changeIn(goal)).toBe('add-discount-codes')
+  })
+
+  // New run looks for the files that a goal names, and says which of them nobody committed yet (lib/checkout.ts). Every change
+  // has a proposal.md and a tasks.md.
+  it('names no file of another change', () => {
+    const late = { spec: 'discounts', requirement: 'Valid codes', scenario: deltasOf(codes())[0].scenarios[1] }
+    const left = ['proposal.md', 'design.md', 'tasks.md', 'specs/discounts/spec.md'].map((path) => `openspec/changes/another/${path}`)
+    for (const goal of [goalOf(codes()), goalOfTests(codes(), [late])]) expect(finderOf(left)(pathsIn(goal))).toEqual([])
+    expect(finderOf([...left, 'openspec/changes/add-discount-codes/tasks.md'])(pathsIn(goalOf(codes())))).toEqual(['openspec/changes/add-discount-codes'])
   })
 })
 

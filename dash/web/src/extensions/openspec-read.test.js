@@ -1,8 +1,9 @@
 // What the OpenSpec extension reads in a project's openspec/ folder, by itself: its read/, with no page. What OpenSpec's own
 // command says of the same files was held against it over the 122 changes of its own repository (see the pull request).
 import { describe, expect, it } from 'vitest'
+import { saysOf } from '../../../extensions/openspec/desk/words.js'
 import { against, shared } from '../../../extensions/openspec/read/against.js'
-import { changeOf, deltasOf, placesIn, saysOf } from '../../../extensions/openspec/read/change.js'
+import { changeOf, deltasOf, placesIn } from '../../../extensions/openspec/read/change.js'
 import { isRefused, ofChange } from '../../../extensions/openspec/read/check.js'
 import { deltaOf, specOf, titleOf } from '../../../extensions/openspec/read/spec.js'
 import { doneOf, tasksOf } from '../../../extensions/openspec/read/tasks.js'
@@ -69,7 +70,9 @@ describe('a change', () => {
     expect(one.title).toBe('Add discount codes')
     expect(one.why).toMatch(/^Codes already go out by mail/)
     expect(one.what.split('\n')).toHaveLength(3)
-    expect(one.specs.map(({ spec, deltas }) => [spec, saysOf(deltas)])).toEqual([['discounts', '2 new requirements'], ['orders', '1 requirement changes']])
+    expect(one.specs.map(({ spec, deltas }) => [spec, saysOf(deltas)])).toEqual([['discounts', '2 new requirements'], ['orders', '1 changed requirement']])
+    const kinds = (...all) => saysOf(all.map((kind) => ({ kind })))
+    expect([kinds('added', 'modified', 'added'), kinds('added', 'removed', 'renamed', 'renamed'), kinds()]).toEqual(['2 new and 1 changed requirement', '1 new, 1 removed and 2 renamed requirements', ''])
     expect(one.count).toEqual({ all: 7, done: 2 })
     expect(one.tasks.map(({ title, tasks }) => [title, tasks.length])).toEqual([['Codes', 3], ['The total', 2], ['The page', 2]])
     expect(one.places).toEqual(['src/discounts.ts', 'src/checkout.tsx', 'src/orders.ts'])

@@ -1,8 +1,7 @@
 // archiving.js: what an archive will write, before it does, and what it wrote, until somebody committed that.
 import { html, nothing } from '../~kit/html.js'
 import { isRefused } from '../read/check.js'
-import { saysOf } from '../read/change.js'
-import { plural, today } from '../desk/words.js'
+import { plural, saysOf, today } from '../desk/words.js'
 import { icon, key, notice } from './bits.js'
 
 const row = (name, path, says) => html`<li>${icon(name)}<span class="mono" title=${path}>${path}</span><small>${says}</small></li>`
