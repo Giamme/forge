@@ -16,11 +16,13 @@ const files = { 'textures/letter.png': pngOf(128, 128, letter), 'textures/dome.p
 const facesIn = (said) => Number(said.match(/last change, (\d+) faces/)[1])
 
 describe('the tool sculpt', () => {
-  const open = () => {
-    const lab = project({ 'models/thing/scene.json': JSON.stringify({ forge_model: 1, objects: [SLAB] }), ...files })
+  const open = (objects = [SLAB]) => {
+    const lab = project({ 'models/thing/scene.json': JSON.stringify({ forge_model: 1, objects }), ...files })
     serve(lab)
     const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: async () => null, shown: vi.fn() })
-    return { ...lab, sculpt: (...strokes) => tools.sculpt({ model: 'thing', object: 'Slab', look: false, strokes }, { ...lab.bridge, by: 'Claude Code' }), strokes: () => lab.scene('thing').objects[0].modifiers.at(-1).strokes }
+    const all = { model: 'thing', object: 'Slab', look: false }
+    const by = { ...lab.bridge, by: 'Claude Code' }
+    return { ...lab, sculpt: (...strokes) => tools.sculpt({ ...all, strokes }, by), mesh: (ops) => tools.mesh({ ...all, ops }, by), strokes: () => lab.scene('thing').objects[0].modifiers.at(-1).strokes }
   }
   const row = (y, more) => ({ brush: 'stamp', file: 'textures/letter.png', path: [[-0.45, y, 0.1], [0.45, y, 0.1]], radius: 0.03, ...more })
 
@@ -44,6 +46,21 @@ describe('the tool sculpt', () => {
     for (const more of [{ file: 'textures/dome.png' }, {}]) expect(facesIn(await sculpt({ ...over, ...more }))).toBeLessThanOrEqual(LARGEST)
     await expect(sculpt({ ...over, detail: 0.002 })).rejects.toThrow('a detail of 0.002 m makes more than the 40000 faces of it that a body may have: say a larger one')
     await expect(sculpt(row(0.3, { detail: 0.0004 }))).rejects.toThrow('say a larger one')
+  })
+
+  it('takes a picture all the same where its mesh is fine enough for that, and says else how long its edges are and that 0 leaves them', async () => {
+    const { sculpt, mesh } = open([{ ...SLAB, modifiers: [{ kind: 'remesh', edge: 0.0077 }] }])
+    const one = { brush: 'stamp', file: 'textures/letter.png', at: [0, 0, 0.1], height: 0.004 }
+    const first = await sculpt({ ...one, radius: 0.3 })
+    expect(facesIn(first)).toBeGreaterThan(LARGEST * 0.98)
+    expect(first).toContain('1. stamp: one print of')
+    expect(first).not.toContain('not all there')
+    // A small one would need a finer mesh, and there is no room for that.
+    await expect(sculpt({ ...one, at: [0.4, 0.2, 0.1], radius: 0.01 })).rejects.toThrow('no room for more')
+    await expect(sculpt({ ...one, at: [0.4, 0.2, 0.1], radius: 0.05, detail: 0.0005 })).rejects.toThrow(/a detail of 0\.0005 m makes more than the 40000 faces of it that a body may have: say a larger one, or 0, which leaves the mesh as it is, with edges of 0\.00\d+ m/)
+    const over = { kind: 'displace', file: 'textures/letter.png', size: 0.2, height: 0.002 }
+    expect(await mesh([over])).toContain('3 displace')
+    await expect(mesh([{ ...over, detail: 0.002 }])).rejects.toThrow(/edges of 0\.002 m make (far )?more than 40000 faces of it, and they are 0\.00\d+ m long now: take longer ones, or 0, which leaves the mesh as it is/)
   })
 })
 

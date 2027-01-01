@@ -3,7 +3,7 @@ import { LARGEST } from '../limits.js'
 import { CREASE, areaOf, areaVector, closed, finish, pointOf, slice, volumeOf } from '../body.js'
 import { faired } from '../brush.js'
 import { drape, solidsOf } from '../cloth.js'
-import { finer } from '../finer.js'
+import { edgeOf, finer } from '../finer.js'
 import { largeOf } from '../large.js'
 import { through } from '../path.js'
 import { PATTERNS, patternOf, repeated } from '../pattern.js'
@@ -57,8 +57,18 @@ export function able(of, axis, parts, form = false) {
   return slice(of, axis, Array.from({ length: parts - 1 }, (_, i) => box.min[axis] + (long * (i + 1)) / parts))
 }
 
-// fine is a body whose edges are no longer than that, where that is asked and may be.
-const fine = (of, edge, form) => (form || !(edge > 0) ? of : finer(of, edge, of.faces.map((_, f) => f), LARGEST))
+// fine is a body whose edges are no longer than that, where that is asked and may be. One that would have too many faces then stays as it
+// is where that will do, and is an error else.
+function fine(of, edge, form, willDo = false) {
+  if (form || !(edge > 0)) return of
+  try {
+    return finer(of, edge, of.faces.map((_, f) => f), LARGEST)
+  } catch (error) {
+    if (!error.crowded) throw error
+    if (willDo) return of
+    throw new Error(`detail: ${error.message}, or 0, which leaves the mesh as it is`, { cause: error })
+  }
+}
 
 // looksOf is where each point of a body looks.
 function looksOf(of) {
@@ -436,7 +446,7 @@ function pictured(of, { file, size, turn, ground, lay, detail }, picture, form) 
   if (lay === 'places') return byPlaces(of, { file, ground, detail }, picture, form)
   const relief = reliefOf(picture, { ground, again: true })
   const area = areaOf(finish(of))
-  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE) * size, leastOn(area)), form)
+  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE) * size, leastOn(area)), form, detail === null)
   const show = repeated(relief, size, turn)
   const apart = edgeOf(body)
   return { body, at: (x, y, z, n) => show(x, y, z, n, apart), lacks: lackOf(relief, { file, lost: relief.lost(apart / size), edge: apart, wide: size, area }) }
@@ -444,13 +454,6 @@ function pictured(of, { file, size, turn, ground, lay, detail }, picture, form) 
 
 // leastOn is the shortest edge for which so much surface still has fewer faces than a body may have.
 const leastOn = (area) => Math.sqrt((area * EACH) / (LARGEST * 0.6))
-
-// edgeOf is how long the edges of a body are in the mean.
-function edgeOf({ points, faces }) {
-  let [sum, many] = [0, 0]
-  for (const face of faces) for (let i = 0; i < face.length; i++, many++) sum += length(sub(pointOf(points, face[i]), pointOf(points, face[(i + 1) % face.length])))
-  return many ? sum / many : 0
-}
 
 // byPlaces has a picture lie as the uv of the body says. A point where pieces of it meet has several places on the picture: it goes as
 // far as they say in the mean, so that the body stays closed.
@@ -461,7 +464,7 @@ function byPlaces(of, { file, ground, detail }, picture, form) {
   const flat = of.uvs.reduce((sum, uv) => sum + Math.abs(uv.reduce((all, _, i) => (i % 2 ? all : all + uv[i] * uv[(i + 3) % uv.length] - uv[(i + 2) % uv.length] * uv[i + 1]), 0)) / 2, 0)
   if (!(flat > 1e-9)) throw new Error('lay places: all of the body lies on one place of the picture. unwrap lays it out')
   const wide = Math.sqrt(area / flat) // metres that the whole square is wide on it
-  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE * 2) * wide, leastOn(area)), form)
+  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE * 2) * wide, leastOn(area)), form, detail === null)
   const apart = edgeOf(body) / wide
   const [sum, many] = [new Float64Array(body.points.length / 3), new Float64Array(body.points.length / 3)]
   body.faces.forEach((face, f) => face.forEach((i, c) => {

@@ -5,7 +5,7 @@ import { topOf } from './groups.js'
 import { netOf } from './net.js'
 import { fresh } from './select.js'
 import { Surface } from './surface.js'
-import { RAD, cross, distance, distance2, dot, sub, unit } from './vec.js'
+import { RAD, cross, distance, distance2, dot, length, sub, unit } from './vec.js'
 
 // finer cuts some faces until none of their edges is longer than `edge`. One of four corners becomes rows of such, as many
 // each way as it needs; its neighbours get the new points in their edges. A body of triangles stays one.
@@ -15,14 +15,23 @@ export function finer(of, edge, chosen, most) {
   return many * 3 < chosen.length ? inTriangles(of, edge, own, most) : inRows(of, edge, own, most)
 }
 
-const tooMany = (n, most) => new Error(`edges of that length make ${n > most * 10 ? 'far ' : ''}more than ${most} faces of it: take longer ones`)
+// edgeOf is how long the edges of a body are in the mean.
+export function edgeOf({ points, faces }) {
+  let [sum, many] = [0, 0]
+  for (const face of faces) for (let i = 0; i < face.length; i++, many++) sum += length(sub(pointOf(points, face[i]), pointOf(points, face[(i + 1) % face.length])))
+  return many ? sum / many : 0
+}
+
+const short = (n) => Number(n.toPrecision(2))
+// An error that says it was crowded may be met by one who can do with the faces that there are.
+const tooMany = (n, most, edge, of) => Object.assign(new Error(`edges of ${short(edge)} m make ${n > most * 10 ? 'far ' : ''}more than ${most} faces of it, and they are ${short(edgeOf(of))} m long now: take longer ones`), { crowded: true })
 
 function inTriangles(of, edge, own, most) {
   const on = new Surface(of)
   const kept = (c) => c >= 0 && own.has(on.from[on.owner[c]])
   const seeds = [...new Set([...own].flatMap((f) => of.faces[f]))]
   const { full } = fit(on, seeds, (a, b) => (kept(on.edgeAt(a, b)) || kept(on.edgeAt(b, a)) ? edge / LONG : 0), { least: edge / LONG, most, skins: [], place: () => {} })
-  if (full) throw tooMany(0, most)
+  if (full) throw tooMany(0, most, edge, of)
   on.settle()
   const made = Array.from(on.made.keys()).filter((f) => on.made[f])
   return on.cut ? fresh(on.body(), made) : of
@@ -63,7 +72,7 @@ function inRows(of, edge, own, most) {
       total += sides.reduce((sum, _, i) => sum + n(i), 0) * spokes.get(f)
     }
   }
-  if (total + faces.length - own.size > most) throw tooMany(total, most)
+  if (total + faces.length - own.size > most) throw tooMany(total, most, edge, of)
   const out = points.slice()
   const count = points.length / 3
   const lies = []

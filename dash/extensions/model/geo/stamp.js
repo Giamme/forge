@@ -149,26 +149,32 @@ export class Stamp {
     const reach = Math.hypot(...size) * BEYOND
     const room = live.room / hits.length
     const share = Math.max(FEWEST, room * (this.way ? BIT : PART))
-    if (!form && p.detail !== 0 && (p.detail ? (size[0] * size[1] * 4 * EACH) / p.detail ** 2 > room : room < FEWEST * 2)) {
-      live.full = true
-      this.missed++
-      this.count--
-      return
-    }
     const wide = size[0] * 2
+    const near = Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
+    let stays = form || p.detail === 0 // whether the mesh stays as it is
+    if (!stays && (p.detail ? (size[0] * size[1] * 4 * EACH) / p.detail ** 2 > room : room < FEWEST * 2)) {
+      // One that is as fine as the picture needs it takes no more room.
+      stays = !p.detail && near < relief.leastFor(ALONE) * wide * COARSER
+      if (!stays) {
+        live.full = true
+        this.missed++
+        this.count--
+        return
+      }
+    }
     // Where there is nothing in the picture the surface is left as it is: a rounded edge beside a print keeps its light.
     const [far, first] = [relief.wide * Math.max(...size), own * FIRST]
     const lines = hits.map(({ at }) => away(at))
     let least = 0
-    if (!form && p.detail) live.finer(hits, far + p.detail, lines)
-    else if (!form && p.detail === null) {
+    if (!stays && p.detail) live.finer(hits, far + p.detail, lines)
+    else if (!stays) {
       const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
       least = Math.max(relief.leastFor(Math.min(share, this.way ? AMONG : ALONE), (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
       live.finer(hits, far + first, lines, { fine: Math.max(least, first), isCoarser: false })
     }
     yield
-    const edge = least || (form ? 0 : p.detail) // how long the shortest edges are that it may have
-    const grain = edge || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
+    const edge = least || (stays ? 0 : p.detail) // how long the shortest edges are that it may have
+    const grain = edge || near
     const print = (this.now = { hits, size, small: Math.min(...size) * SMALL, reach, up, turn, high, least, edge, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5), isTorn: false })
     const under = new Set(this.lay(print))
     yield

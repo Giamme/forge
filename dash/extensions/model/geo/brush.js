@@ -466,7 +466,7 @@ class Live {
 
   get fullSay() {
     const { detail } = this.p
-    return detail ? `a detail of ${round5(detail)} m makes more than the ${LARGEST} faces of it that a body may have: say a larger one` : `it has nearly the ${LARGEST} faces that a body may have, and no room for more: fewer make room again, or a larger detail with what is still to come`
+    return detail ? `a detail of ${round5(detail)} m makes more than the ${LARGEST} faces of it that a body may have: say a larger one, or 0, which leaves the mesh as it is, with edges of ${round5(this.state.edge)} m` : `it has nearly the ${LARGEST} faces that a body may have, and no room for more: fewer make room again, or a larger detail with what is still to come`
   }
 
   // around are the points under the brush: those within r of the line from one place to the next that hang together with the
