@@ -14,6 +14,7 @@ import { RAD, cross, dot, tangent, unit } from '../../../extensions/model/geo/ve
 import { ACROSS, FACE, calmed, drapedOver, dyed } from '../../../extensions/model/view/draped.js'
 import { Shown } from '../../../extensions/model/geo/shown.js'
 import { Touch } from '../../../extensions/model/view/touch.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { html, render } from '../../../internal/extensions/kit/html.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
@@ -281,6 +282,39 @@ describe('in the view', () => {
     ways.change({ mirror: [] })
     render(html`<svg>${hand.over()}</svg>`, over)
     expect(over.querySelectorAll('.ring.far')).toHaveLength(0)
+  })
+
+  it('where another body lies in front it shows faintly, and the strip says which that is', async () => {
+    const boss = { name: 'Boss', shape: 'cylinder', radius: 0.12, height: 0.1, position: [0.25, 0, 0.6], rotation: [90, 0, 0], material: 'Brass' }
+    const over = async (look) => {
+      const it_ = await opened([BALL, boss], { way: 'sculpt', materials: { Brass: look } })
+      const { ways, stage } = it_
+      it_.put('textures/letter.png', pngOf(128, 128, letter))
+      ways.change({ brush: 'stamp', file: 'textures/letter.png', along: false, size: 120 })
+      await vi.waitFor(() => expect(ways.hand.picture).toBeTruthy())
+      stage.go({ turn: 0, lift: 0 }, { fast: true })
+      await it_.rest()
+      ways.held.ready(true)
+      return [[0.25, 0, 0.65], [0.1, 0.1, 0.48], [-0.3, 0.1, 0.4]].map((place) => {
+        const [x, y] = stage.spot(place)
+        ways.point({ x, y })
+        const { hand } = ways
+        const { at } = hand
+        expect(at.at[2]).toBeGreaterThan(0.3) // it is on the ball, whatever lies in front of that
+        const hidden = hand.behind(at.copy, hand.cloth(at, hand.radius(at), 0)).filter(Boolean).length / (ACROSS * ACROSS)
+        const strip = document.createElement('div')
+        render(new Tray(ways.studio, document.body.appendChild(document.createElement('div'))).wrong(), strip)
+        return [ways.front, hidden, strip.textContent.trim()]
+      })
+    }
+    const [behind, half, beside] = await over({ color: '#c0a050' })
+    expect(behind).toEqual(['Boss', expect.any(Number), 'Boss lies in front here. The brush goes through it, to Ball.'])
+    expect(behind[1]).toBeGreaterThan(0.4)
+    expect(half[0]).toBe(null)
+    expect(half[1]).toBeGreaterThan(0.1)
+    expect(half[1]).toBeLessThan(behind[1])
+    expect(beside).toEqual([null, 0, expect.not.stringContaining('in front')])
+    expect((await over({ color: '#c0a050', opacity: 0.4 })).map(([front, hidden]) => [front, hidden])).toEqual([[null, 0], [null, 0], [null, 0]])
   })
 
   it('what comes next has them pressed in first, and Escape takes all of them back', async () => {

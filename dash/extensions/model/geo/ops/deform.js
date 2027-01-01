@@ -190,7 +190,7 @@ export const DEFORM = {
     make: displace,
   },
   smooth: {
-    label: 'Smooth out',
+    label: 'Smooth out bumps',
     about: 'takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes',
     heavy: true,
     fields: {

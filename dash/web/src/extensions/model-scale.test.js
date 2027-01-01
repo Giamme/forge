@@ -181,6 +181,40 @@ describe('a brush on many faces', () => {
     expect(Object.keys(state)).toEqual(known)
   })
 
+  it('keeps the texture that it wears, where a stroke cuts its mesh finer and over an edge where the picture is cut', () => {
+    const state = begin(make('box', { size: [1, 0.2, 1] }))
+    const mesh = finish(state.of)
+    // Each of its six sides has a piece of the picture of its own, as far apart as they can be told by.
+    const uvs = mesh.uvs.map((_, n) => {
+      const i = n >> 1
+      const [x, y, z] = mesh.positions.slice(i * 3, i * 3 + 3)
+      const [nx, ny, nz] = mesh.normals.slice(i * 3, i * 3 + 3).map(Math.round)
+      const flat = ny ? [x + 10 * ny, z] : nx ? [y + 30 * nx, z] : [y + 50 * nz, x]
+      return flat[n & 1]
+    })
+    const live = new Live(state, { mesh: { ...mesh, uvs }, worn: [{ look: {} }] })
+    live.follow({ points: live.soften(), faces: null })
+    for (const places of [[[-0.2, 0.1, 0], [-0.1, 0.1, 0], [0, 0.1, 0.05]], [[0.1, 0.1, 0.5], [0.2, 0.1, 0.49]]]) {
+      const own = start(state, { brush: 'draw', radius: 0.12, strength: 0.3, detail: 0.02 })
+      for (const place of places) live.follow(dab(own, place))
+      live.done(own)
+    }
+    expect(state.faces).toBeGreaterThan(300)
+    let [torn, off] = [0, 0]
+    for (let t = 0; t < live.used; t += 3) {
+      const all = [0, 1, 2].map((k) => live.index[t + k])
+      if (all[0] === all[1]) continue
+      const at = all.map((i) => [live.lists.uv[i * 2], live.lists.uv[i * 2 + 1]])
+      torn = Math.max(torn, ...[0, 1, 2].map((k) => Math.hypot(at[k][0] - at[(k + 1) % 3][0], at[k][1] - at[(k + 1) % 3][1])))
+      // On its top the picture lies as it lay, as a brush only lifts that.
+      if (at.every(([u]) => u > 9 && u < 11)) all.forEach((i, k) => (off = Math.max(off, Math.hypot(at[k][0] - 10 - live.lists.position[i * 3], at[k][1] - live.lists.position[i * 3 + 2]))))
+    }
+    expect(torn).toBeLessThan(1.5) // no longer than a side is from corner to corner
+    expect(off).toBeLessThan(0.02)
+    live.dispose()
+    expect([state.piece, [...state.layers.keys()]]).toEqual([null, []])
+  })
+
   it('is drawn on a frozen body as finish makes it, though a file has only triangles', () => {
     const of = then(make('sphere'), ['remesh', { faces: 20_000 }])
     const { from, faces, ...rest } = finish(of)

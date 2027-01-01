@@ -56,6 +56,7 @@ export class Surface {
     this.layers = new Map()
     if (colours) this.layers.set('colours', { wide: 3, data: Float64Array.from(colours) })
     for (const [name, list] of Object.entries(marks ?? {})) this.layers.set(`mark ${name}`, { wide: 1, data: Float64Array.from(list) })
+    this.piece = null // where somebody wants to know of which face of then each one came, a number for each (view/dress.js)
     this.load({ points: Float64Array.from(points), sides, corners, uvs: places, from: numbers(sides.length), made: new Uint8Array(sides.length) })
   }
 
@@ -229,12 +230,14 @@ export class Surface {
       let all = 0
       for (let f = 0; f < this.faces; f++) all += this.sides[f]
       const [sides, from, made] = [new Int32Array(this.whole), new Int32Array(this.whole), new Uint8Array(this.whole)]
+      const piece = this.piece && new Int32Array(this.whole)
       const corners = new Int32Array(all)
       const uvs = this.uvs && new Float64Array(all * 2)
       for (let f = 0, n = 0, c = 0; f < this.faces; f++) {
         if (!this.sides[f]) continue
         sides[n] = this.sides[f]
         made[n] = this.made[f]
+        if (piece) piece[n] = this.piece[f]
         from[n++] = this.from[f]
         for (let i = this.first[f], end = i + this.sides[f]; i < end; i++, c++) {
           corners[c] = to[this.corners[i]]
@@ -242,6 +245,7 @@ export class Surface {
         }
       }
       for (const layer of this.layers.values()) layer.data = pick(layer.data, layer.wide)
+      this.piece = piece
       this.load({ points: pick(this.points, 3), sides, corners, uvs, from, made })
       this.cut = true
     } else this.lookAnew()
@@ -437,7 +441,11 @@ export class Surface {
       for (const [axis, twin] of this.twins?.entries() ?? []) this.twins.set(axis, longer(twin, size).fill(-1, twin.length))
       this.grid.room(size)
     }
-    if (this.faces + faces > this.sides.length) for (const key of ['sides', 'first', 'from', 'seen', 'made']) this[key] = longer(this[key], Math.ceil((this.faces + faces) * MORE))
+    if (this.faces + faces > this.sides.length) {
+      const size = Math.ceil((this.faces + faces) * MORE)
+      for (const key of ['sides', 'first', 'from', 'seen', 'made']) this[key] = longer(this[key], size)
+      if (this.piece) this.piece = longer(this.piece, size)
+    }
     if (this.used + corners > this.corners.length) {
       const size = Math.ceil((this.used + corners) * MORE)
       for (const key of ['corners', 'owner', 'next']) this[key] = longer(this[key], size)
@@ -473,6 +481,7 @@ export class Surface {
     this.first[f] = this.used
     this.sides[f] = points.length
     this.from[f] = this.from[like]
+    if (this.piece) this.piece[f] = this.piece[like]
     this.made[f] = 1
     points.forEach((i, n) => {
       const c = this.used++

@@ -278,7 +278,8 @@ export class Held {
         if (!this.live) return
       }
     }
-    world.holds = { name: this.name, made: this.made }
+    // The form alone is in clay: its texture would lie on it torn, and it would be taken for the model itself, with its rims drawn in.
+    world.holds = { name: this.name, made: this.made, isClay: this.shows !== null }
   }
 
   // exchanges says whether what the builder has can take the place of what is drawn here: with its texture, once that is

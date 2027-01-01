@@ -8,7 +8,7 @@ import { PAINTS } from '../paint/fields.js'
 import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
 import { openFlow } from './flow-start.js'
-import { facesOf, madeOf, setFaces } from './about-flow.js'
+import { facesOf, madeOf, setFaces, short } from './about-flow.js'
 import { signFor } from './menu.js'
 import { PARTS } from './meshing.js'
 import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
@@ -213,12 +213,15 @@ export class Tray {
     return [...kept, ...(images ?? []).filter((path) => !known.has(path)).slice(0, 400).map((value) => ({ value, title: value }))]
   }
 
-  // level says that the brush works on the form alone, wherever that counts: else somebody would wonder why the skin does not give way.
+  // level is the key that says what the brush works on, wherever that counts, and opens the choice of it: else somebody would wonder why
+  // the skin does not give way.
   level() {
-    const { own, set } = this
-    if (own.level >= LEVELS.length - 1 || !KEEPERS.includes(own.brush)) return nothing
-    const { title } = LEVELS[own.level]
-    return html`${this.act('form-alone')}<button type="button" class="fd-key tip-key" data-size="small" aria-label=${`Works on ${title.toLowerCase()}: have it work on all of it again`} data-tip="Have it work on all of it again" @click=${() => set({ level: LEVELS.length - 1 })}><fd-icon name="layers" size="13"></fd-icon><span>${title}</span><fd-icon name="x" size="12"></fd-icon></button>`
+    const { own, set, studio } = this
+    if (!KEEPERS.includes(own.brush)) return nothing
+    const last = LEVELS.length - 1
+    const titleOf = (level) => (level < last ? LEVELS[level].title : 'All of it')
+    const open = ({ currentTarget }) => studio.bridge.menu(currentTarget, LEVELS.map((_, level) => ({ title: level < last ? titleOf(level) : 'All of it, down to the fine detail', checked: level === own.level, run: () => set({ level }) })))
+    return html`${own.level < last ? this.act('form-alone') : nothing}<button type="button" class="fd-key tip-key" data-size="small" aria-haspopup="menu" aria-label=${`What the brush works on: ${titleOf(own.level).toLowerCase()}`} data-tip="What the brush works on: of the larger forms alone, the fine detail rides on top" @click=${open}><fd-icon name="layers" size="13"></fd-icon><span>${titleOf(own.level)}</span></button>`
   }
 
   // levels is what the brush works on, from the large forms to the fine detail, in steps.
@@ -239,13 +242,13 @@ export class Tray {
     const { brush } = own
     const flag = (name, label, about) => row(label, html`<fd-switch bare label=${label} .value=${live(own[name])} @change=${({ detail }) => set({ [name]: detail.value })}></fd-switch>`, about)
     const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, digits: 2, step: 0.05, min: 0, set: (n) => set({ [name]: n ?? (name === 'spacing' ? null : 0) }), ...more }), about)
-    const ground = row('Its ground', choice({ label: 'Its ground', value: String(own.ground ?? ''), options: [{ value: '', title: 'By itself' }, { value: '0', title: 'Black' }, { value: '0.5', title: 'Grey' }, { value: '1', title: 'White' }], set: (value) => set({ ground: value === '' ? null : Number(value) }) }), 'The grey of the picture that stays where it is')
+    const ground = row('Stays flat', choice({ label: 'The grey that stays flat', value: String(own.ground ?? ''), options: [{ value: '', title: 'By itself' }, { value: '0', title: 'Black' }, { value: '0.5', title: 'Grey' }, { value: '1', title: 'White' }], set: (value) => set({ ground: value === '' ? null : Number(value) }) }), 'The grey of the picture that neither goes out nor in')
     const turned = row('Turned', number({ tip: 'Turned', unit: '°', value: own.turned, min: -360, max: 360, step: 5, digits: 0, set: (n) => set({ turned: n ?? 0 }) }), 'How it is turned where it lies')
     if (brush === 'pattern') return html`${turned}${ground}`
     return html`${row('Picture', choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file ?? '', options: this.pictures(), set: (file) => set({ file }) }), 'Light goes out, dark stays or goes in. Best is a .png of 16 bits')}
-      ${turned}${ground}${flag('round', 'Round', 'Rounds the print off, for a picture that goes to its rim')}
-      ${flag('along', 'Along', 'One print after the other along the drag. Else a drag turns one print and sizes it')}
-      ${own.along ? html`${amount('spacing', 'Spacing', 'How far one is from the next, as a part of the radius', { min: 0.02, max: 50, placeholder: 'side by side' })}${flag('follow', 'Follows', 'What is up in the picture goes the way of the drag')}${amount('scatter', 'Scatter', 'How far beside the line they land', { max: 20 })}${amount('vary', 'Vary', 'How much they differ in size, turn and height', { max: 1 })}` : nothing}`
+      ${turned}${ground}${flag('round', 'Cut round', 'Cuts the print off in a circle, for a picture that goes to its rim')}
+      ${flag('along', 'In a row', 'One print after the other along the drag. Else a drag turns one print and sizes it')}
+      ${own.along ? html`${amount('spacing', 'Spacing', 'How far one is from the next, as a part of the radius', { min: 0.02, max: 50, placeholder: 'side by side' })}${flag('follow', 'Follows', 'What is up in the picture goes the way of the drag')}${amount('scatter', 'Scatter', 'How far beside the line they land', { max: 20 })}${amount('vary', 'Differ', 'How much they differ from one another in size, turn and height', { max: 1 })}` : nothing}`
   }
 
   sculptMore() {
@@ -256,7 +259,7 @@ export class Tray {
       const one = wayCommand(id)
       return html`<button type="button" class="fd-key" data-size="small" ?disabled=${!one.when(studio)} @click=${() => studio.attempt(() => one.run(studio))}><fd-icon name=${one.icon} size="14"></fd-icon>${one.title}</button>`
     }
-    return html`<h3>${LABELS[brush]}</h3><p>${brush === MASK ? 'Keeps the brushes off where it was painted. The other way round it takes that away again.' : `${cap(about.about)}.`}</p>
+    return html`<h3>${LABELS[brush]}</h3><p>${brush === MASK ? 'Keeps the brushes off where it was painted. Reversed it takes that away again.' : `${cap(about.about)}.`}</p>
       ${row('Radius', this.wide(true), 'How far it reaches from its middle')}
       ${about && !about.holds && !about.moves ? row('Strength', this.strong('strength', { slider: true, max: about.most ?? 2 }), 'How much it does') : nothing}
       ${brush === MASK || KEEPERS.includes(brush) ? this.levels() : nothing}
@@ -357,6 +360,8 @@ export class Tray {
         <button type="button" class="fd-tool" aria-label="Close" @click=${() => ((hand.coarse = null), studio.draw('panes'))}><fd-icon name="x" size="14"></fd-icon></button></p>`
     }
     if (ways.told) return html`<p class="strip-says" role="status"><span>${ways.told}</span></p>`
+    if (ways.front) return html`<p class="strip-says" role="status"><span>${ways.front} lies in front here. The brush goes through it, to ${held.name}.</span></p>`
+    if (hand?.bares) return html`<p class="strip-says quiet-says"><span>Only the form shows, in clay, and what is smaller than ${short(hand.keep * (held.copies()[0]?.size ?? 1))} is hidden. It is all still there, and rides on what you shape.</span></p>`
     // Over a sculpt a line says what comes next, for whoever does it for the first time.
     if (hand?.sculpt) return html`<p class="strip-says quiet-says"><fd-icon name="lightbulb" size="14"></fd-icon><span>${hand.hint}</span>${hand.part === 'flow' && !hand.flows ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => openFlow(studio, { another: true }))}>Begin another one</button>` : nothing}</p>`
     return nothing

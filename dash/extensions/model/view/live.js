@@ -17,6 +17,7 @@ import { Places } from '../geo/links.js'
 import { fade } from '../geo/select.js'
 import { RAD, boxOf } from '../geo/vec.js'
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from '../vendor/three.js'
+import { Dress } from './dress.js'
 
 const CREASE = 40
 const ROUND = 80 // degrees: what a brush leaves is smooth below that (geo/brush.js)
@@ -64,7 +65,6 @@ export class Live {
     const mesh = linked(made, state)
     this.state = state
     this.shift = made.shift ?? [0, 0, 0]
-    this.dressed = Boolean(made.worn) // its places on a picture are not those that the body has
     this.count = mesh.positions.length / 3 // corners
     this.wide = { position: 3, normal: 3, uv: 2, color: 3 } // how many numbers each of them has in a list
     this.lists = { position: mesh.positions.slice(), normal: mesh.normals.slice(), uv: mesh.uvs.slice(), ...(mesh.colours ? { color: mesh.colours.slice() } : {}) }
@@ -87,6 +87,8 @@ export class Live {
         for (let c = first[f], end = c + sides[f]; c < end; c++) if (corners[c] === p) this.at[c] = mesh.index[i]
       }
     }
+    // Its places on a texture are not those that the body has: who is to say where a new corner lies is the mesh that it was.
+    this.dress = made.worn ? new Dress(state, mesh, this.starts, this.many) : null
     if (this.runs.length > 1) this.sortRuns(mesh.faces)
     this.held = state.cut ? null : heldIn(state.of)
     this.plain = null
@@ -266,7 +268,7 @@ export class Live {
   // place puts the corners at a point where that is now. Those whose faces hang together smoothly there have one normal, and
   // are one corner where their places on a picture are the same too.
   place(i) {
-    const { state, looks, held, shift, places: points } = this
+    const { state, looks, held, shift, places: points, dress } = this
     const { corners, owner, next, head, first, sides } = state
     let many = 0
     for (let c = head[i]; c >= 0; c = next[c]) {
@@ -325,16 +327,13 @@ export class Live {
       const { uv } = this.lists
       let u = 0
       let v = 0
-      if (state.uvs && !this.dressed) {
+      if (state.uvs && !dress) {
         u = Math.fround(state.uvs[c * 2])
         v = Math.fround(state.uvs[c * 2 + 1])
       } else if (own >= 0) {
         u = uv[own * 2]
         v = uv[own * 2 + 1]
-      } else if (chosen) {
-        u = uv[PICK[0] * 2]
-        v = uv[PICK[0] * 2 + 1]
-      }
+      } else if (dress) ({ u, v } = dress.lay(c, i))
       let found = -1
       let taken = false
       for (let n = 0; n < chosen; n++) {
@@ -560,6 +559,7 @@ export class Live {
 
   dispose() {
     this.form.dispose()
+    this.dress?.off()
   }
 }
 

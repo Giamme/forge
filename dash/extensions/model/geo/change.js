@@ -52,7 +52,7 @@ export const CHANGES = {
     make: taper,
   },
   subdivide: {
-    label: 'Smooth',
+    label: 'Soften',
     about: 'cuts each face in smaller ones and rounds it off: a rough cage becomes a soft form',
     fields: { times: { kind: 'count', of: 2, min: 1, max: 4, about: 'how often' } },
     make: soften,

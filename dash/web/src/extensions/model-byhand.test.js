@@ -15,7 +15,9 @@ import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { middleOf, movedBy } from '../../../extensions/model/view/pulling.js'
 import { USUAL, grown, masked, saidBy } from '../../../extensions/model/view/sculpting.js'
 import { WAY_COMMANDS, cleared, wayCommand } from '../../../extensions/model/view/way-commands.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { saysChoice } from '../../../extensions/model/view/wide-fields.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { opened } from './model-hand-kit.js'
 import { built, one, sceneOf } from './model-kit.js'
@@ -387,6 +389,23 @@ describe('the ways to work', () => {
     studio.pick([])
     ways.look()
     expect(ways.way).toBe('objects')
+  })
+
+  it('the form that is seen alone is in clay, the strip says what it is, and it wears its own again after', async () => {
+    const { ways, studio, stage, rest } = await opened([{ ...BALL, material: 'Red' }], { way: 'sculpt', materials: { Red: { color: '#ff0000' } } })
+    await rest()
+    const now = () => {
+      const strip = document.createElement('div')
+      render(new Tray(studio, document.body.appendChild(document.createElement('div'))).wrong(), strip)
+      return [stage.world.nodes.get(BALL.name)[0].mesh.material.color.getHexString(), /^Only the form shows, in clay, and what is smaller than \d+ (mm|cm) is hidden/.test(strip.textContent.trim())]
+    }
+    expect(now()).toEqual(['ff0000', false])
+    ways.change({ level: 0, bare: true })
+    await rest()
+    expect(now()).toEqual(['b9bcc0', true])
+    ways.change({ bare: false })
+    await rest()
+    expect(now()).toEqual(['ff0000', false])
   })
 
   describe('all work on the body as the one before has left it', () => {

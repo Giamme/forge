@@ -53,6 +53,7 @@ const BONE = { plain: '#e8b64c', picked: '#ff6a3d' }
 const BESIDE = 0.1 // of the size of a sculpt: a light body that stands further from it stands beside it
 const THROUGH = 0.015 // of it: how deep in it the edges of the light body are seen
 const isBody = (one) => one.isMesh && !one.userData.over // and not what is drawn over one
+const NEARLY = 0.999 // of the way to a place: what lies there itself is not in front of it
 
 // mapsOf are the pictures of a material as three.js names them: those of a texture that was made for it, or its own.
 function mapsOf({ repeat, offset, turn, ...l }, baked) {
@@ -88,7 +89,7 @@ export class World {
     this.lamps = [] // the scene's own lights
     this.drawn = new Set() // the lines over the bodies, each of which is one body's alone
     this.over = new Map() // the light bodies of which only the edges show, over their sculpts (overIn)
-    this.holds = null // the body that a hand is at work on: { name, made }, made being what it stays until that is done (held.js)
+    this.holds = null // the body that a hand is at work on: { name, made, isClay }, made being what it stays until that is done (held.js)
   }
 
   // shown is how a surface is drawn where that is not as light makes it (shown.js), or undefined.
@@ -140,6 +141,7 @@ export class World {
       next.set(object.name, record)
       const material = object.material ?? over
       const made = this.madeOf(object, material)
+      const isClay = this.holds?.name === object.name && Boolean(this.holds.isClay)
       copies.forEach(({ pre, post }, i) => {
         const node = record.copies[i]
         if (node.pre.parent !== holder) holder.add(node.pre)
@@ -149,13 +151,13 @@ export class World {
           this.place(node.own, object)
           if (record.kind === 'light') this.light(node, object)
         }
-        if (made && (record.made !== made || record.material !== material || anew)) this.fill(node, object, made, material)
+        if (made && (record.made !== made || record.material !== material || record.isClay !== isClay || anew)) this.fill(node, object, made, material, isClay)
         if (made?.mesh.index.length) this.mark(node)
         if (object.children && !object.join) this.sync(node.post, object.children, material, anew, cut)
         if (record.kind === 'light') this.lamps.push(node.light)
         this.nodes.set(object.name, [...(this.nodes.get(object.name) ?? []), node])
       })
-      Object.assign(record, { object, made, material })
+      Object.assign(record, { object, made, material, isClay })
     }
     for (const gone of known.values()) this.end(holder, gone)
     holder.userData.own = next
@@ -208,14 +210,14 @@ export class World {
     for (const material of [node.mesh?.material].flat()) this.used.looks.add(material)
   }
 
-  // fill gives a node the mesh of its object with its materials.
-  fill(node, object, made, over) {
+  // fill gives a node the mesh of its object with its materials, or in clay.
+  fill(node, object, made, over, isClay = false) {
     if (node.mesh) node.post.remove(node.mesh)
     this.bare(node.mesh)
     drop(node.mesh)
     node.mesh = null
     if (!made.mesh.index.length) return
-    const real = this.wears
+    const real = this.wears && !isClay
     const looks = real ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
     const coloured = this.weights ? Boolean(made.skin) : Boolean(made.mesh.colours) && real
     const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
@@ -618,6 +620,20 @@ export class World {
       return { name, point: one.point.toArray(), normal, far: one.distance }
     }
     return null
+  }
+
+  // covers says of places of the scene which other object than `name` lies in front of each as a camera sees it, or null where none does.
+  // What light goes through hides nothing.
+  covers(camera, name, places) {
+    const others = []
+    this.root.traverseVisible((one) => void (isBody(one) && ![undefined, name].includes(one.userData.name) && ![one.material].flat().every(({ transparent }) => transparent) && others.push(one)))
+    const ray = (this.front ??= new Raycaster())
+    return places.map((place) => {
+      if (!others.length) return null
+      ray.setFromCamera(new Vector3(...place).project(camera), camera)
+      ray.far = ray.ray.origin.distanceTo(new Vector3(...place)) * NEARLY
+      return ray.intersectObjects(others, false)[0]?.object.userData.name ?? null
+    })
   }
 
   // under is how high the first object is that lies straight below a place, of all or of some, or null.

@@ -8,7 +8,7 @@ import { wide } from './wide-fields.js'
 const LABELS = {
   arc: 'Arc', bevel: 'Round edge', bevelSteps: 'Steps', blend: 'Softness', clearcoat: 'Varnish', closed: 'Closed', color: 'Colour', detail: 'Detail',
   emissive: 'Glow', emissiveIntensity: 'Strength', flat: 'Flat faces', fov: 'Sees', ior: 'Bends light', map: 'Picture', metalness: 'Metal', part: 'Part', radius: 'Radius',
-  roughness: 'Roughness', sides: 'Sides', smooth: 'Smooth', thickness: 'Thickness', top: 'Top', transmission: 'Glass', tube: 'Tube', wall: 'Wall', soft: 'Soft edge',
+  roughness: 'Roughness', sides: 'Sides', smooth: 'Smooth', thickness: 'Thickness', top: 'Radius above', transmission: 'Glass', tube: 'Tube', wall: 'Wall', soft: 'Soft edge',
   color2: 'Other colour', keep: 'Keeps', lay: 'Laid', vary: 'Varies', follow: 'Follows', roughness2: 'Other rough.', from: 'From', facing: 'Seen from', file: 'Picture', out: 'Outwards', about: 'About', select: 'Which',
   doubleSided: 'Its back shows', cutout: 'Holes below', shadow: 'Throws shadows', intensity: 'Strength', distance: 'Reaches', turn: 'Turned', strength: 'Strength', exposure: 'Exposure', ground: 'Ground', background: 'Behind it', light: 'Light',
 } // prettier-ignore
@@ -43,8 +43,8 @@ export function number({ label, tip, value, set, unit, long = false, min, max, s
   ></fd-number>`
 }
 
-// row is a control with its name before it.
-export const row = (label, control, tip) => html`<div class="field"><span class="name" data-tip=${tip ? cap(tip) : nothing} data-tip-side="left">${label}</span><div class="value">${control}</div></div>`
+// row is a control with its name before it. What it is for shows over all of it, but for a part that has more to say itself.
+export const row = (label, control, tip) => html`<div class="field" data-tip=${tip ? cap(tip) : nothing} data-tip-side="left" data-tip-within><span class="name">${label}</span><div class="value">${control}</div></div>`
 
 const LONG = ['size', 'point'] // kinds of three numbers that are lengths
 
@@ -100,7 +100,7 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
   const one = { tip: label, value, disabled }
   switch (field.kind) {
     case 'length':
-      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? (name === 'top' ? 'as the foot' : 'by itself') : null, set: (n, now) => set(n, now) })
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? (name === 'top' ? 'as below' : 'by itself') : null, set: (n, now) => set(n, now) })
     case 'size':
       return three({ kind: 'size', name: label, value, set, min: 0.0001, disabled, colours: false })
     case 'sheet':

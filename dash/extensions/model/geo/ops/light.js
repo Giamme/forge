@@ -39,7 +39,7 @@ const TOLD = 1000 // parts that are told of by their place
 
 export const LIGHTER = {
   lighter: {
-    label: 'Light version',
+    label: 'Light version of a sculpt',
     about: 'takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. Tags and marks of the other are there on it too, at the same places. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that',
     group: 'remesh',
     heavy: true,

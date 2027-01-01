@@ -260,7 +260,7 @@ export class AboutObject {
     const { studio } = this
     if (studio.readOnly || !object.children?.length) return nothing
     return html`<section class="fd-section"><h3>Group</h3>
-      <div class="field"><span class="name" data-tip="Its parts as one body" data-tip-side="left">Make one</span><div class="value"><div class="fd-tools">${['union', 'subtract', 'intersect', 'hull'].map((id) => this.does(id))}</div></div></div>
+      <div class="field" data-tip="Its parts as one body" data-tip-side="left" data-tip-within><span class="name">Make one</span><div class="value"><div class="fd-tools">${['union', 'subtract', 'intersect', 'hull'].map((id) => this.does(id))}</div></div></div>
       <div class="field"><span class="name">Turns about</span><div class="value"><div class="keys flat"><button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => command('pivot').run(studio))}>Its middle</button><button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => command('pivot-foot').run(studio))}>Its foot</button></div></div></div>
     </section>`
   }
@@ -285,7 +285,7 @@ export class AboutObject {
 
   changes(object) {
     const { modifiers = [], name } = object
-    return this.done.page({ of: name, title: 'What is done to it', list: modifiers, object, set: (list, title, now) => this.set(title, { modifiers: list.length ? list : null }, now) })
+    return this.done.page({ of: name, title: 'Changes to its form', list: modifiers, object, set: (list, title, now) => this.set(title, { modifiers: list.length ? list : null }, now) })
   }
 
   // paint is what is painted on this one object, over its material.
@@ -340,7 +340,7 @@ export class AboutObject {
           <details class="more"><summary>Turned and larger, one by one</summary>${ring ? line('offset') : nothing}${line('turn')}${line('grow')}</details>
         </div>`
       })}
-      <div class="field"><span class="name" data-tip="A copy on the other side, as in a mirror" data-tip-side="left">Mirror</span><div class="value"><div class="fd-tools letters">${AXES.map((axis) => html`<button type="button" class="fd-tool" aria-pressed=${mirror.includes(axis)} aria-label=${`Mirror along ${axis}`} data-tip=${{ x: 'Left and right', y: 'Above and below', z: 'Front and back' }[axis]} ?disabled=${readOnly} @click=${() => studio.attempt(() => turn(axis))}>${axis.toUpperCase()}</button>`)}</div></div></div>
+      <div class="field" data-tip="A copy on the other side, as in a mirror" data-tip-side="left" data-tip-within><span class="name">Mirror</span><div class="value"><div class="fd-tools letters">${AXES.map((axis) => html`<button type="button" class="fd-tool" aria-pressed=${mirror.includes(axis)} aria-label=${`Mirror along ${axis}`} data-tip=${{ x: 'Left and right', y: 'Above and below', z: 'Front and back' }[axis]} ?disabled=${readOnly} @click=${() => studio.attempt(() => turn(axis))}>${axis.toUpperCase()}</button>`)}</div></div></div>
     </section>`
   }
 

@@ -45,7 +45,7 @@ export function cleared(modifiers) {
 function invert(s) {
   const all = marks(s)
   if (all?.every((n) => n >= 1)) return clear(s)
-  return mark(s, 'Turn the mask round', all ? { select: { not: { mark: MASK } }, how: 'only' } : { select: { all: true } })
+  return mark(s, 'Invert the mask', all ? { select: { not: { mark: MASK } }, how: 'only' } : { select: { all: true } })
 }
 function clear(s) {
   const { held } = s.ways
@@ -210,14 +210,14 @@ export const WAY_COMMANDS = [
   { id: 'wider', ways: ['sculpt', 'paint'], title: 'Wider brush', icon: 'maximize-2', keys: ']', when: inWay('sculpt', 'paint'), run: widen(WIDER) },
   { id: 'narrower', ways: ['sculpt', 'paint'], title: 'Narrower brush', icon: 'minimize-2', keys: '[', when: inWay('sculpt', 'paint'), run: widen(1 / WIDER) },
   { id: 'mirrored', ways: ['sculpt', 'paint'], title: 'The same on the other side', icon: 'mirrored', keys: 'X', check: (s) => own(s).mirror.includes('x'), when: inWay('sculpt', 'paint'), run: mirrored },
-  { id: 'less', ways: ['sculpt'], title: 'The other way round', icon: 'flip-vertical', keys: 'D', check: (s) => own(s).less, when: inWay('sculpt'), run: (s) => s.ways.change({ less: !own(s).less }) },
+  { id: 'less', ways: ['sculpt'], title: 'Reverse the brush', icon: 'flip-vertical', keys: 'D', check: (s) => own(s).less, when: inWay('sculpt'), run: (s) => s.ways.change({ less: !own(s).less }) },
   { id: 'brush-next', ways: ['sculpt'], title: 'The next brush', keys: '.', when: inWay('sculpt'), run: nextBrush(1) },
   { id: 'brush-before', ways: ['sculpt'], title: 'The brush before', keys: ',', when: inWay('sculpt'), run: nextBrush(-1) },
   { id: 'level-larger', ways: ['sculpt'], title: 'Work on larger forms', icon: 'chevron-up', keys: 'PageUp', when: inWay('sculpt'), run: level(-1) },
   { id: 'level-finer', ways: ['sculpt'], title: 'Work on finer forms', icon: 'chevron-down', keys: 'PageDown', when: inWay('sculpt'), run: level(1) },
   { id: 'form-alone', ways: ['sculpt'], title: 'Hide the fine detail', icon: 'form-alone', keys: 'W', check: (s) => own(s).bare && onForm(s), when: onForm, run: (s) => s.ways.change({ bare: !own(s).bare }) },
   { id: 'brush-mask', ways: ['sculpt'], title: 'Paint a mask', icon: 'brush-mask', keys: 'M', check: (s) => own(s).brush === MASK, when: inWay('sculpt'), run: (s) => s.ways.change({ brush: own(s).brush === MASK ? 'draw' : MASK }) },
-  { id: 'mask-invert', ways: ['sculpt'], title: 'Turn the mask round', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
+  { id: 'mask-invert', ways: ['sculpt'], title: 'Invert the mask', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
   { id: 'mask-soften', ways: ['sculpt'], title: 'Soften the mask', icon: 'droplet', when: isMasked, run: soften },
   { id: 'mask-clear', ways: ['sculpt'], title: 'Take the mask away', icon: 'eraser', keys: 'Alt M', when: isMasked, run: clear },
   { id: 'flow-line', ways: ['mesh'], over: true, title: 'Draw a line that edges follow', icon: 'flow-line', keys: 'D', ...holds('flow', 'pen', 'line') },

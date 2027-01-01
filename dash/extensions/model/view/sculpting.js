@@ -9,7 +9,7 @@ import { blankSay, reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
 import { leanOf, thrown } from '../geo/stamp.js'
 import { RAD, add, aimed, clamp, cross, distance, dot, moved, mul, sub, tangent } from '../geo/vec.js'
-import { FACE, RIM, TOP, calmed, drapedOver, dyed } from './draped.js'
+import { ACROSS, FACE, RIM, TOP, calmed, drapedOver, dyed } from './draped.js'
 import { onPlane } from './gesture.js'
 import { idle } from './soon.js'
 
@@ -17,7 +17,7 @@ import { idle } from './soon.js'
 // each is how long that is, as a part of the body.
 export const LEVELS = [
   { title: 'Large forms', part: 1 / 9 },
-  { title: 'Forms', part: 1 / 18 },
+  { title: 'Middle forms', part: 1 / 18 },
   { title: 'Small forms', part: 1 / 36 },
   { title: 'Folds', part: 1 / 72 },
   { title: 'Fine detail', part: 0 },
@@ -514,6 +514,18 @@ export class Sculpting {
     })
   }
 
+  // behind says of each place of a cloth whether another object lies in front of it there. Every fourth place is looked at, which has to be
+  // there for each move of a hand.
+  behind(copy, { at }) {
+    const many = Math.ceil(ACROSS / 2)
+    const places = Array.from({ length: many * many }, (_, i) => {
+      const n = (Math.floor(i / many) * ACROSS + (i % many)) * 2 * 3
+      return moved(copy.matrix, at.subarray(n, n + 3))
+    })
+    const found = this.stage.covers(this.held.name, places)
+    return Array.from({ length: ACROSS * ACROSS }, (_, n) => found[Math.floor(n / ACROSS / 2) * many + Math.floor((n % ACROSS) / 2)] !== null)
+  }
+
   // clothes are the pictures of the print at the pointer and of all that wait to be pressed in, faintly, as they lie on the body.
   clothes() {
     const { at, held, own, picture } = this
@@ -524,10 +536,11 @@ export class Sculpting {
     // Along a drag the next one does not come where the pointer is, but where there is room for it.
     if (at && !(this.stroke && own.along)) {
       const how = [at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned]
-      all.push({ copy: at.copy, cloth: this.cloth(...how) }, ...this.mirroredCloths(...how).map((cloth) => ({ copy: at.copy, cloth, isFaint: true })))
+      all.push({ copy: at.copy, cloth: this.cloth(...how), isHere: true }, ...this.mirroredCloths(...how).map((cloth) => ({ copy: at.copy, cloth, isFaint: true })))
     }
     const { width, height } = this.stage
-    const seen = all.length ? dyed(all.map((one) => ({ spots: this.seen(one.copy, one.cloth), face: one.isFaint ? faintOf(face) : face })), { width, height }) : null
+    const sheets = all.map(({ copy, cloth, isFaint, isHere }) => ({ spots: this.seen(copy, cloth), face: isFaint ? faintOf(face) : face, ...(isHere && { behind: this.behind(copy, cloth), faint: faintOf(faintOf(face)) }) }))
+    const seen = sheets.length ? dyed(sheets, { width, height }) : null
     if (!seen) return nothing
     this.canvas ??= Object.assign(document.createElement('canvas'), { className: 'stamp-face' })
     const { x, y, data } = seen

@@ -37,7 +37,7 @@ const IN_WAYS = {
   sculpt: [
     ['Drag', 'Brush over the body; beside it, turn the view'],
     ['Shift', 'Smooth for as long as it is held'],
-    ['Ctrl', 'The other way round, as with Alt'],
+    ['Ctrl', 'The brush reversed, as with Alt'],
     ['Alt right drag', 'Turn the view where the body fills it'],
   ],
   paint: [

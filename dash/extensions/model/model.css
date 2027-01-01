@@ -590,6 +590,13 @@
   stroke-dasharray: 4 4;
   opacity: 0.8;
 }
+/* The body that a brush works on lies behind another one there. */
+.lines[data-front] .ring:not(.halo) {
+  stroke-dasharray: 4 4;
+}
+.lines[data-front] .ring.halo {
+  opacity: 0.25;
+}
 .lines :is(.ring, .ring-dot).less {
   --tone: var(--fd-lamp-amber);
 }

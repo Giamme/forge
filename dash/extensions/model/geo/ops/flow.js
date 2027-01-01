@@ -29,7 +29,7 @@ function checked(lines) {
 }
 
 export const flow = {
-  label: 'Light mesh',
+  label: 'Light mesh along lines',
   about: 'gives it a light mesh, or makes one over a dense object, all of faces with four corners, whose edges run along lines that you draw and along the form elsewhere: long loops, few points without four edges, faces that are smaller where the form is. What a sculpt becomes for a game, for bones and for a uv. A closed body stays closed, and one with walls keeps both their sides. Sharp edges that are there stay',
   group: 'remesh',
   heavy: true,

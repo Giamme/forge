@@ -12,7 +12,8 @@
 //   RIM, TOP                                    the numbers of the places of its rim, once round, and of the middle of its upper side
 //   dyed(sheets, { width, height })             pictures on such cloths as dots of the view: { x, y, width, height, data } or null where none is in it.
 //                                               Each of sheets is { spots, face }: where in the view each place is, null behind the eye or
-//                                               where it looks away, and what is on it, as `faceOf` gives that
+//                                               where it looks away, and what is on it, as `faceOf` gives that; with { behind, faint } too
+//                                               whether something lies in front of each place, and what is shown there instead
 import { pointOf } from '../geo/body.js'
 import { cross, dot, length, tangent, unit } from '../geo/vec.js'
 
@@ -137,11 +138,11 @@ export function dyed(sheets, { width, height }) {
   const [w, h] = [Math.min(width, Math.ceil(x1)) - x0, Math.min(height, Math.ceil(y1)) - y0]
   if (!(w > 0 && h > 0)) return null
   const data = new Uint8ClampedArray(w * h * 4)
-  for (const { spots, face } of sheets) {
+  for (const { spots, face, behind, faint } of sheets) {
     for (let j = 0; j < ACROSS - 1; j++) {
       for (let i = 0; i < ACROSS - 1; i++) {
         const [a, b, c, d] = [j * ACROSS + i, j * ACROSS + i + 1, (j + 1) * ACROSS + i + 1, (j + 1) * ACROSS + i]
-        for (const three of [[a, b, c], [a, c, d]]) if (three.every((n) => spots[n])) filled(data, w, h, x0, y0, three.map((n) => [spots[n][0], spots[n][1], (n % ACROSS) / (ACROSS - 1), Math.floor(n / ACROSS) / (ACROSS - 1)]), face)
+        for (const three of [[a, b, c], [a, c, d]]) if (three.every((n) => spots[n])) filled(data, w, h, x0, y0, three.map((n) => [spots[n][0], spots[n][1], (n % ACROSS) / (ACROSS - 1), Math.floor(n / ACROSS) / (ACROSS - 1)]), three.some((n) => behind?.[n]) ? faint : face)
       }
     }
   }

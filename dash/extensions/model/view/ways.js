@@ -36,6 +36,7 @@ export class Ways {
     this.keys = { shift: false, ctrl: false, alt: false } // what is held down
     this.penned = false // whether a pen was here: then fingers only turn the view
     this.told = null // what the last press could not do, in words
+    this.front = null // the object that lies in front of the body where the pointer is
     this.chosen = null // the faces that were picked in Mesh last, for paint: { name, key, choice, many }
     for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => this.modified(event), true)
     window.addEventListener('blur', () => this.modified({}))
@@ -85,7 +86,9 @@ export class Ways {
 
   // change sets some of the tool of the way that is on.
   change(fields) {
-    Object.assign(this.set[this.way], 'size' in fields ? { wide: null } : {}, fields)
+    const set = this.set[this.way]
+    const isOther = 'less' in set && 'brush' in fields && fields.brush !== set.brush // and begins as it is: the one before was reversed
+    Object.assign(set, 'size' in fields ? { wide: null } : {}, isOther ? { less: false } : {}, fields)
     this.told = null
     this.hand?.changed?.()
     this.studio.draw('panes')
@@ -148,6 +151,7 @@ export class Ways {
     this.hand?.leave?.()
     this.hand = null
     this.told = null
+    this.front = null
   }
 
   // look is asked before the page is drawn: another body that is picked meanwhile is the one to work on from then on. Where
@@ -241,6 +245,7 @@ export class Ways {
     this.told = null
     const taken = this.hand.press({ ...at, pressure: pressed(event), flat }, event)
     if (had !== this.told) this.studio.draw('panes')
+    if (taken && !flat) this.fronts()
     return taken
   }
 
@@ -267,9 +272,20 @@ export class Ways {
   point(at, flat = null) {
     if (!this.hand) return
     this.hand.point(at, flat)
+    this.fronts(Boolean(flat))
     ;(flat ?? this.stage).el.dataset.on = this.hand.at ? 'body' : 'ground'
     this.stage.over.draw()
     if (this.studio.flat?.on) this.studio.flat.over()
+  }
+
+  // fronts finds what lies in front of the body where a brush is. The brush goes through that, and whoever looks at it would think that
+  // it is what gets the stroke.
+  fronts(isFlat = false) {
+    const { place } = (['sculpt', 'paint'].includes(this.way) && !isFlat && this.hand.at) || {}
+    const front = place ? this.stage.covers(this.held.name, [place])[0] : null
+    if (front === this.front) return
+    this.front = front
+    this.studio.draw('panes')
   }
 
   // click is one beside the body: on another one, which is worked on from then on, or on nothing.
