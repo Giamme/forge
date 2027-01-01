@@ -110,6 +110,17 @@ describe('a comment', () => {
     expect(marks()).toEqual(['1 open end of its last day'])
     expect([line(), main()]).toEqual(['2 comments on it are not sent yet. Written today.', 'Send 2 to the Writer'])
   })
+
+  it('leaves the page free in a narrow window, where the list would lie over it', async () => {
+    const { innerWidth: was } = window
+    window.innerWidth = 800
+    const all = asked('open').length
+    await says('SPRING10 is entered the day after', 'In which zone?')
+    expect([inFile().length, asked('open').length - all, main()]).toEqual([3, 0, 'Send 3 to the Writer'])
+    press('Comments, 3', $('.head-row'))
+    await until(() => expect(asked('open').slice(all)).toEqual([{ panel: 'comments' }]))
+    window.innerWidth = was
+  })
 })
 
 describe('the list beside the page', () => {

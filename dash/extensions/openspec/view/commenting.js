@@ -12,6 +12,8 @@ import { Writing } from './writing.js'
 const CHAT = 'writer'
 const NONE = { list: [], wrong: '' }
 const reading = () => document.getElementById('reading')
+// In a window under 900 px the app lays what it has beside this page over it, and this page is 840 px wide then at the most.
+const isTight = () => innerWidth <= 840
 const isSame = (a, b) => !!a && !!b && a.file === b.file && a.requirement === b.requirement && a.words === b.words && a.before === b.before
 
 export class Commenting extends Writing {
@@ -136,7 +138,7 @@ export class Commenting extends Writing {
       this.at = await this.desk.comments.add(card.change, { ...card.spot, text: card.text })
       this.putAway()
       this.desk.turned()
-      this.openList()
+      if (!isTight()) this.openList() // over the page it would be in the way of the next one
     } catch (error) {
       this.fail(error, 'The comment was not kept')
     } finally {
