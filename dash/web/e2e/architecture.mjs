@@ -666,9 +666,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   // From the rule in the list of the project's own a press leads to the finding, too.
   await frame.evaluate(() => window.studio.letGo() ?? window.studio.draw())
   await right.getByRole('button', { name: 'but 1 line does' }).click({ timeout: 10_000 })
-  await pressOn(page, health.getByRole('button', { name: 'Mend it with a run' })) // the app goes to New run
-  const newRun = page.getByRole('group', { name: 'Start a run' })
-  const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
+  await pressOn(page, health.getByRole('button', { name: 'Mend it with a run' })) // the app goes to Home
+  const newRun = page.locator('[data-slot=home]')
+  const goalBox = newRun.getByRole('textbox', { name: 'Your message', exact: true })
   const wanted = (await until(async () => {
     const words = await goalBox.inputValue().catch(() => '')
     return words.includes('Mend this in the architecture') && words
