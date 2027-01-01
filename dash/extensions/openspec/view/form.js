@@ -96,7 +96,7 @@ function textHint({ faults, delta }) {
 
 function wordMenu(page, { currentTarget }, one, step) {
   const { typing } = page
-  page.forge.menu(currentTarget, [
+  page.menu(currentTarget, [
     ...WORDS.map((word) => ({ title: upper(word), checked: step.word === word, run: () => typing.say(step.id, word) })),
     null,
     { title: 'Move up', icon: 'arrow-up', keys: 'Alt Up', disabled: !typing.canMove(step.id, -1), run: () => typing.move(step.id, -1) },
@@ -108,7 +108,7 @@ function wordMenu(page, { currentTarget }, one, step) {
 }
 function caseMenu(page, { currentTarget }, one) {
   const { typing } = page
-  page.forge.menu(currentTarget, [
+  page.menu(currentTarget, [
     { title: 'Move up', icon: 'arrow-up', keys: 'Alt Up', disabled: !typing.canMove(one.id, -1), run: () => typing.move(one.id, -1) },
     { title: 'Move down', icon: 'arrow-down', keys: 'Alt Down', disabled: !typing.canMove(one.id, 1), run: () => typing.move(one.id, 1) },
     null,
@@ -161,7 +161,10 @@ const whyGone = (typing) => html`<div class="case">
 
 // ---- what a spec is for, and a paper
 
-const purposeHint = (text, { length } = text.trim()) => (length && length < SHORT ? lamp('amber', `OpenSpec wants ${SHORT} letters at least. It has ${length}.`) : nothing)
+function purposeHint(text) {
+  const { length } = text.trim()
+  return length && length < SHORT ? lamp('amber', `OpenSpec wants ${SHORT} letters at least. It has ${length}.`) : nothing
+}
 export function purposeForm(page, id) {
   const { typing } = page
   return form(page, { label: `What ${id} is for`, look: 'of-purpose' }, html`${news(page)}

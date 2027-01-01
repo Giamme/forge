@@ -39,17 +39,66 @@ export function hintIn(text) {
   return [index, index + hint.length]
 }
 
-// headIn is the beginning of the heading, in the text of a paper, under which the page stands that shows it. At its top that
-// is what it still asks for, if there is such a thing.
+// ---- a paper, and the field with its text
+
+// Both have the same headings. Whoever goes from the one to the other finds what they looked at in the same place on the
+// screen, under the heading that it stands under here and there.
+const EDGE = 60 // px from the top of the page, or its end: nothing that one reads is in them alone
+const AWAY = 12 // px between the top of the page and a heading that stood over it
 const called = (words) => words.replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim()
-export function headIn(text, root) {
-  const top = root.getBoundingClientRect().top + 60
-  const all = [...root.querySelectorAll('.paper :is(h1, h2, h3, h4, h5, h6), .tasks h3')]
-  const own = all.findLastIndex((el) => el.getBoundingClientRect().top < top)
-  if (own < 1) return hintIn(text)
-  const is = (words) => called(words) === called(all[own].textContent)
-  const nth = all.slice(0, own).filter((el) => is(el.textContent)).length
-  const { line = 1 } = paperOf(text).heads.filter(({ title }) => is(title))[nth] ?? {}
-  const at = linesOf(text).slice(0, line - 1).reduce((n, one) => n + one.length + 1, 0)
-  return [at, at]
+const topOf = (el) => el.getBoundingClientRect().top
+const headsOn = (root) => [...root.querySelectorAll('.paper :is(h1, h2, h3, h4, h5, h6), .tasks h3')].map((el) => ({ el, title: called(el.textContent) }))
+function headsOf(text) {
+  let n = 0
+  const begins = linesOf(text).map((line) => (n += line.length + 1) - line.length - 1)
+  return paperOf(text).heads.map(({ line, title }) => ({ at: begins[line - 1], title: called(title) }))
+}
+// twin is the same heading among others: the one of that name that as many of them stand before.
+function twin(own, all, others) {
+  const same = ({ title }) => title === own.title
+  return others.filter(same)[all.slice(0, all.indexOf(own)).filter(same).length] ?? null
+}
+
+// placeIn is where somebody begins in the text of a paper that root shows: {at: [from, to], top}, at the first heading in
+// sight and as high on the screen, or at the one over all they see. At the top of the page that is what the paper still asks
+// for, if there is such a thing.
+export function placeIn(text, root) {
+  const { top: from, bottom: to } = root.getBoundingClientRect()
+  const all = headsOn(root)
+  const n = all.findIndex(({ el }) => topOf(el) >= from)
+  const shown = all[n] && topOf(all[n].el) < to - EDGE ? all[n] : all.at(n < 0 ? -1 : Math.max(0, n - 1))
+  const own = root.scrollTop > EDGE && shown ? twin(shown, all, headsOf(text)) : null
+  return own ? { at: [own.at, own.at], top: Math.max(from + AWAY, topOf(shown.el)) } : { at: hintIn(text) }
+}
+
+// headOver is the heading that somebody looks at in the field: the one over their caret, or where that is out of sight the
+// one at the top of the page. top is how high it stands, and find has it in the paper. null: there is none.
+export function headOver(field, root) {
+  const all = headsOf(field.value)
+  const { top: from, bottom: to } = root.getBoundingClientRect()
+  const [caret, ...tops] = depthsIn(field, [field.selectionStart, ...all.map(({ at }) => at)]).map((depth) => topOf(field) + depth)
+  const line = caret > from && caret < to ? caret : from + EDGE
+  const own = all[Math.max(0, tops.findLastIndex((top) => top <= line))]
+  return own ? { top: Math.max(from + AWAY, tops[all.indexOf(own)]), find: (paper) => twin(own, all, headsOn(paper))?.el ?? null } : null
+}
+
+// depthsIn says how far under the top of a field, in px, the lines stand that some places in its text are in. A field does
+// not tell, so a copy of it does that is not seen.
+const LIKE = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'boxSizing', 'tabSize']
+export function depthsIn(field, places) {
+  const copy = document.createElement('div')
+  const own = getComputedStyle(field)
+  for (const name of LIKE) copy.style[name] = own[name]
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width: `${field.clientWidth}px`, whiteSpace: 'pre-wrap', overflowWrap: 'break-word' })
+  const marks = new Map([...new Set(places)].sort((a, b) => a - b).map((at) => [at, document.createElement('span')]))
+  let from = 0
+  for (const [at, mark] of marks) {
+    mark.textContent = '\u200b'
+    copy.append(field.value.slice(from, at), mark)
+    from = at
+  }
+  document.body.append(copy)
+  const depths = places.map((at) => field.clientTop + marks.get(at).offsetTop)
+  copy.remove()
+  return depths
 }

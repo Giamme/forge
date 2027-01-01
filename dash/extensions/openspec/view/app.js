@@ -4,8 +4,12 @@ import { goalOfTests } from '../desk/goal.js'
 import { standOf } from '../desk/runs.js'
 import { switchLine } from '../desk/line.js'
 import { clip } from '../desk/words.js'
+import { picked } from './keys.js'
 
 const INSTALL = 'npm install -g @fission-ai/openspec@latest'
+
+// theirs are the entries of a menu, where what somebody picks counts as their press.
+const theirs = (entries) => entries.map((one) => one && { ...one, ...(one.run && { run: () => (picked(), one.run()) }), ...(one.items && { items: theirs(one.items) }) })
 
 export class App {
   constructor(forge) {
@@ -15,6 +19,8 @@ export class App {
   fail = (error, title = 'That did not work') => error.kind !== 'cancelled' && this.forge.ui.toast({ title, description: error.message, lamp: 'red' }).catch(() => {})
   copy = (text, title = 'Copied') => this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title, lamp: 'green' })).catch((error) => this.fail(error, 'It was not copied'))
   visit = (url) => this.forge.ui.openUrl({ url }).catch((error) => this.fail(error, 'It did not open'))
+  // menu opens the app's own menu at an event or an element.
+  menu = (at, entries) => this.forge.menu(at, theirs(entries))
 
   // ---- other pages
 

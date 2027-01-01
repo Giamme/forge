@@ -8,7 +8,7 @@ import { icon, tool } from './bits.js'
 export const headRow = (page, name, what, keys = nothing) => html`<div class="head-row">${page.trail.length ? tool('arrow-left', 'Back', () => page.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${icon(name)}<span class="mono" title=${what}>${what}</span></div><div class="keys">${keys}</div></div>`
 
 // more is the key for the menu with all that can be done with it.
-export const more = (page, entries) => tool('ellipsis', 'More', (event) => page.forge.menu(event.currentTarget, entries()), { menu: true })
+export const more = (page, entries) => tool('ellipsis', 'More', (event) => page.menu(event.currentTarget, entries()), { menu: true })
 
 // steps are the way of a change, and where it is on it.
 export const steps = (stand) => html`<ol class="steps" aria-label="Where it is">${stepsOf(stand).map(({ title, is, note }) => html`<li data-is=${is} data-works=${(is === 'now' && stand.lamp === 'amber') || nothing} aria-current=${is === 'now' ? 'step' : nothing}><b>${title}</b>${is === 'done' ? html`<fd-icon name="check" size="13" role="img" aria-label="done"></fd-icon>` : note ? html`<span>${note}</span>` : nothing}</li>`)}</ol>`

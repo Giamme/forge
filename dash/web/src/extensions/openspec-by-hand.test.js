@@ -163,6 +163,28 @@ describe('a requirement by hand', () => {
     await ends('Cancel')
   })
 
+  // The browser says for five seconds that somebody pressed in the page. What an AI opens has the keyboard of nobody.
+  it('has the keyboard where a menu leads, however long that stood open', async () => {
+    await begins('One code per order')
+    const step = field('Then')
+    step.focus()
+    await keys('Alt+Enter')
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: false }, configurable: true })
+    const later = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 60_000)
+    try {
+      press('Add a scenario', form())
+      await drawn()
+      expect(now()).toBe(step)
+      item('A step after it').run()
+      await drawn()
+      expect([fields().at(5), now().value, now() === step]).toEqual(['And', '', false])
+    } finally {
+      later.mockRestore()
+      delete navigator.userActivation
+    }
+    await ends('Cancel')
+  })
+
   it('says what OpenSpec wants of it, while it is written', async () => {
     await begins('One code per order')
     await type(field('What it says'), 'One code is enough.')
@@ -475,6 +497,55 @@ describe('a paper by hand', () => {
     await drawn()
     expect(now().value.slice(now().selectionStart, now().selectionEnd)).toBe('A code has a percentage')
     await keys('Escape')
+  })
+
+  it('opens where it was read, as high on the screen, and closes there too', async () => {
+    const DESIGN = `${AT}/design.md`
+    const was = world.text(DESIGN)
+    const parts = Array.from({ length: 30 }, (_, i) => `## Part ${i}\n\nWhat it says.\n${'And more.\n'.repeat(i % 4)}`)
+    world.put(DESIGN, `# Design\n\n${parts.join('\n')}`)
+    await again()
+    await tab('Design')
+    // The page is 500 px high. In it a heading stands 100 px under the one before, and a line of the text 20 under its own.
+    const root = $('#reading')
+    const box = (top, height = 20) => ({ top, bottom: top + height, left: 0, right: 100, width: 100, height })
+    const laid = [
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        return this === root ? box(0, 500) : box(-root.scrollTop)
+      }),
+      vi.spyOn(HTMLHeadingElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        return box($$('.paper h3, .paper h4').indexOf(this) * 100 - root.scrollTop)
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function () {
+        return ([...this.parentNode.childNodes].slice(0, [...this.parentNode.childNodes].indexOf(this)).map((el) => el.textContent).join('').split('\n').length - 1) * 20
+      }),
+    ]
+    const shown = () => now().value.slice(now().selectionStart).split('\n')[0]
+    const line = (words) => now().value.split('\n').indexOf(words) * 20
+    try {
+      root.scrollTop = 1230
+      await keys('e')
+      await drawn()
+      expect([shown(), line('## Part 13') - root.scrollTop]).toEqual(['## Part 13', 70])
+      await keys('Escape')
+      await until(() => expect(form()).toBe(null))
+      await drawn()
+      expect(root.scrollTop).toBe(1230)
+      // Somebody who goes on in the text, and then looks at another part of it, is there in the paper too.
+      await keys('e')
+      await drawn()
+      root.scrollTop = line('## Part 20') - 40
+      await keys('Escape')
+      await until(() => expect(form()).toBe(null))
+      await drawn()
+      expect(root.scrollTop).toBe(20 * 100 - 40)
+    } finally {
+      for (const one of laid) one.mockRestore()
+      root.scrollTop = 0
+      world.put(DESIGN, was)
+      await again()
+    }
+    await tab('Proposal')
   })
 
   it('goes together with what somebody else writes in it', async () => {

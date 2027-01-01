@@ -1,5 +1,5 @@
 // growing.js: a change that is being written while somebody reads it. What came since the last look is marked for a moment,
-// and who reads at its end stays there.
+// and who reads at its end stays there, unless they write something by hand meanwhile.
 import { deltasOf } from '../read/change.js'
 
 const MARKED = 1600 // ms
@@ -18,7 +18,7 @@ export class Growing {
   }
 
   after() {
-    const { shown, thing, tab, desk } = this.page
+    const { shown, thing, tab, desk, typing } = this.page
     if (shown?.kind !== 'change' || !thing) return
     const before = this.seen
     const says = new Map(deltasOf(thing).map(({ spec, name, raw }) => [`${spec}\n${name}`, raw]))
@@ -32,6 +32,6 @@ export class Growing {
       setTimeout(() => el.removeAttribute('data-found'), MARKED)
     }
     const el = document.getElementById('reading')
-    if (this.isAtEnd && desk.writer.on(shown.name).works) el.scrollTop = el.scrollHeight
+    if (this.isAtEnd && !typing && desk.writer.on(shown.name).works) el.scrollTop = el.scrollHeight
   }
 }

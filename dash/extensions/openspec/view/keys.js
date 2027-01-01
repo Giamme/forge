@@ -7,8 +7,15 @@ const TICKS = /^(checkbox|radio|button|range)$/
 // isTyping says whether letters go into an element. A box to tick takes none.
 export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !TICKS.test(el.type)))
 
+// The browser forgets a press in the page after five seconds. A menu of the app can stand open for longer than that, and
+// what somebody picks in it is a press of theirs all the same: picked says so.
+const REMEMBERED = 5000 // ms
+let pickedAt = -Infinity
+export const picked = () => void (pickedAt = performance.now())
+const isTheirs = () => navigator.userActivation?.isActive !== false || performance.now() < pickedAt + REMEMBERED
+
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
-export const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
+export const focusOn = (el) => isTheirs() && el?.focus()
 
 const canStop = (el) => el.matches(STOPS) && el.tabIndex >= 0 && !el.disabled && (el.checkVisibility?.() ?? true)
 const give = (el, ring) => el?.focus({ preventScroll: !ring, focusVisible: ring })

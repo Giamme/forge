@@ -276,7 +276,7 @@ export class Page extends ByHand {
   // ---- menus
 
   projectMenu(at) {
-    this.forge.menu(at, [
+    this.menu(at, [
       { title: 'Read it again', icon: 'refresh-cw', keys: 'R', run: () => this.refresh() },
       { title: 'All projects', icon: 'folder', run: () => this.pickProject() },
       null,
@@ -288,7 +288,7 @@ export class Page extends ByHand {
   menuOf(event, { one, change, old, spec, talk }) {
     event.preventDefault()
     const own = change ? this.changeEntries(change) : old ? this.oldEntries(old) : spec ? this.specEntries(spec) : [{ title: 'Open the chat', icon: 'sparkles', run: () => this.chat('open', { talk: talk.talk }) }]
-    this.forge.menu(event, [{ title: 'Open', icon: 'arrow-right', run: () => this.open(one, { list: false }) }, null, ...own])
+    this.menu(event, [{ title: 'Open', icon: 'arrow-right', run: () => this.open(one, { list: false }) }, null, ...own])
   }
 
   changeEntries(change) {

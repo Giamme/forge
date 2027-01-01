@@ -36,6 +36,10 @@
 }
 
 /* ---- the form */
+/* What has the keyboard is not under the keys that stay at the foot. */
+#reading:has(.edits) {
+  scroll-padding: 12px 0 62px;
+}
 .edits {
   min-width: 0;
   color: var(--fd-ink);
@@ -307,9 +311,15 @@
   }
 }
 @container pane (max-width: 560px) {
+  #reading:has(.edits) {
+    scroll-padding-bottom: 86px;
+  }
   .case > .line {
-    grid-template-columns: 54px minmax(0, 1fr) 28px;
-    gap: 5px;
+    grid-template-columns: 58px minmax(0, 1fr) 28px;
+    gap: 4px;
+  }
+  .case .word {
+    padding: 0 4px;
   }
   .edits > footer > .hint {
     flex-basis: 100%;

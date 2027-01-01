@@ -12,7 +12,7 @@ import { calledIn, draftOf, newDraft, onto, paperDraft, purposeDraft } from '../
 import { spared } from '../write/lines.js'
 import { ticked } from '../write/tick.js'
 import { openAdding } from './adding.js'
-import { fieldOf, headIn, hintIn, wordsIn } from './caret.js'
+import { depthsIn, fieldOf, headOver, hintIn, placeIn, wordsIn } from './caret.js'
 import { focusOn } from './keys.js'
 import { calledPaper } from './papers.js'
 import { Turning } from './turning.js'
@@ -20,6 +20,8 @@ import { Typing } from './typing.js'
 
 const YOU = 'You'
 const TYPED = 2400 // letters of what somebody writes that go with a message
+const LOW = 0.7 // how far down a form may begin, of the height of the page
+const OVER = 46 // px over it for the name of its spec
 const SPEC = /^specs\/(.+)\/spec\.md$/
 const reading = () => document.getElementById('reading')
 const formOn = () => document.getElementById('by-hand')
@@ -104,8 +106,7 @@ export class ByHand extends Turning {
     const kept = this.keptFor(own)
     const draft = kept ?? this.fresh(own)
     if (!draft) return
-    const marked = this.spot?.file === own.path && (this.spot.requirement || null) === (own.name ?? null) ? this.spot.words : ''
-    const start = wordsIn(draft.form, marked) ?? (isPaper ? { id: 'text', at: draft.ground ? headIn(draft.form.text, reading()) : hintIn(draft.form.text) } : { id: own.kind === 'purpose' ? 'text' : draft.form.goes ? 'reason' : 'purpose' in draft.form ? 'purpose' : 'name' })
+    const start = this.startOf(draft, own, tab)
     this.unmark()
     this.stays(() => this.cardOf(own), () => {
       this.typing = new Typing({
@@ -117,8 +118,17 @@ export class ByHand extends Turning {
     this.keep({ typing: own })
     if (focus) this.toForm()
   }
+  // startOf is where one begins in a form: {id: of the field, at: [from, to], top: how high on the screen that stands}.
+  startOf({ form, ground }, { kind, path, name }, tab) {
+    const isPaper = kind === 'paper'
+    const { spot } = this
+    const words = spot?.file === path && (spot.requirement || null) === (name ?? null) ? wordsIn(form, spot.words) : null
+    if (words) return { ...words, ...(isPaper && { top: getSelection().getRangeAt(0).getBoundingClientRect?.().top }) }
+    if (isPaper) return { id: 'text', ...(ground && this.tab === tab ? placeIn(form.text, reading()) : { at: hintIn(form.text) }) }
+    return { id: kind === 'purpose' ? 'text' : form.goes ? 'reason' : 'purpose' in form ? 'purpose' : 'name' }
+  }
   // toForm gives the keyboard to the place in the form where one begins.
-  toForm = () => this.toField(this.typing.start.id, this.typing.start.at)
+  toForm = () => this.toField(this.typing.start.id, this.typing.start.at, this.typing.start.top)
   // letGoOfNew is for what somebody began to write, a requirement or a file, and does not go on with.
   letGoOfNew({ kind, path }) {
     this.desk.drafts.drop(keyOf({ change: this.shown.name, kind, path, name: null }))
@@ -169,10 +179,17 @@ export class ByHand extends Turning {
   }
   closeForm() {
     const { what } = this.typing
+    const field = what.kind === 'paper' ? document.getElementById(fieldOf('text')) : null
+    const head = field && headOver(field, reading())
     this.stays(formOn, () => (this.typing = null))
     if (what.kind === 'paper' && this.tab !== 'what' && !this.thing?.texts.has(what.path) && !this.newPapers.includes(what.path)) this.tab = 'what'
     this.keep({ typing: null })
-    this.draw(() => focusOn(this.cardOf(what) ?? reading().querySelector(`.kept[data-path="${CSS.escape(what.path)}"] .fd-key`) ?? reading()))
+    this.draw(() => {
+      const root = reading()
+      focusOn(this.cardOf(what) ?? root.querySelector(`.kept[data-path="${CSS.escape(what.path)}"] .fd-key`) ?? root)
+      const el = head?.find(root)
+      if (el) root.scrollTop += el.getBoundingClientRect().top - head.top
+    })
   }
   bringBack() {
     const { typing, letGoOf } = this
@@ -193,23 +210,33 @@ export class ByHand extends Turning {
 
   cardOf = ({ kind, path, name }) => [...(reading()?.querySelectorAll('.req') ?? [])].find(({ dataset }) => kind === 'requirement' && dataset.said === path && dataset.requirement === name) ?? null
   // stays has something be where it is on the screen, while does turns it into something else and what stands over it with it.
+  // Where one would see nothing of its beginning, or little more than that, it stands at the top, under the name of its spec.
   stays(was, does) {
     const top = was()?.getBoundingClientRect().top
     const { what } = this.typing ?? {}
     does()
     this.draw(() => {
       const el = formOn() ?? (what && this.cardOf(what))
-      if (top !== undefined && el) reading().scrollTop += el.getBoundingClientRect().top - top
+      if (!el) return
+      const root = reading()
+      const { top: from, height } = root.getBoundingClientRect()
+      const at = () => el.getBoundingClientRect().top
+      if (top !== undefined) root.scrollTop += at() - top
+      if (at() < from || at() > from + height * LOW) root.scrollTop += at() - from - OVER
     })
   }
-  // toField gives a field the keyboard. at is the place in it, [from, to], or else its end.
-  toField(id, at = null) {
+  // toField gives a field the keyboard. at is the place in it, [from, to], or else its end, and top how high on the screen
+  // that place stands; without one the browser brings it into sight, as the field gets the keyboard.
+  toField(id, at = null, top) {
     this.draw(() => {
       const el = document.getElementById(fieldOf(id))
       if (!el) return
       el.setSelectionRange(...(at ?? [el.value.length, el.value.length]))
-      if (el === document.activeElement) el.blur() // the browser brings the place into sight with what comes next
-      focusOn(el)
+      if (el === document.activeElement) {
+        el.blur()
+        el.focus()
+      } else focusOn(el)
+      if (top !== undefined) reading().scrollTop += el.getBoundingClientRect().top + depthsIn(el, [at[0]])[0] - top
     })
   }
 
@@ -228,7 +255,7 @@ export class ByHand extends Turning {
     this.edit({ kind: 'paper', path: paper.file, form: await this.formOf(way, paper) })
   }
   unwrittenMenu({ currentTarget }) {
-    this.forge.menu(currentTarget, this.unwritten.map((paper) => ({ title: calledPaper(paper.file), icon: 'file-text', run: () => this.write(paper) })))
+    this.menu(currentTarget, this.unwritten.map((paper) => ({ title: calledPaper(paper.file), icon: 'file-text', run: () => this.write(paper) })))
   }
   // files are those of the open change, as its panel beside the page has them, and filePath the one that shows there: what
   // somebody picked there, until they go elsewhere, or the one that is open here.

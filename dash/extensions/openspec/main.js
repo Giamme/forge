@@ -51,10 +51,15 @@ function draw(after) {
   drawing = true
   pressed.over(() => {
     drawing = false
-    now()
+    const isOther = now()
     const all = afters
     afters = []
-    for (const one of all) one()
+    // A field is as high as its words only right after it came onto the page (the kit's fd-words). And who loses the
+    // keyboard gets it back only where nothing else has it by now: on its way there the page would scroll.
+    queueMicrotask(() => {
+      all.forEach((one) => one())
+      place.mend(paneOf(), isOther)
+    })
   })
 }
 
@@ -72,9 +77,11 @@ function drawPart(part, el) {
   }
 }
 
+// now draws it, and says whether something else is open than before.
 let last = ''
 function now() {
   page.settle()
+  let isOther = false
   const whole = nothingHere(page)
   $('app').hidden = whole !== null
   $('nothing').hidden = whole === null
@@ -87,20 +94,20 @@ function now() {
     // What is opened begins at its top, or at the requirement that it was opened for.
     const { shown, tab } = page
     const at = shown ? `${shown.kind} ${shown.name ?? shown.id ?? shown.folder ?? shown.talk} ${tab}` : page.section
-    const isOther = at !== last && !page.isNamed
+    isOther = at !== last && !page.isNamed
     if (isOther) {
       for (const el of document.querySelectorAll('#reading, #pane > .void')) el.scrollTop = 0
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (last) arrive($('pane'))
     }
     page.putMarks()
-    place.mend(paneOf(), isOther)
     last = at
     growing.after()
     toWanted()
     askSoon()
   }
   tell()
+  return isOther
 }
 
 // arrive has what was opened come in softly. The app says how long, which is no time at all for who wants less motion.
