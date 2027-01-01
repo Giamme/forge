@@ -43,9 +43,12 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
         // Both lie in one place, so only one of them can be seen.
         return isNew ? seenAs(kept, [{ object: laid, of: laid.looksOf }], 'light') : kept
       }, { names: () => [name] }) // prettier-ignore
-      if (!step) return nothing
       const seen = overlook(bench, doc, name, high, next)
-      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...othersSay(numbered(find(doc.scene, name).object)), ...flowSay(seen, next)]
+      const head = [
+        ...(step ? [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...othersSay(numbered(find(doc.scene, name).object))] : [`${nothing} This is how ${name} lies over ${high}.`]),
+        ...flowSay(seen, next),
+        ...(next.lines?.length ? ['add puts more lines to them, drop takes some away by their numbers.'] : []),
+      ]
       return tell(bench, doc, step, { head, look, shots: look ? shotsOf(seen, name, next) : null, how: { mode: 'mesh' } })
     })
   },
@@ -89,13 +92,14 @@ function tuned(own, { add = [], drop = [], ...asked }, frame) {
   return kept.length ? { ...rest, lines: kept } : rest
 }
 
-// overlook looks a light body over: { frame, body, told, found, dense, over }.
-function overlook(bench, doc, name, over, { mirror }) {
+// overlook looks a light body over that the change flow made: { frame, body, told, found, dense, over }, told being what that says of
+// itself (geo/flow.js).
+export function overlook(bench, doc, name, over, { mirror }) {
   const frame = frameOf(bench.space(doc), name)
   const body = bodyIn(frame.made)
   const { scene } = doc
   const dense = denseIn(bodyAlone(scene, bench.builder, find(scene, over).object).filter(({ made }) => made?.mesh.index.length).map(packedIn), over)
-  return { frame, body, told: body.told?.find(({ kind }) => kind === 'flow') ?? {}, found: measured(body, dense, axesOf(mirror)), dense: dense.index.length / 3, over }
+  return { frame, body, told: { flow: {}, ...body.told?.find(({ kind }) => kind === 'flow') }, found: measured(body, dense, axesOf(mirror)), dense: dense.index.length / 3, over }
 }
 
 const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => line[key] !== undefined).map((key) => (key === 'path' ? `a ${line.closed ? 'closed ' : ''}path` : key === 'round' ? `${count(line.rings ?? 2, 'ring')} about a place` : key === 'ring' ? 'a ring' : `edges sharper than ${line.sharp} degrees`))[0]
@@ -103,21 +107,33 @@ const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => lin
 // othersSay tells of changes by numbers that these mean others now.
 const othersSay = (own) => (own.length ? [`Its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${own.length === 1 ? 's' : ''} faces or points by their numbers, and these are others now: look at them, and say with mesh where they lie, as { "near": [x, y, z], "radius": … }.`] : [])
 
-function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
+// flowSay tells how it came out, in as many sentences.
+export function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
   const { faces, quads, mean, most, at, own } = found
+  const { asked, wrong = [], gaps = [], small = [] } = told.flow
+  const where = (list) => `${list.slice(0, PLACED).map((it) => point(frame.toScene(it))).join(', ')}${list.length > PLACED ? ' …' : ''}`
   const [odd, rims] = [found.odd.filter(({ rim }) => !rim), found.odd.filter(({ rim }) => rim)]
   const mm = (n) => `${plain(n * frame.size * 1000)} mm`
   const out = [`It has ${count(faces, 'face')}, ${count(quads + faces, 'triangle')}, for the ${dense} triangles of ${over}. ${quads === faces ? 'All of its faces have four corners.' : `${plain((quads / faces) * 100)} % of its faces have four corners: ${count(faces - quads, 'face')} ${faces - quads === 1 ? 'does' : 'do'} not.`}`]
+  if (asked) out.push(`That is more than the ${asked} it was asked for: with fewer its thin or small parts would be crumpled, as four faces have to go round each. A part of ${over} that need not be in it can be a body of its own.`)
+  if (wrong.length) out.push(`${count(wrong.length, 'face')} of it ${wrong.length === 1 ? 'is' : 'are'} wrong still, folded over or across a gap, at ${where(wrong)}: more faces, smaller ones there with dense, or a line less mend that.`)
+  if (small.length) out.push(`${small.map((n) => `dense ${n + 1}`).join(' and ')} ${small.length === 1 ? 'is' : 'are'} smaller than a face there, so ${small.length === 1 ? 'it changes' : 'they change'} nothing: say a larger radius, or more faces.`)
   const kinds = [...new Set(odd.map(({ edges }) => edges))].sort((a, b) => a - b).map((edges) => ({ edges, list: odd.filter((one) => one.edges === edges) }))
   // Of what is the same on both sides one is told of.
   const axes = axesOf(mirror)
   const one = (list) => list.filter((it) => axes.every((k) => it.at[k] >= 0))
   if (!odd.length) out.push('Every point has four edges.')
-  else out.push(`${count(odd.length, 'point')} ${odd.length === 1 ? 'has' : 'have'} not four edges${axes.length ? ', counted on both sides and told of on one' : ''}: ${kinds.map(({ edges, list }) => `${list.length} with ${edges}, at ${one(list).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(list).length > PLACED ? ' …' : ''}`).join('; ')}. A closed form needs some; they do well on flat and still places, and badly where it bends.`)
-  if (rims.length) out.push(`Besides, ${count(rims.length, 'point')} at its open rims ${rims.length === 1 ? 'has' : 'have'} more than three edges, as the corners of a hole have, at ${one(rims).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(rims).length > PLACED ? ' …' : ''}.`)
+  else out.push(`${count(odd.length, 'point')} ${odd.length === 1 ? 'has' : 'have'} not four edges${axes.length ? ', counted on both sides and told of on one' : ''}: ${kinds.map(({ edges, list }) => `${list.length} with ${edges}, at ${where(one(list).map((it) => it.at))}`).join('; ')}. A closed form needs some; they do well on flat and still places, and badly where it bends.`)
+  if (rims.length) out.push(`Besides, ${count(rims.length, 'point')} at its open rims ${rims.length === 1 ? 'has' : 'have'} more than three edges, as the corners of a hole have, at ${where(one(rims).map((it) => it.at))}.`)
   const isOther = most > own * 1.5
-  out.push(`${over} lies ${mm(mean)} from it in the mean and ${mm(most)} at most${at ? `, at ${point(frame.toScene(at))}` : ''}. ${isOther ? 'That is on the side that the mirror makes: where the sculpt is another there, leave mirror out. ' : ''}Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
-  if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1}: ${lineSay(line)}, ${told.flow?.lines?.[i] ? count(told.flow.lines[i], 'edge') : 'which no edge runs along: it lies on another one, or goes over nothing'}`).join('; ')}. add puts more to them, drop takes some away by their numbers.`)
+  out.push(`${over} lies ${mm(mean)} from it in the mean, and the two are ${mm(most)} apart at most${at ? `, at ${point(frame.toScene(at))}` : ''}. ${isOther ? 'That is on the side that the mirror makes: where the sculpt is another there, leave mirror out. ' : ''}Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
+  const ran = (i) => {
+    const many = told.flow.lines?.[i]
+    if (!many) return 'which no edge runs along: it lies on another one, or goes over nothing'
+    const gap = gaps.find(({ n }) => n === i)
+    return `${count(many, 'edge')}${gap ? `, and none along ${plain(gap.part * 100)} % of it, as at ${point(frame.toScene(gap.at))}: the faces are too large for it there, or another line is too close` : ''}`
+  }
+  if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1}: ${lineSay(line)}, ${ran(i)}`).join('; ')}.`)
   if (told.mended) out.push(`The faces of ${over} do not hang together as those of one skin do, so this lies on a skin round all of it: outward, merge or remesh mend that there.`)
   return out
 }

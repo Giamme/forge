@@ -3,6 +3,8 @@
 import { less, plus } from './sums.js'
 
 const PAIRS = 16 // others that a whole number is tried together with
+const ROUNDS = 12 // times that what fell together is held apart and all are rounded anew, at most,
+const WORK = 1e8 // and with many of them as often as this has their third power in it, but twice at least: each time takes so long
 
 // Rounding finds whole numbers z for which z · S z / 2 - w · z is about as small as can be, and each of the sums `apart` is 1 at
 // least, or as much as it says, as far as that goes. What it learns for one w it goes on with for the next, which is much the same.
@@ -40,7 +42,8 @@ export class Rounding {
     if (!many) return new Float64Array(0)
     const isLess = (one, other) => !other || one.wrong.length < other.wrong.length || (one.wrong.length === other.wrong.length && one.much < other.much - 1e-9)
     let best = null
-    for (let round = 0; round < 12; round++) {
+    const rounds = Math.max(2, Math.min(ROUNDS, Math.floor(WORK / many ** 3)))
+    for (let round = 0; round < rounds; round++) {
       let own = null
       for (const surest of this.ways) {
         const z = better(s, w, many, inTurn(inverse, w, many, surest, lastOf(held)), apart)

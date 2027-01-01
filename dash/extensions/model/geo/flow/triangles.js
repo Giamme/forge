@@ -26,6 +26,7 @@ const longer = (list, size, fill = 0) => {
 export class Triangles {
   // points are three numbers each, index three points a triangle. Where a point belongs to two parts that only meet there it
   // becomes two. broken is how many edges have more than two triangles, or two that go the same way: those hang together no more.
+  // where is the first of them, { a, b, faces }, best one with more than two.
   constructor(points, index) {
     this.points = Float64Array.from(points)
     this.count = points.length / 3
@@ -39,6 +40,7 @@ export class Triangles {
     this.stamp = new Int32Array(this.count)
     this.now = 0
     this.broken = 0
+    this.where = null
     this.join()
     this.part()
   }
@@ -57,8 +59,11 @@ export class Triangles {
       for (let k = start[b]; k < start[b + 1]; k++) if (corners[next(edges[k])] === a) (other = edges[k]), many++
       let same = 0
       for (let k = start[a]; k < start[a + 1]; k++) if (corners[next(edges[k])] === b) same++
-      if (many > 1 || same > 1) this.broken++
-      else across[e] = other
+      if (many > 1 || same > 1) {
+        this.broken++
+        const faces = many + same
+        if (!this.where || (faces > 2 && this.where.faces === 2)) this.where = { a, b, faces }
+      } else across[e] = other
     }
     // An edge that is broken from one side is so from the other.
     for (let e = 0; e < corners.length; e++) if (across[e] >= 0 && across[across[e]] !== e) across[e] = -1

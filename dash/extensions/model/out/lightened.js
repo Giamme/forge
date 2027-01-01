@@ -2,6 +2,7 @@
 // what the high one looks like (onto.js). The tool light does it, and the page by its dialog.
 import { TEXTURES } from '../doc/library.js'
 import { goesAlong, saidHow, sculptedIn, seenAs, withLight } from '../doc/pair.js'
+import { change } from '../doc/edit.js'
 import { find } from '../doc/scene.js'
 import { bodyAlone, bodyIn } from '../geo/build.js'
 import { determinant } from '../geo/vec.js'
@@ -40,6 +41,27 @@ export function looseSay({ loose, apart = [] }, got, size) {
   return [`${parts} up to ${Number(long.toPrecision(3))} mm long ${is} not in its form${pictured}. loose says from which length on parts are form: 0 has all of ${them} in it.`]
 }
 
+const FITS = 2 // times that a light body along lines is asked for fewer faces, each time for a little less than would do
+const NEARLY = 0.98
+
+// fitted is a scene in which a light body that the change `flow` makes has no more triangles than it may have: that comes out at about
+// as many faces as it is asked for, so where it has more it is asked for fewer, unless its thin parts need them.
+async function fitted({ builder }, scene, name, { triangles }) {
+  let now = scene
+  for (let round = 0; triangles; round++) {
+    await builder.ready(now)
+    const { object } = find(now, name)
+    const at = object.modifiers?.findIndex(({ kind }) => kind === 'flow') ?? -1
+    const made = builder.of(object, now)
+    if (at < 0 || made.error || round === FITS) break
+    const has = made.mesh.index.length / 3
+    if (has <= triangles || bodyIn(made).told?.find(({ kind }) => kind === 'flow')?.flow?.asked) break
+    const faces = Math.floor((object.modifiers[at].faces * triangles * NEARLY) / has)
+    now = change(now, name, { modifiers: object.modifiers.with(at, { ...object.modifiers[at], faces }) })
+  }
+  return now
+}
+
 const HALF = 0.5 // of how far a sculpt goes in a form: where its light body goes no further, the form is finer than its faces
 
 // formsSay tells which forms of a sculpt a light body goes along with, and which it could not take, in as many sentences.
@@ -60,7 +82,8 @@ export function formsSay(name, high, forms) {
 // takes it, and folder that of the model.
 export async function lightened(on, scene, high, want, folder) {
   const { bake = true, size, occlusion, reach } = want
-  const { scene: paired, name, isNew } = withLight(scene, high, want)
+  const { scene: begun, name, isNew } = withLight(scene, high, want)
+  const paired = await fitted(on, begun, name, want)
   let { scene: going, forms: fresh } = goesAlong(paired, name, high)
   await on.builder.ready(going)
   const made = on.builder.of(find(going, name).object, going)

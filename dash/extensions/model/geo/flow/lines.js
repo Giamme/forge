@@ -9,6 +9,11 @@ const NEAR = 0.12 // of an edge: a line that comes so near to a point goes throu
 const TURNS = 18 // planes that are tried for a ring of which nobody says which way it looks
 const STEPS = 200_000
 const AWAY = 0.25 // of the size of a body: a place that is further off its surface is not meant
+const HOLLOW = 0.25 // of its radius: a ring whose place is further off the surface than that may go round a hole,
+const TURNED = 0.3 // how long the sum of two ways is at least that do not go against each other
+const BESIDE = 0.35 // of its radius: a place that is further from the plane of a ring is over it, and not in its middle
+const BENEATH = Math.SQRT1_2 // which it does not where the surface lies more beneath the place than beside it
+const WIDER = 1.4 // times as far as the surface is where one is looked for first that goes round it, and then again so much further
 
 // Ground is a dense surface that lines are drawn on: on are its triangles, and tree finds the place of it that is nearest.
 export class Ground {
@@ -37,9 +42,36 @@ export class Ground {
   near(p, most = Infinity) {
     const { tree } = this
     if (!tree.nearest(p[0], p[1], p[2], most * 1.0001) && !tree.nearest(p[0], p[1], p[2])) return null
-    // By the triangles of the tree: those of `on` may have been drawn together since.
+    return this.met()
+  }
+
+  // met is what the tree found last. By the triangles of that: those of `on` may have been drawn together since.
+  met() {
+    const { tree } = this
     const [a, b, c] = [0, 1, 2].map((k) => tree.index[tree.found * 3 + k] * 3).map((i) => [tree.points[i], tree.points[i + 1], tree.points[i + 2]])
     return { at: Array.from(tree.at), face: tree.found, looks: unit(cross(sub(b, a), sub(c, a))), far: tree.far }
+  }
+
+  // between is the place of the surface for one between two of its places, or close to there: on the side on which those are, which in a thin
+  // wall need not be the nearest. It is told as near tells it.
+  between(p, a, b) {
+    const near = this.near(p)
+    const look = add(a.looks, b.looks)
+    if (length(look) < TURNED || dot(near.looks, look) > 0) return near
+    const most = distance(a.at, b.at)
+    let best = null
+    for (const way of [unit(look), mul(unit(look), -1)]) {
+      for (let from = p, gone = 0; gone < most && this.tree.ray(...from, ...way, most - gone); ) {
+        const met = this.met()
+        gone += met.far
+        if (dot(met.looks, look) > 0) {
+          if (!best || gone < best.far) best = { ...met, far: gone }
+          break
+        }
+        from = add(met.at, mul(way, most * 1e-6))
+      }
+    }
+    return best ?? near
   }
 
   // path is a line over the surface through some places, in a smooth curve where they are more than two, with a place at
@@ -50,19 +82,23 @@ export class Ground {
     const out = []
     // Halfway between two of its places, laid on the surface, and so on: so it goes over what is round and not through it.
     const go = (a, b, deep) => {
-      if (distance(a, b) <= step || deep > 12) return
-      const middle = this.near(mix(a, b, 0.5)).at
+      if (distance(a.at, b.at) <= step || deep > 12) return
+      const middle = this.between(mix(a.at, b.at, 0.5), a, b)
       go(a, middle, deep + 1)
-      out.push(middle)
+      out.push(middle.at)
       go(middle, b, deep + 1)
     }
-    const laid = line.map((p) => this.near(p).at)
+    // The places that were said, and then those of the curve, each between two of them.
+    const said = places.map((p) => this.near(p))
+    const parts = Math.max(1, Math.round((round.length - (closed ? 0 : 1)) / (places.length - (closed ? 0 : 1))))
+    const laid = line.map((p, i) => this.between(p, said[Math.floor(i / parts) % said.length], said[Math.ceil(i / parts) % said.length]))
     laid.forEach((p, i) => {
       if (i) go(laid[i - 1], p, 0)
-      out.push(p)
+      out.push(p.at)
     })
     const own = out.filter((p, i) => !i || distance(p, out[i - 1]) > step * 1e-3)
     if (closed && own.length > 2 && distance(own[0], own.at(-1)) <= step * 1e-3) own.pop()
+    if (own.length < 2) throw new Error('its places are one and the same, so it goes nowhere')
     return { points: own, closed }
   }
 
@@ -96,9 +132,12 @@ export class Ground {
     return best.line
   }
 
-  // round is a ring about a place that lies everywhere as far from it as `radius`, in a straight line.
+  // round is a ring about a place that lies everywhere as far from it as `radius`, in a straight line: from the place of the surface that is
+  // nearest to it, or from itself where it is the middle of a hole, so that the ring goes round that.
   round(place, radius) {
     const { on } = this
+    const hole = this.holeAt(place, radius)
+    if (hole) return hole.line
     const { at, face, looks } = this.near(place)
     const x = unit(cross(looks, Math.abs(looks[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0]))
     const y = cross(looks, x)
@@ -134,13 +173,54 @@ export class Ground {
     throw new Error(`no ring of ${Number(radius.toPrecision(3))} m lies about ${JSON.stringify(place.map((n) => Number(n.toPrecision(3))))}: the surface ends before, or folds there; take a smaller radius, or draw the ring as a closed path`)
   }
 
-  // along is the line on which side(p) is nothing, from a triangle on both ways, as far as it goes: { points, closed }.
-  along(face, side) {
+  // holeAt is such a ring about a place that lies in a hole or a hollow, so that the surface is beside it and not beneath it, as { line };
+  // null where it is none.
+  holeAt(place, radius) {
+    const { at, far } = this.near(place)
+    if (far <= radius * HOLLOW) return null
+    // Of a long hole only a wide ring goes all the way round.
+    let found = null
+    let wide = Math.max(radius, far * WIDER)
+    for (let k = 0; !found && k < 6; k++, wide *= WIDER) found = this.loopAbout(place, wide)
+    if (!found || Math.abs(dot(unit(sub(at, place)), found.looks)) > BENEATH) return null
+    const own = wide === radius * WIDER ? found : this.loopAbout(place, radius)
+    if (own) return own
+    const said = (n) => Number(n.toPrecision(3))
+    throw new Error(`no ring of ${said(radius)} m goes round the hole at ${JSON.stringify(place.map(said))}: its rim is ${said(far)} m from there where it is nearest. Take a radius that lies beyond the rim all round, with rings 1 so that none lies within the hole, or draw the ring as a closed path`)
+  }
+
+  // loopAbout is of all lines of the surface that lie so far from a place the one that goes round it and in whose plane it lies: { line,
+  // looks }, looks being the way that the plane looks. Of two, as before and behind in a mask, it is the one in which it lies better.
+  loopAbout(place, radius) {
+    const { corners, points: p, count, faces } = this.on
+    const far = (q) => distance(q, place) - radius
+    const isIn = new Uint8Array(count)
+    for (let i = 0; i < count; i++) isIn[i] = Math.hypot(p[i * 3] - place[0], p[i * 3 + 1] - place[1], p[i * 3 + 2] - place[2]) < radius ? 1 : 0
+    const seen = new Set()
+    let best = null
+    for (let f = 0; f < faces; f++) {
+      const inside = isIn[corners[f * 3]] + isIn[corners[f * 3 + 1]] + isIn[corners[f * 3 + 2]]
+      if (!inside || inside === 3 || seen.has(f)) continue
+      const line = this.along(f, far, (e) => seen.add(faceOf(e)))
+      if (!this.isRound(line)) continue
+      const { middle, looks, turns } = roundOf(line, place)
+      // One that a mirror closes is the half of a ring.
+      const isAbout = line.closed ? Math.abs(turns - Math.PI * 2) < 0.5 : turns > Math.PI * 0.8
+      const beside = Math.abs(dot(sub(middle, place), looks))
+      if (isAbout && beside < (best?.beside ?? radius * BESIDE)) best = { line, looks, beside }
+    }
+    return best
+  }
+
+  // along is the line on which side(p) is nothing, from a triangle on both ways, as far as it goes: { points, closed }. over(edge) is
+  // told each edge that it goes over.
+  along(face, side, over = null) {
     const points = []
-    const closed = this.walk(face, side, (_, p) => points.push(p) > 0)
+    const into = (list) => (e, p) => (over?.(e), list.push(p) > 0)
+    const closed = this.walk(face, side, into(points))
     if (!closed) {
       const other = []
-      this.walk(face, (p) => -side(p), (_, p) => other.push(p) > 0)
+      this.walk(face, (p) => -side(p), into(other))
       points.unshift(...other.reverse())
     }
     const all = points.filter((p, i) => !i || distance(p, points[i - 1]) > 1e-12)
@@ -171,6 +251,22 @@ export class Ground {
     }
     return false
   }
+}
+
+// roundOf says of a line how it lies about a place: { middle, looks, turns }, looks being the way that its own plane looks, and turns
+// by how much it goes round the place in that.
+function roundOf({ points, closed }, place) {
+  const middle = mul(points.reduce((sum, p) => add(sum, p), [0, 0, 0]), 1 / points.length)
+  const looks = unit(points.reduce((sum, p, i) => add(sum, cross(sub(points[(i + points.length - 1) % points.length], middle), sub(p, middle))), [0, 0, 0]))
+  const x = unit(cross(looks, Math.abs(looks[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0]))
+  const y = cross(looks, x)
+  const at = points.map((p) => [dot(sub(p, place), x), dot(sub(p, place), y)])
+  const turns = at.reduce((sum, b, i) => {
+    if (!i && !closed) return sum
+    const a = at[(i + at.length - 1) % at.length]
+    return sum + Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])
+  }, 0)
+  return { middle, looks, turns: Math.abs(turns) }
 }
 
 export const longOf = ({ points, closed }) => points.reduce((sum, p, i) => sum + (i ? distance(p, points[i - 1]) : closed ? distance(p, points.at(-1)) : 0), 0)

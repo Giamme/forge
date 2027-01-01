@@ -14,7 +14,7 @@ import { CREASE, cut, some } from './body.js'
 import { finenessOf } from './flow/fine.js'
 import { bendsOf, carriesOf, crossesOn, framesOf, openCorners, partPoles, polesOf, stepsOf, waysOf } from './flow/field.js'
 import { gridOn } from './flow/grid.js'
-import { Ground, drawn, longOf } from './flow/lines.js'
+import { Ground, drawn, longOf, spread } from './flow/lines.js'
 import { mended, withoutChords, withoutTwos } from './flow/mend.js'
 import { readOff } from './flow/read.js'
 import { calmed, coarser, even, parted as opened, pinned } from './flow/sample.js'
@@ -24,13 +24,33 @@ import { topOf } from './groups.js'
 import { remeshed, taken } from './remesh.js'
 import { say } from './told.js'
 import { Tree } from './tree.js'
-import { RAD, distance, dot, sub, unit } from './vec.js'
+import { RAD, add, distance, dot, mul, sub, unit } from './vec.js'
 
 const GRAIN = 0.5 // of the edge of a face: how long the edges of the coarse surface are
 // The numbers of lines: a rim of the body itself, a sharp edge, the middle that x, y or z parts, and from there on the drawn ones.
 const [RIM, SHARP, MIDDLE, DRAWN] = [1, 2, 3, 6]
 const EDGED = 10 // degrees more than its crease that an edge turns at least which nobody asked for
 const LONG = 3 // faces: a sharp edge that is shorter is none
+const EVENED = 4 // times that the coarse surface is made even at most: until but few of its points have edges that are off by so much
+const FEW = 0.01
+const MUCH = 0.6
+// The ways in which a grid is tried: whether limbs are held round, and with how many times as many faces.
+const TRIES = [{ round: true, more: 1 }, { round: false, more: 1 }, { round: true, more: 1.1 }]
+const AGAIN = 4 // times that all of it is tried where none of these comes out well, each time with MORE as many faces
+const MORE = 1.25
+const [SMALL, WHOLE] = [2000, 4000] // faces: with more of them all of it is tried once, and only the first two ways
+const FAULTY = 0.001 // of its faces may be wrong, and
+const BARE = 0.003 // of it be without one, before all of it is tried again
+const MOST = 8 // times as many faces as were asked for that thin limbs may take
+const HOLED = 12 // faces that each hole takes at least that goes through a body
+const TOLD = 1.2 // times as many faces as were asked for: then it is told
+const BESIDE = 0.35 // of the length of an edge: a piece of a line from which the nearest edge is further has none along it,
+const PIECE = 0.6 // where it is longer than so much of one
+const WRONG = 3 // faces of three corners that one is as bad as which looks inwards, or is missing
+const [STRETCHED, HANGS] = [2.1, 0.15] // an edge that is so many times as long as is wanted, and so much of its length off the body, goes through the air
+const GONE = 0.55 // of the length of its edges there: a place of the body that is further from the mesh than that has no face
+const AIR = 0.4 // of the length of its edges: a face whose middle is further outside of the body than that lies over nothing
+const FLAT = 1e-3 // of the square of that: a face with less area than half of it has none
 const TURNS = 40 // degrees by which one turns where it has a corner
 const CALM = 10 // times that the surface is evened out for that
 const TWICE = 0.5 // of a face: a line that runs so near to another one all along is that one again
@@ -52,98 +72,289 @@ export function denseOf(body) {
 
 export const denseFrom = ({ points, index, of }) => ({ points, index, of, tree: new Tree(points, index) })
 
-// flowed gives a dense body (denseOf) its light mesh, as a body.
+// flowed gives a dense body (denseOf) its light mesh, as a body. What it says of itself (told.js): { faces, asked, wrong, lines, gaps,
+// small }: how many faces it has; how many were asked for, where it has many more; the places where one is wrong in spite of all; how many
+// edges run along each line, over all rings of one; the lines along which there are none for a way, { n, part, at }, part being how much of
+// it and at a place there; and which of the places with smaller faces are smaller than a face, and so change nothing.
 export function flowed(dense, how) {
-  const { mesh, dense: own, drawings } = meshOver(dense, how)
+  const { mesh, dense: own, drawings, wrong, asked, small } = meshOver(dense, how)
   const edgesOf = (which) => mesh.lines.filter((one) => one[2] === which).length
-  // What became of each line: how many edges run along it, over all rings of one.
-  const lines = how.lines?.map((one, n) => (one.sharp ? edgesOf(SHARP) : drawings.filter((each) => each.n === n).reduce((sum, { which }) => sum + edgesOf(which), 0)))
-  say({ flow: { faces: mesh.faces.length, ...(lines?.length ? { lines } : {}) } })
+  const ofLine = (n) => drawings.filter((one) => one.n === n)
+  const lines = how.lines?.map((one, n) => (one.sharp ? edgesOf(SHARP) : ofLine(n).reduce((sum, { which }) => sum + edgesOf(which), 0)))
+  const gaps = lines?.flatMap((many, n) => (many ? gapsAlong(mesh, ofLine(n).map(({ line }) => line)).map((gap) => ({ n, ...gap })) : []))
+  const faces = mesh.faces.length
+  const told = { faces, asked: faces > asked * TOLD && Math.round(asked), wrong, lines, gaps, small }
+  say({ flow: Object.fromEntries(Object.entries(told).filter(([, it]) => (Array.isArray(it) ? it.length : it))) })
   return finished(mesh, own)
 }
 
-// meshOver is that mesh with what it was made by: { mesh: { points, faces, lines }, dense, drawings }. mesh.lines are its edges
-// that lie on a line, [a, b, which], and drawings the lines that were said, as they lie on the dense body, n being the number of what said one. how is { faces or edge, mirror: axes, dense: [{ at, radius, times }], lines:
-// [{ path, closed } | { ring, way } | { round, radius, rings } | { sharp }] }.
+// gapsAlong says where no edge of a mesh runs along some lines: [{ part, at }], how much of all of them that is and the middle of the
+// longest such piece, or nothing where there is none.
+function gapsAlong({ points, lines }, drawings) {
+  const edges = new Tree(Float64Array.from(points), Uint32Array.from(lines.flatMap(([a, b]) => [a, b, b])))
+  const longs = lines.map(([a, b]) => distance(...[a, b].map((i) => [0, 1, 2].map((k) => points[i * 3 + k]))))
+  const mean = longs.reduce((sum, n) => sum + n, 0) / longs.length
+  let [all, gone, most, at] = [0, 0, 0, null]
+  for (const line of drawings) {
+    const long = longOf(line)
+    const many = Math.max(8, Math.ceil((long / mean) * 6))
+    const isOff = (p) => edges.nearest(...p) && edges.far > longs[edges.found] * BESIDE
+    let run = []
+    const over = () => {
+      const wide = (run.length * long) / many
+      if (run.length && (edges.nearest(...run[run.length >> 1]), wide > longs[edges.found] * PIECE)) {
+        gone += wide
+        if (wide > most) [most, at] = [wide, run[run.length >> 1]]
+      }
+      run = []
+    }
+    for (const p of spread(line.points, line.closed, many, long)) isOff(p) ? run.push(p) : over()
+    over()
+    all += long
+  }
+  return at ? [{ part: gone / all, at }] : []
+}
+
+// meshOver is that mesh with what it was made by: { mesh: { points, faces, lines }, dense, drawings, asked, wrong }. mesh.lines are
+// its edges that lie on a line, [a, b, which], and drawings the lines that were said, as they lie on the dense body, n being the
+// number of what said one. asked is how many faces were wanted, wrong the places of those that look the wrong way in spite of
+// all, and small the numbers of those of `dense` that no point of it lies in. how is { faces or edge, mirror: axes, dense: [{ at,
+// radius, times }], lines: [{ path, closed } | { ring, way } | { round, radius, rings } | { sharp }] }.
 export function meshOver(given, { faces = null, edge: said = null, mirror = [], dense: finer = [], lines = [] }) {
   let dense = given
   let raw = new Triangles(dense.points, dense.index)
   if (raw.broken) {
     // Of a body whose faces do not hang together as those of one do, a skin that lies round all of it.
+    try {
+      dense = denseOf(remeshed(listed(dense), { faces: Math.min(MENDED, Math.max((faces ?? 0) * 12, 20_000)) }))
+    } catch (error) {
+      throw new Error(`${brokenSay(raw)}. And no skin can be laid round all of it: ${error.message}`, { cause: error })
+    }
     say({ mended: true })
-    dense = denseOf(remeshed(listed(dense), { faces: Math.min(MENDED, Math.max((faces ?? 0) * 12, 20_000)) }))
     raw = new Triangles(dense.points, dense.index)
   }
   const axes = mirror.map((name) => AXES.indexOf(name))
-  for (const axis of axes) raw = half(raw, axis)
+  for (const axis of axes) raw = half(raw, axis, faces ? areaOf(raw) / faces : said * said)
   const all = areaOf(raw)
   const wished = Math.max(6, faces ? faces / 2 ** axes.length : all / (said * said))
   // Of very many faces a quarter is worked out, or a sixteenth, and each of those is cut in four then.
   const times4 = Math.max(0, Math.ceil(Math.log(wished / WORKED) / Math.log(4)))
   const count = wished / 4 ** times4
+  const holes = holesOf(raw)
+  if (holes * HOLED > wished) throw new Error(`${holes.toLocaleString('en')} holes go through ${axes.length ? 'one half of it' : 'it'}, and faces have to go round each of them: of ${Math.round(wished * 2 ** axes.length).toLocaleString('en')} there are not enough. A thin wall that was remeshed with too few faces is full of such holes: remesh it with more, or make it thicker first`)
   const ground = new Ground(raw, axes.length ? new Tree(raw.points.subarray(0, raw.count * 3), Uint32Array.from(raw.corners)) : dense.tree, axes)
-  const curves = new Curves()
+  const drawings = drawnBy(ground, lines, axes, Math.sqrt(all / count))
+  const places = finer.map((one, n) => {
+    const at = here(one.at, axes)
+    try {
+      ground.meant(at)
+    } catch (error) {
+      throw new Error(`dense ${n + 1}: ${error.message}`, { cause: error })
+    }
+    return { ...one, at }
+  })
+  // With too few faces for what there is to a form it comes out crumpled: then it gets more of them.
+  let best = null
+  for (let round = 0, many = count; round < (count > SMALL ? 1 : AGAIN); round++) {
+    const own = laidOver(raw.settled().out, { all, count: many, dense, ground, axes, drawings, lines, finer: places })
+    if (!best || isBetter(own, best)) best = own
+    if (isWell(own) || own.isSlow) break
+    many = own.count * MORE
+  }
+  let { mesh } = best
+  const { curves, wrong, small } = best
+  for (let k = 0; k < times4; k++) settle((mesh = quartered(mesh)), { ground, curves, rough: [SHARP], rounds: 2 })
+  return { mesh: axes.length ? withoutTwos(whole(mesh, axes), AXES.map((_, axis) => MIDDLE + axis)) : mesh, dense, drawings, wrong, small, asked: wished * 2 ** axes.length }
+}
+
+// brokenSay is what keeps the faces of a body from hanging together as those of one skin do.
+function brokenSay({ points, where: { a, b, faces } }) {
+  const at = JSON.stringify([0, 1, 2].map((k) => Number(((points[a * 3 + k] + points[b * 3 + k]) / 2).toPrecision(3))))
+  return faces > 2 ? `${faces} faces share the edge at ${at}, where one skin has two at most: split sets some of them loose there` : `two faces beside each other at ${at} look different ways: outward turns those that look the wrong one`
+}
+
+// Well is a mesh with hardly a face that is wrong, or a place of the body that has none near it.
+const isWell = ({ wrong, lost, count }) => wrong.length <= count * FAULTY && lost < 1 + count * BARE
+
+// The better one of two is that with fewer faces that are wrong, or missing.
+const isBetter = (one, other) => {
+  const [a, b] = [one, other].map(({ wrong, lost }) => Math.round(wrong.length + lost))
+  return a < b || (a === b && one.much < other.much)
+}
+
+// laidOver lays a mesh of about so many faces over a surface, or over the half of it that is made: { mesh, curves, count, wrong, lost,
+// much, small, isSlow }, count being how many it was to have in the end, and isSlow whether trying it again takes long.
+function laidOver(raw, { all, count: asked, dense, ground, axes, drawings, lines, finer }) {
+  let count = asked
   let edge = Math.sqrt(all / count)
-  const drawings = drawnBy(ground, lines, axes, edge)
+  const curves = new Curves()
   for (const { which, line } of drawings) curves.line(which, line)
   for (let e = 0; e < raw.faces * 3; e++) if (raw.across[e] < 0) curves.add(rimAt(raw, e, axes), placeOf(raw, raw.corners[e]), placeOf(raw, raw.corners[next(e)]))
 
-  const asked = lines.filter((one) => one.sharp !== undefined && one.sharp !== null).map((one) => one.sharp)
-  const angle = asked.length ? Math.min(...asked) : (dense.of.crease ?? CREASE) + EDGED
+  const sharp = lines.filter((one) => one.sharp !== undefined && one.sharp !== null).map((one) => one.sharp)
+  const angle = sharp.length ? Math.min(...sharp) : (dense.of.crease ?? CREASE) + EDGED
   const edges = sharpOf(raw, angle)
 
   let on = coarser(raw, edge * GRAIN, cornersOf(raw, axes)).settled().out
   for (let e = 0; e < on.faces * 3; e++) if (on.across[e] < 0) on.line[e] = rimAt(on, e, axes)
-  sharpened(on, angle, edge, edges, curves, asked.length > 0)
+  sharpened(on, angle, edge, edges, curves, sharp.length > 0)
   for (const { which, line } of drawings) drawn(on, line, which, edge * GRAIN, (p) => curves.near(which, p))
 
-  // How fine it becomes where, and with that how long an edge is at all; then triangles that are as fine as that.
+  // How fine it becomes where, and with that how long an edge is at all; then triangles that are as fine as that. How thin a limb
+  // is shows well only once they are so: then it is done again.
   const wanted = { count, finer, drawings }
-  const before = finenessOf(on, framesOf(on), wanted)
-  const longAt = asBefore(on, before.fine.map((n) => (before.edge * GRAIN) / Math.exp(n)))
-  even(on, longAt, (i, x, y, z, far) => {
-    const near = ground.near(placeOf(on, i), far)
-    if (near.looks[0] * x + near.looks[1] * y + near.looks[2] * z > 0) for (let k = 0; k < 3; k++) on.points[i * 3 + k] = near.at[k]
-  }, { drawn: DRAWN, onto: (which, p) => curves.near(which, p) }) // prettier-ignore
+  const longsOf = ({ fine, edge: own }) => fine.map((n) => (own * GRAIN) / Math.exp(n))
+  const first = finenessOf(on, framesOf(on), wanted)
+  if (first.count > asked * MOST) throw new Error(`parts of it are so thin, as at ${JSON.stringify(placeOf(on, first.thinnest).map((n) => Number(n.toPrecision(3))))}, that it takes about ${rounded(first.count * 2 ** axes.length)} faces for four to go round each of them: ${rounded(asked * 2 ** axes.length)} are not enough. Say more faces, or make the thin parts bodies of their own and leave them out of it`)
+  let longs = longsOf(first)
+  let thinAt = null
+  for (let round = 0; round < EVENED; round++) {
+    const longAt = spreadOn(on, longs)
+    const known = Array.from(longs)
+    even(on, (i) => (known[i] ??= longAt(...placeOf(on, i))), (i, x, y, z, far) => {
+      const near = ground.near(placeOf(on, i), far)
+      if (near.looks[0] * x + near.looks[1] * y + near.looks[2] * z > 0) for (let k = 0; k < 3; k++) on.points[i * 3 + k] = near.at[k]
+    }, { drawn: DRAWN, onto: (which, p) => curves.near(which, p), rounds: round ? 2 : 4 }) // prettier-ignore
+    on = on.settled().out
+    const were = Float64Array.from({ length: on.count }, (_, i) => longAt(...placeOf(on, i)))
+    const next = finenessOf(on, framesOf(on), { ...wanted, thinAt })
+    longs = longsOf(next)
+    // Now that its faces are as small as a limb needs them, it is known well enough where one is.
+    thinAt ??= spreadOn(on, next.thinness)
+    if (longs.filter((long, i) => long < were[i] * MUCH || long > were[i] / MUCH).length <= on.count * FEW) break
+  }
   on = opened(on).settled().out
 
   // Which way the edges go is found on the surface without its small bumps.
   const real = on.points
+  const small = finer.flatMap(({ at, radius }, n) => (Array.from({ length: on.count }, (_, i) => distance(placeOf(on, i), at)).some((far) => far <= radius) ? [] : [n]))
   on.points = calmed(on, CALM, DRAWN)
   const frames = framesOf(on)
-  const { fine, edge: own } = finenessOf(on, frames, wanted)
-  edge = own
+  const { fine, edge: own, count: most } = finenessOf(on, frames, { ...wanted, thinAt })
+  ;[edge, count] = [own, most]
   const times = (f) => Math.exp((fine[on.corners[f * 3]] + fine[on.corners[f * 3 + 1]] + fine[on.corners[f * 3 + 2]]) / 3)
   const carries = carriesOf(on, frames, fine)
-  const ways = waysOf(on, frames, pinned(on, DRAWN))
+  const pins = pinned(on, DRAWN)
+  const ways = waysOf(on, frames, pins)
   const bends = bendsOf(on, frames)
   const turn = crossesOn(on, frames, bends, carries, (f) => edge / times(f), ways)
   const steps = stepsOf(on, turn, carries)
   const poles = polesOf(on, turn, carries, steps, frames, fine)
   partPoles(on, steps, poles)
   openCorners(on, { turn, ways, steps, poles, size: (f) => edge / times(f) })
-  // A form that is too fine for so few faces asks for more than goes together: then it is tried without some of it as well.
+  // How long an edge is meant to be at a place of the body.
+  const near = new Tree(Float64Array.from(real), Uint32Array.from(on.corners))
+  const wide = (p) => near.nearest(...p) && edge / times(near.found)
+  // Which whole numbers go together changes with how many faces there are: so the grid is tried in a few ways, until one lies on
+  // the body as it should, and else the best one is taken.
+  const refuse = (many) => axes.length
+    ? `there is too much at the middle that mirror parts it in, ${many} corners and ends of lines: it is rough there, or a part of it lies in the middle itself. Smooth it there, or leave mirror out`
+    : `there is too much to its form for one mesh, ${many} corners, tips and holes that have to go together: take it apart, or remesh it with fewer faces first, so that small bumps and holes go` // prettier-ignore
   let best = null
-  for (const tubes of [(f) => bends.most[f], null]) {
+  for (const { round, more } of count > WHOLE ? TRIES.slice(0, 2) : TRIES) {
     const own = on.settled().out
-    gridOn(own, { frames, turn, steps, poles, finer: times, count, ways, tubes })
+    const { isSlow } = gridOn(own, { frames, turn, steps, poles, finer: times, count: count * more, ways, isKnot: (i) => pins[i] === 9, refuse, tubes: round ? (f) => bends.most[f] : null })
     own.points = real
     const read = readOff(own)
     const threes = read.faces.filter((face) => face.length === 3).length
     const off = Math.abs(Math.log(read.faces.length / count))
-    const much = threes + off * count * 0.2
-    if (!best || much < best.much) best = { mesh: mended(read), much }
-    if (!threes && off < 0.12) break
+    let mesh = mended(read)
+    for (const axis of axes) mesh = withoutChords(mesh, MIDDLE + axis)
+    settle(mesh, { ground, curves, rough: [SHARP] })
+    const wrong = [...foldedIn(mesh, ground), ...websIn(mesh, ground, wide)]
+    const lost = lostBy(mesh, real, longs, count)
+    const much = threes + (wrong.length + lost) * WRONG + off * count * 0.2
+    const one = { mesh, curves, count, wrong, lost, much, small, isSlow }
+    if (!best || (isWell(one) === isWell(best) ? much < best.much : isWell(one))) best = one
+    if (isSlow || (!threes && !wrong.length && isWell(one) && off < 0.12)) break
   }
-  let { mesh } = best
-  for (const axis of axes) mesh = withoutChords(mesh, MIDDLE + axis)
-  settle(mesh, { ground, curves, rough: [SHARP] })
-  for (let k = 0; k < times4; k++) settle((mesh = quartered(mesh)), { ground, curves, rough: [SHARP], rounds: 2 })
-  return { mesh: axes.length ? withoutTwos(whole(mesh, axes), AXES.map((_, axis) => MIDDLE + axis)) : mesh, dense, drawings }
+  return best
 }
 
+const rounded = (n) => Number(n.toPrecision(2)).toLocaleString('en')
 const placeOf = (on, i) => [on.points[i * 3], on.points[i * 3 + 1], on.points[i * 3 + 2]]
+
+// foldedIn are the middles of the faces of a mesh that look the other way than the body does there, hang in the air far from it, or have
+// no area.
+function foldedIn({ points, faces }, ground) {
+  const at = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
+  const out = []
+  for (const face of faces) {
+    const own = face.map(at)
+    const look = [0, 0, 0]
+    let long = 0
+    own.forEach((a, n) => {
+      const b = own[(n + 1) % own.length]
+      long += distance(a, b) / own.length
+      for (let k = 0; k < 3; k++) look[k] += (a[(k + 1) % 3] - b[(k + 1) % 3]) * (a[(k + 2) % 3] + b[(k + 2) % 3])
+    })
+    const middle = own.reduce((sum, p) => add(sum, p), [0, 0, 0]).map((n) => n / own.length)
+    const near = ground.near(middle)
+    // The middle of one that goes round a thin limb lies close to what is behind it: there its corners say how it looks as well.
+    const isAgainst = dot(look, near.looks) < 0 && dot(look, own.reduce((sum, p) => add(sum, ground.near(p).looks), [0, 0, 0])) < 0
+    const isOutside = dot(sub(middle, near.at), near.looks) > 0
+    if (isAgainst || (isOutside && near.far > long * AIR) || Math.hypot(...look) < long * long * FLAT) out.push(middle)
+  }
+  return out
+}
+
+// websIn are the middles of the edges of a mesh that are far too long and go through the air, as across the opening in the back of a
+// chair: what should be there between them is missing. wide(p) is how long one is meant to be at a place.
+function websIn({ points, faces }, ground, wide) {
+  const at = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
+  const out = []
+  for (const face of faces) {
+    face.forEach((i, n) => {
+      const j = face[(n + 1) % face.length]
+      if (i > j) return
+      const [a, b] = [at(i), at(j)]
+      const middle = mul(add(a, b), 0.5)
+      const long = distance(a, b)
+      if (long < wide(middle) * STRETCHED) return
+      const near = ground.near(middle)
+      if (near.far > long * HANGS && dot(sub(middle, near.at), near.looks) > 0) out.push(middle)
+    })
+  }
+  return out
+}
+
+// lostBy is about how many faces are missing of a mesh: from how many of some places on the body it is further away than a good part of
+// a face there. longs are those of the edges at each of these places, by which the surface is GRAIN times as fine.
+function lostBy({ points, faces }, places, longs, count) {
+  const tree = new Tree(Float64Array.from(points), Uint32Array.from(faces.flatMap((face) => face.slice(2).flatMap((c, k) => [face[0], face[k + 1], c]))))
+  const many = longs.length
+  let [seen, lost] = [0, 0]
+  for (let i = 0; i < many; i += Math.max(1, Math.floor(many / 4000))) {
+    seen++
+    if (tree.nearest(places[i * 3], places[i * 3 + 1], places[i * 3 + 2]) && tree.far > (longs[i] / GRAIN) * GONE) lost++
+  }
+  return (lost / seen) * count
+}
+
 const listed = ({ of, points, index }) => ({ ...of, points: Array.from(points), faces: Array.from({ length: index.length / 3 }, (_, t) => Array.from(index.subarray(t * 3, t * 3 + 3))), uvs: null })
+
+// holesOf is how many holes go through a surface, as one goes through a ring.
+function holesOf(on) {
+  const up = Int32Array.from({ length: on.count }, (_, i) => i)
+  const rim = Int32Array.from({ length: on.count }, (_, i) => i) // the points of each rim hang together
+  let [points, edges, parts, rims] = [0, 0, 0, 0]
+  const rimmed = new Uint8Array(on.count)
+  for (let e = 0; e < on.faces * 3; e++) {
+    const [a, b] = [on.corners[e], on.corners[next(e)]]
+    up[topOf(up, a)] = topOf(up, b)
+    if (on.across[e] < e) edges++
+    if (on.across[e] >= 0) continue
+    rimmed[a] = rimmed[b] = 1
+    rim[topOf(rim, a)] = topOf(rim, b)
+  }
+  for (let i = 0; i < on.count; i++) {
+    if (on.at[i] < 0) continue
+    points++
+    if (topOf(up, i) === i) parts++
+    if (rimmed[i] && topOf(rim, i) === i) rims++
+  }
+  return Math.round((2 * parts - rims - (points - edges + on.faces)) / 2)
+}
 
 function areaOf(on) {
   let sum = 0
@@ -154,13 +365,15 @@ function areaOf(on) {
 
 // ---- one half of what has two ----------------------------------------------------------------------------------
 
-// half is what of a surface lies where an axis goes to from 0: it is cut there, and what lies beyond is gone.
-function half(on, axis) {
+// half is what of a surface lies where an axis goes to from 0: it is cut there, and what lies beyond is gone. Where it is rough at the
+// middle, small pieces of it come over from the other side, and small holes are in it: what is smaller than `least` is not counted.
+function half(on, axis, least) {
   const at = (i) => on.points[i * 3 + axis]
   let far = 0
   for (let i = 0; i < on.count; i++) far = Math.max(far, Math.abs(at(i)))
   const near = far * 1e-6
   for (let i = 0; i < on.count; i++) if (Math.abs(at(i)) <= near) on.points[i * 3 + axis] = 0
+  for (const i of straysOf(on, at, least)) on.points[i * 3 + axis] = at(i) > 0 ? 0 : near * 2
   for (let e = 0; e < on.faces * 3; e++) {
     const [a, b] = [at(on.corners[e]), at(on.corners[next(e)])]
     if (a * b < 0) on.points[on.split(e, a / (a - b)) * 3 + axis] = 0
@@ -177,6 +390,22 @@ function half(on, axis) {
   const out = new Triangles(on.points.subarray(0, on.count * 3), index)
   // What was cut away left its points: only those that a triangle has go on.
   return out.settled().out
+}
+
+// straysOf are the points of those parts on either side of a middle that are smaller than that: at(i) says how far a point is over it.
+function straysOf(on, at, least) {
+  const up = Int32Array.from({ length: on.count }, (_, i) => i)
+  const side = Int8Array.from({ length: on.count }, (_, i) => Math.sign(at(i)))
+  const size = new Float64Array(on.count)
+  const n = [0, 0, 0]
+  for (let e = 0; e < on.faces * 3; e++) {
+    const [a, b] = [on.corners[e], on.corners[next(e)]]
+    if (side[a] === side[b]) up[topOf(up, a)] = topOf(up, b)
+    size[a] += on.area(faceOf(e), n) / 6
+  }
+  const all = new Float64Array(on.count)
+  for (let i = 0; i < on.count; i++) all[topOf(up, i)] += size[i]
+  return Array.from({ length: on.count }, (_, i) => i).filter((i) => side[i] && all[topOf(up, i)] < least)
 }
 
 // rimAt is the line that an edge at a rim is on: the middle that it lies in, or a rim of the body itself.
@@ -241,12 +470,14 @@ function quartered({ points, faces, lines }) {
 
 // ---- lines -----------------------------------------------------------------------------------------------------
 
+// here is a place on the side that is made.
+const here = (p, axes) => p.map((n, k) => (axes.includes(k) ? Math.abs(n) : n))
+
 // drawnBy lays what is said of lines on the dense surface: [{ which, n, line: { points, closed }, about }]. about is the place
 // and the radius of a ring about something.
 function drawnBy(ground, lines, axes, edge) {
   const out = []
   let which = DRAWN
-  const here = (p) => p.map((n, k) => (axes.includes(k) ? Math.abs(n) : n))
   const put = (n, line, about = null) => {
     // A line on the other side of the middle, or drawn a second time, may be one that is there.
     const samples = line.points.filter((_, i) => i % Math.max(1, Math.floor(line.points.length / 40)) === 0)
@@ -255,10 +486,10 @@ function drawnBy(ground, lines, axes, edge) {
   }
   lines.forEach((one, n) => {
     try {
-      for (const p of one.path ?? [one.ring ?? one.round].filter(Boolean)) ground.meant(here(p))
+      for (const p of one.path ?? [one.ring ?? one.round].filter(Boolean)) ground.meant(here(p, axes))
       if (one.path) for (const line of parted(one, axes)) put(n, ground.path(line.points, { closed: line.closed, step: edge / 5 }))
-      else if (one.ring) put(n, ground.ring(here(one.ring), one.way ?? null))
-      else if (one.round) for (let k = 1; k <= (one.rings ?? 2); k++) put(n, ground.round(here(one.round), (one.radius * k) / (one.rings ?? 2)), { at: here(one.round), radius: one.radius })
+      else if (one.ring) put(n, ground.ring(here(one.ring, axes), one.way ?? null))
+      else if (one.round) for (let k = 1; k <= (one.rings ?? 2); k++) put(n, ground.round(here(one.round, axes), (one.radius * k) / (one.rings ?? 2)), { at: here(one.round, axes), radius: one.radius })
     } catch (error) {
       throw new Error(`line ${n + 1}: ${error.message}`, { cause: error })
     }
@@ -272,7 +503,7 @@ function parted({ path, closed = false }, axes) {
   for (const axis of axes) {
     out = out.flatMap((line) => {
       const signs = line.points.map((p) => Math.sign(p[axis]))
-      if (!signs.includes(1) || !signs.includes(-1)) return [{ ...line, points: line.points.map((p) => p.map((n, k) => (k === axis ? Math.abs(n) : n))) }]
+      if (!signs.includes(1) || !signs.includes(-1)) return [{ ...line, points: line.points.map((p) => here(p, [axis])) }]
       const all = line.closed ? [...line.points, line.points[0]] : line.points
       const pieces = [[]]
       all.forEach((p, i) => {
@@ -287,7 +518,7 @@ function parted({ path, closed = false }, axes) {
       })
       // One that is closed begins within a piece, which its end goes on with.
       if (line.closed && pieces.length > 1) pieces[0].unshift(...pieces.pop().slice(0, -1))
-      return pieces.filter((piece) => piece.length > 1).map((piece) => ({ closed: false, points: piece.map((p) => p.map((n, k) => (k === axis ? Math.abs(n) : n))) }))
+      return pieces.filter((piece) => piece.length > 1).map((piece) => ({ closed: false, points: piece.map((p) => here(p, [axis])) }))
     })
   }
   return out
@@ -375,17 +606,13 @@ function ridgesOf(on, edges, edge, many) {
   })
 }
 
-// asBefore gives what is said of the points of a surface, also of those that come to it later: what was nearest there.
-function asBefore(on, values) {
+// spreadOn has what is said of the points of a surface as it is now be known at every place there: one gives the place.
+function spreadOn(on, values) {
   const tree = new Tree(on.points.slice(0, on.count * 3), Uint32Array.from(on.corners))
   const { index } = tree
-  const known = Array.from(values)
-  return (i) => {
-    if (known[i] === undefined) {
-      tree.nearest(on.points[i * 3], on.points[i * 3 + 1], on.points[i * 3 + 2])
-      known[i] = [0, 1, 2].reduce((sum, k) => sum + values[index[tree.found * 3 + k]] * tree.parts[k], 0)
-    }
-    return known[i]
+  return (x, y, z) => {
+    tree.nearest(x, y, z)
+    return [0, 1, 2].reduce((sum, k) => sum + values[index[tree.found * 3 + k]] * tree.parts[k], 0)
   }
 }
 

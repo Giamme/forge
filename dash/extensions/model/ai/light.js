@@ -5,6 +5,7 @@ import { localOf } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { boxSize, product } from '../geo/vec.js'
 import { formsSay, lightened, looseSay, toldOf } from '../out/lightened.js'
+import { flowSay, overlook } from './flow.js'
 import { bakedSay } from './paint.js'
 import { framed, tunedOf } from './within.js'
 import { count, listed, plain, point } from './words.js'
@@ -62,9 +63,10 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
       const { object: light } = find(scene, own)
       const made = bench.builder.of(light, scene)
       const its = got && files.length ? bakedSay(own, light.looksOf, got) : []
+      const flowing = light.modifiers?.find(({ kind }) => kind === 'flow')
       const head = [
         `${own} is the light version of ${listed(light.looksOf)} now: it stands in the same place, and ${light.looksOf.length === 1 ? 'that one is' : 'those are'} hidden and marked as high-poly.`,
-        ...formSay(own, high, { made, size: frame.size, got, triangles: light.budget }),
+        ...(flowing ? [...flowSay(overlook(bench, doc, own, high, flowing), flowing), ...(made.mesh.index.length / 3 > light.budget ? [`So it has more triangles than the ${light.budget} that it was asked for.`] : []), 'The tool flow changes how its edges run.'] : formSay(own, high, { made, size: frame.size, got, triangles: light.budget })),
         ...(got ? (its.length ? [`It is made of ${light.material}. ${its[0]}`, ...its.slice(1)] : [`Nothing was put on a picture: ${high} is smooth, and of one colour.`]) : [`Nothing was baked: bake ${own} does it.`]),
         `When ${high} is another, bake ${own} brings its looks up to it; light with other numbers makes it anew.`,
         ...formsSay(own, high, forms),

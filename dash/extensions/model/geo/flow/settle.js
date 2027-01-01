@@ -6,6 +6,7 @@ const ROUNDS = 6
 const PART = 0.5 // of the way that a point goes at a time
 const TURNS = 40 // degrees by which a line turns where it has a corner
 const BENT = 50 // degrees by which a drawn line turns within a face and a half, where it is to have a point of the mesh
+const SAME = 0.05 // of the way to the next point on the other side: one that lies so near to its neighbour lies in its place
 
 // Curves are the lines as they lie on the dense surface: for each number of a line the pieces that it is of, six numbers each.
 export class Curves {
@@ -81,6 +82,7 @@ export class Curves {
 export function settle(mesh, { ground, curves, rough = [], rounds = ROUNDS }) {
   const work = new Settling(mesh, ground, curves, rough)
   work.lay()
+  work.part()
   work.hold()
   for (let round = 0; round < rounds; round++) work.even()
   return mesh.points
@@ -140,6 +142,17 @@ class Settling {
   // lay lays each point on what it belongs to.
   lay() {
     for (let i = 0; i < this.count; i++) this.put(i, this.which[i] ? this.onLine(i, this.at(i)) : this.ground.near(this.at(i)).at)
+  }
+
+  // part has one of two neighbours on a line that both took the same corner of it go along the line again: that where no other line is.
+  part() {
+    const { which, on } = this
+    for (let i = 0; i < this.count; i++) {
+      if (which[i] >= 0 || on[i].length !== 2 || on[i][0][1] !== on[i][1][1]) continue
+      const [a, b] = on[i].map(([j]) => distance(this.at(i), this.at(j)))
+      const [next] = on[i][a < b ? 0 : 1]
+      if (Math.min(a, b) < Math.max(a, b) * SAME && which[next] < 0) which[i] = on[i][0][1]
+    }
   }
 
   // hold has the nearest point on a drawn line go to where that bends, and stay there.

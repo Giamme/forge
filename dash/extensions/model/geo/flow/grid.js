@@ -4,7 +4,7 @@
 // that is read off it. Poles lie where two lines cross, and a line that somebody drew is one of the grid: those numbers are
 // whole ones. Which, is found by rounding one after the other, each time the one that is surest, and then looking whether
 // one more or one less would do better (Bommer, Zimmer, Kobbelt: "Mixed-Integer Quadrangulation", 2009).
-import { crowdedOn, tubesOn } from './crowded.js'
+import { crowdedOn, runsOn, tubesOn } from './crowded.js'
 import { Sums } from './solve.js'
 import { Relations, less, plus, turnedSums } from './sums.js'
 import { back, faceOf, next } from './triangles.js'
@@ -13,13 +13,18 @@ import { Rounding } from './whole.js'
 const EVEN = 0.4 // how much it counts that faces are as large as is wanted, against that they lie along the crosses
 const NEVER = 1e-7
 const FIRMER = 6 // times that it is made firmer at most where it folds
+const [MANY, TANGLED] = [200, 500] // whole numbers: with more than the first it is tried less often, and with more than the second it would take minutes
+const WORSE = 1.5 // times as many triangles that are squeezed: then it is made no firmer
 const SQUEEZED = 0.2 // of the room that a triangle should have in the grid: with less it is as good as folded
 const CLOSE = 1.6 // squares: lines and poles that are nearer to one another are seen to
+const RUN = 2.5 // squares: a piece of a line between two corners that is no longer than that is seen to
 
 // gridOn lays the grid: on.on, on.turn and on.shift (triangles.js) say it afterwards. finer(f) is how many times as fine it is
 // wanted at a triangle, `count` about how many squares there are in the end, and ways where the lines go (waysOf). tubes(f) is how
-// much the surface bends at a triangle, with which it sees to it that thin limbs stay round.
-export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, tubes = null }) {
+// much the surface bends at a triangle, with which it sees to it that thin limbs stay round, and isKnot(i) whether lines have a
+// corner at a point, or end there. Where more whole numbers have to go together than can be found in good time, refuse(many) says
+// what is the matter; it gives { isSlow }: whether they are so many that trying it in another way takes long.
+export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, isKnot, refuse, tubes = null }) {
   const open = opened(on, frames, turn, steps, poles)
   const all = relationsOf(on, ways, open, poles)
   let area = 0
@@ -27,14 +32,30 @@ export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, tub
   // As large as it is wanted it comes out a little larger or smaller, which is made good.
   let edge = Math.sqrt(area / count)
   const wide = (f) => edge / finer(f)
-  const crowded = [...crowdedOn(on, frames, open, all, poles, (f) => wide(f) * CLOSE), ...(tubes ? tubesOn(on, frames, open, all, wide, tubes) : [])]
+  if (all.whole.size > TANGLED) {
+    const { many } = numbersOf(on, all)
+    if (many > TANGLED) throw new Error(refuse(many))
+  }
+  const crowded = [
+    ...runsOn(on, frames, open, all, (i) => poles[i] !== 0 || isKnot(i), wide, RUN),
+    ...crowdedOn(on, frames, open, all, poles, (f) => wide(f) * CLOSE),
+    ...(tubes ? tubesOn(on, frames, open, all, wide, tubes) : []),
+  ]
   // Where the grid would fold over itself, as where many of its lines have to go through between two limbs, it counts for more
-  // that it does not: until it lies there as it should.
+  // that it does not: until it lies there as it should. Where that makes it worse, it is left as it was at its best.
   const firm = new Float64Array(on.faces).fill(1)
-  let work = assembled(on, frames, open, all, finer, crowded, firm)
-  for (let round = 0; round < FIRMER && firmer(on, work.squeezed(work.loose(edge), edge), firm); round++) work = assembled(on, frames, open, all, finer, crowded, firm)
+  let work = null
+  let [least, since] = [Infinity, 0]
+  for (let round = 0; round <= FIRMER; round++) {
+    const own = assembled(on, frames, open, all, finer, crowded, firm)
+    const squeezed = own.squeezed(own.loose(edge), edge)
+    if (squeezed.length < least) [work, least, since] = [own, squeezed.length, 0]
+    else if (squeezed.length > least * WORSE || ++since > 2) break
+    if (!firmer(on, squeezed, firm)) break
+  }
   let best = null
-  for (let round = 0; round < 5; round++) {
+  const isSlow = work.numbers.many > MANY
+  for (let round = 0; round < (isSlow ? 2 : 5); round++) {
     const made = work.solved(edge)
     const off = Math.abs(Math.log(Math.max(made.squares, 1) / count))
     if (!best || off < best.off - 1e-9) best = { ...made, edge, off }
@@ -42,7 +63,7 @@ export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, tub
     edge *= Math.sqrt(Math.max(made.squares, count / 4) / count)
   }
   work.write(best)
-  return best
+  return { isSlow }
 }
 
 // firmer has the triangles that are squeezed, and those round them, count for more, and says whether there were any to speak of.

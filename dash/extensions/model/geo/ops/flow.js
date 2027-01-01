@@ -12,7 +12,7 @@ const LINE = {
   closed: { kind: 'flag', of: false, about: 'with path: it goes on from its last place to its first, as round a mouth' },
   ring: { kind: 'point', place: true, of: null, about: 'or a place: the line goes from there all the way round, as round a neck, a wrist or an elbow' },
   way: { kind: 'way', of: null, about: 'with ring: which way that looks, as up for a level one; when left out the way in which it is shortest' },
-  round: { kind: 'point', place: true, of: null, about: 'or a place that rings lie about, as an eye' },
+  round: { kind: 'point', place: true, of: null, about: 'or a place that rings lie about, as an eye, or the middle of a hole that they go round' },
   radius: { kind: 'length', of: null, some: true, about: 'with round: how far from the place the outermost lies' },
   rings: { kind: 'count', of: 2, min: 1, max: 12, about: 'with round: how many, evenly from the place out to there' },
   sharp: { kind: 'angle', of: null, min: 5, max: 170, about: 'or its sharp edges: all that turn by more than this' },

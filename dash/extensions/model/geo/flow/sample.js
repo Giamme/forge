@@ -171,7 +171,7 @@ function bent(p, a, i, b, cos) {
 // even makes the triangles of a surface as even as they get, with edges about as long as long(i) says at each point. put(i, x, y, z, far)
 // lays a point that looks that way, and has gone so far, on what the surface is of again, and onto(which, p) is the place of a drawn line nearest to
 // another; those have the numbers from `drawn` on.
-export function even(on, long, put, { onto, drawn, rounds = 4 }) {
+export function even(on, long, put, { onto, drawn, rounds }) {
   for (let round = 0; round < rounds; round++) {
     cutLong(on, long)
     drawShort(on, long, drawn)

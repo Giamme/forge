@@ -51,7 +51,8 @@ function desk(objects = [FIGURE]) {
     return bodyIn(made)
   }
   const mesh = (input) => tools.mesh({ model: 'it', look: false, ...input }, { ...lab.bridge, by: 'Claude Code' })
-  return { ...lab, flow, mesh, object, body }
+  const light = (input) => tools.light({ model: 'it', look: false, bake: false, ...input }, { ...lab.bridge, by: 'Claude Code' })
+  return { ...lab, flow, mesh, light, object, body }
 }
 
 describe('the tool flow', () => {
@@ -69,7 +70,7 @@ describe('the tool flow', () => {
     expect(text).toContain(`It has ${faces} faces, ${faces * 2} triangles, for the `)
     expect(text).toContain('All of its faces have four corners.')
     expect(text).toContain(`${odd.length} points have not four edges, counted on both sides and told of on one: ${odd.filter((one) => one.edges === 3).length} with 3, at [`)
-    const [, mean, most] = /lies ([\d.]+) mm from it in the mean and ([\d.]+) mm at most, at \[/.exec(text).map(Number)
+    const [, mean, most] = /lies ([\d.]+) mm from it in the mean, and the two are ([\d.]+) mm apart at most, at \[/.exec(text).map(Number)
     expect(mean).toBeLessThan(1.5)
     expect(most).toBeLessThan(10)
     expect(text).toMatch(/Its lines: 1: a ring, \d+ edges\./)
@@ -84,7 +85,10 @@ describe('the tool flow', () => {
     await lab.flow({ object: 'Figure high', edge: 0.04, drop: [1] })
     const { modifiers: [own] } = lab.object('Figure') // prettier-ignore
     expect(own).toEqual({ kind: 'flow', over: 'Figure high', edge: 0.08, mirror: ['x'], lines: [{ ring: [0, -0.4, 0.3], way: [0, 2, 0] }] })
-    expect(await lab.flow({ object: 'Figure', edge: 0.04 })).toContain('Nothing changed')
+    // What is so already changes nothing, and one is told how it is all the same.
+    const same = await lab.flow({ object: 'Figure', edge: 0.04 })
+    expect(same).toContain('Nothing changed: it was so already. This is how Figure lies over Figure high.')
+    expect(same).toMatch(/Its lines: 1: a ring, \d+ edges\./)
     expect(lab.scene('it').objects).toHaveLength(2)
   })
 
@@ -95,6 +99,28 @@ describe('the tool flow', () => {
     expect(text).toContain('That is on the side that the mirror makes: where the sculpt is another there, leave mirror out.')
     expect(lab.object('Figure').budget).toBeGreaterThanOrEqual(1400)
     expect(text).not.toContain('budget of')
+  })
+
+  it('says that it has more faces than it was asked for where a part is thin, and which of its places with smaller faces changes nothing', async () => {
+    const stick = { name: 'Stick', shape: 'capsule', radius: 0.03, height: 1.6, rotation: [0, 0, 90], position: [0.6, 0.45, 0] }
+    const lab = desk([{ ...FIGURE, blend: 0.02, children: [...FIGURE.children, stick] }])
+    const text = await lab.flow({ object: 'Figure high', faces: 120, dense: [{ at: [0, 1, 0.15], radius: 1e-5 }] })
+    expect(Number(/It has (\d+) faces/.exec(text)[1])).toBeGreaterThan(144)
+    expect(text).toContain('That is more than the 120 it was asked for: with fewer its thin or small parts would be crumpled')
+    expect(text).toContain('dense 1 is smaller than a face there, so it changes nothing: say a larger radius, or more faces.')
+  })
+
+  it('is told of by the tool light as well, which keeps it within its triangles', async () => {
+    const lab = desk()
+    const text = await lab.light({ object: 'Figure high', triangles: 1500, flow: { mirror: 'x', lines: [{ ring: [0.35, 1.06, 0] }] } })
+    const [, triangles] = /It has \d+ faces, (\d+) triangles, for the \d+ triangles of Figure high\./.exec(text).map(Number)
+    expect(triangles).toBeLessThanOrEqual(1500)
+    expect(triangles).toBeGreaterThan(1200)
+    expect(lab.object('Figure').budget).toBe(1500)
+    expect(text).toContain('All of its faces have four corners.')
+    expect(text).toMatch(/Its lines: 1: a ring, \d+ edges\./)
+    expect(text).toMatch(/Figure high lies [\d.]+ mm from it in the mean/)
+    expect(text).toContain('The tool flow changes how its edges run.')
   })
 
   it('makes nothing anew when somebody moves the light body away from its sculpt, turns it, or lays more on it there', async () => {

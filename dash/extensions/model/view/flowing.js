@@ -228,6 +228,17 @@ export class Flowing extends Pen {
 
   under = (hit) => (hit ? this.find(hit.at, this.pixel(hit) * NEAR) : null)
 
+  // middleOf is the place that rings, or smaller faces, lie about: that of the surface, or the middle of a hole itself.
+  middleOf({ round, at, radius }) {
+    const { ground } = this.beneath
+    try {
+      if (round && ground.holeAt(round, radius)) return round
+    } catch {
+      return round // no ring lies there yet, as it is smaller than the hole
+    }
+    return ground.near(round ?? at).at
+  }
+
   // knobs are the dots of the line that is picked: [{ id, at }].
   get knobs() {
     const { chosen, trial } = this
@@ -238,8 +249,9 @@ export class Flowing extends Pen {
     if (one.path) return one.path.map((p, id) => ({ id, at: at(p) }))
     if (one.ring) return [{ id: 'ring', at: at(one.ring) }]
     const place = one.round ?? one.at
+    const middle = this.middleOf(one)
     const [rim] = this.lyingOf(chosen.list, one).toSorted((a, b) => longOf(b) - longOf(a))
-    return [{ id: chosen.list === 'dense' ? 'at' : 'round', at: at(place) }, ...(rim ? [{ id: 'radius', at: onSide(rim.points[0], chosen.signs) }] : [])]
+    return [{ id: chosen.list === 'dense' ? 'at' : 'round', at: middle === place ? onSide(place, chosen.signs) : at(place) }, ...(rim ? [{ id: 'radius', at: onSide(rim.points[0], chosen.signs) }] : [])]
   }
 
   knobAt(x, y) {
@@ -336,7 +348,7 @@ export class Flowing extends Pen {
     if (!hit) return
     const { id } = drag.knob
     const p = this.onMiddle(onSide(hit.at, chosen.signs), id === 'radius' ? 0 : this.pixel(hit) * NEAR)
-    const next = typeof id === 'number' ? { ...one, path: one.path.with(id, asPlace(p, this.edge)) } : id === 'radius' ? { ...one, radius: tidied(Math.max(distance(p, this.beneath.ground.near(one.round ?? one.at).at), this.pixel(hit) * 3)) } : { ...one, [id]: asPlace(p, this.edge) }
+    const next = typeof id === 'number' ? { ...one, path: one.path.with(id, asPlace(p, this.edge)) } : id === 'radius' ? { ...one, radius: tidied(Math.max(distance(p, this.middleOf(one)), this.pixel(hit) * 3)) } : { ...one, [id]: asPlace(p, this.edge) }
     // A ring that finds its way itself keeps the one it has while it is moved, and looks for the best once it is let go.
     this.trial = { list: chosen.list, i: chosen.i, one: id === 'ring' && !one.way ? { ...next, way: (drag.way ??= planeOf(this.lyingOf('lines', one)[0])) } : next, said: next, isLoose: id === 'ring' && !one.way }
     if (this.trial.one !== this.shownAs) this.stale = true
