@@ -53,6 +53,13 @@ export async function worked(studio, title, work, how = {}) {
   }
 }
 
+// workLine says what is being made for as long as that goes on: the dialog that began it may be closed long before.
+export function workLine({ busy }) {
+  if (!busy) return nothing
+  const [first, ...rest] = busy.split(' ')
+  return html`<div class="strip at-work"><fd-progress label="At work"></fd-progress><span><b>${first.replace(/e$/, '')}ing</b> ${rest.join(' ')}</span></div>`
+}
+
 export function markHigh(studio, on = null, names = studio.picked) {
   const is = on ?? !names.every((name) => find(studio.scene, name).object.high)
   return studio.edit(is ? `Mark ${studio.called(names)} as high-poly` : `${studio.called(names)} for the game again`, (scene) => names.reduce((out, name) => change(out, name, { high: is || null }), scene))

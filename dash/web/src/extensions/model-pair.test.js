@@ -17,11 +17,11 @@ import { readPicture } from '../../../extensions/model/paint/png.js'
 import { command, copied } from '../../../extensions/model/view/commands.js'
 import { paste } from '../../../extensions/model/view/files.js'
 import { openLightening } from '../../../extensions/model/view/lightening.js'
-import { pairPage } from '../../../extensions/model/view/pairing.js'
+import { pairPage, workLine } from '../../../extensions/model/view/pairing.js'
 import { exportMenu, objectMenu } from '../../../extensions/model/view/menu.js'
 import { Outliner } from '../../../extensions/model/view/outliner.js'
 import { World } from '../../../extensions/model/view/world.js'
-import { render } from '../../../internal/extensions/kit/html.js'
+import { html, render } from '../../../internal/extensions/kit/html.js'
 import { opened as openedInView } from './model-hand-kit.js'
 import { pngOf } from './model-picture-kit.js'
 import { built, project, sceneOf, serve, studioOf, worker } from './model-kit.js'
@@ -727,9 +727,14 @@ describe('the forms of a sculpt', { timeout: 120_000 }, () => {
     const dialog = openLightening(studio, 'Head high')
     dialog.querySelector('fd-switch').dispatchEvent(new CustomEvent('change', { detail: { value: false } }))
     dialog.querySelector('footer [data-variant="primary"]').click()
+    // Somebody who closes the dialog meanwhile still sees that it goes on.
+    const foot = document.createElement('div')
+    const line = () => (render(html`${workLine(studio)}`, foot), foot.textContent.trim())
+    expect(line()).toBe('Making Head, the light version of Head high')
     await vi.waitFor(() => expect(said.mock.calls.length || dialog.querySelector('.wrong')?.textContent).toBeTruthy(), 30_000)
     expect(said.mock.lastCall[1]).toContain('Head has the form of Head high too: swell')
     expect(find(studio.scene, 'Head').object.forms.swell.modifiers[0]).toEqual({ kind: 'like', over: 'Head high', form: 'swell' })
+    await vi.waitFor(() => expect(line()).toBe(''))
   })
 })
 

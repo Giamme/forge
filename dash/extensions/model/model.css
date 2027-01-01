@@ -221,6 +221,10 @@
   color: var(--fd-ink-2);
   font: 12px / 1.5 var(--fd-font-sans);
 }
+/* Lengths of a fine brush have three digits after the point, and a unit. */
+.more-tools .field .part {
+  grid-template-columns: minmax(0, 1fr) 76px;
+}
 .more-tools > .lines-of {
   display: flex;
   flex-wrap: wrap;
@@ -773,6 +777,13 @@
 .strip b {
   color: var(--fd-ink-strong);
   font-weight: 600;
+}
+.strip.at-work {
+  padding: 8px 14px 8px 12px;
+}
+.strip.at-work > fd-progress {
+  flex: none;
+  width: 48px;
 }
 
 /* ---- the panes */

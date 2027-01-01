@@ -23,6 +23,7 @@ import { Inspector } from './view/inspector.js'
 import { comesBack, openMenuOf } from './view/keyboard.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
+import { workLine } from './view/pairing.js'
 import { ShelfPane } from './view/shelf-pane.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
@@ -236,7 +237,7 @@ function draw(part) {
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
   plays.look()
-  render([files.readyLine(studio), files.folderLine(studio), theirs.line()], $('told'))
+  render([workLine(studio), files.readyLine(studio), files.folderLine(studio), theirs.line()], $('told'))
   return tell()
 }
 
