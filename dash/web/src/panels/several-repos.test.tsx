@@ -1,6 +1,6 @@
 // A goal for several repositories: picked beside the first in the composer, planned as one run or talked over, and the plan
 // that waits, which says where each of its tasks works and what is not committed yet in each.
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -194,14 +194,6 @@ describe('The plan of a run in several repositories', () => {
     // The settings of the next one are about the goal that is being written.
     await panel(<PlanSettingsPanel />, { values: { 'newrun.draft': { goal: GOAL, repo: '/src/web' } } })
     expect(await screen.findByRole('combobox', { name: 'Make a plan' })).toBeEnabled()
-    cleanup()
-    // Beside a talk they are about the goal that comes of it, whatever goal is being written.
-    const talk = { key: 'c1', app: true, repo: '/src/web', repos: repos.map(({ name, path }) => ({ name, path })), title: 'Gift cards', state: 'idle', updated: NOW, messages: [] }
-    const { h } = await panel(<PlanSettingsPanel />, { values: { 'newrun.draft': { goal: GOAL, repo: '/src/web' } }, routes: { '/app/chats/c1?events=40': talk } })
-    act(() => h.store.openChat('c1'))
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Make a plan' })).toBeDisabled())
-    act(() => h.store.go('#/new/describe'))
-    expect(screen.getByRole('combobox', { name: 'Make a plan' })).toBeEnabled()
   })
 
   it('that did not come has the one put right that stood in the way, and is planned again in all of them', async () => {

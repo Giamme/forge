@@ -368,12 +368,12 @@ function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: As
 }
 
 // isAbout: the page at this address is about the very run or plan of a note.
-const isAbout = ({ path, query }: Address, { run }: Note): boolean => !!run && (path[0] === 'runs' ? path[1] === run : path[0] === 'new' && query.plan === run)
+const isAbout = ({ path }: Address, { run }: Note): boolean => !!run && (path[0] === 'runs' || path[0] === 'plans') && path[1] === run
 
 // saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every
 // tab, or it lists what needs you.
 function saidHere(address: Address, note: Note): boolean {
-  if (note.chat) return address.path[0] === 'new' && address.query.chat === note.chat
+  if (note.chat) return address.path[0] === 'chats' && address.path[1] === note.chat
   if (!note.run || note.kind === 'extension') return false
   return isAbout(address, note) || (waitsOnYou(note) && needsInSight())
 }

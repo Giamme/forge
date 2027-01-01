@@ -161,8 +161,8 @@ describe('the page and its window', () => {
     open('darwin')
     const store = fakeStore()
     const page = render(<Page store={store} />)
-    act(() => window.__forgeCommand!({ kind: 'new-run' }))
-    expect(store.run).toHaveBeenLastCalledWith({ kind: 'new-run' })
+    act(() => window.__forgeCommand!({ kind: 'new-chat' }))
+    expect(store.run).toHaveBeenLastCalledWith({ kind: 'new-chat' })
     act(() => window.__forgeCommand!({ kind: 'quit' })) // workbench/Quit.tsx has that one
     expect(store.run).toHaveBeenCalledTimes(1)
 
@@ -176,7 +176,7 @@ describe('the page and its window', () => {
     dialog.remove()
 
     page.rerender(<Page store={store} desk={false} />)
-    act(() => window.__forgeCommand!({ kind: 'new-run' }))
+    act(() => window.__forgeCommand!({ kind: 'new-chat' }))
     expect(store.run).toHaveBeenCalledTimes(2)
   })
 })

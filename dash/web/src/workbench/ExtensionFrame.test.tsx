@@ -685,6 +685,7 @@ describe('an extension’s bridge', () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const begin = vi.spyOn(h.store, 'begin').mockImplementation(() => {})
     const { call } = connect()
     pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
@@ -697,7 +698,7 @@ describe('an extension’s bridge', () => {
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({ opened: 'start-run' })
-    expect(open).toHaveBeenLastCalledWith('start-run')
+    expect(begin).toHaveBeenCalledOnce()
   })
 
   it('opens one of its documents in a tab of its own, and says what is in the way of it', async () => {

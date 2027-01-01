@@ -46,12 +46,12 @@ const bar = () => screen.getByRole('navigation', { name: 'Areas' })
 const tile = (name: string) => within(bar()).getByRole('link', { name })
 
 describe('the area bar', () => {
-  it('has New run, the seven areas and Settings, and marks the one open', () => {
+  it('has New chat, the seven areas and Settings, and marks the one open', () => {
     renderShell()
     const names = within(bar())
       .getAllByRole('link')
       .map((a) => a.getAttribute('aria-label'))
-    expect(names).toEqual(['Forge, home', 'New run', 'Home, 2 waiting', 'Runs', 'Projects', 'Terminals', 'Library', 'Extensions', 'Workspaces', 'Settings'])
+    expect(names).toEqual(['Forge, home', 'New chat', 'Home, 2 waiting', 'Runs', 'Projects', 'Terminals', 'Library', 'Extensions', 'Workspaces', 'Settings'])
     expect(tile('Home, 2 waiting')).toHaveAttribute('aria-current', 'page')
     expect(tile('Runs')).not.toHaveAttribute('aria-current')
   })
@@ -74,7 +74,7 @@ describe('the area bar', () => {
     expect(tile('Runs')).toHaveAttribute('aria-current', 'page')
   })
 
-  it('scrolls to the open area in a low window, where New run, the notifications and Settings stay', async () => {
+  it('scrolls to the open area in a low window, where New chat, the notifications and Settings stay', async () => {
     const seen: (string | null)[] = []
     // In Chrome it answers with a promise, which is no way to leave an effect.
     Element.prototype.scrollIntoView = async function (this: Element) {
@@ -88,7 +88,7 @@ describe('the area bar', () => {
       expect(seen.at(-1)).toBe('Runs')
       const scrolls = tile('Library').closest('.overflow-y-auto')!
       expect(scrolls).toContainElement(tile('Workspaces'))
-      for (const name of ['New run', 'Settings']) expect(scrolls).not.toContainElement(tile(name))
+      for (const name of ['New chat', 'Settings']) expect(scrolls).not.toContainElement(tile(name))
       expect(scrolls).not.toContainElement(within(bar()).getByRole('button', { name: 'Notifications' }))
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
@@ -117,7 +117,7 @@ describe('the area bar', () => {
     expect(tile('Projects')).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(tile('Home, 2 waiting')).toHaveFocus()
-    await userEvent.keyboard('{ArrowUp}{ArrowUp}') // past New run, round to the last
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}') // past New chat, round to the last
     expect(tile('Settings')).toHaveFocus()
   })
 
@@ -359,41 +359,6 @@ describe('the page header', () => {
     act(() => m.store.go('#/runs/all/table'))
     expect(tab('Table')).toHaveAttribute('aria-selected', 'true')
     expect(tile('Library')).toHaveFocus()
-  })
-
-  it('shows New run as three steps in place of tabs, and Describe as the form or the chat', async () => {
-    const m = renderShell()
-    act(() => m.store.go('#/new/describe'))
-    expect(screen.queryByRole('tablist', { name: 'Tabs of this page' })).not.toBeInTheDocument()
-    const steps = screen.getByRole('list', { name: 'Steps of a new run' })
-    expect(within(steps).getAllByRole('button').map((b) => b.textContent)).toEqual(['1Describe', '2Plan', '3Approve'])
-    expect(within(steps).getByRole('button', { name: /Describe/ }).closest('li')).toHaveAttribute('aria-current', 'step')
-    expect(within(steps).getByRole('button', { name: /Plan/ })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
-    expect(window.location.hash).toBe('#/new/chat')
-    expect(screen.getByRole('button', { name: 'Talk it over' })).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('shows a panel added to New run as a tab after the steps, and a step is a click away again', async () => {
-    const m = renderShell()
-    act(() => m.store.go('#/new/describe'))
-    act(() => m.store.addFromHeader('skills'))
-    const steps = screen.getByRole('list', { name: 'Steps of a new run' })
-    const describe = () => within(steps).getByRole('button', { name: /Describe/ })
-    const added = screen.getByRole('tablist', { name: 'Panels you added' })
-    expect(within(added).getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Skills', 'true']])
-    expect(screen.getByRole('button', { name: 'More actions for Skills' })).toBeInTheDocument()
-    // The step the address names is behind it, and comes back on a click.
-    expect(window.location.hash).toBe('#/new/describe')
-    expect(describe().closest('li')).not.toHaveAttribute('aria-current')
-    await userEvent.click(describe())
-    expect(m.store.shows('start-run')).toBe(true)
-    expect(describe().closest('li')).toHaveAttribute('aria-current', 'step')
-    await userEvent.click(within(added).getByRole('tab', { name: 'Skills' }))
-    expect(m.store.shows('skills')).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
-    expect(m.store.shows('chat')).toBe(true)
-    expect(within(added).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'false')
   })
 
   it('brings a tab back to the front on a click, when a panel with no address of its own is before it', async () => {

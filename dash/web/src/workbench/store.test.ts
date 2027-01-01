@@ -177,7 +177,7 @@ describe('the breadcrumb', () => {
       { ...panel, panel: 'prs', title: 'Pull requests' },
       { ...panel, panel: 'issues', title: 'Issues' },
     ])
-    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/new/plan?plan=k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
+    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/plans/k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
       for (const href of linksOf(a)) expect(resolve(parse(href)!), `${a}: ${href}`).not.toBeNull()
     }
     // An extension's name leads to its first panel.
@@ -205,7 +205,7 @@ describe('pages and regions (Z2, Z3)', () => {
     const m = mount()
     for (const page of PAGES) {
       if (page.id === 'extensions/panel') continue
-      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : `#/${page.id}`
+      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : page.id === 'runs/plan' ? '#/plans/k1' : `#/${page.id}`
       m.store.go(a)
       expect(m.store.page()?.id, a).toBe(page.id)
       for (const panel of m.api.panels) expect(registry.get(panel.id), `${a}: ${panel.id}`).toBeDefined()
@@ -471,7 +471,7 @@ describe('the placement contract', () => {
 
   it('rule 7, Every view has an address: an address shows the same view every time', async () => {
     const m = mount()
-    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
+    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/chats', '#/chats/c1', '#/plans/p1', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
     const seen = new Map<string, string>()
     let seed = 7
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
@@ -794,8 +794,8 @@ describe('keyboard commands', () => {
     expect(m.store.area()).toBe('runs')
     m.store.run({ kind: 'area', index: 4 })
     expect(m.store.area()).toBe('library')
-    m.store.run({ kind: 'new-run' })
-    expect(m.store.area()).toBe('new')
+    m.store.run({ kind: 'new-chat' })
+    expect(m.store.area()).toBe('home')
     m.store.go('#/runs/k1/tasks')
     m.api.getPanel('tasks')!.api.setActive()
     m.store.run({ kind: 'next-tab' })

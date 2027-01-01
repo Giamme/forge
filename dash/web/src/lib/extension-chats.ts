@@ -5,7 +5,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt, showChat, type ContextItem } from './chat-desk'
-import { useAllChats, type ChatSummary } from './chats'
+import { useChats, type ChatSummary } from './chats'
 import { sameFolder } from './projects'
 
 // chatPlace names a chat panel's desk in a project: what is written there stays there.
@@ -148,7 +148,7 @@ export function carried(about: About): ContextItem[] {
 
 // useExtensionChats are the chats of one of an extension's panels in a project, newest first.
 export function useExtensionChats(extension: string, chat: string, project: string) {
-  const all = useAllChats()
+  const all = useChats()
   const value = useMemo(
     () => all.value?.filter((c) => c.about?.extension === extension && c.about.chat === chat && sameFolder(c.repo, project)),
     [all.value, extension, chat, project],

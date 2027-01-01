@@ -366,7 +366,7 @@ describe('Needs you', () => {
     })
     expect(within(row).getByText('Claude answered without a plan.')).toBeInTheDocument()
     expect(within(row).getByText('No plan')).toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: 'Paginate · shop' })).toHaveAttribute('href', '#/new/plan?plan=p1')
+    expect(within(row).getByRole('link', { name: 'Paginate · shop' })).toHaveAttribute('href', '#/plans/p1')
     await userEvent.click(within(row).getByRole('button', { name: 'Plan again' }))
     expect(await screen.findByText('Plan this goal again?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate\n\nBy cursor.', replaces: 'p1' }])

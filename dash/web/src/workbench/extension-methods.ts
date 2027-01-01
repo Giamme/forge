@@ -567,7 +567,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const next = { goal: text(params, 'goal', 10_000), ...(await startOf(params, call)) }
       return goTo(env, call, 'start-run', 'A goal for a new run is ready', () => {
         takeGoal(env.prefs, next)
-        env.store.openPanel('start-run')
+        env.store.begin()
       })
     },
 

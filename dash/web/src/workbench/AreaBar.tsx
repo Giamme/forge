@@ -1,10 +1,10 @@
 // The area bar (Z4): 48 px down the left edge, icons only. Forge's mark, which glows while runs are at work, and New
-// run at the top, the seven areas (Ctrl 1 to 7), the extensions that are apps of their own (AppTiles.tsx), the user's
+// chat at the top, which begins one on Home, the seven areas (Ctrl 1 to 7), the extensions that are apps of their own (AppTiles.tsx), the user's
 // own views (Z25, BarViews.tsx), then notifications and Settings at the foot. A tile goes to an area: where the user
 // last was in it, or its root when it is already open. It never moves or closes a panel. The open area is a filled
 // tile with a 1 px ring. Names show in a tooltip with the key, and under the icons when the user turns "Names on the
 // bar" on (off by default). It is one stop of the Tab key, and the arrow keys move between its tiles.
-// In a low window what is between New run and the notifications scrolls: those two and Settings are always in reach.
+// In a low window what is between New chat and the notifications scrolls: those two and Settings are always in reach.
 import { useEffect, useRef } from 'react'
 import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
@@ -67,7 +67,6 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
       </Tip>
     )
   }
-  const newRun = AREA_BY_ID.new
   const settings = AREA_BY_ID.settings
   const middle = useRef<HTMLDivElement>(null)
   const address = store.address()
@@ -89,21 +88,21 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
       <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline transition-[filter] hover:brightness-120" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
         <Mark lit={working > 0} />
       </a>
-      <Tip side="right" label="New run" shortcut={shortcut({ kind: 'new-run' })}>
+      <Tip side="right" label="New chat" shortcut={shortcut({ kind: 'new-chat' })}>
         <a
-          href={newRun.root}
+          href="#/home"
           data-slot="bar-tile"
-          aria-label="New run"
-          aria-current={area === 'new' ? 'page' : undefined}
+          aria-label="New chat"
+          aria-current={area === 'chats' ? 'page' : undefined}
           onClick={(event) => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey) return
             event.preventDefault()
-            store.goArea('new')
+            store.begin()
           }}
           className={cn(
             BAR_TILE,
             'mb-1.5 bg-route text-route-ink no-underline shadow-key hover:bg-route hover:text-route-ink hover:brightness-95',
-            area === 'new' && 'shadow-[0_0_0_2px_var(--fd-desk),0_0_0_3px_var(--fd-route)]',
+            area === 'chats' && 'shadow-[0_0_0_2px_var(--fd-desk),0_0_0_3px_var(--fd-route)]',
           )}
         >
           <Icon name="plus" size={18} />

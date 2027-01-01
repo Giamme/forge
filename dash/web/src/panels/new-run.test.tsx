@@ -714,7 +714,7 @@ describe('Approval', () => {
   it('says which chat it was planned from, and keeps that when the goal is changed', async () => {
     const planned = plan({ origin: { kind: 'chat', key: 'c1', title: 'A faster search', message: 3 } })
     const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: planned } })
-    expect(await screen.findByRole('link', { name: 'A faster search' })).toHaveAttribute('href', '#/new/chat?chat=c1')
+    expect(await screen.findByRole('link', { name: 'A faster search' })).toHaveAttribute('href', '#/chats/c1')
     await userEvent.click(screen.getByRole('button', { name: 'Edit the goal' }))
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', chat: { key: 'c1', goal: 3 } }), { timeout: 2000 })
   })
@@ -999,7 +999,7 @@ describe('Approval', () => {
     expect(await screen.findByText(/It takes the place of the one that failed\.$/)).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search\n\nCursor, not offset.', replaces: 'p1' }])
     await confirm(h, 'Plan it', { plan: 'p2' })
-    await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=p2'))
+    await waitFor(() => expect(window.location.hash).toBe('#/plans/p2'))
   })
 
   it.each([
@@ -1087,7 +1087,7 @@ describe('Approval', () => {
     expect(screen.getByText('No plan waits for you')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Plans that did not run' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Write a goal' }))
-    expect(window.location.hash).toBe('#/new/describe')
+    expect(window.location.hash).toBe('#/home')
   })
 
   it('with no plan picked: the plans that did not run, made here or by a command', async () => {

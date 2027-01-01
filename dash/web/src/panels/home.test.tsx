@@ -135,7 +135,7 @@ describe('Home', () => {
     const h = await renderPanel(<HomePanel />, { routes: { '/app/plans': { plans: [making, { ...making, key: 'p2', state: 'started', goal: 'Ran already' }] } } })
     h.send('runs', { runs: [] })
     const work = await screen.findByRole('region', { name: 'At work' })
-    expect(within(work).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/runs/all', '#/new/plan?plan=p1'])
+    expect(within(work).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/runs/all', '#/plans/p1'])
     expect(within(work).getByRole('link', { name: /Add CSV export/ })).toHaveTextContent(/shop.*Being planned.*2m/)
     // Planned, forge lists it as a run that waits: Needs you has it then.
     h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })] })

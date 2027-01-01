@@ -21,17 +21,17 @@ const ITEMS: Record<string, Record<string, RegExp>> = {
   'runs/run': { run: RUN_KEY },
   'projects/project': { project: PLAIN },
   'extensions/panel': { extension: EXTENSION, panel: PANEL },
+  'chats/chat': { chat: PLAIN },
+  'runs/plan': { plan: PLAIN },
   workspaces: { workspace: PLAIN },
   terminals: { view: PLAIN },
 }
 
 // QUERY is the shape of each item a page's query names: a workspace shows its own run and project
-// (?run=, ?project=), which go into the picked run and project and the workspace's kept picks; New run
-// its plan and chat (?plan=, ?chat=), which it reads by their keys; Settings the setting one is led to; an extension's page
-// a document that is open in it (?doc=).
+// (?run=, ?project=), which go into the picked run and project and the workspace's kept picks; Settings
+// the setting one is led to; an extension's page a document that is open in it (?doc=).
 const QUERY: Record<string, Record<string, RegExp>> = {
   settings: { setting: PLAIN },
-  new: { plan: PLAIN, chat: PLAIN },
   workspaces: { run: RUN_KEY, project: PLAIN },
   'extensions/panel': { doc: DOCUMENT },
 }

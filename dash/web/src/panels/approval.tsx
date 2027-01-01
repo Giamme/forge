@@ -1,4 +1,4 @@
-// Approval (E13, board 4, centre): the plan New run shows, where it stands among the steps, and what to do
+// Approval (E13, board 4, centre): one plan, how it stands, and what to do
 // with it. While forge plans: what the planner does, and a key to stop and discard it. When the planner made
 // no plan: why, and the ways on (plan-failed.tsx). When the plan waits: its tasks to read, each with what its agent
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
@@ -312,7 +312,7 @@ function Started({ plan }: { plan: Plan }) {
           <Icon name="arrow" size={13} />
         </Button>
         <Button variant="outline" onClick={() => store.openPlan(null)}>
-          New run
+          A new goal
         </Button>
       </EmptyContent>
     </Empty>

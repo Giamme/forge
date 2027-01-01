@@ -47,7 +47,7 @@ export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plan
   )
 }
 
-// PlanLink is a plan being made, a link to New run where it is followed and approved.
+// PlanLink is a plan being made, a link to its page where it is followed and approved.
 function PlanLink({ plan }: { plan: Plan }) {
   const look = PLAN_LOOKS[plan.state]
   const now = useNow(1000) / 1000

@@ -5,7 +5,7 @@
 //
 // An extension's chat is one of these too (lib/extension-chats.ts): its `about` says whose it is, an agent of
 // the extension's answers it, with the extension's tools, and a message carries what it is about and pictures.
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from './api'
 import { CallFailure } from './failure'
 import { repoName, TranscriptEvent } from './forge'
@@ -98,9 +98,9 @@ const ChatList = obj('chat list', { chats: arr(ChatSummary) })
 // EVENTS: how much of the model's work on an answer the chat shows while it works.
 export const EVENTS = 40
 
-// useAllChats is every chat forge keeps, newest first: read again when the app changes one, every few
-// seconds while one of them is answered, and when again is called.
-export function useAllChats() {
+// useChats is every chat forge keeps, newest first, whoever answers in it: read again when the app changes one, every
+// few seconds while one of them is answered, and when again is called.
+export function useChats() {
   const data = useForgeData()
   const changed = useTopic<{ at?: number }>('chats')
   const [every, setEvery] = useState<number | null>(null)
@@ -109,13 +109,6 @@ export function useAllChats() {
   if (want !== every) setEvery(want)
   const again = useCallback(() => void data.read('/app/chats', ChatList as Shape<unknown>, {}), [data])
   return { value: live.value?.chats, error: live.error, loading: live.loading, again }
-}
-
-// useChats is Start a run's chats: an extension's are on its own page.
-export function useChats() {
-  const all = useAllChats()
-  const value = useMemo(() => all.value?.filter((c) => !c.about?.extension), [all.value])
-  return { ...all, value }
 }
 
 // useChat is one chat, followed: every second while the model answers (what it reads and runs, as it

@@ -1,4 +1,4 @@
-// takeGoal writes a goal in New run's composer, which takes the keys: an earlier run's, the words typed in the command
+// takeGoal writes a goal in Home's composer, which takes the keys: an earlier run's, the words typed in the command
 // palette, or one that goes on from a finished run, to be written yet when it is empty. What was being written there
 // comes back with Undo.
 import { toast } from '@/components/ui/toast'

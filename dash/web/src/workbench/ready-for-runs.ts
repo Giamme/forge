@@ -34,14 +34,14 @@ export function useReadyForRuns() {
     })
 }
 
-// useRunHere starts a run in a project: New run comes, with its folder picked, once that is a repository.
-export function useRunHere(store: Pick<WorkbenchStore, 'go'>) {
+// useRunHere starts in a project: Home's composer comes, with its folder picked, once that is a repository.
+export function useRunHere(store: Pick<WorkbenchStore, 'begin'>) {
   const [, change] = useDraft()
   const makeReady = useReadyForRuns()
   return ({ root, git }: Pick<ProjectRow, 'root' | 'git'>) => {
     const goOn = () => {
       change({ repo: root, also: [] })
-      store.go('#/new/describe')
+      store.begin()
     }
     if (git === false) makeReady(root, { goOn })
     else goOn()

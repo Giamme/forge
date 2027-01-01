@@ -1,4 +1,4 @@
-// New run (E13, boards 1 and 4): the plans the app started with `forge run plan`, and what `forge run show`
+// Plans (E13, boards 1 and 4): the plans the app started with `forge run plan`, and what `forge run show`
 // says of a plan (GET /app/plans, GET /app/plans/<key>). forge plans in the background, so a plan
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
@@ -116,9 +116,9 @@ export function useUnlistedPlans(): Plan[] {
   return (plans.value ?? []).filter((plan) => plan.state !== 'started' && !listed.has(plan.key))
 }
 
-// planHref is the address of a plan in New run.
+// planHref is the address of a plan's own page.
 export function planHref(key: string): string {
-  return `#/new/plan?plan=${encodeURIComponent(key)}`
+  return `#/plans/${encodeURIComponent(key)}`
 }
 
 // LOG_LINES and PLANNER_EVENTS: how much of the planning one plan's view shows.
@@ -148,26 +148,6 @@ export function usePlan(key: string | null | undefined) {
 export function usePlanNamed(key: string | null | undefined): Plan | undefined {
   const [live] = useRead(planPath(key), Plan)
   return live.value
-}
-
-// ---- the steps
-
-// stepOf is where a plan stands among New run's steps (Goal, Plan, Approve, Run, …), from 1: no plan yet
-// is the goal.
-export function stepOf(plan: Pick<Plan, 'state'> | null | undefined): number {
-  switch (plan?.state) {
-    case undefined:
-      return 1
-    case 'planning':
-    case 'failed':
-    case 'stopped':
-    case 'unknown':
-      return 2
-    case 'waiting':
-      return 3
-    case 'started':
-      return 4
-  }
 }
 
 // planTitle is a plan's goal, its first line, as a title.

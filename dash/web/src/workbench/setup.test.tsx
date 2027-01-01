@@ -411,7 +411,7 @@ describe('the last step', () => {
     expect(go).toHaveBeenLastCalledWith('#/projects/aaaaaaaa/runs')
     expect(m.saved.get('setup.done')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /^Describe a change/ }))
-    expect(go).toHaveBeenLastCalledWith('#/new/describe')
+    expect(go).toHaveBeenLastCalledWith('#/home', {})
     fireEvent.click(screen.getByRole('button', { name: /^Find more extensions/ }))
     expect(go).toHaveBeenLastCalledWith('#/extensions/manage')
     expect(m.saved.has('tour.due')).toBe(false)

@@ -90,7 +90,7 @@ it('starts a run in a project at once, and in a plain folder once that is a repo
   const dialog = await press('Run')
   expect(go).not.toHaveBeenCalled()
   await yes(dialog, 'Make it one')
-  expect(go).toHaveBeenCalledWith('#/new/describe')
+  expect(go).toHaveBeenCalledWith('#/home', {})
   expect(draftNow(h.prefs).repo).toBe('/w/lemonade')
 })
 
@@ -98,6 +98,6 @@ it('asks nothing where there is a repository', async () => {
   const { h, asked } = await keys(takes(), { git: true })
   const go = vi.spyOn(h.store, 'go')
   await userEvent.click(screen.getByRole('button', { name: 'Run' }))
-  expect(go).toHaveBeenCalledWith('#/new/describe')
+  expect(go).toHaveBeenCalledWith('#/home', {})
   expect(asked).toEqual([])
 })

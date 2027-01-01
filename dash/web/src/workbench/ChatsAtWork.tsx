@@ -2,7 +2,7 @@
 // (lib/extension-activity.ts), and its pages hear it (chat.changed). The app looks at the list of chats, now and then and
 // once it hears that one changed, and a person or an agent can be faster than that: so it goes by the messages too.
 import { useEffect, useRef } from 'react'
-import { useAllChats, type ChatSummary } from '@/lib/chats'
+import { useChats, type ChatSummary } from '@/lib/chats'
 import { atWork } from '@/lib/extension-activity'
 import { answeringOf, setAnswering, type Answering } from '@/lib/extension-chats'
 import { useExtensions } from '@/lib/extensions'
@@ -15,7 +15,7 @@ interface Going extends Answering {
 }
 
 export function ChatsAtWork() {
-  const chats = useAllChats().value
+  const chats = useChats().value
   const extensions = useExtensions()?.extensions
   const projects = useProjects()[0].value?.projects
   const going = useRef(new Map<string, Going>())

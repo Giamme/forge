@@ -31,7 +31,7 @@ export function StartStep({ report, added, onHarnesses, onLeave }: { report: Rep
       <ul aria-label="What to do first" className="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-rule bg-module p-0">
         {here.length === 0 && <Door icon="layers" title="Add a harness" text="One is enough. Its own installer puts it here." onOpen={onHarnesses} />}
         {sign && !readOnly && <Door icon="term" title={`Sign in to ${sign.id}`} text="It opens in a terminal and asks for your account the first time." onOpen={() => onLeave(() => void tileFor(store, { harness: sign.id }))} />}
-        {here.length > 0 && <Door icon="plus" title="Describe a change" text="Forge plans it with you. Nothing starts before you approve the plan." onOpen={() => onLeave(() => store.go('#/new/describe'))} />}
+        {here.length > 0 && <Door icon="plus" title="Describe a change" text="Forge plans it with you. Nothing starts before you approve the plan." onOpen={() => onLeave(() => store.begin())} />}
         {session && !sign && !readOnly && (
           <Door icon="term" title={`Open ${session.id} in a terminal`} text="Beside your runs, in tiles and tabs you arrange yourself." onOpen={() => onLeave(() => void tileFor(store, { harness: session.id }))} />
         )}

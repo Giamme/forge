@@ -84,7 +84,7 @@ function Shown({ run, around }: { run: string; around: RefObject<HTMLElement | n
     case 'hand':
       return (
         <NoChat title="No chat started this run" icon="term" keys={held && <GoTo terminal={held} />}>
-          Somebody did by hand: from New run, or with a command in a terminal.
+          Somebody did by hand: from a goal on Home, or with a command in a terminal.
         </NoChat>
       )
     case 'unknown':

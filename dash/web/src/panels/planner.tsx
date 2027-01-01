@@ -1,7 +1,7 @@
 // Planner (E13, board 4, bottom): what the planner reads, says and does while it plans a new run, read
 // from its log the way the Session panel reads a dwarf's, and how the planning ended: the plan it wrote,
 // or why there is none. The view follows the end of the log until the user scrolls up. When the
-// planner's log holds nothing yet, forge's own lines about the planning show instead. New run's Plan shows
+// planner's log holds nothing yet, forge's own lines about the planning show instead. The plan's page shows
 // the same log itself while there is no plan to read.
 import { useMemo, useRef } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'

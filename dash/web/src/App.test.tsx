@@ -240,7 +240,7 @@ describe('App', () => {
     // No area to go to, and no page to name.
     expect(screen.queryByRole('navigation', { name: 'Areas' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'New run' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'New chat' })).toBeNull()
     // The app menu keeps the settings that need no forge, and which forge was looked for.
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(await screen.findByRole('menuitem', { name: 'Quit the app…' })).toBeInTheDocument()

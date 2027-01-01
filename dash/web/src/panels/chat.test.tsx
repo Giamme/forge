@@ -114,7 +114,7 @@ describe('Chat', () => {
     looks.mockReturnValue(true)
     fireEvent(window, new Event('focus'))
     await waitFor(() => expect(looked()).toBe('subscribe'))
-    act(() => h.store.openChat(null)) // another chat
+    act(() => h.store.openChat('c2')) // another chat
     await waitFor(() => expect(looked()).toBe('unsubscribe'))
   })
 
@@ -592,7 +592,7 @@ describe('Chats', () => {
     })
     expect(await screen.findByText('2 chats')).toBeInTheDocument()
     expect(screen.getByText('A new chat')).toBeInTheDocument()
-    expect(screen.getByText(/^shop \+ api · 1 message/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /A new chat.*shop \+ api.*1 message/ })).toHaveAttribute('href', '#/chats/c2')
     expect(screen.getByRole('img', { name: 'Answering' })).toBeInTheDocument()
     await userEvent.click(screen.getByText('Paginate the search'))
     expect(h.store.selection.getChat()).toBe('c1')
@@ -600,6 +600,18 @@ describe('Chats', () => {
     expect(removed).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(removed).toEqual(['c2']))
+  })
+
+  it('has those with an extension among them, by its name too, and finds one by its words', async () => {
+    const summary = { key: 'c1', chat_dir: '/d/c1', repo: '/src/shop', model: 'opus:high', title: 'Paginate the search', made: NOW, updated: NOW, state: 'idle', count: 4 }
+    const about = { extension: 'design', key: 'built-in:design', chat: 'designer', title: 'Designer' }
+    await panel(<ChatsPanel />, { routes: { '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: 'A settings page', about }] } } })
+    const links = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('link').map((a) => a.getAttribute('href'))
+    await screen.findByText('2 chats')
+    expect(links()).toEqual(['#/chats/c1', '#/chats/c2'])
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Find a chat' }), 'designer')
+    expect(links()).toEqual(['#/chats/c2'])
+    expect(screen.getByText('1 of 2 chats')).toBeInTheDocument()
   })
 })
 

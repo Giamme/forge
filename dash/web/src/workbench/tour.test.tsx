@@ -126,7 +126,7 @@ describe("the areas' empty states", () => {
     const { store } = renderShell({}, '#/projects')
     const side = screen.getByRole('complementary', { name: 'Projects sidebar' })
     await waitFor(() => expect(side).toHaveTextContent('No projects yet'))
-    expect(within(side).getByRole('link', { name: 'New run' })).toHaveAttribute('href', '#/new/describe')
+    expect(within(side).getByRole('button', { name: 'Start a run' })).toBeInTheDocument()
     await userEvent.click(within(side).getByRole('button', { name: 'Open a folder' }))
     expect(store.openingFolder).toBe(true)
   })
