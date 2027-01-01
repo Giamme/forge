@@ -982,7 +982,8 @@ build_cmd() {
         CMD+=(--permission-mode acceptEdits --allow Bash)
         # A deny rule beats the mode and every allow, so a reviewer keeps its shell for
         # running tests but cannot edit. Bash can still write files, as with claude.
-        read_only_role && CMD+=(--deny Edit --deny Write)
+        # Since 1.0.122 at the latest, acceptEdits alone leaves an edit to be asked for, which ends the run.
+        if read_only_role; then CMD+=(--deny Edit --deny Write); else CMD+=(--allow Edit); fi
       fi
       ;;
     pi)

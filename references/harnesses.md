@@ -334,7 +334,7 @@ passes 30m and exposes `--agy-timeout` to change it.
 ```
 grok --model <model> --prompt-file <prompt> --output-format streaming-messages-json \
   --reasoning-effort <effort> --background-wait-timeout <limit> \
-  (--permission-mode acceptEdits --allow Bash [--deny Edit --deny Write] | --always-approve)
+  (--permission-mode acceptEdits --allow Bash (--allow Edit | --deny Edit --deny Write) | --always-approve)
 ```
 
 The xAI Grok Build CLI, signed in with `grok login` (or `XAI_API_KEY`); `grok models` lists
@@ -345,7 +345,8 @@ model, so it has its own alias, `grok-4.6` (an alias is one model on every harne
 - **A headless run cannot ask, so it refuses and exits 0.** In the default mode an edit that
   needs approval is skipped with `permission required: Edit calc.py was not run` on stderr:
   the same silent empty diff claude gives. The dwarf therefore runs in `acceptEdits` with
-  `--allow Bash` (shell for tests). A reviewer gets the same plus `--deny Edit --deny Write`;
+  `--allow Bash` (shell for tests) and `--allow Edit`: in 1.0.122 and 2.0.31 `acceptEdits` alone still asks
+  for an edit inside the repository. A reviewer gets `--deny Edit --deny Write` instead;
   deny beats the mode and every allow, and Bash can still write files, as with claude.
 - **Output is the claude stream.** `streaming-messages-json` ends in a `result` event with
   `result`, `is_error` and the three disjoint token buckets, so `forge-runtime.py` reads the
@@ -381,6 +382,10 @@ Verified live on 2026-10-19 with a `FORGE_OK` dispatch: exit 0, `permissionMode`
 the answer extracted from the `result` line, tokens recorded, nothing left running. The same
 day, grok-4.7 dwarfs implemented and passed review on real tasks (the forge-ui integration run).
 A grok reviewer has not been proven live yet.
+
+Probed again on 2027-01-01 with Grok Build 2.0.31, which x.ai's installer gives since Cursor became Grok Build, and with
+npm's 1.0.122, against a stand-in API: every flag above is still taken, and a dwarf and a reviewer ran to the end.
+2.0.31 gives the model other tools (`StrReplace`, `Write`, `Delete`, `Shell`), and the same rules hold them.
 
 ## Pi
 
