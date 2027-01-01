@@ -172,7 +172,7 @@ describe('a change', () => {
   it('has its run beside it, and the tests that have the names of its scenarios', async () => {
     await open({ context: { change: 'search-while-typing' } })
     await until(() => expect(tabs()).toEqual(['Requirements2', 'Proposal', 'Design', 'Tasks5/9', 'Tests2/3']))
-    expect(facts()['Its run']).toMatch(/^At work/)
+    expect(facts()['Its run']).toMatch(/^At work ?1 of 3 tasks done, \d+m\d\ds$/)
     await tab('Tests')
     expect($$('.proof tbody tr').map(words)).toEqual(['Three letterstests/search.test.ts:4', 'A late answertests/search.test.ts:8', 'A typing mistakeNo test has this name'])
     press('Open its run')

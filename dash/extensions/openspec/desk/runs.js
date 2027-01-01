@@ -16,6 +16,9 @@ function partsOf({ task_statuses: tasks = [], decomposition }) {
 
 const isAtWork = (run) => (run.counts?.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING' || !!run.at_work
 
+// inOf is how many of a run's tasks are in.
+export const inOf = ({ counts = {} }) => DONE.reduce((all, word) => all + (counts[word] ?? 0), 0)
+
 // standOf is a run's state in a word: running, needs-you, planned, failed, finished or stopped. The pieces that the app
 // asks for (background.js) are given the same words.
 export function standOf(run) {
@@ -29,7 +32,7 @@ export function standOf(run) {
   if (!all) return 'planned'
   if (sum(['PENDING']) === all) return run.approval === 'waiting' ? 'planned' : run.approval === 'failed' ? 'failed' : 'stopped'
   if (has(BROKEN)) return 'failed'
-  if (sum(DONE) < all) return 'stopped'
+  if (inOf(run) < all) return 'stopped'
   if (run.landed) return 'finished'
   const review = run.final_review_outdated ? null : (run.final_review?.verdict ?? run.final_review)
   if (run.verification_status === 'FAIL' || review === 'FAIL') return 'failed'

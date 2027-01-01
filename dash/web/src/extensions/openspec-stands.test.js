@@ -189,7 +189,7 @@ describe('the goal of a run', () => {
 
 Build the OpenSpec change in openspec/changes/add-discount-codes: its proposal says why, its design how, its specs what has to be true afterwards, and its tasks the steps.
 
-Tick each task in openspec/changes/add-discount-codes/tasks.md once it is done. Write a test for every scenario, and give it the scenario’s name. Leave archiving the change to me.
+Tick each task in openspec/changes/add-discount-codes/tasks.md once it is done. If the work is split, only its last part edits that file, so that the others can run side by side. Write a test for every scenario, and give it the scenario’s name. Leave archiving the change to me.
 
 Done when the tests pass and openspec validate add-discount-codes finds nothing wrong.`)
     expect(goalOf(codes(2), { command: false })).toContain('The ones that are ticked are done already.')

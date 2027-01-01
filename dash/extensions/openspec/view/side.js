@@ -2,7 +2,7 @@
 // of the code it is about, what OpenSpec says of it, and whether its own files are committed.
 import { html, nothing } from '../~kit/html.js'
 import { ago, dayOf, lasted, plural, upper } from '../desk/words.js'
-import { standOf, workedOf } from '../desk/runs.js'
+import { inOf, standOf, workedOf } from '../desk/runs.js'
 import { isRefused } from '../read/check.js'
 import { bare, icon, lamp, link } from './bits.js'
 import { fact } from './head.js'
@@ -32,7 +32,9 @@ export function itsRun(page, runs, run = runs[0]) {
   if (!run) return nothing
   const [state, words] = wordsOf(run)
   const took = workedOf(run)
-  const size = [run.task_count && plural(run.task_count, 'task'), took && lasted(took)].filter(Boolean).join(', ')
+  // While it works on several, those that are done say how far it is: the ticks come with its last one (desk/goal.js).
+  const tasks = run.task_count > 1 && standOf(run) === 'running' ? `${inOf(run)} of ${run.task_count} tasks done` : run.task_count && plural(run.task_count, 'task')
+  const size = [tasks, took && lasted(took)].filter(Boolean).join(', ')
   const others = runs.filter((one) => one !== run)
   return fact(others.length ? 'Its runs' : 'Its run', html`${line(bare(state), link(words, () => page.openRun(run), { tip: 'Open the run' }))}
     ${size ? html`<p>${upper(size)}</p>` : nothing}

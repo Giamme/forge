@@ -23,6 +23,7 @@ function saysWhere({ name, papers, specs, tracks }) {
 }
 
 // goalOf is the goal of a run that builds a change. command says that openspec is on this computer, so the run can ask it.
+// Forge runs no two tasks side by side that edit the same file, so a run of several leaves the ticks to its last one.
 export function goalOf(change, { command = true } = {}) {
   const scenarios = deltasOf(change).some((one) => one.kind !== 'removed' && one.scenarios.length)
   const { done, all } = change.count
@@ -32,6 +33,7 @@ export function goalOf(change, { command = true } = {}) {
     `Build the OpenSpec change in ${folderOf(change.name)}${saysWhere(change)}`,
     [
       all > 0 && `Tick each task in ${tracks} once it is done.${done ? ' The ones that are ticked are done already.' : ''}`,
+      all > 1 && `If the work is split, only its last part edits ${change.tracks.length > 1 ? 'those files' : 'that file'}, so that the others can run side by side.`,
       scenarios && 'Write a test for every scenario, and give it the scenario’s name.',
       'Leave archiving the change to me.',
     ].filter(Boolean).join(' '),
