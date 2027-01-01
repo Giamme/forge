@@ -236,7 +236,8 @@ forge run chat rm CHAT_DIR
   draft the goal. What failed leaves the chat, and its files stay in `turns/<n>/`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
   `--events` events, 30 by default, read the way forge-ui reads a transcript) and `turn.text` the text it is
-  writing now (claude and openclaude stream it; other harnesses give each message once it is whole). **`stop`** stops the answer on
+  writing now (claude and openclaude stream it; other harnesses give each message once it is whole), empty while it does
+  something else: what it wrote before that is among `turn.steps`. **`stop`** stops the answer on
   its way and keeps what was written of it, **`list`** lists every chat (newest first, without their messages) and
   **`rm`** removes one.
 - Nothing is sent from a repository whose `.forge/decide.json` says `"privacy": "never-send"`, nor from a chat that has
@@ -250,12 +251,13 @@ first message's first line), `about` (the setup's, or `null`), `made`, `updated`
 started, events, steps, text}`). An `error` says why in a sentence, and its `failure` has what is known: `code`
 ([forge-dispatch.sh](#scriptsforge-dispatchsh)'s exit code), `cause` and `hint` where a provider stopped the call,
 `reset_at` when its limit lifts, `words` (the line of the log that says why) and `log` (its last lines). A
-`stopped` message has `wrote`, what the model had written until then, and both say `asked: goal` when it was
-the goal that was asked for. `steps` is what the model did on the way to an answer, one line each: `{kind,
-title, text, tool, error}`, where `kind` is `tool` (one of the setup's), `read`, `search`, `command`, `edit`,
-`web`, `other`, or `say` (what it wrote between two of them). Exit codes: 0 ok | 2 usage, or a path that is not a
-chat | 3 refused: the model is already answering, the repository says never-send, there is nothing to draft a
-goal from, or nothing failed | 4 the model gave no answer (`say`, `goal` and `retry` without `--detach`).
+`stopped` message has `wrote`, as far as the model came with what it was writing then, and both say `asked: goal`
+when it was the goal that was asked for. `steps` is what the model did and said on the way to an answer, in that
+order: `{kind, title, text, tool, error}`, where `kind` is `tool` (one of the setup's), `read`, `search`, `command`,
+`edit`, `web` or `other`, one line each, or `say`: what it wrote before it went on, all of it, in `text`. Exit
+codes: 0 ok | 2 usage, or a path that is not a chat | 3 refused: the model is already answering, the repository says
+never-send, there is nothing to draft a goal from, or nothing failed | 4 the model gave no answer (`say`, `goal` and
+`retry` without `--detach`).
 
 ### `forge watch`
 

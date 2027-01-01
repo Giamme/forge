@@ -21,7 +21,7 @@ const ChatItem = obj('chat item', { title: str, text: optional(str), icon: optio
 export type ChatItem = Infer<typeof ChatItem>
 
 // A step of the model on the way to its answer: a tool of the extension's it called, a file it read, a
-// command it ran, a line it said on the way.
+// command it ran, or (say) what it wrote before it went on, all of it in text.
 const ChatStep = obj('chat step', { kind: str, title: str, text: str, tool: optional(str), error: optional(bool), running: optional(bool) })
 export type ChatStep = Infer<typeof ChatStep>
 
@@ -72,7 +72,7 @@ export const Chat = obj('chat', {
       started: nullable(num),
       events: arr(TranscriptEvent),
       steps: optional(arr(ChatStep)),
-      text: optional(str), // what the model is writing now (forge run chat show)
+      text: optional(str), // what the model is writing now, '' while it does something else (forge run chat show)
     }),
   ),
 })
@@ -227,6 +227,22 @@ export function useChatModels(extension?: string): { models: string[]; model: st
 // ---- reading a chat
 
 const ended = (message: ChatMessage) => message.kind === 'error' || message.kind === 'stopped'
+
+// Part is a piece of what a model did on the way to an answer: something it said, or all that it did until it said
+// something again. from is the place of its first step among them all.
+export type Part = { from: number } & ({ said: string; did?: undefined } | { said?: undefined; did: ChatStep[] })
+
+// partsOf are the steps of an answer in parts, in their order. More come at the end alone, so a part is known by its place.
+export function partsOf(steps: readonly ChatStep[] = []): Part[] {
+  const parts: Part[] = []
+  steps.forEach((step, from) => {
+    const did = parts.at(-1)?.did
+    if (step.kind === 'say') parts.push({ from, said: step.text })
+    else if (did) did.push(step)
+    else parts.push({ from, did: [step] })
+  })
+  return parts
+}
 
 // saidIn is the talk without the answers at its end that failed or were stopped: what a try again answers.
 export function saidIn(messages: ChatMessage[]): ChatMessage[] {

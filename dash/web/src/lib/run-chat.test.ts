@@ -60,15 +60,16 @@ describe('the chat of a run', () => {
     expect(plannedFrom(undefined, 'c1', 3)).toEqual([])
   })
 
-  it('says of each of its messages which runs began in it', () => {
+  it('says of each of its messages which runs began in it, and before which of its steps', () => {
     const starts = [
       { run: 'k2', message: 4 },
       { run: 'k1', message: 2 },
       { run: 'k3', message: 4 },
+      { run: 'k4', message: 4, step: 3 },
     ]
     expect([...startsIn({ starts })]).toEqual([
-      [4, ['k2', 'k3']],
-      [2, ['k1']],
+      [4, [{ runs: ['k2', 'k3'] }, { step: 3, runs: ['k4'] }]],
+      [2, [{ runs: ['k1'] }]],
     ])
   })
 

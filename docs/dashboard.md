@@ -618,7 +618,7 @@ in the menu of its row, and the page of its plan lead to it too. The run's tab *
 A talk in the app opens at the goal that the run was planned from, and goes on right there. A goal lists the runs that were
 planned from it.
 
-An agent's session opens at the message in which the run began, **This run started here**, with what was said before and after
+An agent's session opens where the run began in it, **This run started here**, with what was said before and after
 a press away. It is there to read, and to go on with in a terminal. **Go to its terminal** leads to the one of the app that it is
 open in. When it is in none, **Open in a terminal** opens it in a new one, as its harness does (`claude --resume`,
 `codex resume`). When another terminal has it, outside the app, the app asks first, for both would then write to the same chat.
@@ -717,7 +717,9 @@ press **Talk it over**. The **Chat** tab opens on the talk, with your past chats
 the repository (read-only: it can read files and run read-only commands, and changes nothing), asks
 what is unclear and suggests how to scope and split the work; its answers show as formatted text,
 and while it works the chat shows what it reads and runs, and the answer as it is written (claude
-and openclaude stream it; other harnesses show each message once it is whole). On claude, openclaude
+and openclaude stream it; other harnesses show each message once it is whole). Most models say several
+things before their answer: each stays where it came, and what was read and run between two of them is a
+line that opens. On claude, openclaude
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
 line, and the square key stops an answer: what was written of it stays. The model can change between two

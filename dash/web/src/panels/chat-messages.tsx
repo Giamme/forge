@@ -1,7 +1,7 @@
 // The talk of a chat, for Start a run's Chat panel, an extension's and a run's: what each side said, what a message
-// is about and its pictures, what the model did on the way to each answer (one line, that opens), the answer
+// is about and its pictures, what the model did between the things it said (one line each time, that opens), the answer
 // on its way, and a drafted goal as a card to plan at once or to edit, with the runs that were planned from it.
-import { memo, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, memo, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
-import { alsoIn, lastGoal, modelBefore, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import { alsoIn, lastGoal, modelBefore, partsOf, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
@@ -72,7 +72,7 @@ export function Messages({
   const name = run ? `chat:${chat.key} ${run.key}` : `chat:${chat.key}`
   const opensAt = run?.goal !== undefined && messages.some((message) => message.n === run.goal)
   const { log } = useFollowEnd(box, name, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length} ${!!end}`, true, !opensAt)
-  useOpensAt(box, name, `[data-n="${run?.goal}"]`, opensAt)
+  useOpensAt(box, name, opensAt, `[data-n="${run?.goal}"]`, '[data-slot="goal"]')
   const goal = lastGoal(chat)
   // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
   const further = alsoIn(chat).join('\n')
@@ -124,18 +124,25 @@ interface MessageProps {
   latestGoal?: boolean
   newModel?: boolean
   onRetry?: () => void
-  mark?: ReactNode // what began while the model was at work on it (panels/run-marks.tsx)
+  marks?: readonly Mark[] // what began while the model was at work on it
   run?: string // the run whose page the talk is on
+}
+
+// Mark is what began while a model was at work on an answer (panels/run-marks.tsx), and where: before one of its steps, or,
+// without one, after them all.
+interface Mark {
+  step?: number
+  what: ReactNode
 }
 
 // Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
 // one holds hundreds of them.
-export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, mark, run }: MessageProps) {
+export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, marks, run }: MessageProps) {
   if (!message) {
     const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
     return (
-      <Reply n={n} working steps={turn?.steps} mark={mark}>
-        {drafts && text ? (
+      <Reply n={n} working writing={!!text} steps={turn?.steps} marks={marks}>
+        {drafts && GOAL.test(text) ? (
           <GoalCard working goal={text} model={turn?.model} foot={<AtWork word={word} started={turn?.started} className="min-h-key-small" />} />
         ) : (
           <Answer working text={text} foot={<AtWork word={word} started={turn?.started} model={turn?.model} />} />
@@ -151,7 +158,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
       n={message.n}
       steps={message.steps}
       seconds={message.seconds}
-      mark={mark}
+      marks={marks}
       foot={message.kind === 'goal' && <RunsOfGoal chat={chat} goal={message.n} here={run} />}
     >
       {message.kind === 'goal' ? (
@@ -159,7 +166,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
       ) : message.kind === 'error' ? (
         <Failed message={message} name={chat} onRetry={onRetry} />
       ) : message.kind === 'stopped' ? (
-        <Stopped message={message} onRetry={onRetry} />
+        <WroteUntil message={message} onRetry={onRetry} />
       ) : (
         <Answer
           text={message.text}
@@ -175,16 +182,46 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
   )
 })
 
+// WroteUntil is how far the model came with an answer, or with a goal, until the user stopped it.
+function WroteUntil({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
+  const text = (message.asked === 'goal' ? unfenced : String)(message.wrote ?? '').trim()
+  const end = <Stopped said={!!text || !!message.steps?.some((step) => step.kind === 'say')} onRetry={onRetry} />
+  if (message.asked === 'goal' && GOAL.test(text)) return <GoalCard goal={text} model={message.model} foot={end} />
+  return (
+    <>
+      {text && <Words text={text} className={ANSWER} />}
+      {end}
+    </>
+  )
+}
+
 // Some models write a goal in a fence, which forge takes off once it is whole (forge_chat.py clean_goal).
 const unfenced = (goal: string) => goal.replace(/^\s*```[A-Za-z]*\n/, '').replace(/\n```\s*$/, '')
 
-// Reply is what comes of a message, under what the model did on the way to it. It is the same part of the page from the
-// first step of the model until all of it is there: so nothing moves as it lands, and steps that one opened stay open.
-function Reply({ n, steps, seconds, working, mark, children, foot }: ReplyProps) {
+// How a goal begins: with its title, as the model is told to write it. What else it says as it drafts one is not the goal.
+const GOAL = /^[#`]/
+
+// Reply is what comes of a message: all that the model said and did on the way, in its order, then the answer. It is the same
+// part of the page from the first step of the model until all of it is there: so nothing that was said goes, nothing moves as
+// the answer lands, and steps that one opened stay open.
+function Reply({ n, steps, seconds, working = false, writing = false, marks = [], children, foot }: ReplyProps) {
+  const parts = partsOf(steps)
+  const last = parts.findLastIndex(({ did }) => did)
+  const times = parts.filter(({ did }) => did).length
+  const began = (before?: number) => marks.filter(({ step }) => step === before).map(({ what }) => what)
   return (
     <div data-n={n} className="group flex min-w-0 flex-col gap-2">
-      <Steps steps={steps} seconds={seconds} working={working} />
-      {mark}
+      {parts.map(({ from, said, did }, i) => (
+        <Fragment key={from}>
+          {began(from)}
+          {did ? (
+            <Steps steps={did} took={i === last && seconds ? `${duration(seconds)}${times > 1 ? ' in all' : ''}` : null} now={working && !writing && i === parts.length - 1} />
+          ) : (
+            <Words text={said} className={ANSWER} />
+          )}
+        </Fragment>
+      ))}
+      {began()}
       {children}
       {foot}
     </div>
@@ -194,18 +231,21 @@ function Reply({ n, steps, seconds, working, mark, children, foot }: ReplyProps)
 interface ReplyProps {
   n?: number
   steps?: ChatStep[]
-  seconds?: number
+  seconds?: number // how long all of it took
   working?: boolean
-  mark?: ReactNode
+  writing?: boolean // the model is at the words below, and at none of its steps
+  marks?: readonly Mark[]
   children: ReactNode
   foot?: ReactNode
 }
+
+const ANSWER = 'text-[14px] leading-[1.6]'
 
 // The foot of an answer and of a goal is what the model does until it is there, then its keys.
 function Answer({ text, foot, working }: { text: string; foot: ReactNode; working?: boolean }) {
   return (
     <>
-      {text && <Words text={text} working={working} className="text-[14px] leading-[1.6]" />}
+      {text && <Words text={text} working={working} className={ANSWER} />}
       <div className="-mt-1 flex h-5 items-center gap-1.5">{foot}</div>
     </>
   )
@@ -227,14 +267,15 @@ function GoalCard({ goal, model, foot, working }: { goal: string; model?: string
   )
 }
 
-// Words are hidden from screen readers while they grow, and new once they are whole: so the chat's log reads them once.
-function Words({ text, working, className }: { text: string; working?: boolean; className: string }) {
+// Words are hidden from screen readers while they grow, and new once they are whole: so the chat's log reads them once. What
+// was said before is not drawn anew as more of an answer comes.
+const Words = memo(function Words({ text, working, className }: { text: string; working?: boolean; className: string }) {
   return (
     <div key={working ? 'on their way' : 'whole'} data-slot={working ? 'chat-writing' : undefined} aria-hidden={working}>
       <Markdown text={text} className={cn('text-ink', className)} />
     </div>
   )
-}
+})
 
 // AtWork is what the model does now, and since when.
 function AtWork({ word, started, model, className }: { word: string; started?: number | null; model?: string | null; className?: string }) {
@@ -329,7 +370,6 @@ const STEP_ICONS: Record<string, IconName> = {
   command: 'term',
   edit: 'pen',
   web: 'kit:globe',
-  say: 'chat',
 }
 
 // Did is a step in a line: what the model did, and to what.
@@ -338,19 +378,19 @@ function Did({ step }: { step: ChatStep }) {
     <>
       <Icon name={STEP_ICONS[step.kind] ?? 'gear'} size={13} className={cn('flex-none', step.error ? 'text-alert-ink' : 'text-muted-foreground')} />
       {step.title && <span className={cn('max-w-[60%] flex-none truncate', step.error ? 'text-alert-ink' : 'text-ink-2')}>{step.title}</span>}
-      <span className={cn('min-w-0 truncate text-muted-foreground', step.kind !== 'say' && step.kind !== 'tool' && 'font-mono text-[11.5px]')}>{step.text}</span>
+      <span className={cn('min-w-0 truncate text-muted-foreground', step.kind !== 'tool' && 'font-mono text-[11.5px]')}>{step.text}</span>
       {step.error && <span className="sr-only">, failed</span>}
     </>
   )
 }
 
-// Steps is what the model did on the way, in one line from its first step on: how much, and while it works the newest of it,
-// later whether something failed and how long it all took. A press lists it.
-function Steps({ steps, seconds, working = false }: { steps?: ChatStep[]; seconds?: number; working?: boolean }) {
+// Steps is what the model did until it said something again, in one line from its first step on: how much, whether something
+// failed, and the newest of it while the model is at it (now). The last one of an answer says how long all of it took. A
+// press lists the steps.
+function Steps({ steps, took, now }: { steps: ChatStep[]; took: string | null; now: boolean }) {
   const [open, setOpen] = useState(false)
-  if (!steps?.length) return null
   const failed = steps.filter((s) => s.error).length
-  const words = [counted(steps.length, 'step'), failed ? `${failed} failed` : null, seconds ? duration(seconds) : null].filter(Boolean)
+  const words = [counted(steps.length, 'step'), failed ? `${failed} failed` : null, took].filter(Boolean)
   return (
     <div data-slot="steps" className="flex min-w-0 flex-col gap-1.5">
       <button
@@ -363,7 +403,7 @@ function Steps({ steps, seconds, working = false }: { steps?: ChatStep[]; second
           <Icon name="chev-r" size={12} className={cn('transition-transform', open && 'rotate-90')} />
           {words.join(' · ')}
         </span>
-        {working && !open && <Did step={steps[steps.length - 1]} />}
+        {now && !open && <Did step={steps[steps.length - 1]} />}
       </button>
       {open && (
         <ol aria-label="What it did" className="m-0 flex list-none flex-col gap-0.5 rounded-small bg-ink/[0.04] px-2.5 py-1.5">

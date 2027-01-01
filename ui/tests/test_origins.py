@@ -118,6 +118,17 @@ class ClaudeTests(Home):
             ('user', 'go on'),
             ('assistant', 'After the summary.')])
 
+    def test_a_run_stands_before_what_the_agent_wrote_next(self):
+        def call(n, command):
+            return 'assistant', [{'type': 'tool_use', 'id': f't{n}', 'name': 'Bash', 'input': {'command': command}}]
+        self.said(('user', 'page the search'), ('assistant', 'I look first.'), call(1, 'cat api.py'), call(2, 'forge run auto'),
+                  ('assistant', 'It is under way.'), call(3, 'forge run show'), ('assistant', 'Done.'))
+        steps = self.talk('claude', OTHER)['messages'][1]['steps']
+        self.assertEqual([(step['text'], step.get('at')) for step in steps],
+                         [('I look first.', T0 + 10), ('cat api.py', None), ('forge run auto', None), ('It is under way.', T0 + 40), ('forge run show', None)])
+        for at, place in ((31, dict(step=3)), (5, dict(step=0)), (55, {})):     # nothing was written after the last but the answer's end
+            self.assertEqual(self.talk('claude', OTHER, [('r1', T0 + at)])['starts'], [dict(run='r1', message=2, **place)])
+
     def test_what_a_person_did_in_between(self):
         call = [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'rm notes.txt'}}]
         no = "The user doesn't want to proceed with this tool use. The tool use was rejected."
