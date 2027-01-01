@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest'
 import { task } from '@/test/runs'
 import { askOf, decisionOf, questionOf } from './asks'
+import type { Task } from './forge'
 
 const asked = (text: string) => questionOf({ id: 'cart', needs_input: `The implementer asked:\n\n${text}` })
-const decide = (reasons: string[], over: Parameters<typeof task>[0] = {}, outside?: { path: string; owner: string | null; owner_status: string | null }[]) =>
+type Outside = NonNullable<NonNullable<Task['decision']>['outside']>
+const decide = (reasons: string[], over: Parameters<typeof task>[0] = {}, outside?: Outside) =>
   decisionOf(task({ id: 'cart', status: 'NEEDS_DECISION', decision: { reasons, text: 'forge control decide', ...(outside ? { outside } : {}) }, ...over }))
 
 describe('a question', () => {
@@ -63,10 +65,44 @@ describe('a decision', () => {
       { path: 'src/money.py', owner: 'prices', owner_status: 'MERGED' },
       { path: 'src/tax.py', owner: null, owner_status: null },
     ])
-    expect(owned.body).toBe('Its review wants a change in src/money.py, which belongs to prices and src/tax.py. Accept the work as it is, or change the plan.')
+    expect(owned.body).toBe(
+      'Its review wants a change in src/tax.py, and src/money.py, which belongs to prices. prices has merged without it. Accept the work as it is, or change the plan.',
+    )
     expect(owned.ways).not.toContain('files')
     expect(owned.files).toEqual([])
     expect(decide(['plan']).ways).not.toContain('files')
+  })
+
+  it('waits for the work of the task that has the file, where forge looks again by itself then', () => {
+    const of = (path: string, owner: string) => ({ path, owner, owner_status: 'RUNNING', waits: 'owner' as const })
+    const files = [of('src/money.py', 'prices'), of('src/tax.py', 'prices'), { path: 'src/page.py', owner: 'page', owner_status: 'MERGED', came_in: [{ task: 'page', commit: '1a2b3c4d5e6f' }] }]
+    const one = decide(['plan'], { status: 'AWAITING' }, files)
+    expect(one).toMatchObject({
+      title: 'cart waits for the work of prices',
+      body: 'Its review wants a change in src/money.py and src/tax.py, which belong to prices. forge reviews cart again by itself once prices has merged. You can decide now too.',
+      files: [],
+    })
+    expect(one.ways[0]).toBe('accept')
+    expect(decide(['plan'], { status: 'AWAITING' }, [of('src/money.py', 'prices'), of('src/page.py', 'page')])).toMatchObject({
+      title: 'cart waits for the work of prices and page',
+      body: 'Its review wants a change in src/money.py, which belongs to prices, and src/page.py, which belongs to page. forge reviews cart again by itself once they have merged. You can decide now too.',
+    })
+    expect(askOf(task({ id: 'cart', status: 'AWAITING', decision: { reasons: ['plan'], text: null, outside: files } })).title).toBe('cart waits for the work of prices')
+  })
+
+  it('says why the work of that task does not settle it', () => {
+    const body = (file: Partial<Outside[number]>, more: Partial<NonNullable<Task['decision']>> = {}) =>
+      decide(['plan'], { decision: { reasons: ['plan'], text: null, outside: [{ path: 'src/money.py', owner: 'prices', owner_status: 'PENDING', ...file }], ...more } }).body
+    expect(body({ waits: 'task' })).toBe('Its review wants a change in src/money.py, which belongs to prices. prices starts only once cart has merged. Accept the work as it is, or change the plan.')
+    const came = { owner_status: 'MERGED', came_in: [{ task: 'prices', commit: '1a2b3c4d5e6f' }] }
+    expect(body(came, { unmerged: "it does not merge with this task's work, which changes src/money.py too" })).toBe(
+      "Its review wants a change in src/money.py, which prices has changed since. forge did not review cart again on that: it does not merge with this task's work, which changes src/money.py too. Accept the work as it is, or change the plan.",
+    )
+    // A commit that is no task's.
+    expect(body({ ...came, came_in: [{ task: null, commit: '1a2b3c4d5e6f' }] })).toBe('Its review wants a change in src/money.py, which has changed since. Accept the work as it is, or change the plan.')
+    expect(body({ owner: null, owner_status: null, came_in: [{ task: 'page', commit: '1a' }, { task: 'prices', commit: '1b' }, { task: 'page', commit: '1c' }] })).toBe(
+      'Its review wants a change in src/money.py, which page and prices have changed since.',
+    )
   })
 
   it('leads with what is likeliest to help', () => {

@@ -240,16 +240,53 @@ describe('drawing', () => {
     expect(world.toasts[0].lamp).toBe('red')
   })
 
-  it('says that a drawing ended when the window that drew it was closed', async () => {
+  it('goes on when the window that drew was closed, and says which drawing ended with it', async () => {
     painter.hold = () => new Promise(() => {})
     Object.assign(studio.draft, { words: 'A red kettle' })
-    await studio.order()
-    await until(() => expect(studio.orders).toHaveLength(1))
+    const id = await studio.order()
+    await until(() => expect(studio.orders[0]?.stage).toBe('draws'))
+    const closes = (next) => {
+      unseen.close()
+      unseen = world.unseen([next])
+    }
     // Another window runs the unseen page from now on.
-    unseen.close()
-    world.unseen([new Painter()])
+    const next = new Painter()
+    next.hold = painter.hold
+    closes(next)
+    await until(() => expect(next.asked).toHaveLength(1))
+    await until(() => expect(studio.orders.map(({ stage }) => stage)).toEqual(['draws']))
+    expect(said()).toEqual([])
+    // What an AI asked for ends with its call.
+    unseen.room.order({ words: 'A blue cup', sent: 'A blue cup', width: 256, height: 128, count: 1, seed: 7, engine: null, by: 'Claude' })
+    await until(() => expect(studio.orders).toHaveLength(2))
+    closes(new Painter())
     await until(() => expect(said()).toEqual(['The drawing ended early: The window that drew it was closed.']))
+    await until(() => expect(keys()).toEqual([`${id}-1`]))
+    expect(studio.orders).toEqual([])
+  })
+
+  it('says so too where a set that a person ordered could not be noted, and not of one that was done', async () => {
+    const { files } = world.own.bridge
+    const { write } = files
+    files.write = async (what) => {
+      if (what.path === 'wanted.json') throw new Error('There is no room left.')
+      return write(what)
+    }
+    painter.hold = () => painter.asked.length > 1 && new Promise(() => {})
+    Object.assign(studio.draft, { words: 'A red kettle', count: 2 })
+    await studio.order()
+    await until(() => expect(studio.orders[0]?.refs).toHaveLength(1))
+    unseen.close()
+    unseen = world.unseen([new Painter()])
+    await until(() => expect(said()).toEqual(['The drawing ended early: The window that drew it was closed.']))
+    // The word that it is done was lost with the window.
+    const done = studio.library.drawings[0]
+    studio.orders = [{ id: done.id, words: done.words, count: 1, n: 1, stage: 'ends', by: 'You', refs: [] }]
+    unseen.close()
+    unseen = world.unseen([new Painter()])
     await until(() => expect(studio.orders).toEqual([]))
+    await later()
+    expect(said()).toHaveLength(1)
   })
 
   it('is refused while the app is started to look only', async () => {

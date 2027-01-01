@@ -3,7 +3,7 @@
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, type FindingsSummary, type RunDetail, type RunLanding, type RunSummary, type Task } from './forge'
 import { allDone, countTasks, judgedBy, runState, verdictLook, type Judged, type RunState } from './status'
-import { counted } from './words'
+import { counted, listed } from './words'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
 
@@ -85,6 +85,17 @@ export function bySeverity(found: Pick<FindingsSummary, 'P0' | 'P1' | 'P2' | 'P3
   return all.filter(([, n]) => n > 0)
 }
 
+// leftToYou says what the reviews of a run's tasks leave to the person who asked for the work, and in which tasks. They
+// hold nothing back, so nothing else says it before the run is taken in.
+export function leftToYou(tasks: readonly Pick<Task, 'id' | 'trail' | 'findings'>[]): string | null {
+  const left = tasks.filter((task) => foundIn(task)?.decision)
+  const n = left.reduce((sum, task) => sum + (foundIn(task)?.decision ?? 0), 0)
+  if (!n) return null
+  const names = left.slice(0, 3).map((task) => task.id)
+  const where = tasks.length > 1 ? `, in ${listed(left.length > 3 ? [...names, `${left.length - 3} more`] : names)}` : ''
+  return `${counted(n, 'finding')} ${n === 1 ? 'is' : 'are'} left for you to decide${where}.`
+}
+
 // foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
 // more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well, and what it
 // leaves to the person who asked for the work.
@@ -99,11 +110,26 @@ export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible
   return said.length > 1 ? `${said.slice(0, -1).join(', ')}, and ${said[said.length - 1]}` : said[0] || undefined
 }
 
-// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
-export function said(finding: { summary: string; text: string }): string {
-  const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
-  const at = line.indexOf(' — ')
-  return at >= 0 && at < 200 ? line.slice(at + 3) : line
+function withoutHead(line: string): string {
+  const said = line.replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
+  const at = said.indexOf(' — ')
+  return at >= 0 && at < 200 ? said.slice(at + 3) : said
+}
+
+// withoutMarks leaves out what a reviewer writes for forge's gate at the end of a finding, such as {reach=unusual
+// origin=existing evidence=ran}, {tasks=a,b} or {outside=c.py} (split_facts in forge-contract.py).
+export const withoutMarks = (text: string): string => text.replace(/([ \t]*[`*_]*\{[ \t]*(reach|origin|evidence|tasks|outside)[ \t]*[=:][^{}\n]*\}[`*_.]*)+[ \t]*$/gim, '')
+
+// sureWord is how sure a reviewer is of a finding, beside it: "confirmed", "plausible", "for you to decide".
+export const sureWord = (status: string): string => (status === 'DECISION' ? 'for you to decide' : status.toLowerCase())
+
+// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head, in one line (forge-ui's diffview.js), and
+// allSaid all of it: forge cuts the line where it is long.
+export const said = (finding: { summary: string; text: string }): string => withoutHead(withoutMarks((finding.summary || finding.text || '').split('\n')[0]))
+
+export function allSaid(finding: { summary: string; text: string }): string {
+  const [first, ...rest] = withoutMarks((finding.text || finding.summary || '').trim()).split('\n')
+  return [withoutHead(first), ...rest].join('\n').trimEnd()
 }
 
 export interface Day {

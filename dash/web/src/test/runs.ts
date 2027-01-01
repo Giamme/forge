@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSplit, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, FinalReviewSummary, Finding, PlanGroup, RunDetail, RunRepo, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -28,6 +28,21 @@ export function runSummary(over: Partial<RunSummary> = {}): RunSummary {
     final_review_outdated: null,
     final_review: null,
     ...over,
+  }
+}
+
+// inTwo is what forge says besides of a run that works in web and in api: the first is its own repository, as of any run.
+export function inTwo(web: Partial<RunRepo> = {}, api: Partial<RunRepo> = {}) {
+  const of = (name: string, over: Partial<RunRepo>): RunRepo => ({ name, path: `/src/${name}`, root: `/src/${name}`, branch: 'main', changed: true, ...over })
+  return {
+    repo: '/src/web',
+    repo_root: '/src/web',
+    repos: [of('web', web), of('api', api)],
+    task_statuses: [
+      { id: 'page', status: 'MERGED', difficulty: 'easy', title: 'The page', accepted: false, repo: 'web' },
+      { id: 'codes', status: 'MERGED', difficulty: 'easy', title: 'The codes', accepted: false, repo: 'api' },
+    ],
+    counts: { MERGED: 2 },
   }
 }
 
@@ -138,6 +153,19 @@ export const splitOver = (over: Partial<RunSplit> = {}): RunSplit => ({
 export const beingSplit = (id = 'cart', over: Partial<Task> = {}): Task =>
   task({ id, status: 'SPLITTING', verdict: null, merged_at: null, splitting: { planner: 'opus:high', at: T0 + 700, waits: null }, ...over })
 
+// awaiting is a task whose review wants a file changed that another task has, and is still to change: forge reviews it again
+// by itself once that one is in.
+export const awaiting = (id: string, owner: string, path = `shop/${owner}.py`, over: Partial<Task> = {}): Task =>
+  task({
+    id,
+    status: 'AWAITING',
+    verdict: 'FAIL',
+    merged_at: null,
+    decision: { reasons: ['plan'], text: 'forge control decide', outside: [{ path, owner, owner_status: 'RUNNING', waits: 'owner' }] },
+    waiting: { kind: 'owner', on: [owner], stopped: [] },
+    ...over,
+  })
+
 // partsIn is what a run's answer says of the parts of its tasks: {'cart/cart-code': 'NEEDS_INPUT'}.
 export const partsIn = (statuses: Record<string, string>): NonNullable<RunSummary['decomposition']> => ({
   limits: { depth: 2, children: 6, nodes: 24, frozen: true },
@@ -236,6 +264,53 @@ export function taskDetail(over: Partial<TaskDetail> = {}): TaskDetail {
     ...over,
   }
 }
+
+// planGroup is a group of a plan, and finalReview a review of a whole run that is done.
+export const planGroup = (over: Partial<PlanGroup> = {}): PlanGroup => ({ id: 'look', title: null, goal: null, members: [], review: 'task', ...over })
+
+export const finalReview = (over: Partial<FinalReviewSummary> = {}): FinalReviewSummary => ({
+  name: 'final-review-1765900500-7',
+  source: 'review',
+  at: T0 + 500,
+  published: true,
+  verdict: 'PASS',
+  state: 'done',
+  spec: 'opus:high',
+  threshold: 'P2',
+  outdated: false,
+  merged_since: [],
+  findings: null,
+  execution: null,
+  started: T0 + 500,
+  ended: T0 + 560,
+  duration_s: 60,
+  ...over,
+})
+
+// shot is a picture that forge took of a page, and shots a set of them, all taken in one go.
+export const shot = (file: string, over: Partial<Shot> = {}): Shot => ({ file, route: '/', width: 1280, state: null, title: null, ...over })
+
+export const shots = (...images: Shot[]): Shots => ({ status: 'ok', reason: null, images })
+
+// The three captures a task can have: after its merge, for its last review and as its implementer asked.
+export const merged = (images: Shot[], over: Partial<NonNullable<TaskDetail['screenshots']>> = {}): TaskDetail['screenshots'] => ({ ...shots(...images), started: T0 + 430, ended: T0 + 440, ...over })
+
+export const reviewed = (
+  { before = [], after = [] }: { before?: Shot[]; after?: Shot[] },
+  over: Partial<NonNullable<TaskDetail['review_screens']>> = {},
+): TaskDetail['review_screens'] => ({
+  status: 'ok',
+  attempt: '1',
+  started: T0 + 300,
+  ended: T0 + 320,
+  before: shots(...before),
+  after: shots(...after),
+  references: [],
+  missing_references: [],
+  ...over,
+})
+
+export const askedFor = (images: Shot[], request: string | null = null): TaskDetail['capture_request'] => ({ ...shots(...images), attempt: '1', request, ended: T0 + 200 })
 
 export function taskChecks(over: Partial<TaskChecks> = {}): TaskChecks {
   return {

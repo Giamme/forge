@@ -243,9 +243,12 @@ window.ForgePanel = (() => {
     const d = task.decision || {};
     const reasons = list(d.reasons).map(r => Object.prototype.hasOwnProperty.call(REASON_WORDS, r) ? REASON_WORDS[r] : r);
     const s = el('section', undefined, 'insp-section');
-    s.append(el('h3', reasons.length ? reasons.join(', ') : 'waiting for a decision', 'decision-reasons'));
+    // AWAITING: its review asks for a change in a file of a task that is not done yet, and forge looks again once that is in.
+    const on = task.status === 'AWAITING' ? list(task.waiting && task.waiting.on).map(String).join(', ') : '';
+    s.append(el('h3', on ? 'waiting for the work of ' + on : reasons.length ? reasons.join(', ') : 'waiting for a decision', 'decision-reasons'));
     host.append(s);
-    muted(s, 'This task stopped for a decision only you can make. Nothing retries it until you run one of the commands below.');
+    muted(s, on ? `Its last review asks for a change in a file of ${on}. forge reviews it again by itself once that has merged. You can decide before, with one of the commands below.`
+      : 'This task stopped for a decision only you can make. Nothing retries it until you run one of the commands below.');
     const attempts = attemptsText(task);
     if (attempts) s.append(el('p', attempts));
     ledgerTable(s, list(task.ledger));
@@ -485,7 +488,8 @@ window.ForgePanel = (() => {
   function runRecord(host, ctx) {
     const run = ctx.run, solo = run.kind === 'solo';
     const s = section(host, 'Settings');
-    fields(s, [['Repo', midPath(run.repo), true], ['Run ID', run.run_id, true], ['Path', midPath(run.path), true], ['Source', run.source],
+    const repos = list(run.repos).filter(one => one && one.path);
+    fields(s, [...(repos.length ? repos.map(one => [`Repo ${one.name}`, midPath(one.path), true]) : [['Repo', midPath(run.repo), true]]), ['Run ID', run.run_id, true], ['Path', midPath(run.path), true], ['Source', run.source],
       ['Decompose', run.decompose_level], ['Updated', time(run.updated)], ['Explore', run.settings && run.settings.explore], ['Shadow rate', run.settings && run.settings.shadow_rate],
       ['Shadow reviewers', run.settings && plates(list(run.settings.shadow_qa))], ['QA threshold', run.settings && run.settings.qa_threshold && run.settings.qa_threshold + (run.settings.qa_threshold_source === 'default' ? ' (default)' : '')],
       ['Max parallel', run.settings && run.settings.max_parallel], ['Final reviewer', run.settings && run.settings.final_qa ? plate(run.settings.final_qa) : undefined],
@@ -629,7 +633,8 @@ window.ForgePanel = (() => {
   // Why an attempt ran, in the words the trail shows. Anything else reads as unrecorded.
   const TRAIL_REASONS = {
     first: 'first attempt', review: 'after review findings', prereview: 'after failing tests before review',
-    bounce: 'after unaddressed findings', message: 'after an unfinished message', answer: 'after your answer',
+    bounce: 'after unaddressed findings', message: 'after an unfinished message', cutoff: 'after it hit its output limit',
+    answer: 'after your answer', prompt: 'after its brief changed',
     escalation: 'escalated to a stronger model', manual: 'manual retry', unknown: 'reason not recorded',
   };
   function reasonText(reason) {
@@ -975,6 +980,7 @@ window.ForgePanel = (() => {
       grid.append(fig);
     }
     s.append(grid);
+    for (const note of shotNotes(images)) muted(s, note);
   }
 
   // one figure per captured image; `folder` is where the task dir keeps it (#267, #272)
@@ -998,7 +1004,25 @@ window.ForgePanel = (() => {
     return [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
   }
 
-  // what the reviewer of a UI task saw (#272): this attempt and its base, captured outside the sandboxes,
+  // what stood out in the pictures: each thing once, with the pictures it is in where that is not all of them
+  function shotNotes(images) {
+    const found = new Map();
+    for (const img of images) for (const note of list(img.notes)) found.set(note, [...(found.get(note) || []), shotLabel(img)]);
+    return [...found].map(([note, where]) => where.length < images.length ? `${note} (${where.join(', ')})` : note);
+  }
+
+  // how the review's look at the page ended, in a sentence; a solo run has no number for its attempt
+  function shotState(shots, count) {
+    const change = shots.attempt ? `attempt ${shots.attempt}` : 'this change', { status, reason } = shots.after || {};
+    if (shots.status === 'running') return `Capturing ${change} for its review…`;
+    if (shots.status === 'same') return `The page looks the same with ${change} and without it`;
+    if (shots.status === 'unseen') return `Nobody saw the page of ${change}${shots.reason ? ': ' + shots.reason : ''}; it was reviewed from the code`
+      + (shots.offer ? `. forge screens on, in the project's folder, lets forge run “${shots.offer}” for its reviews` : '');
+    if (count) return `The reviewer of ${change} saw ${count} capture${count === 1 ? '' : 's'}`;
+    return `The capture of ${change} ${status === 'timeout' ? 'timed out' : 'failed'}${reason ? ': ' + reason : ''}; it was reviewed from the code. See after.log beside its pictures`;
+  }
+
+  // what the reviewer of a change to a page saw (#272): this attempt and its base, captured outside the sandboxes,
   // beside the brief's reference images; and the capture the implementer asked for during its attempt
   function reviewScreensSection(host, ctx, task, detail) {
     const shots = detail.data && detail.data.review_screens, asked = detail.data && detail.data.capture_request;
@@ -1007,12 +1031,13 @@ window.ForgePanel = (() => {
     if (shots) {
       const after = shots.after || {}, before = shots.before || {};
       const afterImgs = list(after.images), beforeImgs = list(before.images), refs = list(shots.references);
-      const state = shots.status === 'running' ? `Capturing attempt ${shots.attempt || ''} for its review…`
-        : afterImgs.length ? `The reviewer of attempt ${shots.attempt || '?'} saw ${afterImgs.length} capture${afterImgs.length === 1 ? '' : 's'}`
-        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See qa-screens/after.log in the task dir.`;
-      muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+      muted(s, `${shotState(shots, afterImgs.length)}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
       const v = shots.ended || shots.started;
-      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel)); }
+      if (afterImgs.length) {
+        s.append(el('h4', shots.attempt ? 'After this attempt' : 'After this change'));
+        s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel));
+        for (const note of shotNotes(afterImgs)) muted(s, note);
+      }
       if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'qa-screens/before', beforeImgs, v, shotLabel)); }
       else if (afterImgs.length && before.status && before.status !== 'running') muted(s, `No capture of the base${before.reason ? ': ' + before.reason : ''}.`);
       if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'qa-screens/reference', refs, v, r => r.note || r.path || r.file)); }
@@ -1023,6 +1048,7 @@ window.ForgePanel = (() => {
       s.append(el('h4', `The implementer asked to see it (attempt ${asked.attempt || '?'})`));
       muted(s, `${asked.request ? '“' + asked.request + '” · ' : ''}${asked.status === 'ok' ? imgs.length + ' captured' : asked.status === 'running' ? 'capturing…' : 'the capture ' + (asked.status === 'timeout' ? 'timed out' : 'failed') + (asked.reason ? ': ' + asked.reason : '')}`);
       if (imgs.length) s.append(shotGrid(ctx, task, 'capture-request', imgs, asked.ended, shotLabel));
+      for (const note of shotNotes(imgs)) muted(s, note);
     }
   }
 
@@ -1055,11 +1081,11 @@ window.ForgePanel = (() => {
     const dl = diffLink(ctx, solo ? 'View the diff →' : 'View its diff, findings pinned to their lines →', { kind: 'task', task: task.id, source: 'current' }); if (dl) head.append(dl);
     host.append(head);
     if (task.external) externalSection(host, ctx, task);
-    else if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
+    else if (task.status === 'NEEDS_DECISION' || task.status === 'AWAITING') decisionSection(host, ctx, task);
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
     if (!solo) screenshotsSection(host, ctx, task, detail);
-    if (!solo) reviewScreensSection(host, ctx, task, detail);
+    reviewScreensSection(host, ctx, task, detail);
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);
@@ -1452,6 +1478,7 @@ window.ForgePanel = (() => {
     if (sel.kind === 'integration') return integrationView(host, ctx);
     return runView(host, ctx);
   }
-  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome, decompositionSection };
+  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome,
+    decisionSection, decompositionSection, shotState, shotNotes };
 })();
 if (typeof module === 'object' && module.exports) module.exports = window.ForgePanel;

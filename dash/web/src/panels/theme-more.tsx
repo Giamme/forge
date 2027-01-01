@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { ShowKey } from '@/components/show-key'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -125,6 +126,7 @@ export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (na
         <span className="min-w-0 truncate mono-code text-muted-foreground" title={listing.dir}>
           {listing.dir}
         </span>
+        <ShowKey path={listing.dir} what="the themes folder" className="-mx-1" />
         <Tip label="Read the folder again">
           <Button variant="ghost" size="icon-sm" aria-label="Read the themes folder again" onClick={read}>
             <Icon name="refresh" size={12} />

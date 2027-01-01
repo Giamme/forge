@@ -12,16 +12,17 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { askKey } from '@/lib/asks'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
 import { noPlan } from '@/lib/no-plan'
 import { withParts } from '@/lib/parts'
-import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
+import { placesText, planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
+import { projectOf } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
-import { RUN_STATES, runState, statusesOf } from '@/lib/status'
+import { notIn, runLook, statusesOf } from '@/lib/status'
 import { useNow, waited } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -111,6 +112,16 @@ export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only
   )
 }
 
+// Keys are the keys of one item. Several items have the same ones: what each is about (of) names their group, for somebody
+// who goes from key to key and does not see the words above them.
+function Keys({ of, children }: { of: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={of} className="flex flex-wrap items-center gap-1.5 pl-[19px]">
+      {children}
+    </div>
+  )
+}
+
 // NoPlanItem is a goal that came to no plan: why, and the key that plans it again.
 function NoPlanItem({ plan }: { plan: Plan }) {
   const now = useNow(30_000) / 1000
@@ -125,19 +136,19 @@ function NoPlanItem({ plan }: { plan: Plan }) {
         small={
           <From kind="No plan" since={plan.made} about={null}>
             <AddressLink href={planHref(plan.key)} title="Show it in New run">
-              {[planTitle(plan), plan.repo && repoName(plan.repo)].filter(Boolean).join(' · ')}
+              {[planTitle(plan), placesText(plan)].filter(Boolean).join(' · ')}
             </AddressLink>
           </From>
         }
       />
-      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+      <Keys of={planTitle(plan)}>
         <Button size="sm" variant="outline" disabled={!again} onClick={() => again?.()}>
           Plan again
         </Button>
         <Button size="sm" variant="ghost" onClick={() => discard(plan)}>
           Discard
         </Button>
-      </div>
+      </Keys>
     </li>
   )
 }
@@ -161,11 +172,11 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="m-0 text-panel text-ink-strong">Plan ready: {runTitle(run)}</p>
           <From kind="Plan to approve" since={run.updated} about={aboutItem(run, '', 'APPROVAL')}>
-            {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
+            {tasks} {tasks === 1 ? 'task' : 'tasks'} · {reposText(run)}
           </From>
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+      <Keys of={runTitle(run)}>
         <Button size="sm" variant="outline" onClick={() => store.openPlan(run.key)}>
           Review plan
         </Button>
@@ -177,37 +188,38 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
             Discard
           </Button>
         )}
-      </div>
+      </Keys>
     </li>
   )
 }
 
-// StoppedItem is a run that stopped before its work was done: what stopped it, and the key that goes on.
+// StoppedItem is a run that stopped before its work was done, or that did not get into the branch it was wanted in: what
+// stopped it, and the key that goes on.
 function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () => void }) {
   const store = useCommands()
   const live = useRun(summary.key)
   const now = useNow(30_000) / 1000
   const next = live.value ? nextOf(live.value, now, null) : null
-  const state = RUN_STATES[runState(summary)]
+  const state = runLook(summary)
   return (
     <li className={ITEM} data-needs={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
       <NextWords
         next={next ?? { lamp: state.lamp, text: runTitle(summary), also: [] }}
         now={now}
         small={
-          <From kind="Stopped" since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
+          <From kind={notIn(summary) ? 'Not taken in' : 'Stopped'} since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
             <AddressLink href={runHref(summary.key)} onOpen={() => store.openRun(summary.key)} title="Show this run">
-              {next ? `${runTitle(summary)} · ${repoName(repoOf(summary))}` : repoName(repoOf(summary))}
+              {next ? `${runTitle(summary)} · ${reposText(summary)}` : reposText(summary)}
             </AddressLink>
           </From>
         }
       />
-      <div className="flex flex-wrap items-center gap-1.5 pl-[19px]">
+      <Keys of={runTitle(summary)}>
         {live.value && next && <ActKeys run={live.value} next={next} main="outline" />}
         <Button size="sm" variant="ghost" onClick={onAside} title="Take it off this list until the run changes">
           Not now
         </Button>
-      </div>
+      </Keys>
     </li>
   )
 }
@@ -259,7 +271,7 @@ const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION:
 
 // aboutItem is what the extensions are told of an item: a plan that waits for approval, or a run that stopped, has no
 // task here.
-const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: repoOf(run) ?? '', run: run.key, task, status })
+const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: projectOf(run, task), run: run.key, task, status })
 
 // From is an item's small line: what kind it is, where it comes from, and how long it has waited.
 function From({ kind, since, about, children }: { kind: string; since?: number | null; about: SlotContext | null; children: ReactNode }) {

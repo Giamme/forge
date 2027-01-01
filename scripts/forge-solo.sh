@@ -65,7 +65,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 DISPATCH="$SKILL_DIR/scripts/forge-dispatch.sh"
 MEMORY="$SKILL_DIR/scripts/forge-memory.sh"
 source "$SKILL_DIR/scripts/forge-artifact.sh"
@@ -86,6 +86,7 @@ note() { printf 'forge: %s\n' "$*" >&2; }
 forge_metric_on_exit() {
   local rc="${1:-}" status="" word="" cls="" n=0 pick=""
   trap '' HUP INT TERM      # a second signal must not cut the record short
+  forge_reads_no_more
   [ -n "${RUN:-}" ] || return 0
   if [ -f "$RUN/verdict" ]; then
     word=$(awk 'NF { print $1; exit }' "$RUN/verdict" 2>/dev/null || true)
@@ -141,13 +142,16 @@ solo_stopped() {
 solo_job="" solo_busy=0 solo_signal=""
 solo_signalled() { # solo_signalled <exit code>
   trap '' HUP INT TERM      # one is enough: Ctrl-C twice must not cut the stop short
+  forge_reads_no_more
   solo_signal="$1"
   [ "$solo_busy" = 1 ] || exit "$1"
   [ -z "$solo_job" ] || forge_stop_tree "$solo_job" "$RUN"
 }
 solo_step() { # solo_step <command...>: runs it as a job; its exit code
   solo_busy=1
-  ( "$@" ) <&0 &      # a subshell: a plain job, and all it starts, would ignore Ctrl-C from then on
+  # A subshell: a plain job, and all it starts, would ignore Ctrl-C from then on. A closed terminal: see run_wait. A script takes
+  # the subshell's place: told to stop with all the others, a shell in between ends at once, and the run then before its dispatch.
+  ( trap '' HUP; declare -F "$1" >/dev/null || exec "$@"; "$@" ) <&0 &
   solo_job=$!
   [ -z "$solo_signal" ] || forge_stop_tree "$solo_job" "$RUN"
   run_wait "$solo_job"
@@ -189,11 +193,15 @@ forge_profile_py() { PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" 
 
 OUTPUT=summary
 REPO="$PWD"; DWARF=""; QA="opus"; APPROACH=""; YD=""; YQ=""; NATIVE=""; TIMEOUT=""; DRY=0; FAIL_FIRST=0; QA_THR=; QA_TEST_MINS=
-FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; PF_NAME=""; PF_NONE=0; REVIEW_FIXES=""
+FAST_GIVEN=0; FAST_PARSED=""; QA_GIVEN=0; REPO_GIVEN=0; PF_NAME=""; PF_NONE=0; REVIEW_FIXES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --output) OUTPUT="${2:?}"; shift 2 ;;
-    --repo)       REPO="${2:?--repo needs a value}"; shift 2 ;;
+    --repo)
+      # The second one used to win, and the work went into that repository alone.
+      [ "$REPO_GIVEN" = 0 ] || [ "$REPO" = "${2:?--repo needs a value}" ] \
+        || die "one implementer works in one repository. A goal for several is one run with a task for each: forge run plan --repo '$REPO' --repo '$2' --goal-file FILE"
+      REPO="${2:?--repo needs a value}"; REPO_GIVEN=1; shift 2 ;;
     --dwarf)      DWARF="${2:?--dwarf needs a spec}"; shift 2 ;;
     --qa)         QA="${2:?--qa needs a spec}"; QA_GIVEN=1; shift 2 ;;
     --profile)    PF_NAME="${2:?--profile needs a profile name}"; shift 2 ;;
@@ -252,7 +260,7 @@ case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; 
 pf_args=()
 [ -z "$PF_NAME" ] || pf_args+=(--profile "$PF_NAME")
 [ "$PF_NONE" = 0 ] || pf_args+=(--no-profile)
-[ -z "$DWARF" ] || pf_args+=(--given dwarf)
+[ -z "$DWARF" ] || pf_args+=(--given dwarf "--dwarf=$DWARF")
 [ "$QA_GIVEN" != 1 ] || pf_args+=(--given qa)
 [ -z "$QA_THR" ] || pf_args+=(--given qa_threshold)
 [ -z "$TIMEOUT" ] || pf_args+=(--given timeout)
@@ -284,6 +292,10 @@ EOF
 [ -n "$DWARF" ] || die "--dwarf is required"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
 forge_need_repo "$REPO" " — there is no way to capture a diff to review"
+if [ "$DRY" != 1 ]; then
+  [ -z "$RUN" ] || forge_need_writing "$RUN"
+  forge_need_writing_for "$REPO"
+fi
 if [ -z "$RUN" ]; then
   [ -z "$PF_LINE" ] || echo "$PF_LINE"
   solo_lock --new
@@ -331,6 +343,7 @@ ft_qa="$(forge_fast_tier "$RUN" qa)"
 # The dispatches see a review snapshot, not the repo, so the run dir names it for the dataset.
 [ "$DRY" = 1 ] || forge_host_path "$REPO" > "$RUN/repo"
 [ "$DRY" = 1 ] || forge_repo_identity "$REPO" "$RUN"
+[ "$DRY" = 1 ] || forge_note_origin "$RUN"
 # Every real run, --ui or not: forge-ui's view of this repo's runs reads the registry.
 [ "$DRY" = 1 ] || forge_ui_register "$RUN"
 [ "$DRY" = 1 ] || forge_storage_check "$RUN" "$REPO"
@@ -391,7 +404,8 @@ solo_doctor --spec "$QA" --role qa $YQ $NATIVE $TFLAG $ft_qa
 # After the lock re-exec, so it runs once per run.
 forge_ui_launch "$RUN"
 forge_metric_phase snapshot
-rm -f "$RUN/changes.diff" "$RUN/reviewed.tree" "$RUN/review.fixes" "$RUN/review.fixes.diff"      # an earlier invocation's
+rm -f "$RUN/changes.diff" "$RUN/reviewed.tree" "$RUN/review.fixes" "$RUN/review.fixes.diff" \
+  "$RUN/retry_findings.md" "$RUN/changes.since.diff" "$RUN/changes.since.stat"      # an earlier invocation's
 START="$(forge_tree "$REPO")" || die "cannot record starting snapshot" 3
 echo "$START" > "$RUN/start.tree"
 git -C "$REPO" diff --binary HEAD "$START" -- . ':(exclude).forge' > "$RUN/existing.diff"
@@ -421,12 +435,13 @@ git -C "$REPO" diff --binary "$START" "$END" -- . ':(exclude).forge' > "$RUN/cha
 # and the user's staging as it was. A repair forge refuses leaves the tree alone, and the findings the reviewer had
 # marked [FIXED] are open again for the gate, as in a decomposed run (task_take_fixes).
 fixed_note=""
+repair_read=read      # the first review's: one past the limit is taken too, and read by a second review
 solo_take_fixes() {
-  local rc state="" tree files lines reviewed="$END"
+  local rc state="" tree files lines unread reviewed="$END"
   END=""      # until the repair is captured: a run that ends before that writes down what the files hold (forge_metric_on_exit)
-  forge_take_fixes "$REVIEW" "$REPO" "$START" "$reviewed" "$RUN" .; rc=$?
+  forge_take_fixes "$REVIEW" "$REPO" "$START" "$reviewed" "$RUN" . "" "$repair_read"; rc=$?
   [ "$rc" != 2 ] || die "could not take the reviewer's fixes from its copy (git or python3 failed) — the dwarf's changes are still in the tree; see $RUN/review.fixes.diff" 3
-  [ ! -s "$RUN/review.fixes" ] || read -r state tree files lines < "$RUN/review.fixes"
+  [ ! -s "$RUN/review.fixes" ] || read -r state tree files lines unread < "$RUN/review.fixes"
   [ "$state" = taken ] || END="$reviewed"
   case "$state" in
     '') ;;
@@ -435,7 +450,8 @@ solo_take_fixes() {
       git -C "$REPO" diff --binary "$START" "$tree" -- . ':(exclude).forge' > "$RUN/changes.diff" \
         && forge_fingerprint "$REPO" > "$RUN/source.fingerprint" || die "cannot create diff" 3
       END="$tree"
-      forge_dataset_event review_fixes --dir "$RUN" --set state=taken --set files="$files" --set lines="$lines" --file fixes="$RUN/review.fixes.diff"
+      forge_dataset_event review_fixes --dir "$RUN" --set state=taken --set files="$files" --set lines="$lines" \
+        ${unread:+--set unread=yes} --file fixes="$RUN/review.fixes.diff"
       fixed_note="the reviewer repaired what it found: $lines line(s) in $files file(s), now in the tree too ($RUN/review.fixes.diff)" ;;
     left)
       forge_dataset_event review_fixes --dir "$RUN" --set state=left --set lines="$tree" --file fixes="$RUN/review.fixes.diff"
@@ -447,6 +463,7 @@ solo_take_fixes() {
       forge_dataset_event review_fixes --dir "$RUN" --set state=refused --set reason="$state" --file fixes="$RUN/review.fixes.diff"
       fixed_note="not taken from the reviewer: $state ($RUN/review.fixes.diff)" ;;
   esac
+  forge_log_fixes "$RUN" "$(( $(grep -c . "$RUN/attempts.tsv" 2>/dev/null || true) + 1 ))"      # this attempt's row comes at the end
 }
 
 if [ ! -s "$RUN/changes.diff" ]; then
@@ -460,126 +477,169 @@ if [ ! -s "$RUN/changes.diff" ]; then
   exit 5
 fi
 
-REVIEW="$RUN/review-$(date +%s)-$$"
-FORGE_REVIEW_SNAPSHOT="$REVIEW"          # forge_metric_begin's EXIT trap removes it, whatever the outcome (#139)
-forge_review_snapshot "$REPO" "$START" "$END" "$REVIEW" || die "cannot create review snapshot" 3
-forge_review_deps "$REPO" "$REVIEW" "$RUN/review.deps"
-forge_review_submodules "$REPO" "$REVIEW" "$RUN/review.deps"
 # Whether the reviewer repairs what it confirms: this invocation's --review-fixes, kept in the run dir. codex's own
 # reviewer cannot.
 case "$REVIEW_FIXES" in on) : > "$RUN/review_fixes" ;; off) rm -f "$RUN/review_fixes" ;; esac
 FIXES=()
 [ ! -f "$RUN/review_fixes" ] || [ -n "$NATIVE" ] || FIXES=(--fixes)
-SOURCE_FP="$(forge_fingerprint "$REPO")" || exit 3
-[ "$(forge_tree "$REPO")" = "$END" ] || { echo INVALIDATED > "$RUN/verdict"; die "source changed while preparing QA" 5; }
-printf '%s\n' "$SOURCE_FP" > "$RUN/source.fingerprint"
-# The review snapshot is a commit; the reviewer's untracked leftovers there do not count (#95).
-# The source keeps them: in a solo run the implementer's new files are untracked. A copy that may
-# hold repairs is judged by its tree (forge_take_fixes): nothing compares a fingerprint of it.
-rm -f "$RUN/review.fingerprint"
-if [ "${#FIXES[@]}" = 0 ]; then
-  REVIEW_FP="$(forge_fingerprint "$REVIEW" --tracked)" || exit 3
-  printf '%s\n' "$REVIEW_FP" > "$RUN/review.fingerprint"
-fi
-forge_metric_phase preparation
-# --- qa -----------------------------------------------------------------------
 # The blocking threshold: this invocation's flag (kept in the run dir), else the file, else P2.
 [ -z "$QA_THR" ] || printf '%s\n' "$QA_THR" > "$RUN/qa_threshold"
 THR="$(head -1 "$RUN/qa_threshold" 2>/dev/null | tr -d ' \r' | tr 'a-z' 'A-Z')"
 case "$THR" in P0|P1|P2|P3) ;; NONE) THR=P3 ;; *) THR="$FORGE_QA_THRESHOLD_DEFAULT" ;; esac
-rm -f "$RUN/qa.gate" "$RUN/known_issues.md"
-rm -f "$RUN/failfirst.json" "$RUN/failfirst.txt"
-if [ "$FAIL_FIRST" = 1 ]; then
-  # Opt-in and advisory: the reviewer reads the evidence; nothing here changes a verdict.
-  solo_step forge_fail_first "$REVIEW" "$RUN" "$REPO"
-  note "fail-first evidence for the reviewer: $RUN/failfirst.json"
-fi
-/bin/bash "$MEMORY" inject "$REPO" qa --run-dir "$RUN" > "$RUN/qa.memory"
-{
-  # A request forge wrote (request.md) is all in prompt.md: its first line, goal.txt, adds nothing.
-  python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --goal "$([ -s "$RUN/request.md" ] || echo "$RUN/goal.txt")" --memory "$RUN/dwarf.memory" --memory "$RUN/qa.memory"
-  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo $NEW
-  echo
-  cat "$RUN/review.deps"
-  forge_review_ran "$RUN" "$REPO" "$START" "$END" > "$RUN/ran.txt"
-  if [ -s "$RUN/ran.txt" ]; then cat "$RUN/ran.txt"
-  elif [ ! -s "$RUN/failfirst.txt" ]; then
-    echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
-  fi
-  echo
-  if [ -s "$RUN/failfirst.txt" ]; then cat "$RUN/failfirst.txt"; echo; fi
-  [ -z "$QA_TEST_MINS" ] || printf '%s\n' "$QA_TEST_MINS" > "$RUN/qa_test_minutes"
-  _SOLO_TM="$(head -1 "$RUN/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
-  _SOLO_TM_FLAG=()
-  case "$_SOLO_TM" in ''|*[!0-9]*) ;; *) _SOLO_TM_FLAG=(--test-minutes "$_SOLO_TM") ;; esac
-  python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"} \
-    ${FIXES[@]+"${FIXES[@]}"} --brief "$RUN/prompt.md" --whole-repo
-  echo
-  # --irreversible-delete: a deleted file shows as a header, not every line it had (one deleted
-  # data directory once made a 7.1M-character prompt that the reviewer's CLI refused).
-  echo '```diff'; git -C "$REPO" diff --binary --irreversible-delete "$START" "$END" -- . ':(exclude).forge'; echo '```'
-  echo; /bin/bash "$MEMORY" note qa
-  echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
-  [ "${#FIXES[@]}" = 0 ] || forge_review_said "$RUN"
-  forge_quick_review "$QA"
-} > "$RUN/qa.input"
 
-forge_metric_phase dispatch
-note "qa $QA on $(wc -l < "$RUN/changes.diff" | tr -d ' ') diff lines"
-solo_step /bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
-  --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT" ${FIXES[@]+"${FIXES[@]}"}
-rc=$?
-forge_metric_phase verification
-verdict="$(forge_verdict "$RUN/qa.last" 2>/dev/null)"      # a review that never came left no such file
-[ -n "$NATIVE" ] && verdict=UNKNOWN
-# With --review-fixes a changed copy is the reviewer's repair, which solo_take_fixes judges below.
-if [ "$(forge_fingerprint "$REPO")" != "$SOURCE_FP" ] \
-   || { [ "${#FIXES[@]}" = 0 ] && [ "$(forge_fingerprint "$REVIEW" --tracked)" != "$REVIEW_FP" ]; }; then
-  echo INVALIDATED > "$RUN/verdict"
-  die "source or review artifact changed during QA; review invalidated" 5
-fi
-if [ "$rc" = 0 ] && [ "${#FIXES[@]}" -gt 0 ]; then
-  case "$verdict" in PASS|FAIL) solo_take_fixes ;; esac
-fi
-dur_qa="$(sed -n 's/^duration_s=//p' "$RUN/qa.resolved" 2>/dev/null | tail -1)"
-/bin/bash "$MEMORY" record "$REPO" --last "$RUN/qa.last" --role qa \
-  --run-id "$RUN_ID" --model "$QA" --verdict "${verdict:-UNKNOWN}" --run-dir "$RUN" \
-  --duration "${dur_qa:--}" >/dev/null 2>&1
-[ "$rc" = 7 ] && die "qa exceeded its timeout — the dwarf's changes are still in the tree; see $RUN/qa.log" 7
-[ "$rc" = 8 ] && die "qa hit an infrastructure failure ($(sed -n 's/^class=//p' "$RUN/qa.infra" 2>/dev/null | head -1)) — the dwarf's changes are still in the tree and unreviewed; fix the cause and review again (see $RUN/qa.infra)" 8
-[ "$rc" -ne 0 ] && die "the qa dispatch failed — the dwarf's changes are still in the tree; see $RUN/qa.log" 4
-
-# --native-review is codex's own reviewer, which refuses a custom prompt alongside
-# its scope flags — so it never sees the verdict instruction and cannot emit one.
-# Otherwise forge enforces the severity rule itself, as a decomposed task's gate does; a gate
-# that cannot run (no output) keeps the reviewer's verdict.
-gate_note=""
-tests_note="$(forge_tests_note "$RUN/qa.last")"
-[ -z "$tests_note" ] || note "the reviewer's tests did not complete: $tests_note"
-if [ -z "$NATIVE" ]; then
-  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "${verdict:-UNKNOWN}" \
-      --qa-last "$RUN/qa.last" --threshold "$THR" --known-issues "$RUN/known_issues.md" 2>/dev/null)" || gate_line=""
-  if [ -n "$gate_line" ]; then
-    printf '%s\t%s\n' "$THR" "$gate_line" > "$RUN/qa.gate"
-    case "$(printf '%s' "$gate_line" | awk -F'\t' '{print $1}')" in
-      accept) verdict=PASS; gate_note=" (accepted with known issues: $RUN/known_issues.md)" ;;
-      fail)
-        verdict=FAIL
-        if [ "$(printf '%s' "$gate_line" | awk -F'\t' '{print $6}')" = tests ]; then
-          gate_note=" (the reviewer said PASS, but reported failing tests — forge made it FAIL)"
-        else
-          gate_note=" (the reviewer said PASS, but listed a CONFIRMED finding at or above the $THR threshold — forge made it FAIL)"
-        fi ;;
-    esac
+# One review of what the working tree holds: the reviewer's copy, its prompt, what it repaired, and forge's gate on its
+# verdict. Ends the run where nothing was judged. The arguments are the prompt's (forge-prompt.py) for a second one.
+solo_review() { # solo_review [<forge-prompt.py arguments>...]
+  local since=("$@") which=qa still="the dwarf's changes are still"
+  [ $# = 0 ] || { which="the review of the reviewer's own repair"; still="the dwarf's changes and that repair are still"; }
+  REVIEW="$RUN/review-$(date +%s)-$$"
+  FORGE_REVIEW_SNAPSHOT="$REVIEW"          # forge_metric_begin's EXIT trap removes it, whatever the outcome (#139)
+  forge_review_snapshot "$REPO" "$START" "$END" "$REVIEW" || die "cannot create review snapshot" 3
+  forge_review_deps "$REPO" "$REVIEW" "$RUN/review.deps"
+  forge_review_submodules "$REPO" "$REVIEW" "$RUN/review.deps"
+  SOURCE_FP="$(forge_fingerprint "$REPO")" || exit 3
+  [ "$(forge_tree "$REPO")" = "$END" ] || { echo INVALIDATED > "$RUN/verdict"; die "source changed while preparing QA" 5; }
+  printf '%s\n' "$SOURCE_FP" > "$RUN/source.fingerprint"
+  # The review snapshot is a commit; the reviewer's untracked leftovers there do not count (#95).
+  # The source keeps them: in a solo run the implementer's new files are untracked. A copy that may
+  # hold repairs is judged by its tree (forge_take_fixes): nothing compares a fingerprint of it.
+  rm -f "$RUN/review.fingerprint"
+  if [ "${#FIXES[@]}" = 0 ]; then
+    REVIEW_FP="$(forge_fingerprint "$REVIEW" --tracked)" || exit 3
+    printf '%s\n' "$REVIEW_FP" > "$RUN/review.fingerprint"
   fi
+  forge_metric_phase preparation
+  # --- qa -----------------------------------------------------------------------
+  rm -f "$RUN/qa.gate" "$RUN/known_issues.md"
+  rm -f "$RUN/failfirst.json" "$RUN/failfirst.txt"
+  if [ "$FAIL_FIRST" = 1 ]; then
+    # Opt-in and advisory: the reviewer reads the evidence; nothing here changes a verdict.
+    solo_step forge_fail_first "$REVIEW" "$RUN" "$REPO"
+    note "fail-first evidence for the reviewer: $RUN/failfirst.json"
+  fi
+  # What the change looks like, and what stands out on the page. Codex's own reviewer takes no pictures.
+  local qa_images=()
+  : > "$RUN/screens.txt"
+  if [ -z "$NATIVE" ] && { forge_pages_in "$REPO" || forge_screens_asked "$RUN/prompt.md"; }; then
+    solo_step python3 "$SKILL_DIR/scripts/forge-screenshots.py" solo "$REPO" "$START" "$END" "$RUN" \
+      > "$RUN/screens.txt" || : > "$RUN/screens.txt"
+  fi
+  [ ! -s "$RUN/screens.txt" ] || forge_review_images "$RUN/screens"
+  /bin/bash "$MEMORY" inject "$REPO" qa --run-dir "$RUN" > "$RUN/qa.memory"
+  {
+    # A request forge wrote (request.md) is all in prompt.md: its first line, goal.txt, adds nothing.
+    python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$RUN/prompt.md" --approach "$APPROACH" --goal "$([ -s "$RUN/request.md" ] || echo "$RUN/goal.txt")" ${since[@]+"${since[@]}"} --memory "$RUN/dwarf.memory" --memory "$RUN/qa.memory"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind solo $NEW
+    echo
+    cat "$RUN/review.deps"
+    forge_review_ran "$RUN" "$REPO" "$START" "$END" > "$RUN/ran.txt"
+    if [ -s "$RUN/ran.txt" ]; then cat "$RUN/ran.txt"
+    elif [ ! -s "$RUN/failfirst.txt" ]; then
+      echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+    fi
+    echo
+    if [ -s "$RUN/failfirst.txt" ]; then cat "$RUN/failfirst.txt"; echo; fi
+    if [ -s "$RUN/screens.txt" ]; then cat "$RUN/screens.txt"; echo; fi
+    [ -z "$QA_TEST_MINS" ] || printf '%s\n' "$QA_TEST_MINS" > "$RUN/qa_test_minutes"
+    _SOLO_TM="$(head -1 "$RUN/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
+    _SOLO_TM_FLAG=()
+    case "$_SOLO_TM" in ''|*[!0-9]*) ;; *) _SOLO_TM_FLAG=(--test-minutes "$_SOLO_TM") ;; esac
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind solo --threshold "$THR" ${_SOLO_TM_FLAG[@]+"${_SOLO_TM_FLAG[@]}"} \
+      ${FIXES[@]+"${FIXES[@]}"} --brief "$RUN/prompt.md" --whole-repo
+    echo
+    # --irreversible-delete: a deleted file shows as a header, not every line it had (one deleted
+    # data directory once made a 7.1M-character prompt that the reviewer's CLI refused).
+    echo '```diff'; git -C "$REPO" diff --binary --irreversible-delete "$START" "$END" -- . ':(exclude).forge'; echo '```'
+    echo; /bin/bash "$MEMORY" note qa
+    echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
+    [ "${#FIXES[@]}" = 0 ] || forge_review_said "$RUN"
+    forge_quick_review "$QA"
+  } > "$RUN/qa.input"
+
+  forge_metric_phase dispatch
+  note "qa $QA on $(wc -l < "$RUN/changes.diff" | tr -d ' ') diff lines"
+  solo_step /bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
+    --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT" \
+    ${qa_images[@]+"${qa_images[@]}"} ${FIXES[@]+"${FIXES[@]}"}
+  rc=$?
+  forge_metric_phase verification
+  verdict="$(forge_verdict "$RUN/qa.last" 2>/dev/null)"      # a review that never came left no such file
+  [ -n "$NATIVE" ] && verdict=UNKNOWN
+  # With --review-fixes a changed copy is the reviewer's repair, which solo_take_fixes judges below.
+  if [ "$(forge_fingerprint "$REPO")" != "$SOURCE_FP" ] \
+     || { [ "${#FIXES[@]}" = 0 ] && [ "$(forge_fingerprint "$REVIEW" --tracked)" != "$REVIEW_FP" ]; }; then
+    echo INVALIDATED > "$RUN/verdict"
+    die "source or review artifact changed during QA; review invalidated" 5
+  fi
+  if [ "$rc" = 0 ] && [ "${#FIXES[@]}" -gt 0 ]; then
+    case "$verdict" in PASS|FAIL) solo_take_fixes ;; esac
+  fi
+  dur_qa="$(sed -n 's/^duration_s=//p' "$RUN/qa.resolved" 2>/dev/null | tail -1)"
+  /bin/bash "$MEMORY" record "$REPO" --last "$RUN/qa.last" --role qa \
+    --run-id "$RUN_ID" --model "$QA" --verdict "${verdict:-UNKNOWN}" --run-dir "$RUN" \
+    --duration "${dur_qa:--}" >/dev/null 2>&1
+  [ "$rc" = 7 ] && die "$which exceeded its timeout — $still in the tree; see $RUN/qa.log" 7
+  [ "$rc" = 8 ] && die "$which hit an infrastructure failure ($(sed -n 's/^class=//p' "$RUN/qa.infra" 2>/dev/null | head -1)) — $still in the tree and unreviewed; fix the cause and review again (see $RUN/qa.infra)" 8
+  [ "$rc" -ne 0 ] && die "$which failed — $still in the tree; see $RUN/qa.log" 4
+
+  # --native-review is codex's own reviewer, which refuses a custom prompt alongside
+  # its scope flags — so it never sees the verdict instruction and cannot emit one.
+  # Otherwise forge enforces the severity rule itself, as a decomposed task's gate does; a gate
+  # that cannot run (no output) keeps the reviewer's verdict.
+  gate_note=""
+  tests_note="$(forge_tests_note "$RUN/qa.last")"
+  [ -z "$tests_note" ] || note "the reviewer's tests did not complete: $tests_note"
+  if [ -z "$NATIVE" ]; then
+    gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "${verdict:-UNKNOWN}" \
+        --qa-last "$RUN/qa.last" --threshold "$THR" --known-issues "$RUN/known_issues.md" 2>/dev/null)" || gate_line=""
+    if [ -n "$gate_line" ]; then
+      printf '%s\t%s\n' "$THR" "$gate_line" > "$RUN/qa.gate"
+      case "$(printf '%s' "$gate_line" | awk -F'\t' '{print $1}')" in
+        accept) verdict=PASS; gate_note=" (accepted with known issues: $RUN/known_issues.md)" ;;
+        fail)
+          verdict=FAIL
+          if [ "$(printf '%s' "$gate_line" | awk -F'\t' '{print $6}')" = tests ]; then
+            gate_note=" (the reviewer said PASS, but reported failing tests — forge made it FAIL)"
+          else
+            gate_note=" (the reviewer said PASS, but listed a CONFIRMED finding at or above the $THR threshold — forge made it FAIL)"
+          fi ;;
+      esac
+    fi
+  fi
+}
+
+solo_review
+# A repair past FORGE_FIX_MAX_LINES does not pass on the word of the reviewer that made it: a second review reads it, in a
+# session of its own, as a task's is read (read_repair in forge-lib-task.sh). One more is all: that one may repair up to
+# the limit.
+first_note="" first_qa=""
+if [ "$verdict" = PASS ] && made_on="$(forge_repair_unread "$RUN")"; then
+  forge_drop_snapshot "$REVIEW"
+  cp "$RUN/review.fixes.diff" "$RUN/changes.since.diff"
+  git -C "$REPO" diff --stat "$made_on" "$END" -- . ':(exclude).forge' > "$RUN/changes.since.stat"
+  {
+    echo 'forge: the reviewer that wrote this fixed the findings marked [FIXED] itself.'
+    forge_repair_unread_line "$RUN"
+    echo
+    cat "$RUN/qa.last"
+  } > "$RUN/retry_findings.md"
+  note "the reviewer repaired more than goes in unread ($(forge_fix_max_lines) lines), so a second review reads it"
+  first_note="${fixed_note% (*} ($RUN/changes.since.diff)" first_qa="${dur_qa:-?} + " fixed_note="" repair_read=""
+  solo_review --role qa --retry "$RUN/retry_findings.md" --retry-source repair \
+    --retry-diff "$RUN/changes.since.diff" --retry-stat "$RUN/changes.since.stat"
+fi
+if forge_repair_unread "$RUN" > /dev/null; then
+  fixed_note="${first_note:-$fixed_note}; no other reviewer has read that yet" first_note=""
 fi
 echo "${verdict:-UNKNOWN}" > "$RUN/verdict"
 
 echo
 role_message "The implementer's report" "$RUN/dwarf.last"
+[ -z "$first_qa" ] || role_message "The first review, whose repair the second one read" "$RUN/retry_findings.md"
 role_message "The review" "$RUN/qa.last"
 echo "dwarf:  $DWARF   ${dur_dwarf:-?}s"
-echo "qa:     $QA   ${dur_qa:-?}s   verdict: ${verdict:-UNKNOWN}$gate_note"
+echo "qa:     $QA   $first_qa${dur_qa:-?}s   verdict: ${verdict:-UNKNOWN}$gate_note"
+[ -z "$first_note" ] || echo "fixes:  $first_note, and a second review has read that"
 [ -z "$fixed_note" ] || echo "fixes:  $fixed_note"
 echo "diff:   $RUN/changes.diff"
 echo

@@ -36,8 +36,8 @@ os.replace(sys.argv[1] + '.tmp', sys.argv[1])
 time.sleep(100)
 ''' % str(SCRIPTS)
 # What the stand-in does is in $STAND_IN: {told: the folder it names processes in, sleep: seconds until its answer,
-# stay: seconds it stays open after it, leaves: a program that it runs first, works: the file that it writes as an
-# implementer, and a reviewer finds nothing wrong}.
+# stay: seconds it stays open after it, leaves: a program that it runs first, says: its answer, works: the files that it
+# writes as an implementer, and a reviewer finds nothing wrong, plans: its answer as a planner}.
 CLAUDE = r'''
 import json, os, subprocess, sys, time
 sys.path.insert(0, %r)
@@ -60,11 +60,14 @@ tell('model', os.getpid())
 if do.get('leaves'):
     tell('left', int(subprocess.run([sys.executable, '-c', do['leaves']], stdout=subprocess.PIPE).stdout))
 time.sleep(do.get('sleep', 0))
-answer = 'Done.'
-if do.get('works') and 'FORGE_VERDICT' in asked:
+answer = do.get('says', 'Done.')
+if do.get('plans') and '```forge-plan' in asked:
+    answer = do['plans']
+elif do.get('works') and 'FORGE_VERDICT' in asked:
     answer = 'Nothing is wrong with it.\n\nFORGE_VERDICT: PASS'
-elif do.get('works'):
-    with open(do['works'], 'w') as out: out.write('here\n')
+else:
+    for name in do.get('works', ()):
+        with open(name, 'w') as out: out.write('here\n')
 event(type='assistant', message=dict(role='assistant', content=[dict(type='text', text=answer)]))
 event(type='result', subtype='success', is_error=False, result=answer)
 time.sleep(do.get('stay', 0))
@@ -332,21 +335,24 @@ class HarnessTests(HarnessCase):
 
 
 class WholeRunTests(HarnessCase):
-    def git(self, *args):
-        return subprocess.run(['git', *args], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+    def git(self, *args, repo=None):
+        return subprocess.run(['git', *args], cwd=repo or self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
 
-    def after(self, plan, verb, *flags):
+    def after(self, plan, verb, *flags, code=0):
         """What is done with a run that ended: started as the app does it, and waited for."""
+        before = list(plan.glob(f'{verb}-*.done'))
         self.front(verb, plan, *flags)
-        self.assertTrue(until(lambda: list(plan.glob(f'{verb}-*.done')), A_RUN), self.log())
-        self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
+        self.assertTrue(until(lambda: list(plan.glob(f'{verb}-*.done')) != before, A_RUN), self.log())
+        self.assertEqual(self.front('show', plan)['after'][verb]['exit'], code, self.log())
 
     def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
         """With a saved profile: its answers come to bash in several lines. With the prefixes that many people have git write. In a shell
-        that names one repository for every git, as those of yadm and vcsh do. And with a set-up that links a folder of the project into
-        each worktree, which git for Windows would empty."""
+        whose bash writes over no file, and that names one repository for every git, as those of yadm and vcsh do. With a set-up that
+        links a folder of the project into each worktree, which git for Windows would empty. And with one file that another program
+        holds open as the work is to go into main, where Windows lets nobody replace it."""
         self.git('config', 'diff.mnemonicPrefix', 'true')
-        self.env.update(GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
+        (self.root / 'habits').write_bytes(b'set -o noclobber\nshopt -s nullglob\n')
+        self.env.update(BASH_ENV=(self.root / 'habits').as_posix(), GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
         settings = self.root / 'config' / 'forge'
         settings.mkdir(parents=True)
         tiers = ('low', 'medium', 'high')
@@ -364,7 +370,7 @@ class WholeRunTests(HarnessCase):
         (self.repo / '.forge' / 'setup').write_bytes((link % shared).encode())
         self.git('add', '.')
         self.git('commit', '-qm', 'a check')
-        self.does(works='added.txt')
+        self.does(works=['added.txt', 'base.txt'])
         (self.root / 'goal.md').write_text('Add a file.\n')
         plan = Path(self.front('plan', '--repo', self.repo, '--goal-file', self.root / 'goal.md', '--plan', 'never',
                                '--profile', 'mine')['plan_dir'])
@@ -376,9 +382,13 @@ class WholeRunTests(HarnessCase):
         newest = plan / 'final-review'      # a link, also where Windows lets nobody make a symbolic one
         self.assertRegex(newest.resolve().name, r'^final-review-\d+-\d+$')
         self.assertFalse((self.repo / 'added.txt').exists())
+        if forge_proc.IS_WINDOWS:
+            with open(self.repo / 'base.txt'):
+                self.after(plan, 'integrate', '--approved', code=6)
+            self.assertEqual((self.git('status', '--porcelain'), (self.repo / 'base.txt').read_text()), ('', 'base\n'))
         self.after(plan, 'integrate', '--approved')
         self.assertRegex(newest.resolve().parent.name, r'^integrate-\d+-\d+$')
-        self.assertEqual((self.repo / 'added.txt').read_text(), 'here\n')
+        self.assertEqual({(self.repo / name).read_text() for name in ('added.txt', 'base.txt')}, {'here\n'})
         self.assertEqual(self.git('status', '--porcelain'), '')
         worktrees = Path((plan / 'wt_root').read_text().strip())
         lists = list((settings / 'runs').glob('*.txt'))
@@ -390,6 +400,40 @@ class WholeRunTests(HarnessCase):
         self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge'), '')
         self.assertEqual((shared / 'kept.txt').read_text(), 'mine')
         self.assertFalse(worktrees.exists(), list(worktrees.rglob('*')))
+
+    def test_a_run_over_two_repositories_goes_into_both_and_is_deleted(self):
+        """The page's task waits for the service's, the page's check finds the service beside it, and one review reads both."""
+        page, service = self.repo, self.root / 'service'
+        service.mkdir()
+        self.git('init', '-q', repo=service)
+        (service / 'base.txt').write_text('base\n')
+        (page / '.forge').mkdir()
+        (page / '.forge' / 'verify').write_bytes(b'#!/bin/sh\ntest -f added.txt && test -f ../service/added.txt\n')
+        for repo in (page, service):
+            self.git('add', '.', repo=repo)
+            self.git('commit', '-qm', 'a check', repo=repo)
+        criteria = '\n\n## Acceptance criteria\n- [ ] the file is there'
+        tasks = [dict(id=task, repo=repo, deps=deps, difficulty='low', files=['added.txt'], title=f'The {task}', approach='', prompt='Add it.' + criteria)
+                 for task, repo, deps in (('answer', 'service', []), ('show', 'repo', ['answer']))]
+        self.does(works=['added.txt'], plans='The plan.\n```forge-plan\n%s\n```\n' % json.dumps(dict(tasks=tasks)))
+        (self.root / 'goal.md').write_text('Add a file to the service and show it on the page.\n')
+        plan = Path(self.front('plan', '--repo', page, '--repo', service, '--goal-file', self.root / 'goal.md', '--planner', 'sonnet:low:claude',
+                               '--dwarf', 'sonnet:low:claude', '--qa', 'opus:low:claude', '--explore', '0')['plan_dir'])
+        self.assertEqual(self.front('start', plan)['state'], 'started')
+        self.assertEqual(self.over(plan), '0', self.log())
+        self.after(plan, 'review')
+        self.assertEqual((plan / 'final-review' / 'verdict').read_text().strip(), 'PASS', self.log())
+        self.assertFalse(any((repo / 'added.txt').exists() for repo in (page, service)))
+        self.after(plan, 'integrate', '--approved')
+        for repo in (page, service):
+            self.assertEqual(((repo / 'added.txt').read_text(), self.git('status', '--porcelain', repo=repo)), ('here\n', ''))
+        worktrees = Path((plan / 'wt_root').read_text().strip())
+        self.forge('forge-runs-rm.py', plan, '--yes', '--worktrees', '--branches')
+        self.assertFalse(plan.exists())
+        self.assertFalse(worktrees.exists(), list(worktrees.rglob('*')))
+        for repo in (page, service):
+            self.assertEqual(self.git('worktree', 'list', '--porcelain', repo=repo).count('worktree '), 1)
+            self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge', repo=repo), '')
 
 
 @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only there forge has to make a python3')

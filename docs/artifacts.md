@@ -32,13 +32,18 @@ A solo run also records, for forge-ui and for you:
 <run-dir>/
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
   request.md          with --request: the request as it was given
+  origin.json         the chat that started the run (below)
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
   pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
   solo.out            why it stopped, when an error of its own ended it
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
   review_fixes        on when the reviewer may repair small findings (--review-fixes, or the profile)
-  review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, `refused <why>`, or `left <lines>`), and the change
+  review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, with ` unread <the tree before it>` over FORGE_FIX_MAX_LINES, `refused <why>`, or `left <lines>`), and the change
+  review.fixes.tsv    that line for every review: epoch, attempt, the line
+  retry_findings.md, changes.since.{diff,stat}  the review whose repair a second one read, and that repair
+  screens/, screens.txt  the project's page with the change and without it, what stood out on it (index.json), and what the reviewer was told of it
+  screens.unseen      why nobody could see the page
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
 
@@ -62,9 +67,11 @@ A decomposed run adds:
 ```
 <plan-dir>/
   goal.txt
+  origin.json                          the chat that started the run (below)
   tasks.tsv
   waves.tsv, deferrals.txt
   tasks/<id>/{capsule.md,prompt.md,dwarf.*,qa.*,changes.diff,status}
+  repos.tsv, tasks/<id>/repo.name, repos/<name>/   a run in several repositories only: which they are, which one a task changes, and what each has of its own ([below](#a-run-in-several-repositories))
   tasks/<id>/run                       executable a dwarf cell of `script` runs
   tasks/<id>/script.log                stdout and stderr of that command
   tasks/<id>/attempts/script-<hex>/    one script run (16 hex digits): script.log, the run file, metrics.json
@@ -90,6 +97,9 @@ A decomposed run adds:
   sweep/plan.json, plan.md             run --sweep: the fix tasks, their findings, and every finding left out with its reason
   tasks/<id>/sweep.json                a fix task's findings (S1, S2, ...), each with its source task and key
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it
+  tasks/<id>/qa-screens/               the project's pages as the task's review saw them, with the change and without it, and what stood out (index.json); screens/ in groups/<gid>/ and in a whole-run review is the same for those
+  tasks/<id>/screenshots/              the pages once the task had merged
+  screens.unseen                       why nobody could see the pages of this run
   tasks/<id>/sweep.ahead.json          run --sweep-ahead: the open findings this task was handed
   sweep_ahead                          run --sweep-ahead is on for this plan
   tasks/<id>/setup.out, setup.commit   what the worktree setup (`.forge/setup`) printed, and the commit it last succeeded at; the integration checkout's are in tasks/_integration/
@@ -114,7 +124,10 @@ A decomposed run adds:
   tasks/<id>/changes.since.diff        diff from that commit to the one under review; omitted when there is no such range
   tasks/<id>/changes.since.range       the two commits, full hashes
   tasks/<id>/changes.since.stat        diff --stat of that range
-  tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when it reported no fix), and the change
+  tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>`, with ` unread <the commit before it>` over FORGE_FIX_MAX_LINES, `refused <why>`, or `left <lines>` when it reported no fix), and the change
+  tasks/<id>/review.fixes.tsv          that line for every review, since the next one replaces review.fixes: epoch, attempt, the line
+  tasks/<id>/qa.once                   the spec that reads such a repair, for the attempt's second review alone; absent when the task's own reviewer does
+  tasks/<id>/retry_findings.fixes.diff what the last reviewer repaired and forge did not take, for the next attempt to go on from
   tasks/<id>/review_sessions.tsv       one row per review round while plan --reviewer-session is on: round, attempt, mode, reason (not-sampled for a task --reviewer-session-rate left out), session id
   tasks/<id>/implementer_sessions.tsv  one row per attempt while plan --implementer-session is on: row, attempt, mode (continued|fresh|failed), reason, session id
   tasks/<id>/reviewed.dwarf.{session,resolved}   the implementer session that made reviewed.commit, and what it ran as
@@ -184,7 +197,12 @@ forge/<run-id>-integration                       integration branch
 <repo>/../.forge-worktrees/<run-id>--<task-id>/<subtask-id>   a subtask's worktree (its run id is <run-id>--<task-id>)
 forge/<run-id>--<task-id>/<subtask-id>           a subtask's branch
 forge/<run-id>--<task-id>-integration            the subtasks' integration branch, merged into forge/<run-id>/<task-id>
+<repo>/../.forge-worktrees/<run-id>/_repo-<name>/<task-id>   a task's worktree in another repository of a run in several, beside those of the first
 ```
+
+Where you cannot make a folder beside the project, `.forge-worktrees` stands in forge's own data folder instead, one for each project:
+`~/.local/share/forge/worktrees/<project>-<key>/.forge-worktrees/` (`FORGE_DATA_HOME` moves it). So it is in a dev container, which
+mounts the project in `/workspaces`: that folder is root's. The plan's `wt_root` file has the folder of its run.
 
 A group review's files are what each outcome writes. The rules are in
 [Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in).
@@ -209,3 +227,31 @@ next start). See [live controls](decomposed-runs.md#changing-a-run-while-it-work
 
 The worktree root is a **sibling of the repo, never `TMPDIR`**. Isolated worktrees are never
 pushed, so a temp root that gets cleaned takes the only copy of that work with it.
+
+## A run in several repositories
+
+`repos.tsv` has a line `name<TAB>path` for each repository of [such a run](decomposed-runs.md#a-run-in-several-repositories),
+the first being the plan's `repo`; a plan without the file works in one. `tasks/<id>/repo.name` says which one a task changes. The files
+above are those of the first repository, and those of each other one are in `repos/<name>/`: `repo`, `repo.identity`, `wt_root`,
+`integration.base`, `accepted.integration`, `setup_cmd`, `verify_cmd`, `verify.d/` and `tasks/_integration/`. What the checks said and how a
+branch took the work in is in `repos/<name>/` for every one of them, the first too (`verification.*`, `integrated`); at the top the same
+names say it of all together. An `integrate-<epoch>-<pid>/` has `repos/<name>/integrate.result` in the same way.
+
+Every repository has the run's branches, under the same names, and the worktrees of all of them are in one folder, beside the
+first.
+
+## The chat that started a run
+
+`origin.json` in a run directory says what started the run. forge writes it once, while it makes the directory, because only then
+can anybody tell; the dashboard app [opens the chat](dashboard.md#the-chat-that-started-it) from it. It has one of three `kind`s:
+
+- `chat`: a planning chat, `forge run plan --chat`: `chat` is its folder, `title` its title and `message` the number of the goal in it.
+- `session`: an agent that ran forge in the shell of its own session. `harness` is which one, and `session` the id of its session,
+  where the harness tells its shell: Claude Code and Codex do; openclaude, opencode, Grok Build and Antigravity do not. `dir` is the
+  folder it was in, and `home` the harness's own folder when that is not the usual one.
+- `hand`: a person, in a terminal.
+
+`at` is when, in seconds since 1970, and `terminal` names the app's terminal that it happened in. Codex can run the commands of all its
+terminals from one background process, which knows only the first of them: then there is no `terminal`. A run that goes on from another
+one, `--after` or `next`, has the origin of that one, unless an agent's session starts it. Nothing of the chat itself is copied, and
+the file stays on your computer: it is in no export and no dataset.

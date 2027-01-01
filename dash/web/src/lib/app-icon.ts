@@ -4,6 +4,7 @@
 import { useAsk } from './ask'
 import { useFresh } from './fresh'
 import { obj, optional, str } from './shape'
+import { typed } from './typed'
 
 // none is why this computer can have no icon.
 const Answer = obj('icon', { at: str, os: str, none: optional(str) })
@@ -51,7 +52,7 @@ export function useAppIcon(): AppIcon | undefined {
     ask: () =>
       ask({
         ...(there
-          ? { title: `Take Forge ${place.out}?`, text: 'forge dash open still opens it.', action: 'Take it out', request: { kind: 'app.icon', remove: true } }
+          ? { title: `Take Forge ${place.out}?`, text: `${typed('forge dash open', os)} still opens it.`, action: 'Take it out', request: { kind: 'app.icon', remove: true } }
           : { title: `Put Forge ${place.in}?`, text: place.then, action: 'Put it there', request: { kind: 'app.icon' } }),
         closeOnDone: true,
         onDone: again,

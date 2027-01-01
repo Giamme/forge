@@ -38,9 +38,12 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
+import { aboutPictures, placesOfReview, reviewPath, screensOfReview, unseenOf } from '@/lib/looks'
 import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
-import { bySeverity, said } from '@/lib/results'
+import { reachOf } from '@/lib/reach'
+import { bySeverity, said, sureWord } from '@/lib/results'
+import { projectIn } from '@/lib/run-repos'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -48,7 +51,7 @@ import { isDone, judgedBy, look, reviewLook, taskLook, verdictLook, verdictOn } 
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
 import { capital, ofTheWhole, stepWords } from '@/lib/transcript'
-import { ownWord, reviewVerdict, triesOf, type Try } from '@/lib/task-story'
+import { ownWord, repairWords, reviewVerdict, triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -58,6 +61,7 @@ import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
 import { RunChain } from './chain-parts'
+import { Looked } from './looks'
 import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
@@ -196,9 +200,14 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <Checks run={run} task={task} />
       </Section>
       <Section title="Task">
+        {task.repo && (
+          <KeyValue name="Repository">
+            <span className="mono-code wrap-anywhere text-ink">{task.repo}</span>
+          </KeyValue>
+        )}
         <KeyValue name="Difficulty">{task.difficulty ? begun(task.difficulty) : '—'}</KeyValue>
         <KeyValue name="Files">
-          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.files.join(', ') || '—'} /></span>}
+          {filesText(task.files, task.repo) ?? <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.files.join(', ') || '—'} /></span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -302,7 +311,7 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
     .join('\n')
   const cut = cutOff(step)
   const broke = cut ? 'It was cut off.' : step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
-  const own = ownWord(step, judged)
+  const [repaired, own] = [repairWords(step), ownWord(step, judged)]
   const row = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
@@ -312,6 +321,7 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
       </span>
       {facts.length > 0 && <span className="mono-meta wrap-anywhere text-muted-foreground">{facts.join(' · ')}</span>}
       {broke && <span className={cn('text-[12.5px]', cut ? 'text-ink-2' : 'text-alert-ink')}>{broke}</span>}
+      {repaired && <span className="text-[12.5px] text-pretty text-ink-2">{repaired}</span>}
       {own && <span className="text-[12.5px] text-ink-2">{own}</span>}
     </>
   )
@@ -333,9 +343,9 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
 
 const SEVERITY_INDEX: Record<string, 0 | 1 | 2 | 3> = { P0: 0, P1: 1, P2: 2, P3: 3 }
 
-// FindingList lists a review's findings; with onOpen each opens the diff that review read at it (its
+// FindingList lists a review's findings (whole: of a whole run); with onOpen each opens the diff that review read at it (its
 // location is the link).
-function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (index: number) => void }) {
+function FindingList({ findings, onOpen, whole = false }: { findings: Finding[]; onOpen?: (index: number) => void; whole?: boolean }) {
   if (!findings.length) return <span className="mono-meta text-muted-foreground">No findings.</span>
   return (
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -347,7 +357,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
               <Said text={said(finding)} />
             </span>
             <span className="mono-meta text-muted-foreground">
-              {finding.status.toLowerCase()}
+              {sureWord(finding.status)}
               {onOpen ? (
                 <>
                   {' · '}
@@ -362,12 +372,19 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
               ) : (
                 finding.location && ` · ${finding.location}`
               )}
+              {whole && <ReachWord of={finding} />}
             </span>
           </span>
         </li>
       ))}
     </ul>
   )
+}
+
+// ReachWord says what a finding of the review of a whole run takes to happen, where that is not ordinary use.
+function ReachWord({ of }: { of: Finding }) {
+  const reach = reachOf(of)
+  return reach && <span title={reach.about}> · {reach.word}</span>
 }
 
 // useOpenDiff shows a diff of the run in the Diff panel, at one of its findings.
@@ -600,12 +617,14 @@ function CriticalPath({ run, now, onOpenTask }: { run: RunDetail; now: number; o
 }
 
 function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; name: string; outdated: boolean | null; mergedSince: string[] }) {
-  const [detail] = useRead(`/api/runs/${run.key}/final-reviews/${enc(name)}`, FinalReviewDetail, run.final_review)
+  const [detail] = useRead(reviewPath(run.key, name), FinalReviewDetail, run.final_review)
   const open = useOpenDiff(run.key)
   const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <Reading small what="the review" error={detail.error} />
   const state = reviewLook(review)
+  const { screens, wanted } = screensOfReview(run.key, name, review)
+  const unseen = unseenOf(review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -626,8 +645,9 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
         </span>
       )}
       {review.findings ? (
-        <FindingList findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
+        <FindingList whole findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
       ) : null}
+      <Looked folder={projectIn(run, unseen?.repo)} screens={[...screens, ...wanted]} unseen={unseen} about={aboutPictures(review, placesOfReview(review))} />
     </div>
   )
 }

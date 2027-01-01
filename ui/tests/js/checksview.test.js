@@ -32,6 +32,7 @@ test('each reason a task waits reads as a sentence with the tasks it names', () 
   const cases = [
     [{ kind: 'deps', on: ['t1', 't5'], stopped: ['t5'] }, 'waits on', [{ id: 't1', stopped: false }, { id: 't5', stopped: true }]],
     [{ kind: 'overlap', on: ['t1'] }, 'shares files with', [{ id: 't1', stopped: false }]],
+    [{ kind: 'owner', on: ['t1', 't5'], stopped: ['t5'] }, 'waits for the work of', [{ id: 't1', stopped: false }, { id: 't5', stopped: true }]],
     [{ kind: 'slot', running: 2, max_parallel: 2 }, 'no free slot: 2 of 2 running', []],
     [{ kind: 'drained' }, 'drained: nothing new starts until the run resumes', []],
     [{ kind: 'stopping', mode: 'now' }, 'the run is stopping now', []],
@@ -45,10 +46,10 @@ test('each reason a task waits reads as a sentence with the tasks it names', () 
     assert.equal(m.text, text, w.kind);
     assert.deepEqual(m.tasks, tasks, w.kind);
   }
-  assert.equal(C.waitingModel(cases[6][0]).until, T + 90);
+  assert.equal(C.waitingModel(cases[7][0]).until, T + 90);
   const used = C.waitingModel({ kind: 'infra', scope: 'all', until: T + 90, exhausted: true });
   assert.deepEqual([used.until, used.exhausted], [null, true]);                                 // no countdown once its waits are spent
-  assert.equal(C.waitingModel(cases[8][0]).split, 'Split it.');
+  assert.equal(C.waitingModel(cases[9][0]).split, 'Split it.');
   assert.equal(C.waitingModel({ kind: 'something new' }), null);
   assert.equal(C.waitingModel(null), null);
 });
@@ -65,8 +66,8 @@ test('a pause says when its limit resets and what it needs from the user; an old
 });
 
 test('the Now column sorts running first, then what starts soonest, and what is held last', () => {
-  const tasks = [{ waiting: { kind: 'escalation' } }, { waiting: { kind: 'deps' } }, { now: {} }, { waiting: { kind: 'next' } }, {}];
-  assert.deepEqual(tasks.map(C.nowRank), [6, 3, 0, 1, null]);
+  const tasks = [{ waiting: { kind: 'escalation' } }, { waiting: { kind: 'deps' } }, { now: {} }, { waiting: { kind: 'next' } }, {}, { waiting: { kind: 'owner' } }];
+  assert.deepEqual(tasks.map(C.nowRank), [6, 3, 0, 1, null, 3]);
 });
 
 test('a check reads as a lamp, its kind, its exit, its time and its counts', () => {

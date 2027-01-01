@@ -22,6 +22,7 @@ _KIND = re.compile(r'(final-review|integrate)-([0-9]+)-([0-9]+)')
 _SHADOW = re.compile(r'[0-9]+-[0-9]+')
 # A group dir under groups/. The same shape as a group id (forge_groups, the group route).
 _GROUP_DIR = re.compile(r'[a-z0-9][a-z0-9-]{0,39}')
+_REPO_DIR = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')     # scripts/forge_repos.py, whose names these are
 CONTAINERS = ('task', 'solo')
 _MODEL_ROLES = ('dwarf', 'qa')
 # attempts.tsv is appended right after the task execution's EXIT trap ran finish().
@@ -295,9 +296,18 @@ def qa_result(reader, name):
     return verdict, dict(summary) if summary is not None else None
 
 
-def listed(reader, name):
-    """findings.listing of such a reply (cached): not to be changed by who asks."""
-    return _cached(reader, name, 'listing', findings.listing, _LISTED)
+def repair_result(reader, name, why):
+    """(how many findings such a reply says its reviewer repaired, its FindingsSummary with those open again for `why`),
+    cached."""
+    count, summary = _cached(reader, name, f'repair:{why}', lambda text: (
+        findings.repaired(text), findings.summarize(findings.reopened(text, why)))) or (0, None)
+    return count, dict(summary) if summary is not None else None
+
+
+def listed(reader, name, why=None):
+    """findings.listing of such a reply (cached): not to be changed by who asks. `why`: as for findings.reopened."""
+    return _cached(reader, name, f'listing:{why}' if why else 'listing',
+                   lambda text: findings.listing(findings.reopened(text, why)), _LISTED)
 
 
 def resolved_of(reader, name):
@@ -470,6 +480,21 @@ def review_dirs(reader):
     return [item for _, item in reviews], [item for _, item in integrations]
 
 
+def last_try(reader):
+    """The name of the newest integrate-<e>-<p>/ of the run, or None. It goes by the names alone, for the list of runs asks
+    it of each of them."""
+    tries = []
+    try:
+        with os.scandir(reader.path) as stream:
+            for entry in stream:
+                match = _KIND.fullmatch(entry.name)
+                if match and match[1] == 'integrate' and len(match[2]) <= 15:
+                    tries.append((int(match[2]), int(match[3]), entry.name))
+    except (OSError, ValueError):
+        return None
+    return max(tries)[2] if tries and real_dir(reader, max(tries)[2]) else None
+
+
 def locate(run_path, name, task_ids):
     """Path (relative to the run dir) of execution `name`'s dir, or None.
 
@@ -488,6 +513,8 @@ def locate(run_path, name, task_ids):
 
     def candidates():
         yield 'attempts'
+        for child in listed('repos', _REPO_DIR):    # the checks of each repository of a run in several
+            yield f'repos/{child}/attempts'
         for ident in task_ids:
             yield f'tasks/{ident}/attempts'
             yield f'tasks/{ident}/remerge.d/attempts'    # the retry of its merge conflict

@@ -1,6 +1,6 @@
 // What a person can say to a task, by how it stands, and what each asks for.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, partTask, runDetail, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Execution, Task } from './forge'
 import { answerAsk, retryAsk, sayAsk, sayLine } from './say'
 
@@ -27,6 +27,7 @@ describe('the line under a session', () => {
     expect(line({ status: 'CONFLICT' })?.kind).toBe('retry')
     expect(line({ status: 'NEEDS_INPUT' })).toMatchObject({ kind: 'answer', action: 'Send' })
     expect(line({ status: 'NEEDS_DECISION' })).toMatchObject({ kind: 'see', action: 'Decide' })
+    expect(sayLine(runDetail(), awaiting('cart', 'prices'))).toEqual({ kind: 'see', hint: 'cart waits for the work of prices.', action: 'Decide now' })
     expect(line({ status: 'EXTERNAL' })).toMatchObject({ kind: 'see', action: 'See it' })
   })
 

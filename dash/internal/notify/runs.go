@@ -81,10 +81,11 @@ type summary struct {
 		Command string  `json:"command"`
 		At      float64 `json:"at"` // epoch seconds
 	} `json:"at_work"`
-	// Landed is the branch that has all of its work.
-	Landed *struct {
-		Branch string `json:"branch"`
-	} `json:"landed"`
+	// Landed is the branch that has all of its work. Remote says that it is a server's, as origin/main, and that the user's
+	// own does not have it yet.
+	Landed *landed `json:"landed"`
+	// Repos are those of a run that works in several, the first of which is Repo.
+	Repos      []repository      `json:"repos"`
 	FollowedBy []json.RawMessage `json:"followed_by"` // the runs that go on from it
 	Parent     *struct{}         `json:"parent"`      // the task whose subtasks this plan has
 	Tasks      []taskState       `json:"task_statuses"`
@@ -95,10 +96,25 @@ type summary struct {
 	} `json:"decomposition"`
 }
 
+type landed struct {
+	Branch string `json:"branch"`
+	Remote bool   `json:"remote"`
+}
+
+type repository struct {
+	Name    string  `json:"name"`
+	Path    string  `json:"path"`
+	Root    string  `json:"root"`   // its project's folder
+	Branch  string  `json:"branch"` // the one that the run started from
+	Changed bool    `json:"changed"`
+	Landed  *landed `json:"landed"`
+}
+
 type taskState struct {
 	ID     string `json:"id"` // a part's is its path in the run: cart/cart-code
 	Status string `json:"status"`
 	Title  string `json:"title"`
+	Repo   string `json:"repo"` // where it works, by its name, in a run of several repositories
 }
 
 // split is the last time that a planner was asked to split a task of the run, by forge run split.
@@ -131,6 +147,31 @@ func (s summary) count(words ...string) int {
 		n += s.Counts[w]
 	}
 	return n
+}
+
+// in is the one of its several repositories that a task works in, or a part of one, which works where its task does; nil in
+// a run that has one alone.
+func (s summary) in(task string) *repository {
+	top, _, _ := strings.Cut(task, "/")
+	for _, own := range s.Tasks {
+		if own.ID != top {
+			continue
+		}
+		for i := range s.Repos {
+			if s.Repos[i].Name == own.Repo {
+				return &s.Repos[i]
+			}
+		}
+	}
+	return nil
+}
+
+// projectOf is the project that a task works in, by its folder, and without a task that of the run: of several the first.
+func (s summary) projectOf(task string) string {
+	if repo := s.in(task); repo != nil {
+		return firstNonEmpty(repo.Root, repo.Path)
+	}
+	return s.RepoRoot
 }
 
 // total is how many tasks it has.
@@ -219,8 +260,10 @@ type detail struct {
 			Known bool `json:"known"` // it failed before the run too
 		} `json:"failing"`
 	} `json:"verification"`
-	FinalReview *struct {
+	FinalReview *struct { // the newest one
+		At       float64   `json:"at"`
 		Findings *findings `json:"findings"`
+		Infra    *stop     `json:"infra"` // what stopped its reviewer, which judged nothing then
 	} `json:"final_review"`
 	Integration *struct {
 		Tries []landing `json:"integrations"` // the last one first
@@ -253,12 +296,18 @@ type launch struct {
 	Said    string  `json:"said"` // the end of its log, when it failed
 }
 
-// landing is a try to take a run into the user's branch.
+// landing is a try to take a run into the user's branch. In several repositories it goes into all of them or into none:
+// Repos are those it was to go into, and Repo the one that stood in the way.
 type landing struct {
 	At     float64 `json:"at"`
 	State  string  `json:"state"` // conflict, refused, checks, review, moved or merged
 	Branch string  `json:"branch"`
 	Said   string  `json:"said"` // git's reason, of one it refused
+	Repo   string  `json:"repo"`
+	Repos  []struct {
+		Name   string `json:"name"`
+		Branch string `json:"branch"`
+	} `json:"repos"`
 }
 
 type taskDetail struct {
@@ -286,13 +335,23 @@ type decision struct {
 	Outside []json.RawMessage `json:"outside"` // the files its review wants changed that are not its own
 }
 
-// stop is what stopped a task at its provider.
+// stop is what stopped a task, or the final review, at its provider.
 type stop struct {
 	Cause    string `json:"cause"`
 	Harness  string `json:"harness"`
 	Model    string `json:"model"`
 	NeedsYou bool   `json:"needs_you"`
 }
+
+func (s stop) lamp() string {
+	if s.NeedsYou {
+		return "hollow-red"
+	}
+	return "hollow-amber"
+}
+
+// said is what stopped it, for a note's second line.
+func (s stop) said() string { return strings.TrimSuffix(stopText(s), ".") }
 
 // all are its tasks, each followed by the parts of one that was split, which have their paths for ids.
 func (d *detail) all() []taskDetail {
@@ -354,6 +413,14 @@ func (d *detail) lastTry(l *launch) landing {
 		return landing{}
 	}
 	return try
+}
+
+// unreviewed is what stopped the model that was to review the whole run for the command l; nil when it had its say.
+func (d *detail) unreviewed(l *launch) *stop {
+	if d == nil || l == nil || d.FinalReview == nil || d.FinalReview.At < l.At-1 {
+		return nil
+	}
+	return d.FinalReview.Infra
 }
 
 // refused: the command could not even begin its work, or something ended it. It answers with 5 when what it came to is
@@ -660,8 +727,9 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 	at := runTime(run, now).UnixMilli()
 	happened := func(name string, data map[string]any) {
 		data["run"] = run.Key
-		if run.RepoRoot != "" {
-			data["project"] = run.RepoRoot
+		task, _ := data["task"].(string)
+		if project := run.projectOf(task); project != "" {
+			data["project"] = project
 		}
 		out.events = append(out.events, Event{Name: name, At: at, Data: data})
 	}
@@ -708,7 +776,7 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 		case brokenStatus[task.Status]:
 			if run.Kind != "solo" { // whose end says it
 				out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + broke[task.Status].one,
-					Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
+					Meta: join(repoOf(run, task.ID), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
 			}
 			happened(EventTaskFailed, map[string]any{"task": task.ID, "status": task.Status})
 		}
@@ -885,7 +953,7 @@ func endData(run summary, state string) map[string]any {
 type Planning struct {
 	Key  string // the plan's, which its page has
 	Goal string
-	Repo string
+	Repo string // its folder, or the names of several
 	Why  string // a sentence
 	At   time.Time
 }

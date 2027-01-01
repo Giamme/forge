@@ -69,6 +69,20 @@ def registry_dir() -> Path:
     return base / 'forge' / 'runs'
 
 
+def data_home() -> Path:
+    """forge's data folder: the dataset, what `forge run` plans, and the worktrees that cannot stand beside their project."""
+    explicit = os.environ.get('FORGE_DATA_HOME')
+    if explicit:
+        return Path(explicit).expanduser()
+    # An empty or relative XDG_DATA_HOME counts as unset, as the XDG spec says; taken
+    # literally it named a directory below the current one, usually the user's repo.
+    value = os.environ.get('XDG_DATA_HOME') or ''
+    base = Path(value).expanduser() if value else None
+    if base is None or not base.is_absolute():
+        base = Path.home() / '.local' / 'share'
+    return base / 'forge'
+
+
 def repo_key(repo) -> str:
     """16 hex chars of ``sha256(realpath(repo))``. The registry file name and the dataset key."""
     return hashlib.sha256(str(Path(repo).resolve()).encode()).hexdigest()[:16]
@@ -84,6 +98,12 @@ def runs_registry(repo) -> Path:
     bookkeeping, not the project's.
     """
     return registry_dir() / (repo_key(repo) + '.txt')
+
+
+def closed(repo=None) -> str | None:
+    """A line where the list of a repo's runs, or of every repo's, is kept from whoever asks: "no runs" would be wrong."""
+    import forge_sandbox
+    return forge_sandbox.unreadable(registry_dir() if repo is None else runs_registry(repo))
 
 
 @contextlib.contextmanager
@@ -130,19 +150,20 @@ def _locations():
     return forge_locations
 
 
-def register_run_dir(repo: Path, run_dir: Path) -> None:
+def register_run_dir(repo: Path, run_dir: Path, located: bool = True) -> None:
     """Record an absolute run-dir path for this repo, deduplicated.
 
     Never raises and never blocks: failing to note where a run lives must not fail the run,
     and ``forge ui open`` calls this before any of its own timeouts. The registry lock is
     tried for at most ``REGISTER_LOCK_WAIT_S``; if it stays busy the line is appended without
     it (see the module docstring), and appended again if an unregister replaced the file
-    it went to.
+    it went to. ``located`` false leaves out forge's location list, which keeps one repository of a run.
     """
     try:
         # Into forge's location list as well, with the repository's git dir and not only this checkout. Like
         # the registry, it never raises: forge_locations swallows its own errors.
-        _locations().add_run(run_dir, str(repo))
+        if located:
+            _locations().add_run(run_dir, str(repo))
     except Exception:   # noqa: BLE001 -- an import that fails must not cost the registry line
         pass
     try:
@@ -304,9 +325,13 @@ def _register(run_dir_arg: str) -> None:
     if os.environ.get('FORGE_RUN_REGISTRY', '').strip().lower() == 'off':
         return
     run_dir = Path(run_dir_arg).resolve()
-    repo = _repo_of(run_dir)
-    if repo is not None:
-        register_run_dir(repo, run_dir)
+    # A run in several repositories is one of each one's runs. Its own first: the location list keeps one repository
+    # of a run, and that is the one its `repo` names.
+    homes = sorted((run_dir / 'repos').glob('*/repo')) if (run_dir / 'repos.tsv').is_file() else []
+    for home in [run_dir, *(found.parent for found in homes)]:
+        repo = _repo_of(home)
+        if repo is not None:
+            register_run_dir(repo, run_dir, located=home is run_dir)
 
 
 def main() -> int:

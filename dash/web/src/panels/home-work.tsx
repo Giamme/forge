@@ -4,13 +4,13 @@ import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { Reading, Say } from '@/components/say'
-import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { workedOn } from '@/lib/parts'
-import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
+import { placesText, PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { useHeld } from '@/lib/settled'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { runLook, runState, stripOf } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -58,7 +58,7 @@ function PlanLink({ plan }: { plan: Plan }) {
         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{planTitle(plan)}</span>
       </span>
       <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
-        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{placesText(plan)}</span>
         <span className="mono-meta whitespace-nowrap text-ink-2">Being planned</span>
         {plan.made ? <Clock>{duration(Math.max(0, now - plan.made))}</Clock> : null}
       </span>
@@ -70,6 +70,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
   const store = useCommands()
   const live = useRun(detailed ? run.key : null)
   const state = runState(run)
+  const look = runLook(run)
   const tag = runTag(run)
   const busy = workedOn(live.value?.tasks ?? []).filter((task) => task.now || task.splitting)
   const more = busy.length - AGENTS
@@ -78,13 +79,13 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
     <>
       <AddressLink href={runHref(run.key)} onOpen={() => store.openRun(run.key)} className={cn(ROW, 'flex flex-col gap-1 px-2 py-1.5')} title={runTitle(run)}>
         <span className="flex min-w-0 items-center gap-2">
-          <Lamp state={RUN_STATES[state].lamp} label={RUN_STATES[state].word} />
+          <Lamp state={look.lamp} label={look.word} />
           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{runTitle(run)}</span>
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
           <Strip tasks={stripOf(run)} wrap />
           {/* The blocks of a run with many tasks go on to a second row before the name is cut to a letter. */}
-          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{reposText(run)}</span>
           {tag && <span className={cn('mono-meta whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           {state === 'running' ? <WorkClock run={run} /> : <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>

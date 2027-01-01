@@ -70,6 +70,8 @@ type Config struct {
 type Status struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
+	// OS is this computer's system, as Go names it. The browser may be on another one: beside WSL, or at the end of a tunnel.
+	OS string `json:"os"`
 	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
 	// setting cannot undo), or the read-only setting is on.
 	ReadOnly     bool `json:"read_only"`
@@ -120,7 +122,7 @@ func Run(ctx context.Context, cfg Config) error {
 	locked := lockedBy(settings)
 
 	var mu sync.Mutex
-	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnlyFlag: cfg.ReadOnly, Forge: found,
+	status := Status{App: "forge-dash", Version: buildinfo.Version(), OS: runtime.GOOS, ReadOnlyFlag: cfg.ReadOnly, Forge: found,
 		MinPython: forgefind.MinPython, Settings: tilde(settings.Path(), home), State: tilde(stateDir, home)}
 	// snapshot is the status as it is now; the caller holds mu.
 	snapshot := func() Status {
@@ -314,7 +316,7 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// Every change the app makes is a command the user saw first.
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, talks, locked, extensionActs{installed}, poller.Again)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -372,6 +374,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Icon:       iconFinder(stateDir),
 		Models:     modelsReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
+		Screens:    screensReader(found, forgeLibrary{fetch: fetch}),
+		Looks:      looksFolder(stateDir),
 		Plans:      planned,
 		Chats:      talks,
 		Program:    program(),
@@ -500,9 +504,17 @@ func stateFolder(cfg Config) string {
 	return dir
 }
 
+// looksFolder is where "Try it now" puts the pictures of a project's pages, in the state folder; "" without one.
+func looksFolder(stateDir string) string {
+	if stateDir == "" {
+		return ""
+	}
+	return filepath.Join(stateDir, "looks")
+}
+
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
-	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
+	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans, talks command.Chats,
 	locked func() bool, acts command.Extensions, ended func()) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
@@ -512,8 +524,8 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	opts := command.Options{
 		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
-		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
-		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
+		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned, Chats: talks,
+		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Looks: looksFolder(stateDir), Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 		Ended: ended,
 	}

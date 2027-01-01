@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
@@ -123,6 +124,13 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
 
+    @unittest.skipUnless(os.name == 'nt', 'only Windows has users that a sandbox makes for its commands')
+    def test_who_runs_this_is_asked_of_windows_and_not_of_the_environment(self):
+        import forge_sandbox
+        with unittest.mock.patch.dict(os.environ, USERNAME='CodexSandboxOffline'):
+            self.assertEqual(forge_sandbox._account(), subprocess.run(['whoami'], capture_output=True, text=True).stdout.strip().split('\\')[-1])
+            self.assertIsNone(forge_sandbox.agents())
+
     def test_no_exit_trap_needs_a_name_of_its_function(self):
         """When `exit` ends a function, bash 3.2 has forgotten the function's own names before the EXIT trap runs."""
         wrong = []
@@ -135,6 +143,31 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                     own |= set(re.findall(r'(?:^|\s)([A-Za-z_]\w*)(?==|\s|$)', said[1]))
                 if re.search(r'\btrap\b.*\bEXIT\b', line) and (its := own & set(re.findall(r'\$\{?([A-Za-z_]\w*)', line))):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {", ".join(sorted(its))}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
+    def test_no_read_makes_its_text_while_an_ifs_of_its_own_holds(self):
+        """In `IFS=, read -r a b <<< "$(names)"`, and with `< <(names)`, bash 3.2 has that IFS in force while `names` runs: a
+        `for x in $list` in there gets one word for all of them. The text goes into a variable first. These two split nothing."""
+        split_nothing = {'forge_groups_py', 'review_session_decide'}
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh'))):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                for made in re.finditer(r'\bIFS=\S*\s+read\b[^;|]*?(?:<<<\s*"?\$\(|<\s*<\()\s*(\w+)', line):
+                    if not line.lstrip().startswith('#') and made[1] not in split_nothing:
+                        wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
+    def test_no_pipe_is_left_early_by_a_grep_that_only_answers(self):
+        """`grep -q` ends at the first line it looks for. Who still writes into the pipe then is ended by SIGPIPE, and
+        under pipefail the answer is no though the line is there: at times only, on a busy machine. A text in a variable
+        goes in as `<<< "$text"`; what a program writes is read to its end, by awk for instance."""
+        one_line = re.compile(r"""(printf '%s' "\$(\{2:-\}|value)"|head -(1|c 2) "[^"]+")\s*$""")
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh'))):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                for pipe in re.finditer(r'(?<!\|)\|\s*[ef]?grep\s+(-\S+\s+)*(-\w*q|--quiet)', line):
+                    if not line.lstrip().startswith('#') and not one_line.search(line[:pipe.start()]):
+                        wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
 
     def test_open_nofollow_enforces_symlink_and_reparse_protection(self):

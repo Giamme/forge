@@ -3,18 +3,21 @@
 // comes back with Undo.
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt, NEW_RUN } from '@/lib/chat-desk'
-import { draftNow, writeGoal, type After } from '@/lib/plans'
+import { draftNow, writeGoal, type After, type Newest, type Of } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 
 export interface Goal {
   goal: string
   repo?: string | null
+  also?: string[] // further repositories it is for, beside that one
   after?: After | null // the run whose work it goes on from
+  chat?: Of | null // the planning chat that it comes from
   branch?: string // the branch that has what it is about
+  newest?: Newest | null // the commit that has it
 }
 
-function write(prefs: PrefsStore, { goal, repo, after, branch }: Goal) {
-  writeGoal(prefs, goal, repo || undefined, after, branch)
+function write(prefs: PrefsStore, { goal, repo, ...about }: Goal) {
+  writeGoal(prefs, goal, repo || undefined, about)
   changeDesk(NEW_RUN, { problem: null, focus: deskAt(NEW_RUN).focus + 1 })
 }
 

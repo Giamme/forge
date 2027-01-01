@@ -2,17 +2,19 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
-import { repoOf, type RunSummary } from './forge'
+import { rootsOf, type InRepos, type RunSummary } from './forge'
 import type { Live } from './forgedata'
-import { useFresh } from './fresh'
+import { onComeBack, useFresh } from './fresh'
 import { useKept } from './kept'
 import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
+import { withoutMarks } from './results'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
 import { useNow } from './time'
+import { begun } from './words'
 
 export const ProjectRow = obj('project', {
   id: str,
@@ -98,7 +100,8 @@ export const Finding = obj('finding', {
   superseded: optional(bool),
   tags: optional(arr(str)),
   origin: optional(nullable(str)),
-  fileable: optional(bool),
+  fileable: optional(bool), // forge can file it: a finished review of a run that is still here left it open
+  filed: optional(nullable(obj('issue of a finding', { url: optional(nullable(str)), state: optional(nullable(str)) }))),
   draft: optional(unknown),
   record: optional(unknown),
 })
@@ -109,6 +112,7 @@ export const Findings = obj('findings', {
   rows: arr(Finding),
   notes: optional(arr(str)),
   computed: optional(num),
+  repo: optional(nullable(str)), // where on GitHub an issue goes: '' for a project GitHub does not have, null when forge could not tell
 })
 export type Findings = Infer<typeof Findings>
 
@@ -212,6 +216,16 @@ export function useProjects() {
   const runs = useRuns().value?.runs
   const changed = useTopic<{ at: number }>('projects')?.at ?? ''
   return useRead(PROJECTS, ProjectList, runs && `${changed} ${progressOf(runs)}`)
+}
+
+// useProjectsAgain has the list read again for a project in which no run can start yet, when the person comes back to the
+// app and a moment after a line in one of its terminals: nothing else tells the app of a `git init`, or that the folder of
+// the picked one is back.
+export function useProjectsAgain(projects: readonly ProjectRow[] | undefined) {
+  const data = useForgeData()
+  const [picked] = usePref<string | null>(PICKED, null, isId)
+  const lacks = projects?.some(({ id, exists, git }) => (exists ? git === false : id === picked)) ?? false
+  useEffect(() => (lacks ? onComeBack((since) => data.refresh(PROJECTS, since)) : undefined), [data, lacks])
 }
 
 // useProject is a project's own answer, asked for again once the list has the project, or has it no more.
@@ -356,10 +370,12 @@ export function fpOf(row: Finding): string | null {
   return fp && /^[0-9a-f]{12}$/.test(fp) ? fp : null
 }
 
-// withoutLead is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead, as a sentence.
-function withoutLead(text: string): string {
+// withoutLead is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead and without the marks that its
+// reviewer wrote for forge at its end, as a sentence.
+function withoutLead(all: string): string {
+  const text = withoutMarks(all)
   const said = text.replace(/^\s*-\s*(\[[^\]]*\]\s*)*/, '').replace(/^\S+:\d+(-\d+)?\s+[—-]\s+/, '').trim() || text
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  return begun(said)
 }
 
 // summaryOf is a finding in a line, textOf all its reviewer wrote.
@@ -386,18 +402,34 @@ const RECORDED: [string, string][] = [
   ['reason', 'Why'],
   ['commit', 'Fixed by'],
   ['duplicate_of', 'Repeats'],
+  ['draft', 'Its draft'],
   ['issue', 'Issue'],
   ['note', 'Note'],
 ]
 
-// recordedOf is what forge wrote down about a finding when its state changed.
-export function recordedOf(row: Finding): { name: string; text: string }[] {
-  const record = (typeof row.record === 'object' && row.record !== null ? row.record : {}) as Record<string, unknown>
+const fields = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+
+// recordedOf is what forge wrote down about a finding when its state changed. href is where one of them leads: its issue.
+export function recordedOf(row: Finding): { name: string; text: string; href?: string }[] {
+  const record = { ...fields(row.record), draft: draftOf(row), issue: row.filed?.url || fields(row.record).issue }
   return RECORDED.flatMap(([key, name]) => {
-    const value = record[key]
+    const value = (record as Record<string, unknown>)[key]
     const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
-    return text ? [{ name, text }] : []
+    return text ? [{ name, ...(key === 'issue' ? issueNamed(text) : { text }) }] : []
   })
+}
+
+// draftOf is the title of the issue that forge keeps a draft of for a finding: '' for one that has no title of its own.
+export function draftOf(row: Finding): string {
+  const title = row.status === 'to-file' ? fields(row.draft).title : ''
+  return typeof title === 'string' ? title.trim() : ''
+}
+
+// issueNamed is an issue's address as people say it: #12, which leads there.
+export function issueNamed(address: string): { text: string; href?: string } {
+  if (!/^https:\/\/\S+$/.test(address)) return { text: address }
+  const number = /\/issues\/(\d+)$/.exec(address)?.[1]
+  return { text: number ? `#${number}` : address, href: address }
 }
 
 export const STATE_WORD: Record<string, string> = {
@@ -557,9 +589,12 @@ export function sameFolder(a: string | null | undefined, b: string | null | unde
   return x === y || (/^[a-z]:\//i.test(x) && x.toLowerCase() === y.toLowerCase())
 }
 
+// runsIn are the runs of a project, the newest first. One that works in several is in each of them.
 export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
-  return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+  return runs.filter((run) => worksIn(run, root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
 }
+
+export const worksIn = (run: InRepos, root: string | null | undefined): boolean => rootsOf(run).some((repo) => sameFolder(repo, root))
 
 // decidedAt is when a proposal was approved or rejected, in milliseconds; 0 when nobody wrote it down.
 export function decidedAt(p: Proposal): number {

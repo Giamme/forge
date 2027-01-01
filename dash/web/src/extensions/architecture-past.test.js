@@ -260,9 +260,24 @@ describe('the film', () => {
     expect([studio.film.at, studio.atlas.nowAt('core/price.js')]).toEqual([4, 'shop/price.js'])
     await studio.film.choose(0)
     // Before the first there was nothing, and git has a name for that.
-    expect(studio.compare).toMatchObject({ from: '4b825dc642cb6eb9a060e54bf8d69288fbee4904', to: at.script, called: ['nothing', nameOf(past.stops[0])] })
+    expect(studio.compare).toMatchObject({ from: repo.git('hash-object', '-t', 'tree', '--stdin'), to: at.script, called: ['nothing', nameOf(past.stops[0])] })
     await studio.film.step(-1)
     expect(studio.film.at).toBe(0)
+  })
+  it.each(['sha1', 'sha256'])('shows what a file at the first stop came with, in a repository of %s', async (names) => {
+    const own = tinyRepo(`--object-format=${names}`)
+    try {
+      own.commit({ 'run.js': 'let a\n' })
+      own.commit({ 'core/price.js': 'let b\n' })
+      forge.act = gitBridge(own.folder, manifest).act
+      await studio.open({ id: 'p2', name: 'own' })
+      await studio.film.open()
+      await studio.film.choose(0)
+      const { one, two } = studio.compare
+      expect(await studio.desk.git.diff(one, two, 'run.js', 'run.js')).toContain('+let a')
+    } finally {
+      own.end()
+    }
   })
   it('keeps what one follows, also over the stops at which it is not there', async () => {
     studio.pick(['web'])

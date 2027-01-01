@@ -7,6 +7,7 @@
 // A long diff draws only the lines in view.
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { Markdown } from '@/components/forge/markdown'
 import { Severity } from '@/components/forge/severity'
 import { Shown } from '@/components/forge/shown'
 import { Icon } from '@/components/icons'
@@ -49,15 +50,17 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { useOverscan } from '@/lib/finding'
-import { repoOf, type RunDetail, type Task } from '@/lib/forge'
+import type { RunDetail, Task } from '@/lib/forge'
 import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { everyTask, findTask, ownName } from '@/lib/parts'
-import { said } from '@/lib/results'
+import { reachOf } from '@/lib/reach'
+import { allSaid, said, sureWord } from '@/lib/results'
+import { fileIn, ownPath, projectOf } from '@/lib/run-repos'
 import { verdictLook, verdictOn } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { upper } from '@/lib/words'
+import { begun, upper } from '@/lib/words'
 import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
 import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -94,8 +97,8 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const authors = useMemo<Authors | null>(() => {
     if (where?.kind !== 'run' || !touched.value) return null
     const by = new Map(touched.value.files.map((file) => [file.path, file.touched_by]))
-    return { of: (path) => by.get(path) ?? [], onOpen: (task, path) => selection.pickDiff({ run: run.key, url: diffURL.task(run.key, task), file: path }) }
-  }, [where?.kind, touched.value, selection, run.key])
+    return { of: (path) => by.get(path) ?? [], onOpen: (task, path) => selection.pickDiff({ run: run.key, url: diffURL.task(run.key, task), file: ownPath(run.repos, path) }) }
+  }, [where?.kind, touched.value, selection, run.key, run.repos])
   const [at, setAt] = useState<At>(NOWHERE)
   const steps = useRef<Steps | null>(null)
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
@@ -226,7 +229,10 @@ function Sources({
   const current = detail ? (detail.source.kind === 'task' ? (detail.source.which ?? 'current') : detail.source.id) : null
   const others = detail?.sources.filter((s) => s.url) ?? []
   const now = useNow(60_000)
-  const placed = usePlaced('diff.toolbar', { project: repoOf(run) ?? '', run: run.key, task: where?.task ?? '', file: at.path })
+  // Where the file in view is: the paths of a task's changes are its own project's.
+  const task = (kind === 'task' && where?.task) || undefined
+  const place = task ? { project: projectOf(run, task), file: at.path } : fileIn(run, at.path)
+  const placed = usePlaced('diff.toolbar', { project: place.project, run: run.key, task: where?.task ?? '', file: place.file })
   return (
     <Bar>
       {options.length > 1 && <Choices label="Diff source" value={kind} options={options} onChange={choose} />}
@@ -275,7 +281,7 @@ function Sources({
         </NativeSelect>
       )}
       <span className="flex-1" />
-      {at.path && <OpenWith file={at.path} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
+      {at.path && <OpenWith file={place.file} project={place.project || undefined} run={run.key} task={task} />}
       <PieceKeys placed={placed} />
       {detail?.available && <Counts {...sizeOf(detail.files)} />}
       {/* Where there is no room for the list of the files, they are picked here. */}
@@ -777,8 +783,9 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
 
 function FindingBox({ finding, current, loose }: { finding: DiffFinding; current: boolean; loose: boolean }) {
   const words = said(finding)
-  const more = finding.text.trim()
+  const all = allSaid(finding)
   const where = loose ? [finding.location ?? 'no location', finding.off_diff].filter(Boolean).join(' · ') : null
+  const reach = finding.review.kind === 'final' ? reachOf(finding) : undefined
   return (
     <div
       role="note"
@@ -797,14 +804,15 @@ function FindingBox({ finding, current, loose }: { finding: DiffFinding; current
           <Said text={words} />
         </span>
       </div>
-      {more && more !== finding.summary.trim() && (
+      {all !== words && (
         <details>
           <summary className="cursor-pointer mono-meta text-muted-foreground">Details</summary>
-          <pre className="m-0 mt-1 font-mono text-[12px] whitespace-pre-wrap text-ink-2">{more}</pre>
+          <Markdown text={begun(all)} className="mt-1 text-[13px] leading-[19px] text-ink-2" />
         </details>
       )}
       <div className="mono-meta text-muted-foreground">
-        {[reviewWords(finding.review), finding.status.toLowerCase(), where].filter(Boolean).join(' · ')}
+        {[reviewWords(finding.review), sureWord(finding.status), where].filter(Boolean).join(' · ')}
+        {reach && <span title={reach.about}> · {reach.word}</span>}
       </div>
     </div>
   )

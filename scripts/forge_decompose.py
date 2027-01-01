@@ -51,8 +51,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_legacy  # noqa: E402
+import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 
 FILE = 'decomposition.json'
 SUB = 'sub'                 # <plan>/tasks/<id>/sub: the task's sub-plan
@@ -377,7 +379,7 @@ def asked_of(plan, task: str):
     """{planner, at, pid, id} while a planner is asked about the task (by a run with --auto-split, a retry or `forge run
     split`), else None."""
     told = _read_json(Path(plan) / 'tasks' / task / ASKED)
-    return told if isinstance(told, dict) and forge_proc.still_running(told.get('pid'), told.get('id')) else None
+    return told if forge_proc.record_runs(told) else None
 
 
 def ask(plan, task: str, planner: str, pid: int) -> None:
@@ -387,7 +389,7 @@ def ask(plan, task: str, planner: str, pid: int) -> None:
     if other and other['pid'] != pid:
         raise Invalid('the planner (%s) is asked about %s already' % (other.get('planner'), task))
     _write_atomic(Path(plan) / 'tasks' / task / ASKED,
-                  json.dumps(dict(planner=planner, at=time.time(), pid=pid, id=forge_proc.process_identity(pid))) + '\n')
+                  json.dumps(dict(forge_proc.named(pid), planner=planner, at=time.time())) + '\n')
 
 
 # --- validation ----------------------------------------------------------------------------
@@ -537,17 +539,19 @@ def _pools(path: Path) -> dict:
     return out
 
 
-def _route(children: list, pools: dict, fallback: str) -> list:
+def _route(children: list, pools: dict, fallback: str, implementers: list | None = None) -> list:
     """One spec per child from the plan's tier pools, each pool taken in turn, as `plan` does:
-    the child's tier, then the plain pool, then what the parent task has."""
+    the child's tier, then the plain pool, then what the parent task has. With `implementers`, one per child, the
+    pools are the reviewers', who pass over the model that writes the child (forge_models.reviewer_for)."""
     turn = {}
     picked = []
-    for child in children:
+    for number, child in enumerate(children):
         tier = child['difficulty'] if child['difficulty'] in pools else 'any'
         if tier in pools:
             index = turn.get(tier, 0)
             turn[tier] = index + 1
-            picked.append(pools[tier][index % len(pools[tier])])
+            picked.append(forge_models.reviewer_for(pools[tier], index, implementers[number]) if implementers
+                          else pools[tier][index % len(pools[tier])])
         else:
             picked.append(fallback)
     return picked
@@ -569,7 +573,7 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
     work.mkdir(parents=True)
     try:
         dwarfs = _route(children, _pools(forge_legacy.pools_path(plan)), row['dwarf'])
-        reviewers = _route(children, _pools(plan / 'qa-routing.json'), row['qa'])
+        reviewers = _route(children, _pools(plan / 'qa-routing.json'), row['qa'], dwarfs)
         declared, routed = [TSV_HEADER], [TSV_HEADER]
         try:
             parent_prompt = (tdir / 'prompt.md').read_text(encoding='utf-8')
@@ -603,8 +607,9 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
         (work / 'request.md').write_text(parent_prompt, encoding='utf-8')
         (work / 'goal.txt').write_text(row['title'] + '\n', encoding='utf-8')
         (work / 'orchestrator').write_text('split\n', encoding='utf-8')
+        where = forge_repos.of_task(plan, task).home        # the subtasks work in the one repository of the task
         for name in ('repo',) + OPTION_FILES:
-            source = plan / name
+            source = (where if name in ('repo', *forge_repos.OWN) else plan) / name
             if source.is_file():
                 shutil.copy2(source, work / name)
         (work / PARENT).write_text(json.dumps(dict(
@@ -751,8 +756,7 @@ def went_on(plan, task: str):
     if not waited:
         return ()
     sub = sub_dir(plan, task)
-    holder = _read_json(sub / 'schedule.holder')
-    if isinstance(holder, dict) and forge_proc.still_running(holder.get('pid'), holder.get('id')):
+    if forge_proc.record_runs(_read_json(sub / 'schedule.holder'), sub / 'schedule.lock'):
         return None
     for part, was in waited:
         now, here = status_of(sub, part), sub / 'tasks' / part

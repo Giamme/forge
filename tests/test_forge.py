@@ -69,14 +69,18 @@ if os.environ.get('CWDS'):
 if os.environ.get('SEES'):
  with open(os.environ['SEES'], 'a') as f: f.write(role+' '+' '.join(sorted(n for n in os.listdir('.') if n != '.git'))+'\\n')
 # 'detached': a tool command in a session of its own, holding a child, as a test runner's web server
-# does (#129). Started before any sleep, so a timeout finds it running.
+# does (#129). Started before any sleep, so a timeout finds it running. It tells its own number first: whoever sees the child's
+# finds both.
 if sc.get('detached'):
  import subprocess; dp = os.environ['SCENARIO']+'.detpid'
- q = subprocess.Popen(['/bin/sh','-c','sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
- pathlib.Path(dp).write_text(str(q.pid))
+ subprocess.Popen(['/bin/sh','-c','echo $$ > "$0"; sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 # 'half': what the implementer has written by then, as one that is stopped in the middle of its work.
 if sc.get('half') and not qa: pathlib.Path(name).write_text(sc['half']+'\\n')
 if sc.get('sleep'): time.sleep(sc['sleep'])
+# 'until': a file that something else makes, waited for at most 60 s, so that two tasks end in the order a test needs.
+if sc.get('until'):
+ waited = time.time() + 60
+ while time.time() < waited and not os.path.exists(sc['until']): time.sleep(0.05)
 # 'continue_fails': the harness cannot continue the session it was asked to (exit 1, as claude does).
 if cont is not None and sc.get('continue_fails'):
  sys.stderr.write('No conversation found with session ID: '+cont+'\\n'); sys.exit(1)

@@ -7,7 +7,7 @@ import type { RunDetail, Verification, VerificationLane } from '@/lib/forge'
 import type { RunEnvironment } from '@/lib/verification'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { execution, runDetail } from '@/test/runs'
+import { execution, inTwo, runDetail } from '@/test/runs'
 import TasksPanel from './tasks'
 import VerificationPanel from './verification'
 
@@ -119,7 +119,7 @@ async function open(run: RunDetail = verifiedRun(), routes: Record<string, unkno
     },
   })
   h.send('run:k1', run)
-  await screen.findByRole('heading', { level: 2 })
+  await screen.findAllByRole('heading', { level: 2 }) // one for each repository
   return h
 }
 
@@ -222,6 +222,22 @@ describe('Verification', () => {
     await waitFor(() => expect(screen.getByLabelText('Output')).toHaveTextContent('alone: 20 pass'))
   })
 
+  it('begins with what matters in the run, or the try, that comes after the one where its own were picked', async () => {
+    const next = '/api/runs/k1/integrations/integrate-9-2/verification/log'
+    const failed = taken('checks', single('FAIL'))
+    const h = await open(failed, { ...logs, [next]: { ...LOG(['together again: 1 fails']), name: 'verification.log' } })
+    await userEvent.click(screen.getByRole('button', { name: 'This run alone' }))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Passed')
+    // It stays picked while the run says more of itself.
+    h.send('run:k1', { ...failed, updated: T0 + 1500 })
+    expect(screen.getByRole('button', { name: 'This run alone', pressed: true })).toBeInTheDocument()
+    const [tried] = failed.integration!.integrations
+    h.send('run:k1', { ...failed, integration: { ...failed.integration!, integrations: [{ ...tried, name: 'integrate-9-2' }, tried] } })
+    expect(await screen.findByRole('button', { name: 'With main', pressed: true })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
+    await waitFor(() => expect(screen.getByLabelText('Output')).toHaveTextContent('together again: 1 fails'))
+  })
+
   it('shows its own first once the two are together, and what lanes of the two print', async () => {
     const line = '/api/runs/k1/integrations/integrate-9-1/verification/lanes/e2e/log/lines/2'
     const h = await open(taken('merged', lanesVerification()), { ...logs, [line]: { name: 'verification.lane.e2e.log', size: 40, first_line: 2, lines: ['one', 'two'], truncated: false } })
@@ -230,6 +246,44 @@ describe('Verification', () => {
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
     await userEvent.click(screen.getByRole('button', { name: 'log, line 12: checkout.Pay.test_card' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === line)).toBe(true))
+  })
+
+  it('has those of each repository of a run in several under its name, first those that fail', async () => {
+    const { repos } = inTwo()
+    const each = (web: Verification, api: Verification) => repos.map((repo) => ({ ...repo, verification: repo.name === 'web' ? web : api }))
+    const all = single('FAIL')
+    const log = (path: string, said: string) => ({ [`/api/runs/k1/${path}verification/log`]: { ...LOG([said]), name: 'verification.log' } })
+    const routes = { ...log('repos/api/', 'api: 1 fails'), ...log('repos/web/', 'web: 20 pass'), ...log('integrations/integrate-9-1/repos/web/', 'web and main: 2 fail') }
+    const h = await open({ ...verifiedRun(all), repos: each(single('PASS'), single('FAIL', 'pytest')) }, routes)
+    const parts = () => screen.getAllByRole('region', { name: /^Checks of / }).map((part) => part.dataset.repo)
+    expect(parts()).toEqual(['api', 'web'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent)).toEqual(['api: failed', 'web: passed'])
+    const api = within(screen.getByRole('region', { name: 'Checks of api' }))
+    expect(api.getByText('pytest')).toBeInTheDocument()
+    expect(await api.findByLabelText('Output')).toHaveTextContent('api: 1 fails')
+    // One that names no checks says so, and one that the run changed nothing in is not there.
+    const none: Verification = { ...single('UNVERIFIED'), command: null, log_tail: null, runs: [] }
+    h.send('run:k1', { ...verifiedRun(all), repos: each(single('PASS'), none) })
+    expect(await screen.findByText('has no checks to run.')).toBeInTheDocument()
+    h.send('run:k1', { ...verifiedRun(all), repos: each(single('PASS'), none).map((repo) => ({ ...repo, changed: repo.name === 'web' })) })
+    await waitFor(() => expect(parts()).toEqual(['web']))
+    // A try to take it in has those of each on its own branch and the run together.
+    const own = { state: 'checks', conflicts: [], commit: null }
+    const [tried] = taken('checks', all).integration!.integrations
+    const together = { ...tried, repo: 'web', repos: [{ name: 'web', branch: 'main', checks: single('FAIL'), ...own }, { name: 'api', branch: 'develop', checks: single('PASS'), ...own, state: 'held' }] }
+    h.send('run:k1', { ...verifiedRun(single('PASS')), repos: each(single('PASS'), single('PASS')), integration: { base: null, accepted: null, integrations: [together] } })
+    expect(await screen.findByRole('button', { name: 'With main of web and develop of api', pressed: true })).toBeInTheDocument()
+    expect(screen.getByText('On develop and this run together, 5 min ago.')).toBeInTheDocument()
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Checks of web' })).getByLabelText('Output')).toHaveTextContent('web and main: 2 fail'))
+  })
+
+  it('says which of several repositories have none, and that each names its own', async () => {
+    const none: Verification = { status: 'UNVERIFIED', command: null, state: 'done', mode: 'single', log_tail: null, runs: [], live: null, mutated: false, lanes: null, failing: [] }
+    const tasks = runDetail().tasks.map((task) => ({ ...task, status: 'MERGED', merged_at: T0 }))
+    const h = await renderPanel(<VerificationPanel />, { values: { selection: { run: 'k1', task: null } }, routes: { '/api/runs/k1/environment': { run: 'k1', problems: [], warnings: [] }, '/api/projects': { projects: [] } } })
+    h.send('run:k1', runDetail({ ...inTwo(), tasks, verification: none, verification_status: 'UNVERIFIED', repos: inTwo().repos.map((repo) => ({ ...repo, verification: none })) }))
+    expect(await screen.findByText('This run was not verified')).toBeInTheDocument()
+    expect(screen.getByText(/^web and api name no checks\. Give each a verify command/)).toBeInTheDocument()
   })
 
   it('says how a project gets checks where it has none, and has no switch to nothing', async () => {

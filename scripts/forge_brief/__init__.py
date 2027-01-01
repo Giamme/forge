@@ -50,6 +50,7 @@ if str(SCRIPTS) not in sys.path:
 import forge_flock as fcntl  # noqa: E402
 import forge_groups  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_side  # noqa: E402
 
 MAX_QUESTIONS = 3
@@ -227,6 +228,23 @@ _SCOPE_GROUPED = (
     'remove or split tasks, or change their order.\n')
 
 
+def where(plan, repo: str, task=None) -> str:
+    """The sentence of a prompt that says where the code is. A run in several repositories names each, and the task's own."""
+    repos = forge_repos.all_of(plan)
+    if len(repos) < 2:
+        return 'The repository is at %s: you may read it and you must not write to it.\n' % repo
+    own = forge_repos.task_name(plan, task) if task else None
+    return ('The run works in %d repositories, and a task changes one of them. You may read them and you must not write to them:\n%s' % (
+        len(repos), ''.join('- %s: %s%s\n' % (one.name, one.path, ' (this task changes this one)' if one.name == own else '')
+                            for one in repos)))
+
+
+def label(plan, task) -> str:
+    """A task's id, with the repository that it changes where the run works in several."""
+    name = forge_repos.task_name(plan, task)
+    return '%s (in %s)' % (task, name) if name else str(task)
+
+
 def build_prompt(plan, task: dict, tasks: list, repo: str) -> str:
     plan = Path(plan)
     tdir = task_dir(plan, task['id'])
@@ -235,8 +253,7 @@ def build_prompt(plan, task: dict, tasks: list, repo: str) -> str:
     parts = [
         'You are preparing the open questions for ONE task of a multi-task coding run, '
         'before an implementer starts it.\n'
-        'Read the task below. The repository is at %s: you may read it and you must not '
-        'write to it.\n' % repo,
+        'Read the task below. ' + where(plan, repo, task['id']),
         '## The task: %s\n' % task['id'],
         '### prompt.md\n\n%s\n' % _text(tdir / 'prompt.md').strip(),
     ]
@@ -247,7 +264,7 @@ def build_prompt(plan, task: dict, tasks: list, repo: str) -> str:
         parts.append(_group_section(group, task, tasks))
     parts.append('### Its tasks.tsv row\n\n(id, deps, difficulty, files, dwarf, qa, title)\n\n%s\n' % task['row'])
     parts.append('### All tasks in this run\n\n%s\n' % '\n'.join(
-        '- %s: %s' % (item['id'], item['title'] or '(no title)') for item in tasks))
+        '- %s: %s' % (label(plan, item['id']), item['title'] or '(no title)') for item in tasks))
     deps = [by_id[dep] for dep in task['deps'] if dep in by_id]
     if deps:
         parts.append('### Its dependencies\' prompts (each capped at 4 KB)\n')

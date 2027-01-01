@@ -6,8 +6,9 @@ import type { Chain } from '@/lib/chain'
 import { diffURL, FIRST } from '@/lib/diff'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import type { Act } from '@/lib/next'
+import { showRunLooks } from '@/lib/run-looks'
 import { useCommands, useSelection } from '@/workbench/context'
-import { commitByHand, mergeByHand, signIn } from '@/workbench/by-hand'
+import { catchUpByHand, commitByHand, mergeByHand, signIn } from '@/workbench/by-hand'
 import { useGoOnFrom, usePlanStage } from './use-next-run'
 
 export function useAct() {
@@ -32,6 +33,8 @@ export function useAct() {
         return planStage(run)
       case 'by-hand':
         return void mergeByHand(commands, run)
+      case 'catch-up':
+        return landing ? void catchUpByHand(commands, run, landing) : undefined
       case 'commit':
         return landing ? void commitByHand(commands, run, landing) : undefined
       case 'sign-in':
@@ -44,6 +47,8 @@ export function useAct() {
         // run of one task has no more than that task's.
         if (act.tab === 'changes') selection.pickDiff({ run: run.key, url: run.kind === 'solo' ? diffURL.task(run.key, run.tasks[0].id) : diffURL.run(run.key), finding: act.findings ? FIRST : null })
         return commands.openRun(run.key, act.tab)
+      case 'look':
+        return showRunLooks(run.key)
       case 'task':
         return commands.openTask(run.key, act.task)
     }

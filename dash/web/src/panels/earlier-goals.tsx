@@ -4,13 +4,13 @@
 import { Lamp } from '@/components/forge/lamp'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { api } from '@/lib/api'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { repoName, reposText, rootsOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { earlierGoals, useDraft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
-import { sameFolder } from '@/lib/projects'
+import { worksIn } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState } from '@/lib/status'
+import { runLook } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { takeGoal } from './take-goal'
@@ -23,11 +23,12 @@ export function EarlierGoals() {
   const runs = useRuns()
   const now = useNow(60_000)
   const rows = earlierGoals(runs.value?.runs ?? [], draft.repo, MOST)
-  const here = rows.length > 0 && rows.every((run) => sameFolder(repoOf(run), draft.repo))
+  const here = rows.length > 0 && rows.every((run) => worksIn(run, draft.repo))
 
   const start = async (run: RunSummary) => {
     const answer = await api.get<{ request?: string | null }>(`/api/runs/${encodeURIComponent(run.key)}`).catch(() => null)
-    takeGoal(prefs, { goal: answer?.request?.trim() || run.goal!.trim(), repo: repoOf(run) }) // its first line, when the rest cannot be read
+    const [repo, ...also] = rootsOf(run)
+    takeGoal(prefs, { goal: answer?.request?.trim() || run.goal!.trim(), repo, also }) // its first line, when the rest cannot be read
   }
 
   return (
@@ -43,7 +44,7 @@ export function EarlierGoals() {
       ) : (
         <ul className="@container -mx-2 m-0 flex list-none flex-col p-0">
           {rows.map((run) => {
-            const look = RUN_STATES[runState(run)]
+            const look = runLook(run)
             return (
               <li key={run.key}>
                 <button
@@ -54,7 +55,7 @@ export function EarlierGoals() {
                 >
                   <Lamp state={look.lamp} label={look.word} />
                   <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{runTitle(run)}</span>{' '}
-                  {!here && <span className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>}{' '}
+                  {!here && <span className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">{reposText(run)}</span>}{' '}
                   <span className={cn('w-[76px] flex-none text-right mono-meta whitespace-nowrap text-muted-foreground', !here && '@max-[380px]:hidden')}>
                     {run.updated ? ago(now - run.updated * 1000) : ''}
                   </span>

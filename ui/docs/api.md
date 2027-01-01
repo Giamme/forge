@@ -13,6 +13,7 @@ forge_ui/findings.py    QA findings and gate lines, parsed by scripts/forge-cont
 forge_ui/diffs.py       unified diffs: parsing, the ```diff fence of a review prompt, pinning findings, cached reads
 forge_ui/models.py      per-run model facts (attempts and reviews) for the leaderboard, cached per run
 forge_ui/transcripts.py an agent CLI's `<role>.log` read as one conversation, whichever harness wrote it
+forge_ui/origins.py     the chat that started a run: the session of an agent, read where its harness keeps it
 forge_ui/checks.py      the checks an agent ran, its running call and the environment problems it met, from a transcript
 forge_ui/server.py      serves those dicts as JSON plus the static page, 127.0.0.1 only; authenticates writes
 forge_ui/control.py     the write routes: each one is a forge CLI call (see Controls)
@@ -39,6 +40,10 @@ written), and the reader must never raise because of one.
 | `run_id` | one line, e.g. `20261016-153012-ab12` |
 | `repo` | one line, absolute path of the target repo |
 | `repo.identity` | optional, written by forge 0.13.1 and later, once at creation: `{"root", "worktree", "branch"}`, the repository `repo` belongs to. `root` is its main working tree (the same for every linked worktree), `worktree` the checkout's physical path when it differs from `root` (else `null`), `branch` its branch (`null` when HEAD is detached) |
+| `repos.tsv` | only in a run that works in several repositories: `name<TAB>path` per line, the first of them the plan's own `repo` (`scripts/forge_repos.py`). A table of one is read as an ordinary run |
+| `repos/<name>/` | of such a run, what an ordinary plan dir says of its one repository, for each further one, under the same names (`repo`, `repo.identity`, `integration.base`, `accepted.integration`, …), and for every one of them its checks (`verification.*`, `attempts/verification-<uuid>/`) and `integrated`. The plan's own `verification.*` and `integrated` then say it of all of them together. An `integrate-<e>-<p>/` and a final review's folder have a `repos/<name>/` too |
+| `tasks/<id>/repo.name` | the repository of a task of such a run, by its name in `repos.tsv` |
+| `origin.json` | optional, written once while forge makes the run's folder (`scripts/forge_origin.py`): what started the run. `{"v": 1, "kind": "chat", "chat", "title", "message", "at"}` for a planning chat (`chat` is its folder, `message` the number of the goal in it), `{"kind": "session", "harness", "session", "home", "file", "dir", "terminal", "at"}` for an agent that ran forge in its shell, `{"kind": "hand", "terminal", "at"}` for a person. Returned as `origin`, see RunSummary |
 | `goal.txt`, `request.md` | free text |
 | `decompose_level` | `low`, `medium` or `high` |
 | `explore`, `shadow_rate` | one number each (e.g. `0.5`) |
@@ -68,6 +73,7 @@ written), and the reader must never raise because of one.
 | `groups/<gid>/group.out` | what forge itself said while it reviewed the group. Of a group whose status is `ERROR` its last line, followed through each `see FILE` of the group's folder, is returned as `said` |
 | `groups/<gid>/qa.input`, `qa.out`, `qa.log` (or `.gz`), `qa.clock` | the group's QA dispatch, sitting in the group dir as a task's sit in its task dir |
 | `groups/<gid>/attempts/qa-<uuid>/` | that dispatch's execution, the same dir a task's QA dispatch writes |
+| `groups/<gid>/screens/` | what the group's review saw of its pages, as in `tasks/<id>/qa-screens/` below, without references. Returned on the group detail as `review_screens` |
 | `retro.md`, `retro/notes.jsonl` | written when retro mode is on: the report (Markdown) and one JSON note per line (`fixable_by` `user`, `forge` or `unsure`, `check` `verified` or `claimed`, `blocking` a boolean). Returned as `retro`, see RunDetail |
 | `integration.base`, `accepted.integration` | one commit each: where the integration branch started, the revision the run accepted |
 | `attempts/<role>-<uuid>/` | one *execution* (below) of the run itself: `parallel` (a `run`) or `verification` |
@@ -114,8 +120,13 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/drift.txt`, `conflict.files` | one path per line: files the diff changed without declaring them; files that conflicted on merge |
 | `tasks/<id>/noretry` | exists when the last attempt of a `FAIL` task changed nothing new, so no run retries it by itself |
 | `tasks/<id>/task.out` | what forge said of the task; for an `ERROR` its last line names the log with the reason |
+| `tasks/<id>/screenshots/` | the pictures that the repository's `.forge/screenshots` made of the task's pages on the merged commit (#267): PNGs, `hook.log`, and `index.json` `{task, commit, status, reason, hook, started, ended, images: [{file, commit, route, width, state, title}]}`, written as the capture begins (`status` `running`, `ended` `null`) and again as it ends (`ok`, `failed`, `timeout`). Returned as TaskDetail `screenshots` |
+| `tasks/<id>/qa-screens/` | what a review saw (#272): `after/`, `before/` (the task's base) and `reference/` (the pictures its brief names), with `index.json` `{task, attempt, commit, base, status, started, ended, after: {status, reason, commit, images}, before, references: [{file, path, source, note}], missing_references: [{path, reason}]}`. Returned as `review_screens` |
+| `tasks/<id>/capture-request/` | what an implementer asked to see while it worked (`FORGE_CAPTURE`): its PNGs and `index.json`, as in `screenshots/`, with `attempt` and `request`. Returned as `capture_request` |
+| `screenshots.lock` | there from the first capture of the plan on: one runs at a time |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
+| `final-review-*/screens/`, `integrate-*/final-review/screens/` | what the review of the whole run saw of its pages, as in `tasks/<id>/qa-screens/`, without references. Returned as FinalReviewDetail `review_screens` |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
 | `decomposition.json` | `{version, nodes: {<task id>: {decision, reason, by, at, limits_used}}}`, and in a root plan also `limits: {depth, children, nodes}` and `frozen`: the split decisions of this plan's tasks (Decomposition below) |
 | `split.json`, `split-<epoch>.log`, `.done` | the last `forge run split` of the run, in its root plan: `{task, planner, at, asked, pid, id, waits, ended, outcome, parts, text, words, failure}` as scripts/forge_split.py describes it (RunSummary `split`); its output and its exit code |
@@ -165,6 +176,12 @@ A task that a planner is asked to split now (`split.json` of the whole run, or i
 forge writes no such status: once the planner has answered, the task is what its `status` says. It is an active status,
 and `decision` is `null` meanwhile: nobody has to decide about it before the planner did.
 
+A task that stopped `NEEDS_DECISION` with the reason `plan` reads as `AWAITING` while forge will review it again by itself:
+its last review asks for changes in files of other tasks of the plan, which those are still to make (`waits` is `owner` in
+`outside.json`). forge writes no such status either, and takes a decision about the task as before. Nobody has to make one
+until the others have merged, so it is a waiting status of its own: `decision` is there as for `NEEDS_DECISION`, and
+`waiting` names the tasks it waits for. Once their change is in it is reviewed again, or reads as `NEEDS_DECISION`.
+
 Only the ids listed in `tasks.tsv` are tasks: `tasks/` may also hold forge's own dirs (e.g.
 `tasks/_integration/`), and a task dir holds many other files (`attempts/` is a directory of
 receipts, not `attempts.tsv`), all of which the reader ignores.
@@ -180,6 +197,7 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `prompt.md` | the implementation prompt |
 | `repo` | one line, absolute path of the target repo |
 | `repo.identity` | optional, written by forge 0.13.1 and later, once at creation: `{"root", "worktree", "branch"}`, the repository `repo` belongs to. `root` is its main working tree (the same for every linked worktree), `worktree` the checkout's physical path when it differs from `root` (else `null`), `branch` its branch (`null` when HEAD is detached) |
+| `origin.json` | as for a plan |
 | `goal.txt`, `request.md` | free text; the summary goal is the first line of `goal.txt` |
 | `status` | one word: `RUNNING`, then `PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`, `TIMEOUT`, `INFRA`, `INTERRUPTED` or `ERROR` |
 | `verdict` | one word, the legacy status (`PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`, …) |
@@ -198,6 +216,7 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `dwarf.head.before`, `reviewed.tree` | the commit the run began on, and the tree its review read |
 | `fractal-selection.json` | as for a plan |
 | `retro.md`, `retro/notes.jsonl` | as for a plan; `retro` in the detail is read the same way |
+| `screens/` | what the run's review saw of its pages, as in a plan's `tasks/<id>/qa-screens/`. Returned as `review_screens` |
 
 **Solo status** is the first word of `status`, otherwise the first word of `verdict`, otherwise
 `UNKNOWN`. `RUNNING` reads as `INTERRUPTED` when the process in `pipeline.holder` is gone (or the dir has no
@@ -264,6 +283,7 @@ class Catalog:
     def diff(self, key, task_id, which='current'), execution_diff(self, key, name),
         final_review_diff(self, key, name), files(self, key), findings(self, key), transcript(self, key, name),
         execution_checks(self, key, name), task_checks(self, key, task_id), environment(self, key),
+        chat(self, key, first=None),
         verification_log(self, key, lane=None, k=None, first=None) -> dict | None
     def models(self) -> dict            # Models, over every run
     def locate(self, key) -> tuple[str, str] | None  # (run dir, 'plan' | 'solo'); None for an unknown key
@@ -307,12 +327,16 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/executions/<role>-<uuid>` | `200 ExecutionDetail` |
 | `GET /api/runs/<key>/final-reviews/<name>` | `200 FinalReviewDetail`; `<name>` is `final-review-<e>-<p>` or `integrate-<e>-<p>` |
 | `GET /api/runs/<key>/tasks/<id>/diff[/<which>]` | `200 DiffDetail`; `<which>` is `current` (the default: `changes.diff`), `prev`, `committed` (plan tasks), `existing` (solo) |
+| `GET /api/runs/<key>/tasks/<id>/screenshots/<file>` | the PNG of that name that TaskDetail `screenshots` lists; so do `…/qa-screens/after/<file>`, `…/qa-screens/before/<file>`, `…/qa-screens/reference/<file>` (a PNG or a JPEG) and `…/capture-request/<file>`. A query such as `?v=<ended>` tells a newer picture of the same name from the one before |
+| `GET /api/runs/<key>/groups/<gid>/qa-screens/<after, before or reference>/<file>` | the same of a picture that the group's `review_screens` lists |
+| `GET /api/runs/<key>/final-reviews/<name>/qa-screens/<after, before or reference>/<file>` | the same of a picture that FinalReviewDetail `review_screens` lists |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/diff` | `200 DiffDetail` of the diff that review read (a dwarf: its attempt's primary review) |
 | `GET /api/runs/<key>/final-reviews/<name>/diff` | `200 DiffDetail` |
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
 | `GET /api/runs/<key>/adoptions/<name>/diff` | `200 DiffDetail` of the range (`range.diff`, else the prompt's fence), the review's findings pinned; unavailable with a reason past the 400 KB inline limit |
 | `GET /api/runs/<key>/diff` | `200 DiffDetail` of everything the run changed so far, read from its repository; `404` for a solo run |
 | `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; for a solo run, what became of its change |
+| `GET /api/runs/<key>/chat[/<first>]` | `200 RunChat`: the chat that started the run, an agent's session as the talk it was; with `/<first>` from that message on. Only from a server that wants its token for a read (`FORGE_UI_TOKEN`), as the dashboard app starts it: `403` from any other |
 | `GET /api/runs/<key>/files` | `200 Files` |
 | `GET /api/runs/<key>/findings` | `200 RunFindings` |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/transcript` | `200 ExecutionTranscript` |
@@ -324,6 +348,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/verification/lanes/<lane>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.log` |
 | `GET /api/runs/<key>/verification/lanes/<lane>/runs/<k>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.run-<k>.log` |
 | `GET /api/runs/<key>/integrations/<name>/verification/…` | the four above for a try to take the run in: the same files in its folder `<name>` (`integrate-<e>-<p>`) |
+| `GET /api/runs/<key>/repos/<name>/verification/…`, `…/integrations/<try>/repos/<name>/verification/…` | the same of one repository of a run in several: the log that its checks wrote |
 | `GET /api/models` | `200 Models` |
 | `GET /api/health` | `200 {"app": "forge-ui", "version", "build", "pid", "controls": true\|false}`; `version` is forge's own (the root `VERSION` file, read when this server started), `null` when that file cannot be read; `controls` is `false` in read-only mode |
 | `GET /api/runs/<key>/controls` | `200` the `forge control show --json` object of a plan run (see Controls); `404` for a solo or unknown run |
@@ -356,7 +381,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/models/reviewers` | `200` the `forge dataset reviewers --json` report (how each reviewer's PASSed work held up); no parameters |
 | `GET /api/projects` | `200 {projects: [ProjectRow]}`: one row per repository (see Projects) |
 | `GET /api/projects/of?folder=<absolute path>` | `200 {id, root, name, git}`: the project a folder is in, or would be; `400` when it is no folder |
-| `GET /api/projects/checkout?folder=<absolute path>` | `200 {branch, dirty}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say; `400` when it is no folder |
+| `GET /api/projects/checkout?folder=<absolute path>[&files=0][&needs=<commit>]` | `200 {branch, dirty, remote, lacks}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say, and with `files=0`; `remote` is the branch of a server that it follows, as git last fetched it: `{branch, behind, ahead}`, how many of its commits are not here and how many are here alone, or `null` when it follows none; `lacks` is whether the commit that `needs` names (its whole name) is not here, `null` without it; `400` when it is no folder |
 | `GET /api/projects/<id>` | `200 Project`, `404` for an unknown id |
 | `GET /api/projects/<id>/findings[?refresh=1]` | `200 ProjectFindings`: every review's findings with status, tags, record and draft |
 | `GET /api/projects/<id>/memories[?refresh=1]` | `200 ProjectMemories`: what each checkout's memory gives models and every learning's state |
@@ -479,6 +504,9 @@ nothing when there is none. Every other response keeps
   no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
   `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
   is there: `forge control stop --now` can end it. A run of an older forge names none.
+- `worked`: the seconds that the commands started on their own (the `<command>-<epoch>` files) worked on the run, those that
+  ended, without the hours in between. A run that worked in a terminal before the first of them has the time from its start to
+  its last step there in it. `null` for a run that only a terminal knows: `created` and `updated` tell of that one.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
@@ -489,16 +517,32 @@ nothing when there is none. Every other response keeps
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
-  merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
-  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself.
+  merge made any other way (by hand, through a pull request) stands here with `at` `null`: git is asked whether the
+  branch the run began on, the one checked out, or the one that a try of `integrate` was about, has its work. It is asked
+  once for all the runs of a repository that are done and not older than 90 days, and again when one of these branches
+  moved. A merge that squashes leaves other commits: it is found where forge could not take the run in, and of any other
+  run once somebody asked `GET /api/runs/<key>/landing`. With `remote` `true` beside them `branch` is a server's, as
+  `origin/main`, which one of these branches follows: git fetched it with the run's work in it, and the branch here does
+  not have that yet.
+- `not_taken`: `{branch, state, at}` when the newest `forge integrate` did not take the run's work into `branch`: `state` is
+  how that ended (`conflict`, `refused`, `checks`, `review` or `moved`, from its `integrate.result`), `at` its epoch or
+  `null`. RunDetail's `integration` has the rest of it. Absent before any try, while one is on its way, once the work
+  `landed`, and once the run accepted more work since.
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.
+- `origin`: what started the run, from its `origin.json`: `{kind: "chat", key, title, message, at}` for a planning chat of
+  the app (`key` is the chat's own, `message` the number of the goal that was planned), `{kind: "session", harness, session,
+  terminal, at}` for an agent that ran forge in its shell (`session` is absent for a harness that does not say its id there,
+  `terminal` is the app's terminal it ran in), `{kind: "hand", terminal, at}` for a person. `at` is when. What is not known
+  is absent, and so is the whole field on a run of an older forge and on a sub-plan. An export never has it.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
 - `parent`, `decomposition`: Decomposition, below. Both keys are **absent** on a plan that records
   none, so a client reads them with a default.
+- `repos`: the repositories of a run that works in several, see Runs in several repositories, below. **Absent** on every
+  other run, as is each key that section names.
 
 `kind` is `"plan"` or `"solo"`. `updated` is the newest mtime (epoch seconds, float) among
 the run dir and the files the reader read. Any field it cannot determine is `null`
@@ -511,9 +555,10 @@ when a spec file is missing, `*.resolved`. It also stats `dwarf.log` and `qa.log
 reading them, so `updated` moves while a model is writing a log. A plan summary reads
 `final-review.verdict` besides the files it always read. For `final_review_outdated` it also
 reads `accepted.integration` and, through the `final-review` link, that dir's `verdict` and
-`review.meta`, and stats each task's `merged` marker. Those reads count toward `updated`, the
-same way as every other file the summary reads, so a newer `accepted.integration` moves the
-run's activity time. It does not open a review's attempts or scan the other review dirs.
+`review.meta`, and stats each task's `merged` marker. Once the plan has a `screenshots.lock` it also stats
+the `screenshots/index.json` of each merged task: the pictures of the last one may come after the run has
+ended. Those reads count toward `updated`, the same way as every other file the summary reads, so a newer
+`accepted.integration` moves the run's activity time. It does not open a review's attempts or scan the other review dirs.
 
 ## RunDetail
 
@@ -833,9 +878,11 @@ Every RunSummary field, plus:
   `null`). With no such execution all three are `null` — the task's `qa.last` is not a fallback.
   `findings` is a FindingsSummary. `executions` is the ids of that attempt's executions, in the
   order of `executions`. `reason` is why the attempt ran: `first` for attempt 1; otherwise the
-  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`), one of
-  `review`, `prereview`, `bounce`, `message`, `answer` (the last known source for that attempt;
-  an unknown source is warned and skipped); otherwise `escalation` when this row's dwarf differs
+  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`; the last
+  known source for that attempt, and an unknown one is warned and skipped), one of `review`,
+  `prereview`, `bounce`, `message`, `cutoff` (the attempt before hit its output limit before it
+  wrote anything), `answer` and `prompt` (the brief was edited while the attempt before worked);
+  otherwise `escalation` when this row's dwarf differs
   from the previous row's and `escalations` is not empty; otherwise `manual` when a `control.log`
   line queued a `retry` for this task (actor `cli` or `ui`, no `outcome`) and this row is the
   attempt that ends at or after that queue (a scheduler line, which carries `outcome`, does not);
@@ -886,12 +933,17 @@ Every RunSummary field, plus:
 - `ledger`: the rows of `tasks/<id>/ledger.tsv`, the newest 50 (the list is in `truncated` when rows were cut).
   `gate`, `worst` and `delta_bytes` read `-` as `null`; the counts and `diff_bytes` are integers; a row with a
   bad number is warned and skipped. `[]` without the file.
-- `decision`: for a `NEEDS_DECISION` task, `{reasons, text}`: `reasons` from the first line of
+- `decision`: for a `NEEDS_DECISION` or `AWAITING` task, `{reasons, text}`: `reasons` from the first line of
   `tasks/<id>/decision.md` (`[]` when it has none, and that is warned), `text` the rest of the file, capped
   like `needs_input` (`null` when the file is missing). `null` for every other status. Its `text` is blanked
   by the export unless texts are chosen; `reasons` stay. With the reason `plan` it also has
   `outside: [{path, owner, owner_status}]` (`tasks/<id>/outside.json`, at most 20): the files its last review wants
-  changed that the task does not declare, `owner` the task that declares one, or `null`.
+  changed that the task does not declare, `owner` the task that declares one, or `null`. A file has `came_in` too,
+  `[{task, commit}]`, where the integration branch has changed it since the copy that was reviewed was made (`task` is
+  `null` for a commit that is no merge of a task), and `waits` where it has not and its owner has not merged: `owner` when
+  forge reviews the task again by itself once the owner's change has merged, `task` when the owner starts only once this
+  task has merged. Each key is absent otherwise. Beside `outside`, `unmerged` is why forge did not review the task again on
+  what came in (`tasks/<id>/overtaken.why`, as "it does not merge with this task's work"), absent when it has no reason.
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA` or `STALE`: an infrastructure stop
@@ -919,9 +971,18 @@ Every RunSummary field, plus:
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
   attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
+- `screens`: what there is of pictures of the task's pages, absent when forge never looked for one:
+  `{"images", "taking", "at", "notes", "unseen"}`. `images` is how many show it as it is now: after its merge, else in its
+  last review, else while it was worked on. `notes` is what stands out in those and did not before the change, each sentence
+  once, at most 20 (a button that a click does not reach, a script error), `[]` for nothing. `taking` is since when forge
+  takes more (an epoch), or `null`; `at` is when the last capture ended, or `null`. A capture after the merge that says for
+  15 minutes that it runs has ended with the computer and is not told of. `unseen` is `{"reason", "offer"}` when there is no
+  picture since nobody could look (see `review_screens` of TaskDetail), else `null`. TaskDetail has the pictures. A solo
+  run's one task has it too, and so have a `review=group` group and a final review, each of what its own review saw.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
-  process that is gone left `RUNNING` (#229); else
+  process that is gone left `RUNNING` (#229); `{"kind": "owner", "on", "stopped"}` for an `AWAITING` task, `on` the tasks
+  whose change it waits for and `stopped` those of them in a stopped status; else
   `{"kind": "escalation", "attempts", "model", "split"}` when `escalation.stop` exists (whether or
   not a scheduler runs); else, while `scheduler.live` is true, for a `PENDING` or `INFRA` task:
   `infra` (a pause in `scheduler.pauses` holds it: scope `all`, or its id in `tasks`; the pause's
@@ -1028,6 +1089,7 @@ empty cell.
   lists none, as for a group that is too large for one review.
 - `said` is there only while `status` is `ERROR`, for a review that could not run: the last thing said
   before it stopped (see `group.out` above), or `null` when nothing was.
+- `screens` is what the group's review saw of its pages, in the form of a task's, absent when it did not look for any.
 - A `review` other than `task` or `group` is warned and the row is still returned, without the
   review-state fields. `review` of `-` is `null` and warned the same way. A bad id and a repeated id are warned and skipped; the first copy wins.
   Missing files are `null` or `[]` or `false`, not warnings. Nothing in a malformed file raises.
@@ -1072,6 +1134,8 @@ The group endpoint returns that summary plus the review itself:
   `groups.tsv` row, and another group's files, are warnings of the run read, not of this group.
   `truncated` names the texts this read cut (`qa_last`, `known_issues`). A `review=task` group
   has the same detail fields; with no review dir they are `null` or `[]`, and `warnings` is `[]`.
+- `review_screens` is the pictures that the review of the group's candidate was given, in the form of TaskDetail's, or
+  `null`.
 
 ## Execution
 
@@ -1124,6 +1188,14 @@ The group endpoint returns that summary plus the review itself:
   own, `service_tier` falls back to the live `<role>.resolved` and the speed stays unknown.
 - `tokens` is `null` when all three counts are; `timed_out` is whether `<role>.timedout` exists.
 - `verdict` and `findings` (FindingsSummary): `qa` only, from its own `qa.last` copy once done.
+- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the last line about it in
+  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir): a line is about the last `qa` of its attempt that had ended when
+  it was written. `{taken, findings, files, lines, why, unread}`. `findings` is how many the reply marks as repaired. `files`
+  and `lines` are what forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null`
+  otherwise. `unread` is `true` while a repair that is past `FORGE_FIX_MAX_LINES` has had no review of its own: forge takes
+  it, and a second `qa` of the same attempt, or the next attempt's, reads it before anything merges. `repair` is absent when the
+  reviewer repaired nothing, and in a run of an older forge. The findings of a repair forge did not take are open again:
+  the reply counts and lists them so in `findings`, in `trail`, in the TaskDetail, beside the diffs and in RunFindings.
 - Executions are ordered by `started` (unknown last), then `id`.
 
 ## FindingsSummary and Finding
@@ -1150,9 +1222,10 @@ first match of the contract's `_LOCATION` in the first line, or `null`; `line` i
 block's 1-based line in the reply. Lists of Findings keep the first 200. `facts` is the
 reviewer's `{reach=… origin=… evidence=…}` suffix (#119), cut from `summary`: `null` when the
 finding has none, and a fact whose value is not one of its words is `null`. `reach` is `main`,
-`realistic` or `unusual`, `origin` `new` or `existing`, `evidence` `ran`, `traced` or
-`suspected`. They are recorded in shadow: nothing in forge decides on them. A diff's and a
-RunFindings' Findings carry `facts` too.
+`realistic`, `hostile` (a final review's word) or `unusual`, `origin` `new` or `existing`, `evidence`
+`ran`, `traced`, `suspected` or `seen`. For a task they are recorded in shadow: its gate does not decide on
+them. A final review's gate lets a finding with the reach `unusual` through, unless it is a `P0` or the
+threshold is `P3`. A diff's and a RunFindings' Findings carry `facts` too.
 
 ## FinalReviewSummary
 
@@ -1170,6 +1243,8 @@ RunFindings' Findings carry `facts` too.
   publishes nothing).
 - `state`: `done` with a verdict, `infra` with `qa.infra`, `running` when it is the newest
   review, has `qa.input` and is still in hand (below), else `orphaned`: it was stopped or killed.
+- `infra`: what stopped its reviewer, of a review whose `state` is `infra` (absent on any other): the record in
+  `qa.infra`, in the shape of a task's `infra` above.
 - `spec`, `threshold`, `base`, `tip`, `integration` come from `review.meta` (`threshold=none` is
   `null`). `integration` is the integration-branch commit the reviewed result contains, or `null`
   when missing, empty, or not a commit. A commit is the object name `git rev-parse` writes: 40
@@ -1195,6 +1270,7 @@ RunFindings' Findings carry `facts` too.
   the user's own branch after an integrate are not tracked.
 - `execution` is its newest `attempts/qa-*`; `started`, `ended`, `duration_s` are that
   execution's.
+- `screens` is what this review saw of the run's pages, in the form of a task's, absent when it did not look for any.
 
 ## Lazy details
 
@@ -1243,6 +1319,30 @@ something else), and `reason` or `null`; `null` when the reply has none.
 are `null` when they are not numbers. A run without that file has its last answer only, read from `retry_findings.md` while
 `retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
 
+`screenshots`, `review_screens` and `capture_request` are the pictures of the task's pages, each `null` when there was no such
+look at them. A solo run has `review_screens` alone:
+
+```json
+{"screenshots": {"status": "ok", "reason": null, "commit": "9c1e…", "started": 1760621101.0, "ended": 1760621130.5,
+                 "images": [{"file": "index-390.png", "route": "/", "width": 390, "state": null, "title": null,
+                             "notes": ["A click on \"Start\" does not reach it: it lands on <div id=\"scene\">."]}]},
+ "review_screens": {"status": "ok", "reason": null, "offer": null, "attempt": "2", "commit": "9c1e…", "base": "4b7a…",
+                    "started": 1760620900.0, "ended": 1760620950.0,
+                    "after": {"status": "ok", "reason": null, "images": [...]}, "before": {"status": "ok", "reason": null, "images": [...]},
+                    "references": [{"file": "board.png", "path": "design/board.png", "note": "the mockup"}],
+                    "missing_references": [{"path": "design/old.png", "reason": "not found in the task dir or in the repository at the task's base"}]},
+ "capture_request": {"status": "ok", "attempt": "2", "request": "the page at 390", "reason": null, "commit": "77de…", "ended": 1760620700.0,
+                     "images": [...]}}
+```
+
+`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a look failed.
+`review_screens` has two more, both without a picture: `same` (the page looks the same with the change and without it) and
+`unseen` (nobody could look: `reason` says why, and `offer` is the command that `forge screens on` would let forge run, or `null`).
+Only pictures whose file is there are listed, at most 50 of each. `route`, `width` (a number, or text), `state` and `title`
+are what was said of a picture, `null` where nothing was, and `notes` the sentences on what stood out in it (a button that a
+click does not reach, a script error), `[]` for none. They come from the `index.json` of `tasks/<id>/screenshots`, `qa-screens`
+and `capture-request`, a solo run's from `screens`.
+
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the
 `<role>.prompt` copy; while running without one, the owner dir's `<role>.delivered`, then
@@ -1264,8 +1364,8 @@ isolated agent hid. `loaded` and `unexpected` are what claude said it loaded and
 
 FinalReviewDetail: the FinalReviewSummary, plus `meta` (every `review.meta` key),
 `tasks_summary`, `qa_input`, `qa_last`, `known_issues` (texts or `null`), `findings` (a list
-of Findings, in place of the summary), `tests` (as on a TaskDetail review), `truncated` and
-`warnings`.
+of Findings, in place of the summary), `tests` (as on a TaskDetail review), `review_screens` (the
+pictures it was given, as on a TaskDetail, or `null`), `truncated` and `warnings`.
 
 ## DiffDetail (`forge_ui/diffs.py`)
 
@@ -1542,23 +1642,69 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   file in common (`touched`, sorted); `same_wave` from `waves.tsv`.
 - At most 2,000 files, 300 tasks and 5,000 overlaps; past them `truncated` is true.
 
+## RunChat (`forge_ui/origins.py`)
+
+`GET /api/runs/<key>/chat`: the chat that started the run. A sub-plan answers with its run's.
+
+```json
+{"kind": "session", "found": "noted", "harness": "claude", "session": "d0849fa6-1eef-458f-825a-d81a38dd431f",
+ "at": 1798742660.2, "terminal": "5f0c1a2b3c4d5e6f", "dir": "/work/shop", "there": true, "state": "read",
+ "title": "Dark mode for the shop", "open": "idle", "busy": false, "cut": false,
+ "messages": [{"n": 1, "role": "user", "kind": "message", "text": "add a dark theme", "at": 1798742653.0, "since": 1798742653.0},
+              {"n": 2, "role": "assistant", "kind": "message", "text": "The run is under way.", "at": 1798742661.9,
+               "since": 1798742653.0, "model": "claude-opus-5-6", "seconds": 9,
+               "steps": [{"kind": "command", "title": "Ran", "text": "forge run plan --goal ..."}]}],
+ "before": 0, "after": 0, "starts": [{"run": "3f9a0c1d2e4b", "message": 2}]}
+```
+
+- `kind`: `chat`, `session` or `hand`, as in RunSummary `origin`, or `unknown` (then there is nothing else). A `chat` has `key`,
+  `title`, `message`, `at` and `there` (whether it was not deleted since): the talk itself is the app's to read, by its key.
+- `found`: `noted` when the run says it, `looked` when it is a run of an older forge and the chat was found by what the chats
+  say: the planning chat whose goal the run has, else the session of Claude Code, openclaude or Codex that was there before
+  the run's folder and names it first. A run that openclaude started says only that, so its session is looked for among openclaude's.
+  That takes up to 4 s, is done once somebody asks, and again a minute later at the earliest when nothing was found.
+- `state` of a session: `read`; `unread` (no reader for the files of that harness); `unnamed` (its harness does not say the
+  session's id to its shell, and none that was looked for names the run); `gone` (no such file: a harness clears up its old
+  sessions).
+- `messages`: in the shape of a planning chat's (`forge run chat`), numbered from 1, at most 300 at once: without `<first>` from 20
+  before the one in which the run started, or from the first where 20 or fewer would be left before those. `before` and `after` are how many there are besides. `since` is when one began:
+  the agent worked from then until `at`. What the person took back (a rewind) is not among them, and neither is what the
+  harness put between their words. An agent's `kind` is `stopped` where the person stopped it (`wrote` is what it had
+  written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`.
+- `starts`: the runs that began in this session, this one first, and the message of the agent each began in.
+- `open`: what Claude Code says of a session that is open in some terminal now (`idle`, `busy`, `waiting`), `false` when it is open
+  in none, `null` where the harness does not say: openclaude does not while one is open that went on with an earlier session.
+  `busy`: whether the agent is at work on an answer.
+- `dir`: the folder in which the harness goes on with it, `there` whether that is still a folder. `home`: the harness's own folder
+  when it was not the usual one.
+- `cut`: the file has more than 128 MB, and only its end was read.
+- `same_title`: true when Codex calls another chat the same, else absent. A Codex terminal is told by the chat's title alone.
+
+A session's file is read on from where it was read to, and never changed. None of the harness's other files is opened, but for
+the names of its sessions and which of them are open now.
+
 ## RunLanding (`forge_ui/landing.py`)
 
 `GET /api/runs/<key>/landing`: where `forge integrate` would take the run's work now. Read from git at each request and
 part of no summary: the branch and the changes nobody committed are the user's, and move while the run lies still.
 
 ```json
-{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
- "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
+{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false, "remote": null,
+ "dirty": {"total": 2, "paths": ["README.md", "src/cart.ts"]},
  "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
 
 - `gone`: the run's repository is not there (the other fields are `null`).
 - `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
-- `has`: whether that branch holds all the work the run accepted, however it got there; `null` before the first merge
-  or when git did not say.
+- `has`: whether that branch holds all the work the run accepted, however it got there: its commit, or each file as the
+  run left it, as after a merge that squashes; `null` before the first merge or when git did not say.
+- `remote`: the branch of a server that it follows, when that one holds the work and `branch` does not: it was merged
+  there, and git fetched it since. `{branch, behind, ahead}`: `origin/main`, how many of its commits `branch` lacks, and
+  how many it has beside it. A second merge by `integrate` would part the two. `null` else.
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
-  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
+  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say. A new file, one that git does not
+  track, counts only where the run brings a file of that name: with nothing else changed those stand here, and `new` is
+  `true`.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
 - `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
   `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
@@ -1581,6 +1727,71 @@ A solo run works in the user's own checkout, and nobody merges it: its change is
   with forge's memory beside it, or with something written later into a file that is committed.
 - `has`: `true` once its change is committed, `false` while some of it is not, or when it is in neither the files nor
   the branch (`dirty.total` is 0: thrown away, stashed or on another branch); `null` when git did not say.
+
+## Runs in several repositories
+
+One run can change several repositories (`scripts/forge_repos.py` says how its folder looks). Its RunSummary has `repos`,
+in the order they were given, and everything that belongs to one of them says which with `repo`, a `name` of that list. An
+ordinary run has none of the keys below, and neither has one whose `repos.tsv` names a single repository.
+
+```json
+"repos": [{"name": "web", "path": "/work/shop/web", "changed": true, "landed": {"branch": "main", "at": 1760630000.0},
+           "root": "/work/shop/web", "worktree": null, "branch": "main"},
+          {"name": "api", "path": "/work/shop/api", "changed": true,
+           "root": "/work/shop/api", "worktree": null, "branch": "main"}]
+```
+
+- `path`, `root`, `worktree` and `branch` are of each what `repo`, `repo_root`, `repo_worktree` and `repo_branch` are of the
+  run, and those four are the first repository's. A client that groups runs by `repo_root` groups such a run by the `root`
+  of each.
+- `changed`: whether the run has work in it: a repository no task changed has nothing to land.
+- `landed`: as the run's own, of this repository's part. The run's `landed` is there once every changed one has it, `at` the
+  last of them and `branch` the first one's.
+- `task_statuses[].repo`, and a Task's `repo`: the repository a task works in. The paths of a task (`files`, `drift`, the
+  locations of its findings, its diffs) are relative to it.
+- `not_taken` has `repo`, the one that stood in the way (`null` when it was none of them alone), and `branches`, `{name:
+  branch}`.
+
+A path that is about the whole run begins with the name of its repository, as `api/src/cart.ts`: in the run's diff, the
+final review's diff, findings and pictures, in Files, in `dirty.paths` of the landing and in `conflicts` of an integration.
+
+RunDetail:
+
+- `repos[]` have `base`, `accepted` (as `integration`'s, of each) and `verification`, the whole object of an ordinary run's
+  `verification`, or `null` before its checks ran.
+- `verification` is of all of them: `status`, `command` and `log_tail` joined, `mode` always `single` and `lanes` `null`
+  (each repository has its own), `runs[].repo`, `failing[].repo` and `live.repo`. It is `RUNNING` from the first repository's
+  checks to the end of the last one's. `timeline.verifications[]` and their ExecutionDetail have `repo`.
+- `integration` has the first repository's `base` and `accepted`. `integration.integrations[]` have `repo`, the one that
+  stopped the try (or `null`), and `repos`: `[{name, state, branch, commit, conflicts, verification_status, checks, said?}]`,
+  `state` one of `merged`, `held` (it was fine and waits: another one was not), `conflict`, `refused`, `checks`, `review`,
+  `moved` and `trying`. Either all of them are taken or none is.
+- `final_reviews[].repos`: `[{name, base, tip, integration}]`, the ones that were read. One review reads all of them. In its
+  `screens`, `notes` begin with the name and `unseen` has `repo`; its `review_screens` have pictures named `api/shot.png`
+  with `repo`, and `missing_references[].repo`. The address of such a picture has the same slash. A `status` with its
+  `reason` is there once, that of the repository that the `repo` beside it names: of `review_screens` one whose pages were
+  seen, where there is any, and of `after` and `before` one whose pictures did not come.
+- `adoptions[].repo`, `outside` items' `repo` and `sweep.dropped[].repo`.
+
+The other answers:
+
+- RunLanding: `repos` is `[{name, branch, has, remote, dirty, change, hooks, gone, before?}]`, the ones that `integrate` takes
+  work into: those the run changed, and with `before` `true` those where a run it goes on from left work that no branch of the
+  person's has yet. The rest is of them together, since all of them take it in or none does: `has` once each has it, `gone`
+  when one is gone, `change` summed. An `integrate` asks nothing of one that has the work already, so of those that wait
+  alone are `dirty` and `hooks`, summed, `branch`, the first one's, `null` when one of them has none checked out, and
+  `remote`, that one's, when every one that waits has its work on a server's branch.
+- Files: `tasks[].repo`. `planned` of a task that may change everything is the name of its repository.
+- DiffDetail of the run and of a final review: `files[].repo`.
+- RunFindings: `tasks[].repo`; their `location`s are relative to that repository, those of a final review begin with a name.
+- Projects: a run is in each of its projects. There its row has `in_repo`, the name it has in that one, and `repo`,
+  `repo_root`, `repo_worktree` and `repo_branch` are that repository's. A Finding is only in the project that its file is in,
+  with its `location` relative to it, and has `repo`.
+- Worktrees: a run has one worktree for each task and one for the integration in each repository, those of the further ones
+  in `_repo-<name>/` of the run's folder. `runs[].repos` are the roots.
+- Models: a task row has its own repository's `repo` and `repo_root`; a review of the whole run has `repo_roots`, all of them.
+- Storage: `runs[].repos` are the paths.
+- Export: every repository's folder is hidden, and `texts=1` brings the log of each one's checks.
 
 ## Models
 
@@ -1745,6 +1956,7 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   form-action 'none'; object-src 'none'`. Inside a script, `</script` and `<!--` are escaped; the
   JSON escapes `<`, `>` and `&`.
 - The write token (below) is never in an export: the file has no controls.
+- Which chat started the run (`origin`) is never in an export, and nothing of the chat is, whatever is chosen.
 - In the page, `app.js` reads the snapshot instead of the network, never polls, shows only the
   exported run (any other route goes to it) and a banner with the export's date and what it left
   out; the cloud, the leaderboard and notifications are not there.
@@ -1859,8 +2071,9 @@ difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `
 pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
-fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
-skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent) and
+fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked, kept?}, qa: {...},
+skills: [lines]}}}`, as TaskDetail `agents`; `-` in `roles` is no agent, and `kept` is the key in `agents`, such as `api/ui`,
+of a task whose repository calls another agent so than the run's first one that has the name does) and
 `registry` ({alias: [[harness, model], ...]}, the first row the alias's default), from which the page
 resolves a spec typed in a picker before it is applied). No token
 is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `null`), `infra_backoff`
@@ -2030,7 +2243,7 @@ token. Unknown fields are `400`.
 
 | `<op>` | Body | What the CLI receives |
 | --- | --- | --- |
-| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 40 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
+| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 64 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
 | `dismiss` | `{fps, reason}` (`reason` required, same limit) | `--reason` |
 | `reopen` | `{fps}` | the fingerprints only |
 | `to-file` | `{fps, title?, body?}`. `title` at most 200 characters, no NUL. `body` at most 20000 characters, written to a private file | `--title`, `--body-file` |
@@ -2148,14 +2361,17 @@ Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
            checkouts: [{path, exists, branch (the one it is on now, null on a detached HEAD; that of its runs when the
                         checkout is gone), runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
 ProjectFindings = {id, rows: [Finding], notes: [text], runs, dataset_runs, computed, available,
-                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null)}
+                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null),
+                   repo (the `owner/name` on GitHub that an issue would go to: "" when it has none, null when `forge issues` could not be read)}
 Finding = {source: run|dataset, run (key or null), run_id, task, final_review (its dir name, 'final' from the
            dataset), attempt, kind: primary|shadow|final, reviewer, verdict, at, id, severity, confidence, location,
            summary, text, fp (forge issues' key, null when it cannot parse the line), record_fp (the finding
            record's 12-hex key, or null when the row cannot be keyed), record (that record entry, or null),
            tags (the entry's tags, or the default for the path when none are stored), draft (the to-file
            draft, or null), count, occurrences: [{run, run_id, task, attempt, kind, reviewer, at, href}],
-           status, fileable, origin, href (the diff at the finding)}
+           status, fileable (`forge issues` can file it: open, and a finished review of a run that is still here found
+           it), origin, filed ({url, state} of the issue on GitHub that it became, or null),
+           href (the diff at the finding)}
 ProjectMemories = {id, sources: [{path, root, branch, ok, ledger, memory, rebuilt_differs, max_lines}], differs,
                    learnings: [{category, key, text, count, states: {source path: state}, rows, last, dataset_only}],
                    notes, memory_off_runs, runs, computed}
@@ -2392,7 +2608,7 @@ Suggested meaning: merged and pass green, running blue, pending grey, fail, erro
 red, infra and timeout orange, blocked, interrupted, invalidated, unknown and nochanges muted
 purple. `NEEDS_DECISION` takes the same waiting colour as `NEEDS_INPUT` (`--lamp-wait`, the
 `st-needs_input` class in `style.css`): a task that waits for the user is neither done nor failed.
-`SPLITTING` is painted as work under way. `IMPLEMENTED` is the same kind of waiting status as `NEEDS_DECISION`: the
+`SPLITTING` is painted as work under way, `AWAITING` as pending. `IMPLEMENTED` is the same kind of waiting status as `NEEDS_DECISION`: the
 member's work is in and it is awaiting the group's review. `reader.status_class` returns `waiting` for it, and a task that depends on one
 lists it in `waiting.on` and not in `waiting.stopped`. The page paints it with
 `st-implemented`, the same waiting colour; until that class exists the stage falls back to `#888`.
@@ -2423,8 +2639,8 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 
 | File | Global | What it is |
 |---|---|---|
-| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
-| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on wall-clock time in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
+| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the run's clock (`runClock`: it runs as time does while anything ran and folds a long stretch in which nothing did; the execution and the replay go by it), the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
+| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on the run's clock in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
 | `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification or integration; a split task's `Decomposition` section lists its subtasks (`decompositionSection`); for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
 | `verifyview.js` | `ForgeVerify` | `render(host, {run, now, fetchJSON, rerender})`: the verification inspector panel.js delegates to: while it runs, the elapsed time, step, last line and a flag past 5 minutes without output, and a live tail of the followed lane's log (or the single log) read again each poll; when it failed, the failing tests first, grouped by lane with new or known, each opening its lane's log at its line (in an export, the tail); a lanes table (state, time, reruns, counts). Pure helpers (`model`, `laneRow`, `groupFailing`, `idleWarning`, `openStep`, `tailLane`, `logPath`, `linesPath`, `tailLines`) are a CommonJS module too |
 | `checksview.js` | `ForgeChecks` | where each task stands and the checks its agents ran: `cell(task, now, ctx)` (the task table's Now column: the running call and for how long, a `quiet N min` flag past 5 minutes without output, or why it waits), `nowSection`, `execSection` and the attempts' checks and acceptance-criteria lines (`taskChecks`, `underExecution`, `attemptCriteria`) for panel.js, `schedulerFields` (the run inspector), `banner(head, ctx)` (the run header: environment problems more than one task met, read again at most every 15 s while tasks run) and `tick(root, now)`, which app.js calls each refresh to move `data-since`, `data-until` and `data-quiet` times. Pure helpers (`nowModel`, `waitingModel`, `nowRank`, `checkRow`, `countsText`, `coverageModel`, `bannerProblems`, `schedulerModel`, `quietText`, `untilText`) are a CommonJS module too |
@@ -2443,7 +2659,7 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 | `search.js` | `ForgeSearch` | `init({runs, commands, go, cloudFilter})`: the quick jump (Ctrl/⌘ K, `/`), ranked by `ForgeRunModel.searchRank` |
 | `notify.js` | `ForgeNotify` | `init({go})`, `observe(runs)` on each poll of the run list (`ForgeRunModel.statusEvents`), `open()`, `background()`: the bell, its log, the title count, the favicon dot and browser notifications |
 | `map3d.js` | `ForgeMap3D` | `load()` imports `scene3d.js` (and so three.js) on first use, with a 12 s timeout, or in an export the bundled stage from a `blob:` URL; `state` is `idle`, `loading`, `ready` or `unavailable`, `message()` says why |
-| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, cloud})`: the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
+| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, alone, between, cloud})` (`alone`: the wheel is the stage's before a press on it; `between(from, to)`: how the page writes from when to when, in epoch seconds, `to` null for what runs now): the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
 | `cloud3d.js` | (ES module) | `createCloud(engine, host, callbacks)`: the run cloud on the stage's engine (blocks or orbs, labels, frames, drag and drop kept per layout in this browser) |
 | `iso.js` | (ES module) | the iso-glow engine ported from archivision: renderer, materials, blocks, labels, cables, camera (plate and free profiles), picking and grabbing, shared solids, sprites, drawn on demand |
 

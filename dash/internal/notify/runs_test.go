@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -134,6 +135,7 @@ func TestTheEndOfARunSaysHowItWent(t *testing.T) {
 		"its checks were stopped": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "INTERRUPTED"}, more: exit(130, "forge: stopped"),
 			want: "green | Finished: Orders | shop · 3 tasks · its checks were stopped"},
 		"already landed": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), landed: "main"}, want: "green | Finished: Orders | shop · 3 tasks · in main"},
+		"already merged": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), merged: "origin/main"}, want: "green | Finished: Orders | shop · 3 tasks · in origin/main"},
 		"the checks fail": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "FAIL"}, kind: Verification,
 			more: map[string]any{"verification": map[string]any{"failing": []map[string]any{{"known": false}, {"known": true}, {"known": false}}}},
 			want: "red | The checks fail: Orders | shop · 2 tests fail"},
@@ -478,6 +480,13 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 	landing := func(state string) map[string]any {
 		return map[string]any{"integration": map[string]any{"integrations": []map[string]any{{"at": t0.Unix(), "state": state, "branch": "main"}}}}
 	}
+	stoppedAt := func(cause string, at time.Time) map[string]any { // the newest final review, which judged nothing
+		return map[string]any{"final_review": map[string]any{"at": at.Unix(), "infra": map[string]any{"cause": cause, "harness": "claude", "needs_you": cause == "auth"}}}
+	}
+	merge := func(some, more map[string]any) map[string]any {
+		maps.Copy(some, more)
+		return some
+	}
 	for name, c := range map[string]struct {
 		verification, review string // before
 		command              string
@@ -500,6 +509,8 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 		"the review asks for changes": {command: "review", exit: 5, end: func(r *run) { r.review = "FAIL" },
 			more: map[string]any{"final_review": map[string]any{"findings": map[string]any{"confirmed": 1, "worst": ""}}},
 			want: "red | The final review asks for changes" + goal + " · 1 finding", kind: Review, outcome: stateFailed},
+		"nobody could review it": {command: "review", exit: 8, said: "forge: claude: not logged in", more: stoppedAt("auth", t0),
+			want: "hollow-red | The final review did not take place" + goal + " · Claude is not signed in", kind: Review},
 		"the review could not start": {command: "review", exit: 8, said: "forge: claude: usage limit reached", want: "red | The final review could not start" + goal + " · Claude: usage limit reached", kind: Review},
 		"the review found small things": {command: "review", exit: 0, end: func(r *run) { r.review = "ACCEPTED" },
 			more: map[string]any{"final_review": map[string]any{"findings": map[string]any{"confirmed": 1, "worst": "P3"}}},
@@ -507,7 +518,9 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 		"the review is unclear": {command: "review", exit: 5, end: func(r *run) { r.review = "UNKNOWN" }, want: "hollow-amber | The final review has no clear verdict" + goal, kind: Review, outcome: stateStopped},
 		"files changed under the review": {command: "review", exit: 5, end: func(r *run) { r.review = "INVALIDATED" },
 			want: "hollow-amber | The final review does not count" + goal + " · files changed while it read them", kind: Review, outcome: stateStopped},
-		"taken in":       {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
+		"taken in": {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
+		"in on the server alone": {command: "integrate", exit: 6, more: landing("conflict"), end: func(r *run) { r.merged = "origin/main" },
+			want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
 		"the same lines": {command: "integrate", exit: 6, more: landing("conflict"), want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
 		"git says no": {command: "integrate", exit: 6, more: map[string]any{"integration": map[string]any{
 			"integrations": []map[string]any{{"at": t0.Unix(), "state": "refused", "branch": "main", "said": "gpg: signing failed: No secret key"}}}},
@@ -517,7 +530,11 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 			want: "red | Not taken into main" + goal + " · the final review asks for changes", kind: RunEnded, outcome: stateFailed},
 		"nobody can say first": {command: "integrate", exit: 5, more: landing("review"), end: func(r *run) { r.review = "UNKNOWN" },
 			want: "hollow-amber | Not taken into main" + goal + " · the final review has no clear verdict", kind: RunEnded, outcome: stateStopped},
-		"main moved on": {command: "integrate", exit: 3, more: landing("moved"), want: "red | Not taken into main" + goal + " · main moved on while the checks ran", kind: RunEnded},
+		"nobody could review it first": {command: "integrate", exit: 8, more: merge(landing("review"), stoppedAt("usage_limit", t0)),
+			want: "hollow-amber | Not taken into main" + goal + " · the final review did not take place: Claude's usage limit is reached", kind: RunEnded},
+		"its reviewer was not there": {command: "integrate", exit: 3, more: merge(landing("review"), stoppedAt("auth", t0.Add(-time.Hour))),
+			want: "hollow-amber | Not taken into main" + goal + " · the final review did not take place", kind: RunEnded},
+		"main moved on": {command: "integrate", exit: 3, more: landing("moved"), want: "hollow-amber | Not taken into main" + goal + " · main moved on while the checks ran", kind: RunEnded},
 		"not even tried": {command: "integrate", exit: 3, said: "forge: commit or stash your changes first", more: map[string]any{"integration": map[string]any{
 			"integrations": []map[string]any{{"at": t0.Unix() - 3600, "state": "conflict", "branch": "old"}}}},
 			want: "red | Not taken into main" + goal + " · Commit or stash your changes first", kind: RunEnded},
@@ -764,6 +781,25 @@ func TestATaskThatItsRunSplitsByItselfWaitsForNobody(t *testing.T) {
 	r.tasks[0].status = "NEEDS_DECISION"
 	if notes := f.look(r); len(notes) != 1 || !notes[0].Waiting {
 		t.Fatalf("it kept the task whole: %+v", notes)
+	}
+}
+
+// Its review wants a file of another task changed, which that one is still to do: forge reviews it again by itself then.
+func TestATaskThatWaitsForTheWorkOfAnotherAsksNobody(t *testing.T) {
+	f := newFixture(t)
+	cart := func(status, prices string) run {
+		return working("a1", task{"cart", status, "A cart"}, task{"prices", prices, "Prices"})
+	}
+	f.look(cart("RUNNING", "RUNNING"))
+	if notes := f.look(cart("AWAITING", "RUNNING")); len(notes) != 0 {
+		t.Fatalf("while prices is at work: %+v", notes)
+	}
+	if notes := f.look(cart("RUNNING", "MERGED")); len(notes) != 0 {
+		t.Fatalf("once prices is in: %+v", notes)
+	}
+	f.look(cart("AWAITING", "RUNNING"))
+	if notes := f.look(cart("NEEDS_DECISION", "MERGED")); len(notes) != 1 || notes[0].Kind != NeedsYou || !notes[0].Waiting {
+		t.Fatalf("prices is in without it: %+v", notes)
 	}
 }
 

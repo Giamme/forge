@@ -1,7 +1,33 @@
+import { act, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { stubFetch } from '@/test/fakes'
+import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { partTask, runSummary, splitTask } from '@/test/runs'
-import { afterOf, DEFAULT_DRAFT, draftNow, dwarvesOf, earlierGoals, goalOf, GOALS_KEY, keepGoal, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
+import {
+  afterOf,
+  DEFAULT_DRAFT,
+  draftNow,
+  draftProblem,
+  dwarvesOf,
+  earlierGoals,
+  gateOf,
+  goalOf,
+  GOALS_KEY,
+  keepGoal,
+  ofPlan,
+  placesOf,
+  placesText,
+  plannerLines,
+  planRequest,
+  planWords,
+  readDraft,
+  specWords,
+  stageRequest,
+  useDraft,
+  writeGoal,
+  type Draft,
+  type Plan,
+} from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -11,6 +37,14 @@ function prefs(values: Record<string, unknown> = {}): PrefsStore {
   const store = new PrefsStore()
   store.replace(values)
   return store
+}
+
+// writing is a draft as the panels write it.
+function writing() {
+  const store = prefs()
+  const socket = fakeSocket()
+  const { result } = renderHook(() => useDraft(), { wrapper: ({ children }) => createElement(Providers, { socket, prefs: store, children }) })
+  return { change: (next: Partial<Draft>) => act(() => result.current[1](next)), now: () => draftNow(store) }
 }
 
 it('reads a model as its plate does', () => {
@@ -80,10 +114,21 @@ describe('a goal that goes on from a run', () => {
 
   it('goes on from nothing once it is for another repository, or another goal takes its place', () => {
     const p = prefs()
-    writeGoal(p, 'Fix it', '/src/shop', after)
+    writeGoal(p, 'Fix it', '/src/shop', { after })
     expect(draftNow(p)).toMatchObject({ goal: 'Fix it', repo: '/src/shop', after })
     writeGoal(p, 'Something else')
     expect(draftNow(p)).toMatchObject({ goal: 'Something else', repo: '/src/shop', after: null })
+  })
+
+  it('keeps the branch and the commit that it needs, and no half of them', () => {
+    const p = prefs()
+    const newest = { branch: 'main', commit: '89e6b28a840e6067bc444b4b6ec160d4f24592c8' }
+    writeGoal(p, 'Fix it', '/src/shop', { branch: 'main', newest })
+    expect(draftNow(p)).toMatchObject({ branch: 'main', newest })
+    expect(readDraft(JSON.parse(JSON.stringify(draftNow(p))))).toEqual(draftNow(p))
+    for (const odd of [undefined, 'c0ffee', {}, { branch: 'main' }, { branch: 1, commit: 'c0ffee' }]) expect(readDraft({ goal: 'x', newest: odd }).newest).toBeNull()
+    writeGoal(p, 'Something else')
+    expect(draftNow(p)).toMatchObject({ branch: '', newest: null })
   })
 
   it('is planned when somebody picked how finely to split it, which forge would else take for one task', () => {
@@ -103,6 +148,117 @@ describe('a goal that goes on from a run', () => {
     expect(afterOf({})).toBeNull()
     expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: 'Carts', stage: 2 } })).toEqual({ key: 'k1', title: 'Carts' })
     expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null, at: '3c3c' } })).toEqual({ key: 'k1', title: 'an earlier run', at: '3c3c' })
+  })
+})
+
+describe('a goal that comes from a planning chat', () => {
+  const chat = { key: 'c1', goal: 3 }
+
+  it('names the chat in the request, and is kept with it', () => {
+    const draft = { ...DEFAULT_DRAFT, goal: 'Paginate the search', repo: '/src/shop', chat }
+    expect(planRequest(draft)).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the search', chat: 'c1', chat_goal: 3 })
+    expect(planRequest({ ...draft, chat: { key: 'c1' } })).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the search', chat: 'c1' })
+    expect(readDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft)
+    for (const odd of [undefined, 'c1', {}, { goal: 3 }, { key: 1 }]) expect(readDraft({ goal: 'x', chat: odd }).chat).toBeNull()
+  })
+
+  it('still does when it is planned in another repository, but not once another goal takes its place', () => {
+    const p = prefs()
+    const goal = 'Paginate the search\n\nCursor, not offset.'
+    writeGoal(p, goal, '/src/shop', { chat })
+    writeGoal(p, `${goal} Keep the API stable.`, '/src/api', { chat })
+    expect(draftNow(p)).toMatchObject({ repo: '/src/api', chat })
+    writeGoal(p, 'Something else')
+    expect(draftNow(p).chat).toBeNull()
+  })
+
+  it('is the one that its plan was made from', () => {
+    expect(ofPlan({ origin: { kind: 'chat', key: 'c1', title: 'Search', message: 3 } })).toEqual(chat)
+    expect(ofPlan({ origin: { kind: 'chat', key: 'c1' } })).toEqual({ key: 'c1' })
+    for (const origin of [undefined, null, { kind: 'hand' } as const, { kind: 'session', harness: 'claude' } as const]) expect(ofPlan({ origin })).toBeNull()
+  })
+})
+
+describe('a goal for several repositories', () => {
+  const two: Draft = { ...DEFAULT_DRAFT, goal: 'Send gift cards', repo: '/src/web', also: ['/src/api'] }
+
+  it('names the others in the request, and is always planned: a task changes one of them', () => {
+    expect(planRequest(two)).toEqual({ kind: 'run.plan', repo: '/src/web', also: ['/src/api'], goal: 'Send gift cards', gate: 'always' })
+    expect((['auto', 'never', 'always'] as const).map((gate) => gateOf({ ...two, gate }))).toEqual(['always', 'always', 'always'])
+    expect(gateOf({ ...two, also: [], gate: 'never' })).toBe('never')
+    expect(readDraft(JSON.parse(JSON.stringify(two)))).toEqual(two)
+    for (const odd of [undefined, '/src/api', { 0: '/src/api' }]) expect(readDraft({ goal: 'x', also: odd }).also).toEqual([])
+    expect(readDraft({ goal: 'x', also: ['/src/api', 3] }).also).toEqual(['/src/api'])
+  })
+
+  it('has to say where each of them is', () => {
+    expect(draftProblem(two)).toBeNull()
+    expect(draftProblem({ ...two, also: ['api'] })).toMatch(/absolute path/)
+  })
+
+  it('has each of them once, however its folder is written, and no longer as another once it is the first', () => {
+    const { change, now } = writing()
+    change({ goal: 'Send gift cards', repo: 'C:\\src\\web', also: ['C:\\src\\api', 'C:/src/api', 'c:/src/web'] })
+    expect(now().also).toEqual(['C:\\src\\api'])
+    change({ repo: 'C:\\src\\api' })
+    expect(now()).toMatchObject({ repo: 'C:\\src\\api', also: [] })
+  })
+
+  it('starts from what an earlier try has only in those that it still changes', () => {
+    const after = { key: 'k1', title: 'Gift cards', at: ['web=1a', 'api=2b', 'docs=3c'] }
+    const { change, now } = writing()
+    change({ goal: 'Mend the checks', repo: '/src/web', also: ['/src/api', '/src/docs'], after })
+    expect(planRequest(now())).toMatchObject({ after: 'k1', at: ['web=1a', 'api=2b', 'docs=3c'] })
+    change({ also: ['/src/docs'] })
+    expect(now().after).toEqual({ ...after, at: ['web=1a', 'docs=3c'] })
+    // The first is another one: what it went on from was the work of the one before.
+    change({ repo: '/src/shop' })
+    expect(now().after).toBeNull()
+  })
+
+  it('goes on from the same run where all the commits it was to start from are of others', () => {
+    const { change, now } = writing()
+    change({ goal: 'Mend the checks', repo: '/src/web', also: ['/src/api'], after: { key: 'k1', title: 'Gift cards', at: ['api=2b'] } })
+    change({ also: [] })
+    expect(now().after).toEqual({ key: 'k1', title: 'Gift cards' })
+  })
+
+  it('is written anew without those of the goal before', () => {
+    const p = prefs()
+    writeGoal(p, 'Send gift cards', '/src/web', { also: ['/src/api'] })
+    expect(draftNow(p)).toMatchObject({ repo: '/src/web', also: ['/src/api'] })
+    writeGoal(p, 'Something else', '/src/web')
+    expect(draftNow(p).also).toEqual([])
+  })
+
+  it('is one that its plan names, and gives back', () => {
+    const repos = [
+      { name: 'web', path: '/src/web' },
+      { name: 'api', path: '/src/api' },
+    ]
+    expect(placesText({ repo: '/src/web', repos })).toBe('web + api')
+    expect(placesText({ repo: '/src/web' })).toBe('web')
+    expect(placesText({ repo: null })).toBe('')
+    expect(placesOf({ repo: '/src/web', repos })).toEqual({ repo: '/src/web', also: ['/src/api'] })
+    expect(placesOf({ repo: null })).toEqual({ repo: '', also: [] })
+  })
+
+  it('has a planner that reads each of them, or what an earlier run made of it', () => {
+    const read = (path: string) => ({ kind: 'tool', tool: 'Read', target: path })
+    const plan = {
+      key: 'p1',
+      plan_dir: '/plans/p1',
+      state: 'planning',
+      repo: '/src/web',
+      repos: [
+        { name: 'web', path: '/src/web' },
+        { name: 'api', path: '/src/api' },
+      ],
+      follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null },
+      planner_events: [read('/plans/p1/planner.tree.web/src/app.ts'), read('/src/api/codes.py'), read('/etc/hosts')],
+    } as unknown as Plan
+    const said = plannerLines(plan).map(({ text }) => text)
+    expect(said).toEqual(['Read web/src/app.ts', 'Read api/codes.py', 'Read /etc/hosts'])
   })
 })
 

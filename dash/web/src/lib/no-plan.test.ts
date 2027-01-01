@@ -14,7 +14,7 @@ describe('why there is no plan', () => {
       passes: false,
     })
     expect(failed({ text: 'Grok is not installed.', cause: 'not_installed' }).why).toBe('Another planner can do it: pick one in Plan settings.')
-    expect(failed({ text: 'Claude is not signed in.', cause: 'auth', harness: 'claude', hint: 'log in to claude again' })).toMatchObject({ why: 'Log in to Claude again. Another planner can do it: pick one in Plan settings.', account: 'claude' })
+    expect(failed({ text: 'Claude is not signed in.', cause: 'auth', harness: 'claude', hint: 'log in to claude again' })).toMatchObject({ why: 'Another planner can do it: pick one in Plan settings.', account: 'claude' })
     expect(failed({ text: 'Claude is not installed.', cause: 'not_installed', harness: 'claude' })).not.toHaveProperty('account')
     expect(failed({ text: 'Claude stopped with an error.', words: 'No reply', log: 'No reply' })).toEqual({ text: 'Claude stopped with an error.', passes: false, why: undefined, words: 'No reply', said: undefined, log: undefined })
   })

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	commands "github.com/Giamme/forge/dash/internal/command"
 )
 
 // RequestError is an OpenRequest the manager cannot run: the page asked for something wrong.
@@ -24,6 +26,7 @@ func badRequest(format string, args ...any) error {
 
 // spec is an OpenRequest checked and filled in.
 type spec struct {
+	id         string
 	argv       []string
 	path       string // argv[0] found on PATH
 	dir        string
@@ -96,8 +99,10 @@ func prepare(req OpenRequest, base []string, home, version, shell string) (spec,
 		title = programName(argv[0])
 	}
 	cols, rows := clampSize(req.Cols, req.Rows)
+	id := newID()
 	return spec{
-		argv: argv, path: path, dir: dir, env: sessionEnv(base, req.Env, runtime.GOOS, version),
+		id: id, argv: argv, path: path, dir: dir,
+		env:  setEnv(sessionEnv(base, req.Env, runtime.GOOS, version), IDVariable, id, runtime.GOOS == "windows"),
 		cols: cols, rows: rows, title: title, opener: req.Opener,
 	}, nil
 }
@@ -189,13 +194,19 @@ func Shells(env []string) []Shell {
 			return
 		}
 		seen[sameFile(path)] = true
-		shells = append(shells, Shell{Path: path, Name: programName(path), Command: argv})
+		shells = append(shells, Shell{Path: path, Name: shellName(path), Command: argv})
 	}
 	names := knownShells["unix"]
 	if runtime.GOOS == "windows" {
 		names = knownShells["windows"]
 		if comspec := lookupEnv(env, "ComSpec", true); comspec != "" {
 			add(comspec)
+		}
+		// Git for Windows puts no bash on PATH: the one that is there by itself starts WSL. Its bin\bash.exe starts usr\bin\bash.exe,
+		// which is on the PATH of a program that Git Bash started.
+		if bash := commands.GitBash(func(name string) string { return lookupEnv(env, name, true) }); bash != "" {
+			add(bash)
+			seen[sameFile(filepath.Join(filepath.Dir(filepath.Dir(bash)), "usr", "bin", "bash.exe"))] = true
 		}
 	} else {
 		for _, path := range etcShells("/etc/shells") {
@@ -212,8 +223,23 @@ func Shells(env []string) []Shell {
 	return shells
 }
 
+// shellName is what a person knows the shell at path by. On Windows two different programs are called bash.exe.
+func shellName(path string) string {
+	name := programName(path)
+	if !strings.EqualFold(name, "bash") {
+		return name
+	}
+	if commands.StartsWSL(path) {
+		return "WSL"
+	}
+	if info, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(path)), "git-bash.exe")); err == nil && !info.IsDir() {
+		return "Git Bash"
+	}
+	return name
+}
+
 // shellCommand is how a session starts the shell at path, or nil when there is none there. On macOS
-// it is a login shell, as Terminal starts one; PowerShell starts without its banner.
+// it is a login shell, as Terminal starts one, and so is Git Bash; PowerShell starts without its banner.
 func shellCommand(path string) []string {
 	if !filepath.IsAbs(path) {
 		return nil
@@ -226,6 +252,10 @@ func shellCommand(path string) []string {
 		switch strings.ToLower(programName(path)) {
 		case "pwsh", "powershell":
 			return []string{path, "-NoLogo"}
+		case "bash":
+			if !commands.StartsWSL(path) {
+				return []string{path, "--login", "-i"}
+			}
 		}
 		return []string{path}
 	}
@@ -289,6 +319,10 @@ var inherited = []string{
 	"VTE_VERSION", "TERMINAL_EMULATOR", "KONSOLE_VERSION", "KONSOLE_DBUS_SESSION",
 	"VSCODE_INJECTION", "VSCODE_SHELL_INTEGRATION", "FORGE_DASH_TOKEN",
 }
+
+// IDVariable says to the programs in a session which one they are in: a run that starts there writes it down
+// (scripts/forge_origin.py), so that its page leads back to this terminal.
+const IDVariable = "FORGE_DASH_TERMINAL"
 
 // sessionEnv is the environment a session starts with: the app's, without what belongs to another
 // terminal, with this terminal's own variables, then the request's.

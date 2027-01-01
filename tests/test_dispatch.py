@@ -10,6 +10,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -20,6 +21,10 @@ import test_forge as fixtures
 from test_forge import PS  # noqa: E402
 
 ROOT = fixtures.ROOT
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from forge_proc import pid_alive as alive  # noqa: E402
+
 DISPATCH = ROOT / 'scripts' / 'forge-dispatch.sh'
 # --fast-mode is omitted on purpose, matching FAKE: claude's help does not list it.
 HELP = ('-p --model --add-dir --effort --permission-mode --allowedTools --disallowed-tools '
@@ -62,17 +67,6 @@ GROK_CANCELLED = '\n'.join([
 OPENCODE_UNAUTHORIZED = json.dumps({'type': 'error', 'timestamp': 1792605283944, 'sessionID': 'ses_ea066217bfferXT11J1xZ27NMf',
                                     'error': {'name': 'APIError', 'data': {'message': 'Unauthorized: unauthorized: token authentication failed',
                                                                            'statusCode': 401, 'isRetryable': False}}})
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    # A zombie still answers kill(0); ps knows better, but its parent is init and it is reaped fast.
-    return True
 
 
 def wait_until(predicate, seconds=10.0):
@@ -161,6 +155,40 @@ class ExitCodeTests(DispatchBase):
         self.env.pop('FORGE_TIMEOUT')
         self.env['FORGE_REGISTRY'] = str(self.root / 'missing.tsv')
         self.assertEqual(self.dispatch('dwarf', 'sol').returncode, 2)
+
+
+class OtherRepositoriesTests(DispatchBase):
+    """--also: another repository to read, for a plan, a review or a question about several."""
+
+    def setUp(self):
+        super().setUp()
+        self.other = self.root / 'the web'
+        self.other.mkdir()
+
+    def command(self, role, spec, *args):
+        """The command line without the prompt, which Antigravity has in it."""
+        result = self.dispatch(role, spec, '--dry-run', *args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return [word for word in shlex.split(self.read(role + '.cmd')) if not word.startswith('--print=')]
+
+    def test_a_harness_that_keeps_to_its_folders_is_told_and_the_others_go_as_they_did(self):
+        for role in ('qa', 'planner', 'side'):
+            for spec, words in (('opus', [str(self.other)]), ('opus::openclaude', [str(self.other)]),
+                                ('gemini', ['--add-dir', str(self.other)]), ('sol', []), ('opus::opencode', []), ('grok', [])):
+                with self.subTest(role=role, spec=spec):
+                    alone = self.command(role, spec)
+                    told = self.command(role, spec, '--also', self.other)
+                    at = next((n for n, (one, other) in enumerate(zip(alone, told)) if one != other), len(alone))
+                    self.assertEqual(told[at:at + len(words)], words)
+                    self.assertEqual(told[:at] + told[at + len(words):], alone)
+
+    def test_an_implementer_works_in_one_and_a_folder_has_to_be_there(self):
+        result = self.dispatch('dwarf', 'opus', '--dry-run', '--also', self.other)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('an implementer works in one repository', result.stdout)
+        result = self.dispatch('qa', 'opus', '--dry-run', '--also', self.root / 'nowhere')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--also needs a directory', result.stdout)
 
 
 class ContinueSessionTests(DispatchBase):

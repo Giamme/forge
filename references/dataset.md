@@ -202,7 +202,7 @@ forge still running keeps writing.
 ./forge dataset blob <sha>              # print one stored blob
 ./forge dataset import <dir|archive|legacy-dir>... [--registry] [--fractal] [--ledger REPO] [--dry-run]
 ./forge dataset export [--slice S]... [--limit N] [--seed N] [--out DIR]   # labeled decision cases
-./forge dataset outcomes [--horizon-days 14] [--repo PATH] [--dry-run] [--deadline S] [--quiet]   # what integrated work became
+./forge dataset outcomes [--horizon-days 14] [--repo PATH]... [--dry-run] [--deadline S] [--quiet]   # what integrated work became
 ./forge dataset routing [--repo PATH] [--since DAYS] [--json]   # pass rate and runtime per tier and model
 # export, routing, reviewers and pairs leave a task out from its first steered attempt (forge control steer, #134); --include-steered keeps it
 ./forge dataset reviewers [--horizon-days 14] [--repo PATH] [--json]   # how each reviewer's PASSed work held up
@@ -516,8 +516,9 @@ from outcomes or hidden tests. It only advises.
 A reviewer ends each finding's first line with `{reach=… origin=… evidence=…}`. Each QA dispatch
 records it beside the finding's severity and status as `findings[].facts` = `{reach, origin,
 evidence}` (a value that is not one of the fact's words is null), and the finding's `head` has the
-suffix cut. A finding without the suffix has no `facts` key. Nothing in forge decides on them yet:
-`forge dataset facts` measures whether a gate should.
+suffix cut. A finding without the suffix has no `facts` key. No task's gate decides on them yet:
+`forge dataset facts` measures whether one should. A final review's gate goes by the reach
+(`gate --kind final`), and only its prompt has the reach `hostile`.
 
 - **Coverage**: findings and reviews that carry facts, each fact's values, and reach by severity.
 - **Agreement**: for every usable shadow pair (as `status` counts them), the findings both

@@ -28,6 +28,7 @@
 #   rounds.tsv       round, epoch, status, implicated (comma list or -), qa spec
 # The candidate worktree is <wt_root>/_group-<gid>; it stays until the group has merged (the merge uses
 # candidate.commit), and `run` clears it at its end, with the worktrees of the merged tasks.
+# In a run of several repositories a group is in one of them, as each task is: <wt_root> is then that one's.
 # Written by _group_settle: settled.round (the round it settled), settle.tasks (round<TAB>ids a person named,
 # kept until the round is settled), decision.<round>.md (decision.md once a person answered).
 # Written by _merge_group: merged (the group's), invalidated.reason (integration-moved, integration-dirty,
@@ -55,13 +56,12 @@ group_size_limit() { # group_size_limit <plan> -> the diff size bound in KB
 
 group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any earlier candidate, registered or not
   local plan="$1" repo="$2" path="$3"
-  git -C "$repo" worktree prune >/dev/null 2>&1
-  [ -e "$path" ] || [ -L "$path" ] || return 0
+  [ -e "$path" ] || [ -L "$path" ] || { forge_worktree_forget "$repo" "$path"; return 0; }
   if forge_worktree_remove "$repo" --force "$path" >/dev/null 2>&1; then
     forge_worktree_event removed "$plan" "$repo" "$path" - candidate
   fi
   rm -rf "$path"
-  git -C "$repo" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$repo" "$path"
 }
 
 # A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.
@@ -86,7 +86,7 @@ do_group() (
 
   # 1. Status and round.
   mkdir -p "$G" || die "could not create $G" 3
-  local round REPO run_id wt_root
+  local round REPO run_id wt_root rname home
   round="$(tr -dc '0-9' 2>/dev/null < "$G/round")"
   round=$(( ${round:-0} + 1 ))
   printf '%s\n' "$round" > "$G/round.tmp" && mv -f "$G/round.tmp" "$G/round"
@@ -94,9 +94,11 @@ do_group() (
   # qa.round-<n>.last stay: the next prompt quotes them.
   rm -f "$G/qa.last" "$G/qa.input" "$G/qa.out" "$G/qa.gate" "$G/known_issues.md" "$G/infra.txt" "$G/decision.md" \
         "$G/conflict.files" "$G/candidate.base" "$G/candidate.commit" "$G/fingerprint" "$G/combined.diff" \
-        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before"
+        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before" \
+        "$G/screens.txt"
   group_set_status "$G" REVIEWING
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"; wt_root="$(cat "$PLAN/wt_root")"
+  rname="$(repos_of_task "$PLAN" "${members%%,*}")"; home="$(repos_home "$PLAN" "$rname")"      # forge_groups lets no group span two
+  REPO="$(cat "$home/repo")"; run_id="$(cat "$PLAN/run_id")"; wt_root="$(cat "$home/wt_root")"
   # --timeout given to run/retry is kept in the plan and wins over the environment, as for a task.
   [ -s "$PLAN/timeout" ] && export FORGE_TIMEOUT="$(cat "$PLAN/timeout")"
   local ids=() id tdir st waiting=0 reviewed moved=0
@@ -184,12 +186,13 @@ do_group() (
   snap="$G/review-$round-$$"     # not `local`: the trap needs it (see forge_tree)
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
-  trap 'exit 143' TERM INT
+  trap 'exit 143' HUP TERM INT
   if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
     note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
-  run_worktree_setup "$PLAN" "$REPO" "$cand" "$G" "group-$gid"
+  run_worktree_setup "$home" "$REPO" "$cand" "$G" "group-$gid"
+  repos_links_beside "$PLAN" "$rname" "$snap"
   forge_review_deps "$cand" "$snap" "$G/review.deps"
   cand_fp="$(forge_fingerprint "$cand" 2>> "$G/merge.out")" \
     || { note "group $gid: could not read the files of the candidate — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
@@ -197,7 +200,13 @@ do_group() (
   snap_fp="$(forge_fingerprint "$snap" --tracked 2>> "$G/merge.out")" \
     || { note "group $gid: could not read the files of the reviewer's copy — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
 
-  # 6. The prompt.
+  # 6. The prompt, with what the members' work looks like together.
+  local qa_images=()
+  if forge_screens_here "$PLAN" "$cand" "$rname"; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" group "$PLAN" "$gid" "$base" "$commit" > "$G/screens.txt" \
+      || : > "$G/screens.txt"
+  fi
+  [ ! -s "$G/screens.txt" ] || forge_review_images "$G/screens"
   thr="$(qa_threshold_for "$PLAN" "")"
   if ! python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
      || ! mv -f "$G/qa.input.tmp" "$G/qa.input"; then
@@ -219,7 +228,8 @@ do_group() (
   local before_qa made
   before_qa="$(ls -d "$G"/attempts/qa-* 2>/dev/null)"
   /bin/bash "$DISPATCH" qa "$qa" --repo "$snap" --run-dir "$G" --review-base "$(cat "$G/review.base")" \
-      --prompt-file "$G/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" > "$G/qa.out" 2>&1
+      --prompt-file "$G/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
+      ${qa_images[@]+"${qa_images[@]}"} > "$G/qa.out" 2>&1
   rc=$?
   # The dispatch's own record of its round: the harvest reads it before it matches replies, so a round
   # that leaves no qa.round-<n>.last (invalidated, timed out) still gets its dispatch.
@@ -546,7 +556,7 @@ group_recompute_fingerprint() { # group_recompute_fingerprint <plan> <gid> <roun
 
 merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
   local usage="usage: forge-parallel.sh _merge_group <plan> <gid>"
-  local PLAN="${1:?$usage}" gid="${2:?$usage}" G REPO run_id int_wt row review members st round id
+  local PLAN="${1:?$usage}" gid="${2:?$usage}" G REPO run_id int_wt row review members st round id rname home
   [ -d "$PLAN" ] || die "$PLAN is not a plan directory" 2
   G="$PLAN/groups/$gid"
   row="$(forge_groups_py show "$PLAN" 2>/dev/null | awk -F'\t' -v g="$gid" '$1 == g { print; exit }')"
@@ -557,16 +567,17 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
   members="$(group_members_left "$PLAN" "$members")"
   st="$(head -1 "$G/status" 2>/dev/null | tr -d '[:space:]')"
   if [ "$st" != PASS ]; then note "group $gid: ${st:-not reviewed}, not PASS — nothing to merge"; return 1; fi
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
-  int_wt="$(cat "$PLAN/wt_root")/_integration"
+  rname="$(repos_of_task "$PLAN" "${members%%,*}")"; home="$(repos_home "$PLAN" "$rname")"
+  REPO="$(cat "$home/repo")"; run_id="$(cat "$PLAN/run_id")"
+  int_wt="$(repos_int_wt "$home")"
   round="$(tr -dc '0-9' 2>/dev/null < "$G/round")"
   local ids=()
   IFS=, read -ra ids <<< "$members"
 
   # merge_task's guards.
-  if [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$PLAN/accepted.integration")" ]; then
+  if [ -s "$home/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$home/accepted.integration")" ]; then
     group_invalidate "$PLAN" "$gid" integration-moved
-    note "group $gid: the integration branch moved outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\""
+    note "group $gid: the integration branch moved outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN$([ "$rname" = . ] || echo " --repo $rname") --head --reason \"...\""
     return 1
   fi
   if [ -n "$(git -C "$int_wt" status --porcelain -- . ':(exclude).forge')" ]; then
@@ -590,7 +601,7 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
     reviewed="$(awk -F'\t' -v r="$round" -v t="$id" '$1 == r && $2 == t { c = $3 } END { print c }' "$G/members.tsv" 2>/dev/null)"
     head="$(git -C "$REPO" rev-parse --verify --quiet "forge/$run_id/$id" 2>/dev/null)"
     if [ -z "$reviewed" ] || [ "$head" != "$reviewed" ] \
-       || [ "$(forge_fingerprint "$(cat "$PLAN/wt_root")/$id" 2>/dev/null)" != "$(cat "$PLAN/tasks/$id/source.fingerprint" 2>/dev/null)" ]; then
+       || [ "$(forge_fingerprint "$(cat "$home/wt_root")/$id" 2>/dev/null)" != "$(cat "$PLAN/tasks/$id/source.fingerprint" 2>/dev/null)" ]; then
       moved+=("$id")
     elif [ "$(task_status "$PLAN" "$id")" != IMPLEMENTED ]; then
       off=1
@@ -638,10 +649,10 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
     note "group $gid: conflicts with the integration branch: $(tr '\n' ' ' 2>/dev/null < "$G/conflict.files")"
     return 1
   fi
-  git -C "$int_wt" rev-parse HEAD > "$PLAN/accepted.integration"
+  git -C "$int_wt" rev-parse HEAD > "$home/accepted.integration"
   local tdir integration
-  integration="$(cat "$PLAN/accepted.integration")"
-  mark_verification_stale "$PLAN" "$integration"
+  integration="$(cat "$home/accepted.integration")"
+  repos_mark_stale "$PLAN" "$rname" "$integration"
   for id in "${ids[@]}"; do
     tdir="$PLAN/tasks/$id"
     touch "$tdir/merged"

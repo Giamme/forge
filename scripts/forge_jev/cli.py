@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 
 from forge_registry import register_run_dir
+import forge_repos
 
 from . import (CAPABILITIES, CLOUDFLARE_DEFAULT_SITES, CLOUDFLARE_TOKEN_FILE,
               DEFAULT_THRESHOLDS, PROVIDERS, RETIRED_CAPABILITIES, RETIRED_THRESHOLDS,
@@ -657,9 +658,14 @@ def cmd_score_plan(args) -> int:
     # The whole plan, once, for every task's state: prompt_warn was measured with it there.
     siblings = [dict(id=p[0], deps=p[1], files=p[3], title=p[6]) for p in rows]
     warn_at = threshold('prompt_warn', config=config, site='jev-prompt')
+    several = forge_repos.several(plan)
 
     for parts in rows:
         task_id, task_deps, _declared, files, _dwarf, _qa, title = parts[:7]
+        if several:     # a task's files are those of its own repository; another one's say whose they are
+            own, repo = forge_repos.task_name(plan, task_id), Path(forge_repos.of_task(plan, task_id).path)
+            siblings = [dict(id=p[0], deps=p[1], title=p[6], files=p[3] if forge_repos.task_name(plan, p[0]) == own
+                             else forge_repos.files(plan, p[0], p[3])) for p in rows]
         approach = ''
         approach_file = plan / 'tasks' / task_id / 'approach.md'
         if approach_file.is_file():
@@ -733,7 +739,8 @@ def cmd_score_plan(args) -> int:
     # them, and `forge dataset import --registry` (and forge-ui) find them through this list.
     # A registry rather than moving the file: plan dirs are the user's to place, and
     # relocating them would orphan every run already on disk.
-    register_run_dir(repo, plan)
+    if not several:     # those of several are told when the plan is made, each of them
+        register_run_dir(repo, plan)
     if not shown:
         return 3
 

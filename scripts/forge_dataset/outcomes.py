@@ -40,7 +40,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import time
 from collections import Counter, defaultdict
@@ -48,13 +47,13 @@ from pathlib import Path
 
 import forge_git
 
-from . import dataset_dir, record, sha256
+from . import dataset_dir, for_reading, record, sha256
 
 HORIZON_DAYS = 14
 GIT_TIMEOUT_S = 120
 _FORGE_REF = re.compile(r'^refs/(?:heads|remotes/[^/]+)/forge/')
-_REVERTS = re.compile(r'This reverts commit ([0-9a-f]{7,40})')
-_HUNK = re.compile(rb'^([0-9a-f]{40}) \d+ \d+ (\d+)$')
+_REVERTS = re.compile(r'This reverts commit ([0-9a-f]{7,64})')
+_HUNK = re.compile(rb'^([0-9a-f]{40}|[0-9a-f]{64}) \d+ \d+ (\d+)$')   # SHA-1's names, and those of SHA-256
 
 
 class GitError(Exception):
@@ -112,7 +111,7 @@ def read_store():
     path = dataset_dir() / 'dataset.sqlite'
     if not path.exists():
         return None
-    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    db = for_reading(path, 5)
     try:
         rows = db.execute("SELECT kind, run, task, repo, ts, data FROM events WHERE kind IN ('event', 'attempt')"
                           ).fetchall()
@@ -248,9 +247,9 @@ def reverts(git: Git, candidate: str, rev: str, shas: set) -> list:
     return out
 
 
-def harvest(*, horizon_days: int = HORIZON_DAYS, repo: str | None = None, include_temp: bool = False,
+def harvest(*, horizon_days: int = HORIZON_DAYS, repo: str | list | None = None, include_temp: bool = False,
             now: float | None = None, deadline: float | None = None) -> tuple[list, Counter]:
-    """(events to record, counts). `deadline` (seconds) stops starting new integrations once passed; what
+    """(events to record, counts), of one repo, of a list of them, or of all. `deadline` (seconds) stops starting new integrations once passed; what
     was left is counted as `deferred` and found again by the next harvest."""
     from .importer import is_temp
     state = read_store()
@@ -259,12 +258,12 @@ def harvest(*, horizon_days: int = HORIZON_DAYS, repo: str | None = None, includ
         return [], counts
     now = time.time() if now is None else now
     stop = time.monotonic() + deadline if deadline is not None else None
-    wanted = str(Path(repo).resolve()) if repo else None
+    wanted = {str(Path(one).resolve()) for one in ([repo] if isinstance(repo, str) else repo or [])}
     by_repo = defaultdict(list)
     for kind, items in (('integrate', state['integrations']), ('merged', state['runs'])):
         for item in items:
             path = state['repos'].get(item['repo'])
-            if not path or (wanted and str(Path(path).resolve()) != wanted):
+            if not path or (wanted and str(Path(path).resolve()) not in wanted):
                 continue
             if is_temp(path) and not include_temp:
                 counts['skipped_temp'] += 1
@@ -401,7 +400,7 @@ def _main(args) -> int:
             by_repo[path].append(event)
         for path, batch in by_repo.items():
             written += record(batch, repo=path, where='outcomes')
-        stamp = dict(at=time.time(), repo=str(Path(args.repo).resolve()) if args.repo else None, recorded=written,
+        stamp = dict(at=time.time(), repo=str(Path(args.repo[0]).resolve()) if args.repo else None, recorded=written,
                      counts=dict(counts))
         try:
             target = dataset_dir() / LAST

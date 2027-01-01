@@ -28,8 +28,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import forge_posix
+import forge_repos
 
-from . import (BUSY_TIMEOUT_S, DatasetError, config_runs_dir, connect, dataset_dir, enabled,
+from . import (DatasetError, config_runs_dir, connect, dataset_dir, enabled, for_reading,
                location_refused, put_blob, put_file, record, record_strict, repo_id, sha256, watch_blob_failures)
 from . import harvest as h
 from . import capture
@@ -314,7 +315,12 @@ def import_tree(top: Path, mapper: Mapper, args, counts: dict) -> list[tuple[lis
         uid = _uid(plan, mapper, uids)
         prov = dict(run=uid, run_id=h.first_line(plan / 'run_id') or plan.name)
         bases = [h.first_line(t / 'base_ref') for t in sorted((plan / 'tasks').glob('*')) if (t / 'base_ref').exists()]
-        events = [h.plan_event(plan, prov, src='import', head=bases[0] if bases else None)]
+        heads = {}      # of each repository of a run in several: the one a task of it began from
+        for tdir in sorted((plan / 'tasks').glob('*')) if forge_repos.several(plan) else ():
+            if (tdir / 'base_ref').exists():
+                heads.setdefault(forge_repos.task_name(plan, tdir.name), h.first_line(tdir / 'base_ref'))
+        events = [h.plan_event(plan, prov, src='import', head=heads.get(forge_repos.all_of(plan)[0].name) if heads
+                               else bases[0] if bases else None, heads=heads)]
         events += intervention_events(plan, prov, counts, repo)
         # A plan that has a dataset.uid was captured live, merges and final reviews included,
         # so synthesizing them again would only add a second, differently keyed copy.
@@ -339,7 +345,10 @@ def import_tree(top: Path, mapper: Mapper, args, counts: dict) -> list[tuple[lis
                                data=dict(name='final_review', legacy=True, dir=str(mapper(review)),
                                          verdict=h.first_line(review / 'verdict'), meta=h.kv(review / 'review.meta') or None,
                                          blobs=h.blobs(diff=put_file(review / 'combined.diff', 'diff')))))
-        batches.append((events, repo))
+        by_repo: dict = {}
+        for event in events:
+            by_repo.setdefault(h.repo_of(plan, event.get('task'), (event.get('data') or {}).get('group')), []).append(event)
+        batches += [(found, where) for where, found in by_repo.items()]
     return batches
 
 
@@ -374,7 +383,7 @@ def _stored_interventions(uid: str | None, repo: str | None) -> dict:
         return {}
     found = {}
     try:
-        db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=BUSY_TIMEOUT_S)
+        db = for_reading(path)
         try:
             for name in h.INTERVENTIONS:
                 for rid, task, data in db.execute(

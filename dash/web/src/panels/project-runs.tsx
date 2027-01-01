@@ -10,10 +10,11 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { aboutProject, aboutRun } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
+import { useLookAgain } from '@/lib/fresh'
 import { useKept } from '@/lib/kept'
 import { useForgeData, useRuns } from '@/lib/live'
 import { onlyOpened } from '@/lib/opened-folders'
-import type { ProjectRow } from '@/lib/projects'
+import { PROJECTS, type ProjectRow } from '@/lib/projects'
 import { endedOn } from '@/lib/results'
 import { dayText } from '@/lib/runfilter'
 import { hasWords } from '@/lib/runview'
@@ -23,6 +24,7 @@ import { useCommands } from '@/workbench/context'
 import { takeOff } from '@/workbench/open-folder'
 import { NoProject } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
+import { useReadyForRuns, useRunHere } from '@/workbench/ready-for-runs'
 import { runEntries } from '@/workbench/row-entries'
 import { useSections } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
@@ -45,16 +47,12 @@ export default function ProjectRunsPanel() {
 // listRoom is how high the list of so many runs is, in pixels: its head, a row with its line for each, and some air below.
 const listRoom = (runs: number) => 33 + 35 * runs + 20
 
-// firstRun is what a project without runs needs for one.
-function firstRun({ exists, git }: ProjectRow) {
-  if (!exists) return 'It was moved, renamed or deleted. Once it is back, a run can start here.'
-  return git === false ? 'A run needs a git repository. Run git init in this folder, and one can start here.' : 'New run here starts one in this project.'
-}
-
 function ProjectRuns({ project }: { project: ProjectRow }) {
   const { runs, shown: picked, pick } = useRunsHere(project)
   const commands = useCommands()
   const data = useForgeData()
+  const makeReady = useReadyForRuns()
+  const runHere = useRunHere(commands)
   const now = useNow(60_000)
   const [day, setDay] = useKept<string | null>(`project:${project.id}:day`, null)
   const [text, setText] = useKept(`project:${project.id}:words`, '')
@@ -75,6 +73,9 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
     setDay(null)
     setText('')
   }
+  const plain = project.exists && project.git === false
+  // Somebody may run git init in a terminal too, and nothing tells the app of it.
+  useLookAgain((since) => plain && data.refresh(PROJECTS, since), project.root)
 
   return (
     <div data-slot="project-runs" className="@container/runs flex h-full min-h-0 flex-col">
@@ -108,12 +109,21 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
           <Empty className={sections ? 'h-[min(58%,320px)] flex-none' : 'min-h-0 flex-1'}>
             <EmptyIcon name={project.exists ? 'pulse' : 'folder'} />
             <EmptyTitle>{project.exists ? `No run in ${project.name} yet` : `The folder of ${project.name} is gone`}</EmptyTitle>
-            <EmptyDescription>{firstRun(project)}</EmptyDescription>
-            {onlyOpened(project) && (
+            {!project.exists && <EmptyDescription>It was moved, renamed or deleted. Once it is back, a run can start here.</EmptyDescription>}
+            {plain && <EmptyDescription>A run needs a git repository, and this folder is none yet.</EmptyDescription>}
+            {(project.exists || onlyOpened(project)) && (
               <EmptyContent>
-                <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
-                  Take it off the list
-                </Button>
+                {project.exists && (
+                  // One key for both: whoever has just made it a repository has the next step under their hand.
+                  <Button size="sm" onClick={() => (plain ? makeReady(project.root) : runHere(project))}>
+                    {plain ? 'Make it a repository' : 'New run here'}
+                  </Button>
+                )}
+                {onlyOpened(project) && (
+                  <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
+                    Take it off the list
+                  </Button>
+                )}
               </EmptyContent>
             )}
           </Empty>

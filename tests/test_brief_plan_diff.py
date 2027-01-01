@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 import unittest
 
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_brief  # noqa: E402
 import forge_brief.proposals as proposals  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_repos  # noqa: E402
 
 PROMPT = 'Add the cache.\n\n## Acceptance criteria\n\n- the cache is read first\n'
 STRUCTURAL = 'structural changes apply after the run ends (forge control stop, or wait), then plan again'
@@ -558,6 +560,64 @@ class RejectTests(PlanCase):
         self.assertIn('e', self.tsv())
         self.assertNotIn('f', self.tsv())
         self.assertEqual(self.state()['state'], 'proposed')
+
+
+class SeveralRepositoriesTests(PlanCase):
+    """The same plan in two repositories: d and e change the api, the others the plan's own, `repo`."""
+
+    requests = LiveRunTests.requests
+
+    def setUp(self):
+        super().setUp()
+        self.api = self.root / 'api'
+        self.api.mkdir()
+        for words in (['init', '-q', '-b', 'main'], ['commit', '-q', '--allow-empty', '-m', 'initial']):
+            subprocess.run(['git', *words], cwd=self.api, env=self.env, check=True)
+        forge_repos.store(self.plan, [self.repo, self.api])
+        for task in 'abcde':
+            (self.plan / 'tasks' / task / 'repo.name').write_text('api\n' if task in 'de' else 'repo\n')
+
+    def asked(self, kind):
+        """What the last model that was asked for this has read."""
+        return sorted((self.plan / 'side' / kind).glob('*/*/prompt.txt'))[-1].read_text()
+
+    def test_an_added_task_says_which_repository_it_changes(self):
+        for entry in (new('f', ['c']), new('f', ['c'], repo='shop')):
+            record = self.plan_propose(add=[entry])
+            self.assertEqual(record['state'], 'refused')
+            self.assertIn('add f: "repo" must name the repository it changes: repo, api', record['reason'])
+        prompt = self.asked('brief-change')
+        for text in ('The run works in 2 repositories, and a task changes one of them.',
+                     f'- repo: {self.repo}\n- api: {self.api}\n', 'Title of e   [in api, unstarted]', '"group": "group id"|null, "repo": "repo|api"}],'):
+            self.assertIn(text, prompt)
+        record = self.plan_propose(add=[new('f', ['c'], repo=' api ')])
+        self.assertEqual(record['state'], 'proposed', record['reason'])
+        diff = (self.plan / 'proposals' / record['pid'] / 'diff.patch').read_text()
+        self.assertIn('+++ b/tasks/f/repo.name\n@@ -0,0 +1 @@\n+api\n', diff)
+        proposals.apply(self.plan, record['pid'], self.digest(record['pid']))
+        self.assertEqual((self.plan / 'tasks' / 'f' / 'repo.name').read_text(), 'api\n')
+
+    def test_one_that_joins_a_live_run_goes_there_too(self):
+        self.go_live()
+        record = self.plan_propose(add=[new('f', ['c'], repo='api')])
+        proposals.apply(self.plan, record['pid'], self.digest(record['pid']))
+        self.assertEqual([(item['verb'], item['task']) for item in self.requests()], [('add', 'f')])
+        self.assertEqual((self.plan / 'tasks' / 'f' / 'repo.name').read_text(), 'api\n')
+
+    def test_a_plan_in_one_has_no_such_field(self):
+        forge_repos.store(self.plan, [self.repo])
+        record = self.plan_propose(add=[new('f', ['c'], repo='repo')])
+        self.assertIn('add f: unknown field(s) repo', record['reason'])
+        prompt = self.asked('brief-change')
+        self.assertIn(f'The repository is at {self.repo}: you may read it and you must not write to it.', prompt)
+        self.assertNotIn('"repo"', prompt)
+
+    def test_the_questions_of_a_task_are_asked_with_all_of_them_in_sight(self):
+        self.arm({'*.qa.*': says('{"questions": []}')})
+        forge_brief.write(self.plan, task='e', force=True)
+        prompt = self.asked('brief')
+        self.assertIn(f'- repo: {self.repo}\n- api: {self.api} (this task changes this one)\n', prompt)
+        self.assertIn('- c (in repo): Title of c\n- d (in api): Title of d', prompt)
 
 
 if __name__ == '__main__':

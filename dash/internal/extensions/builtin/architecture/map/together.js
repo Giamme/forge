@@ -18,7 +18,8 @@ export function turnsOf(commits) {
   return { turns, pairs, commits: commits.length, since: commits.length ? commits[commits.length - 1].time : 0 }
 }
 
-// hiddenLinks lists the pairs of files in different folders that nearly always change together, and no link joins:
+// hiddenLinks lists the pairs of files in different folders that nearly always change together, and no link joins. That a
+// test changes with what it tests is as it should be.
 // [{from, to, times, of}]   of: how often the one that changes less did
 export function hiddenLinks(atlas, history, { times = 6, share = 0.6 } = {}) {
   if (!history) return []
@@ -27,6 +28,7 @@ export function hiddenLinks(atlas, history, { times = 6, share = 0.6 } = {}) {
   for (const [pair, count] of history.pairs) {
     if (count < times) continue
     const [a, b] = pair.split('\n')
+    if (atlas.isTest(a) || atlas.isTest(b)) continue
     if (atlas.at(a) !== a || atlas.at(b) !== b || atlas.get(a).over === atlas.get(b).over || joined.has(pair)) continue
     const of = Math.min(history.turns.get(a), history.turns.get(b))
     if (count / of < share) continue

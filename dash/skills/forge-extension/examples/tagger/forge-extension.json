@@ -26,7 +26,7 @@
       "run": ["git", "tag", "{name}", "{commit}"],
       "fields": {
         "name": { "pattern": "^v[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$", "title": "The version, like v1.2.0" },
-        "commit": { "pattern": "^[0-9a-f]{7,40}$", "title": "The commit" }
+        "commit": { "pattern": "^[0-9a-f]{7,64}$", "title": "The commit" }
       },
       "changes": true,
       "cwd": "project"
@@ -37,7 +37,7 @@
     "tag": {
       "action": "tag",
       "description": "Tag a commit of the project with a version. The person confirms the exact git line in the app first.",
-      "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash, 7 to 40 hex digits" }
+      "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash, 7 to 64 hex digits" }
     }
   },
   "permissions": { "runs": "read", "programs": ["git"] }

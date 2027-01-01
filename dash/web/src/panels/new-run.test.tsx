@@ -13,7 +13,8 @@ import { FakeWebSocket } from '@/test/fakes'
 import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
-import { pickModel } from '@/test/pick-model'
+import { findModel, pickModel } from '@/test/pick-model'
+import { unseen } from '@/test/project-screens'
 import { controlsAnswer, partTask, runDetail, runSummary, splitTask, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
@@ -107,8 +108,14 @@ async function panel(ui: React.ReactNode, { values = {}, routes = {} }: { values
   return { h, bodies }
 }
 
+type Shown = Awaited<ReturnType<typeof panel>>['h']
+
+// TERMINAL is what the app answers to one that is opened, and opened what was asked of those.
+const TERMINAL = { id: 't1', title: 'Commit', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
+const opened = (h: Shown) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+
 // confirm presses the dialog's action and ends the command as forge would, with what it printed.
-async function confirm(h: Awaited<ReturnType<typeof panel>>['h'], action: string, end: Partial<CommandState> = {}) {
+async function confirm(h: Shown, action: string, end: Partial<CommandState> = {}) {
   const dialog = await screen.findByRole('alertdialog')
   fireEvent.click(await within(dialog).findByRole('button', { name: action }))
   await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
@@ -229,14 +236,48 @@ describe('Start a run', () => {
   })
 })
 
+describe('A branch that the server is ahead of', () => {
+  const NEWEST = '89e6b28a840e6067bc444b4b6ec160d4f24592c8'
+  const asks = (more = '') => `/api/projects/checkout?folder=%2Fsrc%2Fshop&files=0${more}`
+  const draft = (goal: string, more = {}) => ({ 'newrun.draft': { goal, repo: '/src/shop', ...more } })
+  const said = () => document.querySelector('[data-slot="not-seen"]')
+  const TERMINAL = { id: 't1', title: 'Bring main up to date', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
+  const at = (over = {}) => ({ branch: 'main', dirty: null, remote: { branch: 'origin/main', behind: 0, ahead: 0 }, lacks: null, ...over })
+
+  it('is said once a goal is written, with a terminal that has the line to get what it has', async () => {
+    const behind = at({ remote: { branch: 'origin/main', behind: 30, ahead: 0 } })
+    const { h } = await panel(<StartRunPanel />, { values: draft(''), routes: { [asks()]: behind, 'POST /app/terminals': TERMINAL } })
+    const goal = await screen.findByRole('textbox', { name: 'What should this run do?' })
+    expect(h.fetch.mock.calls.some(([path]) => String(path).startsWith('/api/projects/checkout'))).toBe(false)
+    await userEvent.type(goal, 'Make the search faster')
+    expect(await screen.findByText('main is 30 commits behind origin/main')).toBeInTheDocument()
+    expect(screen.getByText('A run starts from your last commit, so it will not see them.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Bring main up to date' }))
+    const opened = h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+    expect(opened).toEqual([{ dir: '/src/shop', title: 'Bring main up to date', typed: 'git pull' }])
+  })
+
+  it('is told of from what the goal needs too, which nobody fetched yet', async () => {
+    const needs = draft('The size picker cannot be reached with the Tab key (#16)', { newest: { branch: 'main', commit: NEWEST } })
+    await panel(<StartRunPanel />, { values: needs, routes: { [asks(`&needs=${NEWEST}`)]: at({ lacks: true }) } })
+    expect(await screen.findByText('Newer commits of main are not on this computer yet')).toBeInTheDocument()
+    expect(said()!.querySelector('[data-state]')).toHaveAttribute('data-state', 'amber')
+    cleanup()
+    // It is here, or the person went to another branch since, or nobody knows of any.
+    for (const quiet of [at({ lacks: false }), at({ branch: 'feat/tabs', remote: null, lacks: true }), at({ branch: null, remote: null })]) {
+      const { h } = await panel(<StartRunPanel />, { values: needs, routes: { [asks(`&needs=${NEWEST}`)]: quiet } })
+      await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === asks(`&needs=${NEWEST}`))).toBe(true))
+      expect(said()).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('What a run would not see', () => {
   const CHECKOUT = '/api/projects/checkout?folder=%2Fsrc%2Fshop'
   const left = (...paths: string[]) => ({ [CHECKOUT]: { branch: 'main', dirty: { total: paths.length, paths } } })
-  const TERMINAL = { id: 't1', title: 'Commit', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
   const draft = (goal: string, more = {}) => ({ 'newrun.draft': { goal, repo: '/src/shop', ...more } })
-  type Shown = Awaited<ReturnType<typeof panel>>['h']
   const asked = (h: Shown) => h.fetch.mock.calls.some(([path]) => path === CHECKOUT)
-  const opened = (h: Shown) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
 
   it('is what the goal names and nobody committed, with a terminal that has the line to commit it', async () => {
     const { h } = await panel(<StartRunPanel />, {
@@ -405,15 +446,14 @@ describe('Plan settings', () => {
   it('plans a plan’s goal again with every setting that differs from the profile, whatever goal is being written', async () => {
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
-      routes: { [PLAN_PATH]: plan() },
+      routes: { [PLAN_PATH]: plan(), '/app/models': SCAN },
     })
     const again = await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     const profiles = screen.getByRole('combobox', { name: 'Profile' })
     await within(profiles).findByRole('option', { name: 'cheap' }) // the profiles come after the plan on a slow machine
     await userEvent.selectOptions(profiles, 'cheap')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
-    await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'opus:xhigh{Enter}')
+    await findModel(screen.getByRole('button', { name: "Planner: sol, the profile's" }), 'opus xhigh')
     expect(screen.getByRole('button', { name: 'Planner: opus xhigh' })).toBeInTheDocument()
     // Picking how finely to split asks for a plan, and doing without a plan leaves nothing to split.
     const makes = screen.getByRole('combobox', { name: 'Make a plan' })
@@ -592,6 +632,26 @@ describe('Approval', () => {
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
   })
 
+  it('says who will see the pages that it changes, and lets forge look at them where nobody would', async () => {
+    const { setting: _, ...state } = unseen()
+    const routes = {
+      ...waiting,
+      [PLAN_PATH]: plan({ screens: { ...state, tasks: ['ui-pager'], unasked: [] } }),
+      '/api/projects': { projects: [{ id: 's1', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0 }] },
+      '/app/screens?project=s1': unseen(),
+    }
+    const { bodies } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes })
+    const says = "Nobody will see the pages that ui-pager changes: they need the project's own server (npm run dev), which nobody has allowed forge to start."
+    await waitFor(() => expect(document.querySelector('[data-slot=nobody-looked]')).toHaveTextContent(says))
+    fireEvent.click(await screen.findByRole('button', { name: 'Let forge start it' }))
+    expect(await screen.findByText('Let forge start the server of shop?')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'screens.on', project: 's1', start: 'npm run dev' }]))
+    cleanup()
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { ...routes, [PLAN_PATH]: plan({ screens: null }) } })
+    expect(await screen.findByText('Waits for your approval')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=nobody-looked]')).toBeNull()
+  })
+
   it('shows what a task is told, its approach too, only once it has both', async () => {
     let say = (_: Response) => {}
     const told = taskDetail({ run: 'p1', id: 'api-cursor', texts: { ...taskDetail().texts, prompt: PROMPT, approach: 'Reuse the list.' } })
@@ -649,6 +709,21 @@ describe('Approval', () => {
     expect(screen.queryByText(/^Stage/)).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Edit the goal' }))
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', after: { key: 'k0', title: 'Carts that remember' } }), { timeout: 2000 })
+  })
+
+  it('says which chat it was planned from, and keeps that when the goal is changed', async () => {
+    const planned = plan({ origin: { kind: 'chat', key: 'c1', title: 'A faster search', message: 3 } })
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: planned } })
+    expect(await screen.findByRole('link', { name: 'A faster search' })).toHaveAttribute('href', '#/new/chat?chat=c1')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit the goal' }))
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', chat: { key: 'c1', goal: 3 } }), { timeout: 2000 })
+  })
+
+  it('says which agent’s chat it was planned in, once its run can be read', async () => {
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: waiting })
+    await screen.findByText('Paginate the product search')
+    h.send('run:p1', { ...detail(), origin: { kind: 'session', harness: 'claude', session: 's-1' } })
+    expect(await screen.findByRole('link', { name: 'a chat with Claude' })).toHaveAttribute('href', '#/runs/p1/chat')
   })
 
   it('says which part of its goal it is, and what is planned after it', async () => {
@@ -879,6 +954,32 @@ describe('Approval', () => {
     expect(within(why).queryByText('What it said')).toBeNull()
   })
 
+  it('has a terminal with the line typed that lets git read a folder of another user’s', async () => {
+    const trust = 'git config --global --add safe.directory /src/shop'
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: failed({ failure: { text: 'shop belongs to another user.', code: 3, cause: 'not_yours', words: trust } }), 'POST /app/terminals': TERMINAL },
+    })
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    expect(within(why).getByText(trust)).toBeInTheDocument()
+    await userEvent.click(within(why).getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ typed: trust, title: 'Trust this folder' }]))
+  })
+
+  it('signs in to a planner that is signed out before it plans again', async () => {
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: failed({ failure: { text: 'Claude is not signed in.', code: 8, cause: 'auth', harness: 'claude', hint: 'log in to claude again' } }), 'POST /app/terminals': TERMINAL },
+    })
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    // Planned again as it is, it fails again: the key that signs in is the one that moves the page on.
+    expect(within(why).getByRole('button', { name: 'Sign in to Claude' })).toHaveAttribute('data-variant', 'default')
+    expect(within(why).getByRole('button', { name: 'Plan again' })).toHaveAttribute('data-variant', 'outline')
+    expect(within(why).getByText('Another planner can do it: pick one in Plan settings.')).toBeInTheDocument()
+    await userEvent.click(within(why).getByRole('button', { name: 'Sign in to Claude' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ typed: 'claude auth login', title: 'Sign in to Claude' }]))
+  })
+
   it('says when a limit lifts, and gives the end of the log where the planner did nothing', async () => {
     const reset = Date.now() / 1000 + 1800
     await panel(<ApprovalPanel />, {
@@ -899,6 +1000,31 @@ describe('Approval', () => {
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search\n\nCursor, not offset.', replaces: 'p1' }])
     await confirm(h, 'Plan it', { plan: 'p2' })
     await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=p2'))
+  })
+
+  it.each([
+    ['no_commit', 'shop has no commit yet.', 'Make the first commit', 'Make the commit'],
+    ['not_git', 'shop is not a git repository.', 'Make it a repository', 'Make it one'],
+  ])('makes the folder ready where that kept it from being planned (%s), and plans it again', async (cause, text, key, action) => {
+    const asked: { kind: string }[] = []
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: {
+        [PLAN_PATH]: failed({ failure: { text, code: 3, cause } }),
+        'POST /app/commands': (body: { kind: string }) => prepared(body, { id: `c${asked.push(body)}` }),
+      },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: key }))
+    await waitFor(() => expect(asked).toEqual([{ kind: 'repository.start', dir: '/src/shop' }]))
+    await waitFor(() => expect(screen.getByRole('button', { name: action })).toBeEnabled())
+    await confirm(h, action)
+    expect(await screen.findByRole('alertdialog', { name: 'Plan this goal again?' })).toBeInTheDocument()
+    await waitFor(() => expect(asked[1]).toMatchObject({ kind: 'run.plan', replaces: 'p1' }))
+    // Whoever does not plan it now is not asked for the same once more.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.queryByRole('button', { name: key })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Plan again' })).toBeEnabled()
   })
 
   it('plans a stage again as that stage, and any other on the same run’s work', async () => {

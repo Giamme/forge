@@ -1,6 +1,6 @@
 // cycles.js: parts that need each other in a circle: none of them can be understood, tested or moved without the
 // others. Only what runs in the same program makes one: types are gone by then, and who calls an address needs no more
-// than the address.
+// than the address. What a test uses makes none either: nothing of the program needs the test.
 import { runs } from './atlas.js'
 
 // knots finds the groups of nodes that all reach each other (Tarjan): [[node]], each of two or more.
@@ -153,7 +153,7 @@ export function cyclesOf(atlas, side = 'after') {
     // Folder by folder a link would be looked at once in each that holds it.
     const all = new Map()
     for (const link of atlas.links) {
-      if (!link[side].some(runs)) continue
+      if (!link[side].some(runs) || atlas.isTest(link.from)) continue
       const { over, from, to } = atlas.meet(link)
       const roads = all.get(over) ?? all.set(over, new Map()).get(over)
       const id = `${from}\n${to}`

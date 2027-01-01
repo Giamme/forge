@@ -36,6 +36,7 @@ import {
   ended,
   linesOf,
   outcome,
+  outputJSON,
   prepareCommand,
   runCommand,
   succeeded,
@@ -231,8 +232,10 @@ function CommandDialog({
   const shows = useShown(ran?.run ?? ran?.plan, closes ? ran.ended : undefined)
   const realState = useMemo<CommandState | undefined>(() => (ran && closes && !shows ? { ...ran, state: 'running' } : ran), [ran, closes, shows])
 
-  // After a dry run that ended well, the change it previewed (in read-only mode at once, to be copied).
-  const wantReal = !!ask.dryRun && !!dry && !real && (readOnly || succeeded(dryState))
+  // After a dry run that ended well and found something to do, the change it previewed (in read-only mode at once, to be
+  // copied).
+  const nothing = !!ask.dryRun && !!dryState && succeeded(dryState) && !!ask.nothing?.(dryState)
+  const wantReal = !!ask.dryRun && !!dry && !real && (readOnly || (succeeded(dryState) && !nothing))
   useEffect(() => {
     if (!wantReal) return
     let current = true
@@ -268,7 +271,8 @@ function CommandDialog({
     endTold.current = true
     ask.onEnd?.(realState)
     lookAgain()
-  }, [realState, ask])
+    if (ask.closeOnDone && !succeeded(realState) && ask.answered?.(realState)) onClose()
+  }, [realState, ask, onClose])
 
   // The command the action key runs now: the dry run until it ran, then the change.
   const step = ask.dryRun && (!dryState || !ended(dryState)) ? dryState : realState
@@ -352,7 +356,7 @@ function CommandDialog({
   const box = () => cancel.current?.closest<HTMLElement>('[role="alertdialog"]') ?? null
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
   const ready = canRun && !ask.destructive && !ask.unasked
-  const noMore = !canRun && (refusal !== undefined || (!!dryState && ended(dryState) && !succeeded(dryState)))
+  const noMore = !canRun && (refusal !== undefined || nothing || (!!dryState && ended(dryState) && !succeeded(dryState)))
   const rests = (started || !ask.unasked) && (isOver || noMore || (canRun && !!ask.destructive))
   useEffect(() => {
     const doc = cancel.current?.ownerDocument
@@ -373,6 +377,7 @@ function CommandDialog({
   const toneLabel = readOnly ? 'Read-only: copy the command' : ask.dryRun ? 'Dry run first' : 'Asks first'
   const first = ask.dryRun ? dryState : realState
   const held = !isSlow && (!!ask.closeOnDone || !!ask.summary)
+  const text = typeof ask.text === 'function' ? ask.text(first) : ask.text
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
@@ -382,7 +387,7 @@ function CommandDialog({
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
-          {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {text && <AlertDialogDescription render={<div />}>{text}</AlertDialogDescription>}
           {ask.pick && (
             <label className="flex items-center gap-2 text-[13px] text-ink">
               {ask.pick.label}
@@ -432,7 +437,7 @@ function CommandDialog({
           <Problem text={refusal} />
         </AlertDialogBody>
         <AlertDialogFooter>
-          {!readOnly && (!step || step.state === 'prepared' || atWork) && (
+          {!readOnly && !nothing && (!step || step.state === 'prepared' || atWork) && (
             <Button
               ref={action}
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
@@ -481,7 +486,9 @@ interface CommandProps {
 function Command({ state, label, copy = false, summary, held = false }: CommandProps) {
   const words = useMemo(() => (state ? wordsOf(state) : []), [state])
   const over = !!state && ended(state)
-  const said = over && summary ? summary(state) : null
+  // A summary is of what forge answered. A command that failed before it did so says itself why.
+  const answered = over && (succeeded(state) || outputJSON(state).some((answer) => answer !== undefined))
+  const said = answered && summary ? summary(state) : null
   const why = over && !said ? whyFailed(state) : null
   const reads = words.length > 0 && (over ? !said && !why : !held)
   const folds = over && size(state.output) > (reads ? size(words) : 0)

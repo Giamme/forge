@@ -8,7 +8,7 @@ import { useAsk, type Ask } from '@/lib/ask'
 import { useChain } from '@/lib/chain'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import { useRun } from '@/lib/live'
-import { heldBy, nextOf, type Act } from '@/lib/next'
+import { heldBy, nextOf, triedWith, type Act } from '@/lib/next'
 import { findTask } from '@/lib/parts'
 import { runTitle } from '@/lib/runview'
 import { retryAsk } from '@/lib/say'
@@ -25,7 +25,8 @@ interface Look {
   words: string // what else it is looked for by, forge's own names too
 }
 
-// The acts that do something. The others only show a page, which Go to, Runs and Tasks have.
+// The acts that do something, and the pictures, which no page has whole. The others only show a page, which Go to, Runs and
+// Tasks have.
 const ACTS: Partial<Record<Act['do'], Look>> = {
   plan: { icon: 'list', words: 'approve approval tasks' },
   fix: { icon: 'plus', words: 'repair checks findings new run' },
@@ -41,7 +42,9 @@ const ACTS: Partial<Record<Act['do'], Look>> = {
   review: { icon: 'eye', words: 'final review read' },
   'take-in': { icon: 'branch', words: 'merge integrate land' },
   'by-hand': { icon: 'term', words: 'conflict git resolve' },
+  'catch-up': { icon: 'term', words: 'pull fetch update sync git terminal' },
   commit: { icon: 'term', words: 'git save terminal' },
+  look: { icon: 'kit:image', words: 'pictures screenshots screens page before after' },
 }
 
 const HOLDS: Record<Hold, Look> = {
@@ -53,8 +56,9 @@ const HOLDS: Record<Hold, Look> = {
 const asCommand = (ask: Ask) => ask.title.replace(/\?$/, '')
 
 function nameOf(act: Act, run: RunDetail, landing: RunLanding | null | undefined): string {
-  if (act.do === 'by-hand') return `Merge this run with ${landing?.branch ?? 'your branch'} by hand`
+  if (act.do === 'by-hand') return `Merge this run with ${triedWith(run, landing)} by hand`
   if (act.do === 'commit') return 'Commit what this run changed'
+  if (act.do === 'look') return 'See how this run looks'
   const ask = askOfAct(act, run, landing)
   if (!ask) return actLabel(act, run, landing)
   return act.do === 'settle' && ask.pick ? 'Say who fixes what the review found' : asCommand(ask)

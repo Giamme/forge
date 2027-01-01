@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { beingSplit, partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { countAtWork, hasBroken, inTheWay, look, mayWork, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook, verdictOn } from './status'
+import { countAtWork, hasBroken, inTheWay, look, mayWork, reviewLook, runLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook, verdictOn } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -87,6 +87,27 @@ describe('status words', () => {
     expect(stripOf(runSummary())).toEqual(['green', 'amber'])
   })
 
+  it('says of finished work that it did not get into the branch it was wanted in, until it does', () => {
+    const look = (state: string, over: Partial<RunSummary> = {}) => {
+      const { lamp, word } = runLook(runSummary({ counts: { MERGED: 2 }, task_count: 2, verification_status: 'PASS', not_taken: { branch: 'main', state, at: 1 }, ...over }))
+      return `${lamp} | ${word}`
+    }
+    for (const state of ['conflict', 'refused', 'checks']) expect(look(state)).toBe('red | Not in main')
+    // Nothing is wrong with it: the branch moved on meanwhile, or its review never took place.
+    for (const state of ['moved', 'review']) expect(look(state)).toBe('hollow-amber | Not in main')
+    expect(look('checks', { not_taken: { branch: null, state: 'checks', at: 1 } })).toBe('red | Not in your branch')
+    // What the review said is the run's own state, and one that passes since is over it.
+    expect(look('review', { final_review: 'FAIL' })).toBe('red | Failed')
+    expect(look('review', { final_review: 'UNKNOWN' })).toBe('hollow-amber | Stopped')
+    expect(look('review', { final_review: 'PASS' })).toBe('green | Finished')
+    expect(look('checks', { verification_status: 'FAIL' })).toBe('red | Failed')
+    // It is in, or something is done about it.
+    expect(look('checks', { landed: { branch: 'main', at: 2 } })).toBe('green | Finished')
+    expect(look('checks', { followed_by: [{ key: 'k2', run_id: null }] })).toBe('green | Finished')
+    expect(look('checks', { at_work: { command: 'integrate', at: 2 } })).toBe('amber | Running')
+    expect(look('a later forge knows more')).toBe('green | Finished')
+  })
+
   it('tells a run that is on its way from one that only looks like it', () => {
     const state = (over: Partial<RunSummary>) => runState(runSummary({ verification_status: null, ...over }))
     const waits = { counts: { MERGED: 1, PENDING: 1 }, task_count: 2 }
@@ -132,6 +153,7 @@ describe('a task that was split', () => {
     expect(of(['PENDING', 'INFRA'])).toEqual(STATUS.INFRA)
     expect(of(['INTERRUPTED', 'MERGED'], 'INTERRUPTED')).toEqual(STATUS.INTERRUPTED)
     expect(of(['MERGED', 'PENDING'])).toEqual(STATUS.BLOCKED)
+    expect(of(['AWAITING', 'MERGED'])).toEqual(STATUS.BLOCKED) // it waits for another part
     // At work or in, it says so itself, whatever became of a part.
     expect(of(['RUNNING', 'NEEDS_INPUT'], 'RUNNING')).toEqual(STATUS.RUNNING)
     expect(of(['FAIL', 'MERGED'], 'MERGED')).toEqual(STATUS.MERGED)

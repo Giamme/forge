@@ -66,6 +66,45 @@ describe('rules', () => {
   })
 })
 
+describe('what tests do', () => {
+  // They may use anything, reach everywhere and be long: that is none of the architecture's business.
+  const lines = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join('\n')
+  const files = {
+    'loop/play.js': "import '../scene/sky.js'\nexport const play = 1",
+    'scene/sky.js': `import 'three'\n${lines(10, (i) => `import './star-${i}.js'`)}\nexport const sky = 1`,
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`scene/star-${i}.js`, 'export const star = 1'])),
+    'scene/sky.test.js': "import '../loop/play.js'\nimport './sky.js'",
+    ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`test/sky-${i}.test.js`, "import 'three'\nimport '../scene/sky.js'"])),
+    'test/all.test.js': lines(1200, (i) => `check(${i})`),
+    'test/left-over.js': `export const left = 1\n${lines(20, (i) => `left(${i})`)}`,
+    'package.json': '{"dependencies": {"three": "1"}}',
+  }
+  const book = {
+    layers: [{ id: 'app', title: 'App' }, { id: 'draw', title: 'Drawing' }],
+    parts: { loop: { layer: 'app' }, scene: { layer: 'draw' } },
+    rules: [{ id: 'three', only: 'scene', to: 'package:npm:three' }, { id: 'sky', only: 'loop', to: 'scene' }],
+  }
+  const history = turnsOf(Array.from({ length: 8 }, () => ({ time: 1, files: ['loop/play.js', 'test/all.test.js'] })))
+  it('counts for nothing, also while the map shows them', () => {
+    const [without, shown] = [false, true].map((tests) => atlasOf(files, book, { tests }))
+    expect([without, shown].map((atlas) => atlas.files.has('test/all.test.js'))).toEqual([false, true])
+    expect(found(without, history)).toEqual([])
+    expect(found(shown, history)).toEqual([])
+    expect(cyclesOf(shown)).toEqual([])
+  })
+  it('leaves what the code does as it is', () => {
+    const worse = { ...files, 'scene/star-1.js': "import '../loop/play.js'", 'loop/play.js': "import 'three'\nimport '../scene/sky.js'\nexport const play = 1" }
+    const [without, shown] = [false, true].map((tests) => findingsOf(atlasOf(worse, book, { tests }), history).map(({ id, at }) => [id, at.length]))
+    expect(without).toEqual([['layer draw app', 1], ['rule three', 1], ['cycle loop scene', 1]])
+    expect(shown).toEqual(without)
+  })
+  it('counts for a rule that is about tests', () => {
+    const apart = { rules: [{ id: 'apart', from: 'test', never: 'package:npm:three' }, { id: 'sky', from: 'test', never: 'scene' }] }
+    expect(found(atlasOf(files, apart, { tests: true }))).toEqual(['high rule: test never uses scene, but 14 lines do', 'high rule: test never uses three, but 14 lines do'])
+    expect(found(atlasOf(files, apart))).toEqual([])
+  })
+})
+
 describe('other findings', () => {
   it('a package that goes past what another exports', () => {
     const atlas = atlasOf({ 'a/package.json': '{ "name": "a" }', 'a/x.js': "import '../b/src/deep'", 'b/package.json': '{ "name": "b" }', 'b/src/deep.js': '', 'b/index.js': '' })

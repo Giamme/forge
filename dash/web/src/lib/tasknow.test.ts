@@ -2,7 +2,7 @@
 // The Tasks panel's State column: what a running task's agent does, what a task that does not run waits for, and how
 // one ended that stopped.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
 import { triesOn } from './parts'
 import { countGroups, doingSince, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
@@ -62,6 +62,10 @@ describe('nowText', () => {
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined }) // once is enough
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW).quiet).toBe('quiet for 7 min')
     expect(nowText(running({ ...agent, last_output_at: NOW - 69_000 }), NOW).quiet).toBe('quiet for 19h10m')
+    // So it is with a command that has said nothing since it began, but not with one that fell silent on the way.
+    const tests = (began: number) => ({ kind: 'exec', command: 'pytest -q', tool: null, started: NOW - began, check: 'test' })
+    expect(nowText(running({ ...agent, role: 'qa', call: tests(420), last_output_at: NOW - 418 }), NOW)).toMatchObject({ detail: 'runs the tests', quiet: 'quiet for 6 min' })
+    expect(nowText(running({ ...agent, call: tests(3000), last_output_at: NOW - 420 }), NOW)).toMatchObject({ detail: '50m00s', quiet: 'quiet for 7 min' })
   })
 
   it('counts the time an agent thinks from the last thing that came of it, not from when it began to work', () => {
@@ -86,6 +90,8 @@ describe('nowText', () => {
       tone: 'wait',
     })
     expect(nowText(waits({ kind: 'overlap', on: ['c'] }), NOW)).toMatchObject({ text: 'Waits for', tasks: [{ id: 'c' }], detail: 'they change the same files' })
+    expect(nowText(awaiting('a', 'c', 'shop/tax.py'), NOW)).toEqual({ text: 'Waits for', tasks: [{ id: 'c', stopped: false }], detail: 'to change shop/tax.py', tone: 'wait' })
+    expect(taskGroup(awaiting('a', 'c'))).toBe('waiting') // for no person
     // In a run that stopped nothing says why: what it needs first does.
     const all = [task({ id: 'a' }), task({ id: 'b', status: 'FAIL' }), task({ id: 'c', status: 'BLOCKED' })]
     expect(nowText(task({ id: 'd', status: 'BLOCKED', deps: ['a', 'b', 'c'] }), NOW, all).tasks).toEqual([

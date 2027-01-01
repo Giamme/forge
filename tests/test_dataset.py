@@ -1090,7 +1090,8 @@ class EndToEndTests(StoreCase):
         p = self.root / 'qapool'
         rows = [('a', 'low'), ('b', 'low'), ('c', 'low'), ('d', 'high')]
         (p / 'tasks').mkdir(parents=True)
-        (p / 'tasks.tsv').write_text(''.join('%s\t-\t%s\t%s.txt\tsol\t-\t%s\n' % (i, tier, i, i.upper()) for i, tier in rows))
+        (p / 'tasks.tsv').write_text(''.join('%s\t-\t%s\t%s.txt\tluna\t-\t%s\n' % (i, tier, i, i.upper()) for i, tier in rows))
+        # (no reviewer here writes: one that does is passed over for the next on the list)
         for i, _ in rows:
             (p / 'tasks' / i).mkdir()
             (p / 'tasks' / i / 'prompt.md').write_text('Implement change. REQUIREMENT_SENTINEL TASK_' + i)
@@ -1502,6 +1503,23 @@ class OutcomeFollowTests(StoreCase):
                            cwd=self.repo, env=hung, capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertLess(time.monotonic() - started, 60)
+
+
+class LongerNamesTests(StoreCase):
+    """The same in a repository of SHA-256, whose commits have names of 64 letters. Git 3.0 makes them so unless told otherwise."""
+    (setUp_fixture, git, run_script, scenario, plan_of, commit_at, merge_at, two_tasks, harvest) = (
+        getattr(OutcomeFollowTests, name) for name in ('setUp_fixture', 'git', 'run_script', 'scenario', 'plan_of', 'commit_at', 'merge_at',
+                                                       'two_tasks', 'harvest'))
+    test_an_integration_is_followed = (
+        OutcomeFollowTests.test_an_integration_whose_branch_was_deleted_is_followed_through_the_merge_that_took_it)
+
+    def setUp(self):
+        StoreCase.setUp(self)
+        with patch.dict(os.environ, GIT_DEFAULT_HASH='sha256'):
+            self.setUp_fixture()
+        self.env['FORGE_DATA_HOME'] = str(self.home)
+        self.assertEqual(len(self.git('rev-parse', 'HEAD').strip()), 64)
+
 
 
 class ImportTests(StoreCase):
@@ -2194,7 +2212,7 @@ class IndependenceTests(unittest.TestCase):
             if path.parent.name == 'forge_decide' and path.name == 'labels.py':
                 # `forge decide report`/`replay` measure gates on the store, read-only; no prompt is built there.
                 imports = [line.strip() for line in text.splitlines() if 'forge_dataset' in line and 'import' in line]
-                self.assertEqual(imports, ['from forge_dataset import dataset_dir', 'from forge_dataset import export'])
+                self.assertEqual(imports, ['from forge_dataset import dataset_dir, for_reading', 'from forge_dataset import export'])
                 continue
             if path.name == 'forge-compare.py':
                 # `forge runs compare` reads tokens/time and the forecast for the operator's screen and records one

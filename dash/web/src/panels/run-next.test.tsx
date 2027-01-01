@@ -9,7 +9,8 @@ import { RAN } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { finding, runDetail, runSummary, soloRun, task } from '@/test/runs'
+import { finding, merged as pictures, runDetail, runSummary, shot, soloRun, task, taskDetail } from '@/test/runs'
+import { RunLooksViewer } from './looks'
 import { RunNext } from './run-next'
 
 afterEach(() => {
@@ -28,7 +29,13 @@ function prepared(body: { kind: string }): CommandState {
 
 async function next(run: RunDetail, landing: unknown = LANDING, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
-  const h = await renderPanel(<RunNext runKey="k1" expected={!run.at_work} />, {
+  const ui = (
+    <>
+      <RunNext runKey="k1" expected={!run.at_work} />
+      <RunLooksViewer />
+    </>
+  )
+  const h = await renderPanel(ui, {
     routes: {
       '/api/runs/k1/landing': landing,
       'POST /app/commands': (body: { kind: string }) => {
@@ -84,6 +91,37 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', final_review: 'sol:high' }))
   })
 
+  it('shows the pictures of its pages over the page', async () => {
+    const run = done({ tasks: [merged('prices'), merged('cart', { screens: { images: 1, taking: null, at: 1 } })] })
+    const { h } = await next(run, LANDING, { '/api/runs/k1/tasks/cart': taskDetail({ screenshots: pictures([shot('1-cart.png', { title: 'The cart' })]) }) })
+    await userEvent.click(await key('See how it looks'))
+    h.send('run:k1', run)
+    expect(await screen.findByRole('dialog', { name: 'The cart' })).toHaveTextContent('With cart merged.')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('says what stands out on its pages, once it has read their pictures', async () => {
+    const covered = 'A click on "Pay" does not reach it.'
+    const noted = (notes: string[]) => ({ '/api/runs/k1/tasks/cart': taskDetail({ screenshots: pictures([{ ...shot('1-cart.png', { title: 'The cart' }), notes }]) }) })
+    const run = (notes?: number) => done({ tasks: [merged('prices'), merged('cart', { screens: { images: 1, taking: null, at: 1, notes: notes ? [covered] : [] } })] })
+    const { h } = await next(run(1), LANDING, noted([covered]))
+    h.send('run:k1', run(1))
+    expect(await screen.findByText(`One thing stands out on its pages: ${covered}`, { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take it into main' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'See how it looks' })).toBeInTheDocument()
+    cleanup()
+    // Nothing is asked for where nothing stands out, or where the run is in main.
+    for (const [shown, landing] of [[run(), LANDING], [run(1), { ...LANDING, has: true }]] as const) {
+      const { h } = await next(shown, landing, noted([covered]))
+      h.send('run:k1', shown)
+      expect(await key('See how it looks')).toBeInTheDocument()
+      expect(h.fetch.mock.calls.filter(([path]) => path.includes('/tasks/cart'))).toEqual([])
+      expect(screen.queryByText(/stands out/)).toBeNull()
+      cleanup()
+    }
+  })
+
   it('promises no checks on the way in where the project has none', async () => {
     for (const [verification_status, said] of [['PASS', 'runs the checks on both together. main moves only when they pass.'], ['UNVERIFIED', 'main moves once that went well. The project has no checks to run on the two.']] as const) {
       await next(done({ verification_status }))
@@ -99,6 +137,31 @@ describe('what comes next, on the run page', () => {
       await next(reviewed(verdict))
       await userEvent.click(await key('Take it into main'))
       expect(!!within(await screen.findByRole('alertdialog')).queryByRole('checkbox', { name: /reviewed as a whole first/ })).toBe(offered)
+      cleanup()
+    }
+  })
+
+  // forge reviews such a run on its way in without being asked, so the box has to say so, and to be a way out of it.
+  it('has the review that the run’s profile asks for ticked, and takes the run in without it when it is not', async () => {
+    const run = (over: Partial<RunDetail>) => {
+      const one = done(over)
+      return { ...one, settings: { ...one.settings, profile: { name: 'strict', level: 'user', overridden: [], final_reviewer: 'opus:high' } } }
+    }
+    const reviewed = (verdict: string) => ({ final_review: { verdict, published: true } as RunDetail['final_review'] })
+    for (const [over, name, hint] of [
+      [{}, 'Have it reviewed as a whole first', 'opus:high reads all of it. Changes it asks for keep the run out.'],
+      [reviewed('PASS'), 'Have it reviewed again first', 'opus:high reads all of it again. Changes it asks for keep the run out.'],
+      [reviewed('FAIL'), 'Have it reviewed again first', 'opus:high reads all of it again. Without the tick the run goes in as it is.'],
+    ] as const) {
+      const { bodies } = await next(run(over))
+      await userEvent.click(await key('Take it into main'))
+      const dialog = await screen.findByRole('alertdialog')
+      const box = within(dialog).getByRole('checkbox', { name: new RegExp(name) })
+      expect(box).toBeChecked()
+      expect(dialog).toHaveTextContent(`The run's profile asks for this: ${hint}`)
+      expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1' })
+      await userEvent.click(box)
+      await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', no_final_review: true }))
       cleanup()
     }
   })
@@ -155,6 +218,22 @@ describe('what comes next, on the run page', () => {
     await userEvent.click(await key('Open a terminal'))
     await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: `git merge forge/${runDetail().run_id}-integration`, title: 'Merge by hand' }]))
     expect(await key('Take it into main')).toBeEnabled()
+  })
+
+  it('opens a terminal with the line that brings your branch up to date, when the server has the run already', async () => {
+    const asked: unknown[] = []
+    const remote = { branch: 'origin/main', behind: 3, ahead: 0 }
+    await next(done(), { ...LANDING, remote }, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Bring main up to date', dir: '/work', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: 1, exit: null, ended: null }
+      },
+    })
+    expect(await screen.findByText('Both tasks are in origin/main.')).toBeInTheDocument()
+    expect(place()).toHaveTextContent('Your own main does not have them yet.')
+    expect(screen.queryByRole('button', { name: /^Take it/ })).toBeNull()
+    await userEvent.click(await key('Bring main up to date'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git pull', title: 'Bring main up to date' }]))
   })
 
   it('has the whole run reviewed by the model you pick', async () => {
@@ -301,7 +380,8 @@ describe('going on from a finished run', () => {
   })
 
   it('has the findings of the final review in the goal, and shows them on their own', async () => {
-    const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice', facts: null })] }
+    const text = '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice'
+    const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: text, text, facts: null })] }
     const { h } = await next(done({ final_review: review }), LANDING, { '/api/runs/k1/final-reviews/final-review-5-1': found })
     const open = vi.spyOn(h.store, 'openRun')
     await userEvent.click(await key('See its findings'))

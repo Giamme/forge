@@ -12,16 +12,17 @@ import { useLanding } from '@/lib/acts'
 import { useChain } from '@/lib/chain'
 import { useChanges } from '@/lib/changes'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
+import { reposText, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns, useSteady } from '@/lib/live'
 import { findTask } from '@/lib/parts'
+import { startedFrom } from '@/lib/run-repos'
 import { runAge, runTitle } from '@/lib/runview'
 import { SOLO_STAGES, soloStage } from '@/lib/solo'
 import { STAGE_TITLES, STAGES, stageOf, type Stage, type StageOf } from '@/lib/stage'
-import { mayWork, RUN_STATES, runState } from '@/lib/status'
+import { mayWork, runLook } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { GoesOnFrom } from '@/panels/chain-parts'
+import { FromChat, GoesOnFrom } from '@/panels/chain-parts'
 import { NextToCome, RunNext } from '@/panels/run-next'
 import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
@@ -67,13 +68,12 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
       </StripToCome>
     )
   }
-  const state = runState(summary)
-  const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
-  const taken = landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary
+  const there = landing?.has ? landing.branch : landing?.remote?.branch
+  const taken = there && !summary.landed ? { ...summary, landed: { branch: there, at: null } } : summary
+  const look = runLook(taken)
   const solo = summary.kind === 'solo'
   const at = solo ? soloStage(summary, detail?.tasks[0], landing) : stageOf(taken, landing?.change?.files)
-  const branch = summary.repo_branch
   const atWork = working(summary)
   // A run held by a person is still up. What they asked for stands in place of its state.
   const asked = detail?.scheduler?.live ? detail.scheduler : null
@@ -100,10 +100,10 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pl-5 mono-meta text-muted-foreground">
             <span className="text-ink-2">{word}</span>
-            <span>{repoName(repoOf(summary))}</span>
-            {branch && <span className="mono-code">{branch}</span>}
+            <Places run={summary} />
             {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
             {before && <GoesOnFrom run={before} />}
+            <FromChat run={summary} />
           </div>
         </div>
         {atWork ? <WorkClock run={summary} className="px-2 py-0.5" /> : <span className="mono-meta text-muted-foreground">{runAge(summary, false, now)}</span>}
@@ -124,6 +124,25 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
       </div>
     </section>
   )
+}
+
+// Places is where a run works: its repository and the branch it started from, or each of several, with one branch for all
+// where they share it.
+function Places({ run }: { run: RunSummary }) {
+  const one = startedFrom(run)
+  if (!run.repos?.length || one) {
+    return (
+      <>
+        <span>{reposText(run)}</span>
+        {one && <span className="mono-code">{one}</span>}
+      </>
+    )
+  }
+  return run.repos.map(({ name, branch }) => (
+    <span key={name}>
+      {name} {branch && <span className="mono-code">{branch}</span>}
+    </span>
+  ))
 }
 
 // Stages is the way of a run in its steps, each with its bar: what is done, where it stands and what it says there. With

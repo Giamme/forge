@@ -180,6 +180,20 @@ class ProfileRunsTests(unittest.TestCase):
         p = self.planned('--profile', 'P', '--dwarf', 'terra', '--dwarf-high', 'opus', tasks=(('a', 'low'), ('h', 'high')))
         self.assertEqual(self.rows(p), {'a': dict(dwarf='terra', qa='opus:low'), 'h': dict(dwarf='opus', qa='opus:high')})
 
+    def test_the_same_models_in_both_pools_never_review_their_own_task(self):
+        pool = ['sonnet:low', 'terra:medium']
+        self.decide({'P': {'routing': {'dwarf': {'medium': pool}, 'qa': {'medium': pool}}}})
+        p = self.planned('--profile', 'P', tasks=tuple((t, 'medium') for t in 'abcd'))
+        first, second = dict(dwarf='sonnet:low', qa='terra:medium'), dict(dwarf='terra:medium', qa='sonnet:low')
+        self.assertEqual(self.rows(p), dict(a=first, b=second, c=first, d=second))
+        # A reviewer that somebody wrote into the table stays, and the turns of the others go on.
+        rows = (p / 'tasks.tsv').read_text().splitlines()
+        cells = [line.split('\t') for line in rows if not line.startswith('#')]
+        cells[0][5] = 'sonnet:low'
+        (p / 'tasks.tsv').write_text('\n'.join(['\t'.join(c) for c in cells]) + '\n')
+        self.assertEqual(self.plan(p, '--profile', 'P').returncode, 0)
+        self.assertEqual(self.rows(p), dict(a=dict(dwarf='sonnet:low', qa='sonnet:low'), b=second, c=first, d=second))
+
     def test_a_flag_for_a_value_the_profile_does_not_set_is_not_an_override(self):
         self.decide({'P': SMALL})
         p = self.planned('--profile', 'P', '--dwarf-high', 'opus', '--shadow-qa', 'sol', tasks=(('h', 'high'),))
@@ -552,6 +566,23 @@ class ProfileRunsTests(unittest.TestCase):
         before = self.calls().count('qa')
         self.assertEqual(self.run_script('forge-parallel.sh', 'integrate', q, '--approved').returncode, 0)
         self.assertEqual(self.calls().count('qa'), before)
+
+    def test_integrate_leaves_the_profiles_final_review_out_when_told_to(self):
+        self.decide({'P': {**SMALL, 'routing': {**SMALL['routing'], 'final_reviewer': 'opus:high'}}})
+        p = self.planned('--profile', 'P')
+        self.assertEqual(self.run_script('forge-parallel.sh', 'run', p).returncode, 0)
+        head = self.git('rev-parse', 'HEAD')
+        self.scenario({'a.qa.*': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — the change breaks the build (a)'}})
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved')
+        self.assertEqual((r.returncode, self.git('rev-parse', 'HEAD')), (5, head), r.stdout)
+        self.assertIn("the user's own decision:\n    forge-parallel.sh integrate %s --approved --no-final-review" % p, r.stdout)
+        # Told so, it goes in over the review that asked for changes, and asks no model again. Of the two flags the last counts.
+        asked = self.calls().count('qa')
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved', '--final-review', 'opus', '--no-final-review')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("final review: left out, as asked; the plan's profile names opus:high for it", r.stdout)
+        self.assertEqual(self.calls().count('qa'), asked)
+        self.assertNotEqual(self.git('rev-parse', 'HEAD'), head)
 
     # --- solo ---------------------------------------------------------------------------
     def test_solo_takes_its_models_and_policies_from_the_profile(self):

@@ -23,7 +23,7 @@ const emit = "wails:event:emit:"
 
 // openingPage is that page on the ground g.
 func openingPage(g ground, goos string) string {
-	return strings.NewReplacer("__OS__", goos, "__DARK__", strconv.FormatBool(g.dark()), "__GROUND__", g.Colour,
+	return strings.NewReplacer("__OS__", goos, "__OPENS_BY__", opensBy(goos), "__DARK__", strconv.FormatBool(g.dark()), "__GROUND__", g.Colour,
 		"__START__", wordStart, "__MOVE__", emit+eventMove, "__EVENT__", emit+"forge:window:").Replace(openingHTML)
 }
 

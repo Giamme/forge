@@ -115,6 +115,10 @@ class PromptDriftScheduleCase(unittest.TestCase):
         self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
         rows = [line.split('\t') for line in self.read(p, 'retry_sources.tsv').splitlines()]
         self.assertEqual([row[:2] for row in rows], [['1', 'prompt']])
+        # Nobody reviewed that work: neither the implementer nor its reviewer is told so.
+        self.assertIn('## The requirements changed since your previous attempt\n', self.read(p, 'dwarf.input'))
+        self.assertNotIn('was reviewed and rejected', self.read(p, 'dwarf.input'))
+        self.assertIn('without a review (prompt); what it was told:\n', self.read(p, 'qa.input'))
 
     def test_a_stale_task_is_re_dispatched_once_without_any_retry_budget(self):
         p = self.plan_of()

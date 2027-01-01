@@ -53,6 +53,8 @@
 #                                                                  tasks already stopped are decided again
 #   --no-escalate-effort    run retry         (removes the file)   turn that step off (the default)
 #   --final-review SPEC     integrate         $PLAN/final_qa       QA spec for the whole-run review
+#   --no-final-review       integrate         (this run only)      no such review, though the plan's profile
+#                                                                  names a reviewer for it
 #   --sweep Pn              run               (this run only)      once every task merged, fix the open findings
 #                                                                  at Pn or worse in a few tasks, one per file
 #   --sweep-plausible       run               (this run only)      the sweep takes PLAUSIBLE findings too
@@ -76,11 +78,12 @@ PP_INFRA_RETRIES=0
 PP_RETRY_FAILED_SET=0     # given on this command line, so a frozen profile's value does not replace it
 PP_INFRA_RETRIES_SET=0
 PP_FINAL_REVIEW=""
+PP_NO_FINAL_REVIEW=0
 PP_SWEEP=""
 PP_SWEEP_MAX=5
 PP_SWEEP_MAX_SET=0
 PP_SWEEP_PLAUSIBLE=0
-PP_LANES_FRESH=0   # the first --verify-lane of an invocation, or the first after a --verify, starts a fresh verify.d/
+PP_LANES_AT=()     # where this invocation has written lanes: the first --verify-lane, or the first after a --verify, starts a fresh verify.d/
 
 # --verify-lane 'name[opt,opt]=command' -> $PLAN/verify.d/name: the options become the lane
 # file's first line, `#forge: opt opt`, and the command follows, as in a lane file.
@@ -91,13 +94,22 @@ pp_lane() { # pp_lane <plan> <argument>
     || die "--verify-lane '$arg': expected name[options]=command (a name of letters, digits, _ and -, at most 64; options in closed brackets)"
   local name="${BASH_REMATCH[1]}" opts="${BASH_REMATCH[3]}" cmd="${BASH_REMATCH[4]}"
   [ -n "${cmd//[[:space:]]/}" ] || die "--verify-lane '$arg': the command is empty"
-  if [ "$PP_LANES_FRESH" = 0 ]; then
+  local at fresh=1
+  for at in ${!PP_LANES_AT[@]}; do [ "${PP_LANES_AT[$at]}" != "$plan" ] || fresh=0; done
+  if [ "$fresh" = 1 ]; then
     rm -rf "$plan/verify.d" && mkdir "$plan/verify.d" || die "could not create $plan/verify.d"
-    PP_LANES_FRESH=1
+    PP_LANES_AT+=("$plan")
   fi
   { [ -z "$opts" ] || printf '#forge: %s\n' "${opts//,/ }"; printf '%s\n' "$cmd"; } > "$plan/verify.d/$name" \
     || die "could not write $plan/verify.d/$name"
   rm -f "$plan/verify_cmd"
+}
+
+# --verify takes the place of the lanes there are.
+pp_verify() { # pp_verify <plan> <command>
+  local at
+  printf '%s' "$2" > "$1/verify_cmd"; rm -rf "$1/verify.d"
+  for at in ${!PP_LANES_AT[@]}; do [ "${PP_LANES_AT[$at]}" != "$1" ] || PP_LANES_AT[$at]=""; done
 }
 
 pp_nonneg() { # pp_nonneg <flag> <value>
@@ -178,7 +190,8 @@ forge_pp_flag() {
       printf '%s' "$2" > "$plan/verify_retries" ;;
     --verify-lane)
       case "$cmd" in run|retry) ;; *) return 1 ;; esac
-      pp_lane "$plan" "${2-}" ;;
+      repos_command "$plan" --verify-lane "${2-}"      # NAME=LANE=COMMAND in a run in several repositories
+      pp_lane "$REPOS_AT" "$REPOS_CMD" ;;
     --verify-parallel)
       case "$cmd" in run|retry|integrate|verify) ;; *) return 1 ;; esac
       case "${2:-}" in ''|*[!0-9]*) die "--verify-parallel needs an integer from 1 to 32" ;; esac
@@ -214,8 +227,11 @@ forge_pp_flag() {
       PP_SHIFT=1; rm -f "$plan/setup_before_verify" ;;
     --final-review)
       [ "$cmd" = integrate ] || return 1
-      PP_FINAL_REVIEW="${2:?--final-review needs a QA spec}"
+      PP_FINAL_REVIEW="${2:?--final-review needs a QA spec}"; PP_NO_FINAL_REVIEW=0
       printf '%s' "$PP_FINAL_REVIEW" > "$plan/final_qa" ;;
+    --no-final-review)
+      [ "$cmd" = integrate ] || return 1
+      PP_SHIFT=1; PP_FINAL_REVIEW=""; PP_NO_FINAL_REVIEW=1 ;;
     *) return 1 ;;
   esac
   return 0

@@ -100,7 +100,8 @@ export function sharpnessFor(finest, px) {
   return s;
 }
 
-export async function createEngine(host, { reduceMotion = false } = {}) {
+// alone: nothing lies behind the stage that the wheel would scroll, so it is the stage's from the start
+export async function createEngine(host, { reduceMotion = false, alone = false } = {}) {
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
   let [VW, VH] = box();
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -118,7 +119,8 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   let orthoH = 10, camera = persp;
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true; controls.maxPolarAngle = Math.PI * .495; controls.minDistance = .3; controls.maxDistance = 400;
-  controls.enableZoom = false;                            // the page scrolls past the stage until the stage is engaged
+  controls.enableZoom = alone;                            // the page scrolls past the stage until the stage is engaged
+  controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
   const hemi = new THREE.HemisphereLight(0xdde4ff, 0x080808, .7); scene.add(hemi);
   const ambient = new THREE.AmbientLight(0xffffff, 0); scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xffffff, .7); sun.position.set(6, 14, 10); scene.add(sun);
@@ -664,20 +666,22 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     if (k >= 1) { controls.enableDamping = true; CAMT = null; }
     return true;
   }
-  // closer (k > 1) or farther (k < 1) toward what the camera looks at, as a short glide; the angle stays
-  function zoomBy(k, dur = 260) {
+  // closer (k > 1) or farther (k < 1) toward what the camera looks at, or toward a point beside it that then stays where it
+  // is on the screen, as a short glide; the angle stays
+  function zoomBy(k, dur = 260, point = null) {
     settleCam();
-    const off = camera.position.clone().sub(controls.target);
+    const off = camera.position.clone().sub(controls.target), far = off.length(), t = controls.target.clone();
     let zoom = null;
     if (camera === ortho) zoom = THREE.MathUtils.clamp(ortho.zoom * k, .05, 40);
-    else off.setLength(THREE.MathUtils.clamp(off.length() / k, controls.minDistance || .01, controls.maxDistance));
+    else off.setLength(THREE.MathUtils.clamp(far / k, controls.minDistance || .01, controls.maxDistance));
+    if (point) t.lerp(point, 1 - (zoom ? ortho.zoom / zoom : off.length() / far));
     autoFrame = null;
     if (reduceMotion || dur <= 1) {
-      camera.position.copy(controls.target).add(off);
+      controls.target.copy(t); camera.position.copy(t).add(off);
       if (zoom) { ortho.zoom = zoom; ortho.updateProjectionMatrix(); }
       invalidate(); return;
     }
-    CAMT = { t0: performance.now(), dur, fromT: controls.target.clone(), fromO: camera.position.clone().sub(controls.target), fromZ: zoom ? ortho.zoom : null, to: { t: controls.target.clone(), off, zoom } };
+    CAMT = { t0: performance.now(), dur, fromT: controls.target.clone(), fromO: camera.position.clone().sub(controls.target), fromZ: zoom ? ortho.zoom : null, to: { t, off, zoom } };
     controls.enableDamping = false; invalidate();
   }
   const cancelCam = () => { if (CAMT) { controls.enableDamping = true; CAMT = null; } };
@@ -766,15 +770,27 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); RAY.setFromCamera(NDC, camera);
     return RAY;
   }
+  // what lies under a place of the screen, on the plane that the camera looks at
+  function inPlane(cx, cy) {
+    const facing = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), controls.target);
+    return rayAt(cx, cy).ray.intersectPlane(facing, new THREE.Vector3());
+  }
+  // The same on the ground, where the plates lie, so that the camera stays on them. Near the horizon that is far away, and
+  // above it nowhere: there it is the camera's plane again.
+  function onGround(cx, cy) {
+    const at = rayAt(cx, cy).ray.intersectPlane(new THREE.Plane(UP, -controls.target.y), new THREE.Vector3());
+    return at && at.distanceTo(controls.target) < 2 * camera.position.distanceTo(controls.target) ? at : inPlane(cx, cy);
+  }
   /* Control profiles: 'plate' is the run and map views (orbit above the plate, zoom only once the stage
-     is engaged, so the page still scrolls); 'free' is the full-screen cloud (look from anywhere, always zoom). */
+     is engaged, so the page still scrolls, unless the stage is alone); 'free' is the full-screen cloud (look
+     from anywhere, always zoom). */
   let profile = 'plate', engaged = false;
   function setProfile(name) {
     profile = name === 'free' ? 'free' : 'plate';
     const free = profile === 'free';
     controls.minPolarAngle = free ? .02 : 0;
     controls.maxPolarAngle = free ? Math.PI - .02 : Math.PI * .495;
-    controls.enableZoom = free || engaged;
+    controls.enableZoom = free || engaged || alone;
     controls.screenSpacePanning = true;
     controls.zoomToCursor = free;
     controls.maxDistance = free ? 2500 : 400;
@@ -784,7 +800,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   }
   const handlers = { click: null, hover: null, key: null, grab: null, drag: null, drop: null, dbl: null };
   let down = null, hoverAt = null, grab = null;
-  const engage = on => { engaged = on; controls.enableZoom = profile === 'free' || on; canvas.classList.toggle('engaged', on); };
+  const engage = on => { engaged = on; controls.enableZoom = profile === 'free' || on || alone; canvas.classList.toggle('engaged', on); };
   // A grab claims the pointer before OrbitControls sees it: this capture listener on the host runs first,
   // and controls.enabled = false makes OrbitControls ignore the press that follows on the canvas.
   host.addEventListener('pointerdown', e => {
@@ -826,7 +842,16 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   canvas.addEventListener('pointerleave', () => { hoverAt = null; if (!grab && handlers.hover) handlers.hover(null, null); });
   canvas.addEventListener('dblclick', e => { if (handlers.dbl) handlers.dbl(e.clientX, e.clientY, e); });
   canvas.addEventListener('blur', () => engage(false));
-  canvas.addEventListener('wheel', () => cancelCam(), { passive: true });
+  // The wheel, before OrbitControls has it: a sharp screen halves the steps of that one, and where a browser shows its page
+  // smaller than it is, one of them goes all the way. Two fingers that pinch on a trackpad come as a wheel with Ctrl, in small
+  // steps, and no page scrolls by them: they are the stage's whether it is engaged or not, and it goes with them.
+  host.addEventListener('wheel', e => {
+    if (e.target !== canvas || grab || !(e.ctrlKey || controls.enableZoom)) return;
+    e.preventDefault(); e.stopPropagation(); cancelCam();
+    const px = e.deltaY * [1, 16, 100][e.deltaMode], pinched = e.ctrlKey && Math.abs(px) < 50;
+    const k = Math.exp(-(pinched ? px * .01 : THREE.MathUtils.clamp(px, -240, 240) * .0016));
+    if (px) zoomBy(k, 0, (profile === 'free' ? inPlane : onGround)(e.clientX, e.clientY));
+  }, { capture: true, passive: false });
   canvas.addEventListener('keydown', e => {
     if (grab && e.key === 'Escape') { e.preventDefault(); endGrab(e, 'cancel'); return; }
     if (handlers.key && handlers.key(e)) { e.preventDefault(); invalidate(); }

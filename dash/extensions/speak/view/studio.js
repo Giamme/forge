@@ -205,9 +205,10 @@ export class Studio {
 
   // make writes a new script and opens it, unless the person went somewhere else before it was written. It says whether
   // it is open.
-  async make(script = empty('New script')) {
+  async make(script) {
     this.must()
     const { library, steps } = this
+    script ??= empty(library.unused('New script'))
     const went = ++this.went
     const path = await library.make(steps, script, YOU)
     await library.load()
@@ -219,15 +220,16 @@ export class Studio {
   // named has the file of the open script be called as the script is now, if it was so before: was is the name it had.
   async named(was) {
     const { doc, library } = this
-    const to = fileName(doc.script.title)
-    if (this.locked || !doc.script.title.trim() || nameOf(doc.path) === to || nameOf(doc.path).replace(/-\d+$/, '') !== fileName(was)) return
+    const [name, to] = [nameOf(doc.path), fileName(doc.script.title)]
+    if (this.locked || !doc.script.title.trim() || name === to || ![name, name.replace(/-\d+$/, '')].includes(fileName(was))) return
     await doc.rename(library.open(`${doc.path.slice(0, doc.path.lastIndexOf('/') + 1)}${to}.md`), YOU)
     await library.load()
     this.draw()
   }
 
   async copy({ script }) {
-    await this.make({ ...structuredClone(script), title: `${script.title || 'Script'} copy`, file: {} })
+    this.must()
+    await this.make({ ...structuredClone(script), title: this.library.unused(`${script.title || 'Script'} copy`), file: {} })
   }
 
   // turn has a press wait for the one before it: only then it is known what there is to delete, or to take back. Where

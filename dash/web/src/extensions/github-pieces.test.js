@@ -6,6 +6,7 @@ let shop
 let hello
 let heard
 const picked = vi.fn(async () => {})
+const typed = vi.fn(async () => {})
 vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
   const pass = (area) => new Proxy({}, { get: (_all, name) => (...args) => shop.bridge[area][name](...args) })
   // What changes something is told to every page of the extension once it ran, before the page has its answer.
@@ -16,7 +17,7 @@ vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
   }
   return {
     get forge() {
-      return { hello: Promise.resolve(hello), on: (event, does) => (heard[event] = does), act, store: pass('store'), project: pass('project'), runs: pass('runs'), ui: pass('ui'), pieces: { pick: picked, changed: async () => {} } }
+      return { hello: Promise.resolve(hello), on: (event, does) => (heard[event] = does), act, store: pass('store'), project: pass('project'), runs: pass('runs'), ui: pass('ui'), pieces: { pick: picked, changed: async () => {} }, terminal: { open: typed } }
     },
   }
 })
@@ -46,6 +47,10 @@ describe('on a run', () => {
     await until(() => expect(shop.asked.at(-1)).toMatch(/^gh pr merge 30 --squash --match-head-commit [0-9a-f]{40}$/))
     await until(() => expect(words($('.pill'))).toBe('Merged'))
     expect(button('Merge')).toBeUndefined()
+    // It is on GitHub alone, and the next run would start without it.
+    await until(() => expect(words($('li:last-child'))).toBe('Your own main does not have it yet'))
+    button('Bring main up to date').click()
+    expect(typed).toHaveBeenLastCalledWith({ line: 'git pull', title: 'Bring main up to date' })
   })
 
   it('says in words why GitHub did not merge it, and shows it as it is now', async () => {

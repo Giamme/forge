@@ -4,7 +4,7 @@ import { ForgeData } from '@/lib/forgedata'
 import { draftNow, writeGoal } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
 import type { Socket } from '@/lib/socket'
-import { runDetail, runSummary } from '@/test/runs'
+import { inTwo, runDetail, runSummary } from '@/test/runs'
 import { frameMethods, type FrameEnv } from './extension-methods'
 import { Selection } from './selection'
 
@@ -47,15 +47,18 @@ describe('ui.start_run', () => {
   // startOn asks for a goal that is about a run or a branch, where forge has one run as given.
   function startOn(about: Record<string, unknown>, over = {}) {
     const { value, openPanel, prefs } = env('/work/shop')
+    const asks: string[] = []
     const run = { key: 'k7', run_id: 'r7', goal: 'Refunds', repo: '/work/shop/api', repo_root: '/work/shop', task_count: 2, counts: { MERGED: 2 }, ...over }
     const socket = {
       subscribe: (topic: string, handler: (data: unknown) => void) => {
-        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary({ key: 'k1' }), runSummary(run)] } : runDetail(run) }))
+        asks.push(topic)
+        const full = topic === 'runs' ? { runs: [runSummary({ key: 'k1' }), runSummary(run)] } : topic.startsWith('/api/projects/checkout') ? { branch: 'main', dirty: null } : runDetail(run)
+        queueMicrotask(() => handler({ seq: 1, at: 1, full }))
         return () => {}
       },
     } as unknown as Socket
     const start = frameMethods({ ...value, data: new ForgeData(socket) })['ui.start_run']
-    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel }
+    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel, asks }
   }
 
   it('goes on from the work of a run that is done, which its branch stands for too', async () => {
@@ -70,6 +73,34 @@ describe('ui.start_run', () => {
     const { asked, draft } = startOn({ after: 'k7' }, { landed: { branch: 'main', at: 1 } })
     await asked()
     expect(draft()).toMatchObject({ repo: '/work/shop', after: null, branch: 'main' })
+    // Merged on a server alone it is not in the branch here yet, and its own work is there to go on from.
+    const merged = startOn({ after: 'k7' }, { landed: { branch: 'origin/main', at: null, remote: true } })
+    await merged.asked()
+    expect(merged.draft()).toMatchObject({ after: { key: 'k7', title: 'Refunds' }, branch: '' })
+  })
+
+  it('goes on in the project alone from a run that worked in others too', async () => {
+    const own = (api = {}) => ({ ...inTwo({}, { path: '/work/shop', root: '/work/shop', ...api }), kind: 'plan', task_count: 2 })
+    const waits = startOn({ after: 'k7' }, own())
+    await waits.asked()
+    expect(waits.draft()).toMatchObject({ repo: '/work/shop', also: [], after: { key: 'k7', title: 'Refunds' }, branch: '' })
+    // Its part is in a branch here, whatever became of the others.
+    const is = startOn({ after: 'k7' }, own({ landed: { branch: 'develop', at: 1 } }))
+    await is.asked()
+    expect(is.draft()).toMatchObject({ repo: '/work/shop', after: null, branch: 'develop' })
+  })
+
+  it('keeps the commit that the goal needs, of the branch it is about, else of the one that is checked out', async () => {
+    const commit = '89e6b28a840e6067bc444b4b6ec160d4f24592c8'
+    const of = async (about: Record<string, unknown>) => {
+      const { asked, draft, asks } = startOn({ commit, ...about })
+      await asked()
+      return [draft().branch, draft().newest, asks]
+    }
+    expect(await of({ branch: 'feat/refunds' })).toEqual(['feat/refunds', { branch: 'feat/refunds', commit }, []])
+    expect(await of({})).toEqual(['', { branch: 'main', commit }, [`/api/projects/checkout?folder=%2Fwork%2Fshop&files=0&needs=${commit}`]])
+    expect(await of({ commit: undefined })).toEqual(['', null, []])
+    for (const odd of ['main', 'c0ffee', `${commit}0`, commit.toUpperCase(), 7]) await expect(startOn({ commit: odd }).asked()).rejects.toMatchObject({ kind: 'invalid' })
   })
 
   it('says that a run is not done instead of leaving its work out', async () => {
@@ -157,6 +188,54 @@ describe('runs.get and runs.follow', () => {
     say(1, 'After')
     expect(await again).toBe('After')
     expect(events).toEqual(['After'])
+  })
+})
+
+describe('a run in several repositories', () => {
+  it('is told as the project has it: its folder, its branch and where its part of the work is', async () => {
+    const run = { key: 'k7', ...inTwo({ landed: { branch: 'main', at: 5 } }, { branch: 'develop' }), repo_branch: 'main' }
+    const detail = { ...runDetail(run), integration: { base: 'w0', accepted: 'w1', integrations: [], merged: [] }, repos: run.repos.map((repo) => ({ ...repo, base: `${repo.name}0`, accepted: `${repo.name}1` })) }
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary(run), runSummary({ key: 'k1' })] } : detail }))
+        return () => {}
+      },
+    } as unknown as Socket
+    const of = async (project: string) => {
+      const methods = frameMethods({ ...env(project).value, data: new ForgeData(socket) })
+      const { runs } = (await methods['runs.list']({}, call)) as { runs: Record<string, unknown>[] }
+      const { repo_root, repo_branch, landed, integration } = (await methods['runs.get']({ run: 'k7' }, call)) as typeof detail
+      const listed = [runs[0].repo_root, runs[0].repo_branch, runs[0].landed]
+      expect(listed).toEqual([repo_root, repo_branch, landed])
+      expect(runs[1].repo_root).toBe('/src/payments-api')
+      return [...listed, integration.base, integration.accepted]
+    }
+    expect(await of('/src/web')).toEqual(['/src/web', 'main', { branch: 'main', at: 5 }, 'web0', 'web1'])
+    expect(await of('/src/api')).toEqual(['/src/api', 'develop', undefined, 'api0', 'api1'])
+    expect(await of('/src/other')).toEqual(['/src/web', 'main', undefined, 'w0', 'w1'])
+  })
+})
+
+describe('the chat that started a run', () => {
+  it('is the person’s own: no extension is told of it', async () => {
+    const origin = { kind: 'chat', key: 'c1', title: 'What we pay for ads', message: 3 } as const
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary({ origin })] } : runDetail({ origin }) }))
+        return () => {}
+      },
+    } as unknown as Socket
+    const methods = frameMethods({ ...env('/work/shop').value, data: new ForgeData(socket) })
+    const told: unknown[] = []
+    const follow = { signal: new AbortController().signal, emit: (_: string, event: unknown) => told.push(event), keep: () => {} } as never
+    told.push(await methods['runs.list']({}, call), await methods['runs.get']({ run: 'k1' }, call))
+    methods['runs.follow']({}, follow)
+    methods['runs.follow']({ run: 'k1' }, follow)
+    await vi.waitFor(() => expect(told).toHaveLength(4))
+    for (const answer of told) {
+      expect(JSON.stringify(answer)).toContain('"key":"k1"')
+      expect(JSON.stringify(answer)).not.toMatch(/origin|c1|ads/)
+    }
   })
 })
 

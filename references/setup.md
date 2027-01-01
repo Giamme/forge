@@ -26,7 +26,7 @@ is true, each answer below is the user's word for what it covers, so do not ask 
 | answer | what you do |
 |---|---|
 | `models` | nothing: setup saved it as the default profile, which the runner applies (a default profile is the user's model choice) |
-| `ui` | `ask`: ask the forge-ui question as usual; `always`: pass `--ui` without asking; `never`: pass `--no-ui` |
+| `ui` | `ask`: ask the live view question as usual; `always`: pass `--ui` without asking; `never`: pass `--no-ui` |
 | `file_issues` | the `--file-issues` choice for leftover findings (`ask`, `auto` or `off`) |
 | `sweep` | `P0`..`P3`: pass `run --sweep Pn`; `off`: do not add it |
 | `reviewer_session` | `on`: pass `plan --reviewer-session`; a share such as `0.25`: `plan --reviewer-session-rate 0.25`; `off`: do not add it |

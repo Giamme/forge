@@ -68,11 +68,13 @@ review_resolve_spec() { # review_resolve_spec <plan> [<given>] -> spec on stdout
   return 2
 }
 
-review_task_table() { # id <TAB> status <TAB> title <TAB> files, one row per task
+review_task_table() { # id <TAB> status <TAB> title <TAB> files, one row per task; of several repositories also <TAB> its own
   local plan="$1" id
   for id in $(all_ids "$plan/tasks.tsv"); do
-    printf '%s\t%s\t%s\t%s\n' "$id" "$(task_status "$plan" "$id")" \
-      "$(field "$plan/tasks.tsv" "$id" title)" "$(field "$plan/tasks.tsv" "$id" files)"
+    printf '%s\t%s\t%s\t%s' "$id" "$(task_status "$plan" "$id")" \
+      "$(field "$plan/tasks.tsv" "$id" title)" "$(repos_files "$plan" "$id" "$(field "$plan/tasks.tsv" "$id" files)")"
+    ! repos_several "$plan" || printf '\t%s' "$(repos_of_task "$plan" "$id")"
+    printf '\n'
   done
 }
 
@@ -112,12 +114,14 @@ def text(raw):
     return raw.decode('utf-8', 'replace').strip()
 
 
-rows = []
+rows, repo_of = [], {}      # repo_of: in a run of several repositories, the one of each task
 raw = read(summary)
 for line in (raw or b'').decode('utf-8', 'replace').splitlines():
     cells = line.split('\t')
     if cells and cells[0]:
         rows.append((cells + ['', '', '', ''])[:4])
+        if len(cells) > 4:
+            repo_of[cells[0]] = cells[4]
 
 out = []
 if mode == 'pre':
@@ -151,6 +155,8 @@ if mode == 'pre':
     out += ['## Complete requirements of each task (as given to its implementer)', '']
     for tid, status, title, path, body in entries:
         tag = status if status == 'MERGED' else '%s: NOT in the diff below' % status
+        if tid in repo_of:
+            tag += ', in %s/' % repo_of[tid]
         out.append('### Task %s: %s [%s]' % (tid, title, tag))
         if body is None:
             out += ['(no prompt.md was recorded for this task)', '']
@@ -351,10 +357,12 @@ PY
 }
 
 # --- the shared worker -----------------------------------------------------------------
-# final_review <plan> <base-rev> <tip-rev> <src> <outdir> <qa-spec> [<yolo-flag>]
+# final_review <plan> <base-rev> <tip-rev> <src> <outdir> <qa-spec> [<yolo-flag> [<parts file>]]
 #   src is a repository or worktree that contains both revisions; it is also the checkout
 #   whose fingerprint must not change while the reviewer runs. Never uses `die`/`exit`:
 #   it is called from inside do_integrate.
+#   For a run in several repositories <parts file> (repos_review_deps) follows, and src and the two revisions are those of
+#   the one that has them all; the checkouts are in that file.
 # The review snapshot goes once the review is over, on every return (#139). A signal that ends the
 # process first leaves it, and the next final review of the plan removes it: they hold the plan's
 # lock, so one runs at a time and any snapshot already there is an interrupted one's.
@@ -367,10 +375,15 @@ final_review() {
   return "$final_rc"
 }
 
+# What must stay as it is while the reviewer runs: the checkout that its copy was made from, or each of them.
+review_source_fingerprint() { # review_source_fingerprint <src> [<parts file>]
+  if [ -n "${2:-}" ]; then repos_fingerprints "$2"; else forge_fingerprint "$1"; fi
+}
+
 final_review_body() {
-  local plan="$1" base="$2" tip="$3" src="$4" out="$5" spec="$6" yolo="${7:-}"
+  local plan="$1" base="$2" tip="$3" src="$4" out="$5" spec="$6" yolo="${7:-}" parts="${8:-}"
   local review n rc verdict thr gate_line gate_forced source_fp review_fp vdir tflag="" inline=1 diff_n ft
-  local plan_real prev="" prev_rel=none prev_tip="" since=none integration="" prev_note=""
+  local plan_real prev="" prev_rel=none prev_tip="" since=none integration="" prev_note="" name
   [ -n "$yolo" ] && yolo=--yolo
   [ -n "$spec" ] || { note "final review: no QA spec given"; return 3; }
   mkdir -p "$out" && out="$(cd "$out" && pwd)" || { note "final review: cannot create '$out'"; return 3; }
@@ -410,9 +423,12 @@ final_review_body() {
   FINAL_REVIEW_SNAPSHOT="$review"
   forge_review_snapshot "$src" "$base" "$tip" "$review" > "$out/snapshot.log" 2>&1 ||
     { note "final review: cannot build the review snapshot (see $out/snapshot.log)"; return 3; }
-  forge_review_deps "$src" "$review" "$out/review.deps"
-  forge_review_submodules "$src" "$review" "$out/review.deps"
-  source_fp="$(forge_fingerprint "$src")" && review_fp="$(forge_fingerprint "$review" --tracked)" ||
+  if [ -n "$parts" ]; then repos_review_deps "$parts" "$review" "$out/review.deps"
+  else
+    forge_review_deps "$src" "$review" "$out/review.deps"
+    forge_review_submodules "$src" "$review" "$out/review.deps"
+  fi
+  source_fp="$(review_source_fingerprint "$src" "$parts")" && review_fp="$(forge_fingerprint "$review" --tracked)" ||
     { note "final review: cannot fingerprint the checkouts"; return 3; }
   printf '%s\n' "$source_fp" > "$out/source.fingerprint"
   printf '%s\n' "$review_fp" > "$out/review.fingerprint"
@@ -434,10 +450,17 @@ final_review_body() {
   {
     echo "base=$base"; echo "tip=$tip"; echo "source=$src"; echo "spec=$spec"; echo "threshold=${thr:-none}"
     echo "integration=${integration:-none}"; echo "previous=$prev_rel"; echo "since=$since"
+    if [ -n "$parts" ]; then
+      awk -F'\t' '{ print "repo." $1 "=" $2 " " $3 }' "$parts"      # of each repository, what was read
+      # And where the run was in each: the review is outdated once one of them has moved on (forge_repos.py reviewed).
+      for name in $(repos_each "$plan"); do echo "integration.$name=$(head -1 "$(repos_home "$plan" "$name")/accepted.integration" 2>/dev/null)"; done
+    fi
   } > "$out/review.meta"
 
   review_task_table "$plan" > "$out/tasks.summary"
-  review_context pre "$plan" "$out/tasks.summary" "$vdir" > "$out/context.md" &&
+  : > "$out/context.md"
+  [ -z "$parts" ] || repos_review_note "$plan" "$parts" >> "$out/context.md"
+  review_context pre "$plan" "$out/tasks.summary" "$vdir" >> "$out/context.md" &&
     review_context notes "$plan" "$out/tasks.summary" "$vdir" > "$out/notes.md" ||
     { note "final review: cannot assemble the review context"; return 3; }
 
@@ -479,6 +502,16 @@ final_review_body() {
     } > "$out/previous.md"
   fi
 
+  # What the whole work looks like, and what stands out on its pages: what the reviews of its tasks saw apart.
+  local qa_images=()
+  : > "$out/screens.txt"
+  if [ -n "$parts" ]; then repos_review_screens "$plan" "$parts" "$out"
+  elif forge_screens_here "$plan" "$src"; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" final "$plan" "$(git -C "$src" rev-parse "$base^{commit}")" \
+      "$(git -C "$src" rev-parse "$tip^{commit}")" "$out" > "$out/screens.txt" || : > "$out/screens.txt"
+  fi
+  [ -n "$parts" ] || [ ! -s "$out/screens.txt" ] || forge_review_images "$out/screens"
+
   {
     cat "$out/context.md"
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind final
@@ -487,6 +520,7 @@ final_review_body() {
     adopt_rows "$plan"
     cat "$out/notes.md"
     [ -s "$out/previous.md" ] && cat "$out/previous.md"
+    [ ! -s "$out/screens.txt" ] || { cat "$out/screens.txt"; echo; }
     local _tm="" _tm_flag=()
     if [ -f "$plan/qa_test_minutes" ]; then
       _tm="$(head -1 "$plan/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
@@ -524,7 +558,8 @@ final_review_body() {
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$spec" --repo "$review" --run-dir "$out"
       --review-base "$(cat "$out/review.base")" --ripwire-query-file "$out/context.md"
-      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}")
+      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}"
+      ${qa_images[@]+"${qa_images[@]}"})
   local cache_ttl; cache_ttl="$(session_cache_ttl "$plan")"
   FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} > "$out/qa.out" 2>&1
@@ -571,7 +606,7 @@ final_review_body() {
        return 5 ;;
   esac
 
-  if [ "$(forge_fingerprint "$src")" != "$source_fp" ] || [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; then
+  if [ "$(review_source_fingerprint "$src" "$parts")" != "$source_fp" ] || [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; then
     printf 'INVALIDATED\n' > "$out/verdict"
     note "final review: the checkout changed while the reviewer ran; the review is invalid"
     echo
@@ -588,7 +623,8 @@ final_review_body() {
   [ -z "$tests_note" ] || note "final review: the reviewer's tests did not complete: $tests_note"
   # Same gate as per-task QA, both ways: a FAIL made only of labelled findings below the
   # threshold is accepted with known issues; a PASS listing a blocking CONFIRMED finding fails.
-  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "$verdict" \
+  # --kind final: here a finding with reach=unusual is a known issue too, unless it is a P0.
+  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --kind final --verdict "$verdict" \
       --qa-last "$out/qa.last" --threshold "$thr" --known-issues "$out/known_issues.md" 2>/dev/null)" || gate_line=""
   gate_forced=""
   if [ -n "$gate_line" ]; then
@@ -608,10 +644,15 @@ final_review_body() {
   echo
   case "$verdict" in
     PASS)
-      echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      if [ -s "$out/known_issues.md" ]; then
+        echo "final review ($spec): verdict PASS — nothing that the reviewer confirmed holds the combined result back."
+        echo "  known issues: $out/known_issues.md"
+      else
+        echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      fi
       echo "  report: $out/qa.last" ;;
     ACCEPTED)
-      echo "final review ($spec): the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold — accepted with known issues."
+      echo "final review ($spec): the reviewer said FAIL, but no confirmed finding blocks at the $thr threshold: each is less severe, or takes a state that hardly ever comes up (reach=unusual) — accepted with known issues."
       echo "  known issues: $out/known_issues.md"
       echo "  report: $out/qa.last" ;;
     FAIL)
@@ -633,22 +674,27 @@ final_review_body() {
 
 # --- integrate hook ----------------------------------------------------------------------
 # Called by do_integrate after verification passed and before the user's branch can move.
-final_review_for_integrate() { # <plan> <parent> <candidate_sha> <candidate> <out> <spec>
-  local plan="$1" parent="$2" sha="$3" candidate="$4" out="$5" spec="${6:-}" rc
+final_review_for_integrate() { # <plan> <parent> <candidate_sha> <candidate> <out> <spec> [<parts file>]
+  local plan="$1" parent="$2" sha="$3" candidate="$4" out="$5" spec="${6:-}" parts="${7:-}" rc
+  local yours="your branch is" at="$4"
+  # The folder that the reviewer reads several repositories in as one is of no use to a person: each has its candidate.
+  [ -z "$parts" ] || { yours="your branches are"; at="$(awk -F'\t' '$2 != $3 { printf "%s%s", (n++ ? " and " : ""), $4 }' "$parts")"; }
   [ -n "$spec" ] || { note "final review: --final-review needs a QA spec"; return 3; }
   printf '%s' "$spec" > "$plan/final_qa"
-  note "final review of the combined candidate before it touches your branch"
-  final_review "$plan" "$parent" "$sha" "$candidate" "$out/final-review" "$spec" "$(review_yolo_flag "$plan")"
+  note "final review of the combined candidate before it touches your branch$([ -z "$parts" ] || echo es)"
+  final_review "$plan" "$parent" "$sha" "$candidate" "$out/final-review" "$spec" "$(review_yolo_flag "$plan")" "$parts"
   rc=$?
   review_publish_latest "$plan" "$out/final-review"
   case "$rc" in
     0) echo "  the final review allows the merge; continuing." ;;
-    8) echo "  nothing was merged and your branch is untouched. Fix the cause, then run the same command again:"
+    8) echo "  nothing was merged and $yours untouched. Fix the cause, then run the same command again:"
        echo "    forge-parallel.sh integrate $plan --approved --final-review $spec" ;;
     5) echo
-       echo "integration stopped by the final review: nothing was merged and your branch is untouched."
+       echo "integration stopped by the final review: nothing was merged and $yours untouched."
        echo "  The reviewer's findings are in $out/final-review/qa.last; address them, then integrate again."
-       echo "  The combined candidate is still at $candidate for inspection." ;;
+       echo "  To take the run in over the review is the user's own decision:"
+       echo "    forge-parallel.sh integrate $plan --approved --no-final-review"
+       echo "  The combined candidate is still at $at for inspection." ;;
   esac
   return "$rc"
 }
@@ -673,26 +719,31 @@ do_review() {
   local T="$PLAN/tasks.tsv" REPO run_id int_br int_wt tip base spec yolo out rc id merged=0
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'" 3
   [ -s "$PLAN/wt_root" ] || die "this plan has never been run; there is no combined result to review" 3
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
-  int_br="forge/$run_id-integration"; int_wt="$(cat "$PLAN/wt_root")/_integration"
-  tip="$(git -C "$REPO" rev-parse --verify --quiet "$int_br^{commit}")" ||
-    die "integration branch $int_br does not exist; run the plan first" 3
-  if [ ! -s "$PLAN/accepted.integration" ] || [ "$tip" != "$(cat "$PLAN/accepted.integration")" ]; then
-    die "$int_br is not at the revision this run accepted (it moved outside forge); refusing to review something forge did not merge. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3
-  fi
-  [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing; nothing to take a trustworthy source fingerprint from" 3
+  run_id="$(cat "$PLAN/run_id")"; int_br="forge/$run_id-integration"
+  local name home which parts=""
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; REPO="$(cat "$home/repo")"; int_wt="$(repos_int_wt "$home")"
+    which=""; [ "$name" = . ] || which=" --repo $name"
+    tip="$(git -C "$REPO" rev-parse --verify --quiet "$int_br^{commit}")" ||
+      die "$(repos_label "$name")integration branch $int_br does not exist; run the plan first" 3
+    if [ ! -s "$home/accepted.integration" ] || [ "$tip" != "$(cat "$home/accepted.integration")" ]; then
+      die "$(repos_label "$name")$int_br is not at the revision this run accepted (it moved outside forge); refusing to review something forge did not merge. To bring those commits into the run: forge-parallel.sh adopt $PLAN$which --head --reason \"...\"" 3
+    fi
+    [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing; nothing to take a trustworthy source fingerprint from" 3
+    if [ -s "$home/integration.base" ]; then
+      base="$(cat "$home/integration.base")"
+    else
+      # Plans created before integration.base existed: where the branch forked from the user's.
+      base="$(git -C "$REPO" merge-base "$int_br" HEAD 2>/dev/null)"
+      note "review: no integration.base recorded for this plan; using the merge-base with HEAD (${base:-none})"
+    fi
+    base="$(git -C "$REPO" rev-parse --verify --quiet "${base:-none}^{commit}")" ||
+      die "$(repos_label "$name")cannot tell where $int_br started; there is no base to diff against" 3
+    [ "$name" = . ] || parts="$parts$name	$base	$tip	$int_wt
+"
+  done
   for id in $(all_ids "$T"); do [ "$(task_status "$PLAN" "$id")" = MERGED ] && merged=$((merged+1)); done
   [ "$merged" -gt 0 ] || [ -s "$PLAN/adoptions.tsv" ] || die "no task has been merged, so there is no combined result to review" 3
-
-  if [ -s "$PLAN/integration.base" ]; then
-    base="$(cat "$PLAN/integration.base")"
-  else
-    # Plans created before integration.base existed: where the branch forked from the user's.
-    base="$(git -C "$REPO" merge-base "$int_br" HEAD 2>/dev/null)"
-    note "review: no integration.base recorded for this plan; using the merge-base with HEAD (${base:-none})"
-  fi
-  base="$(git -C "$REPO" rev-parse --verify --quiet "${base:-none}^{commit}")" ||
-    die "cannot tell where $int_br started; there is no base to diff against" 3
 
   spec="$(review_resolve_spec "$PLAN" "$qa_arg")" || return $?
   printf '%s' "$spec" > "$PLAN/final_qa"
@@ -701,8 +752,16 @@ do_review() {
   review_warn_unmerged "$PLAN"
 
   out="$PLAN/final-review-$(date +%s)-$$"
-  note "reviewing $int_br as a whole ($merged of $(all_ids "$T" | wc -l | tr -d ' ') task(s) merged); your branch and the integration branch are not touched"
-  final_review "$PLAN" "$base" "$tip" "$int_wt" "$out" "$spec" "$yolo"
+  if [ -n "$parts" ]; then
+    mkdir -p "$out"; printf '%s' "$parts" > "$out/parts.tsv"
+    local whole; whole="$(python3 "$SKILL_DIR/scripts/forge_repos.py" whole "$PLAN" < "$out/parts.tsv")" || die "review: the repositories of this run cannot be read as one" 3
+    IFS=$'\t' read -r int_wt base tip <<< "${whole%$'\r'}"
+    parts="$out/parts.tsv"
+    note "reviewing $int_br of $(repos_each "$PLAN" | wc -l | tr -d ' ') repositories as a whole ($merged of $(all_ids "$T" | wc -l | tr -d ' ') task(s) merged); your branches and the integration branches are not touched"
+  else
+    note "reviewing $int_br as a whole ($merged of $(all_ids "$T" | wc -l | tr -d ' ') task(s) merged); your branch and the integration branch are not touched"
+  fi
+  final_review "$PLAN" "$base" "$tip" "$int_wt" "$out" "$spec" "$yolo" "$parts"
   rc=$?
   review_publish_latest "$PLAN" "$out"
   echo

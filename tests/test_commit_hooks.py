@@ -30,7 +30,7 @@ exit 1
 NO_KEY = '#!/bin/sh\necho "gpg: signing failed: No secret key" >&2\nexit 2\n'
 KEY = '''#!/bin/sh
 cat >/dev/null
-echo "[GNUPG:] SIG_CREATED D 1 8 00 1 X" >&2
+printf '%s\\n' '[GNUPG:] BEGIN_SIGNING H8' '[GNUPG:] SIG_CREATED D 1 8 00 1 X' >&2
 printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nSIGNED\\n-----END PGP SIGNATURE-----\\n'
 '''
 
@@ -132,7 +132,9 @@ class CommitHookTests(Repository):
         self.assertIn('git did not make the merge, though no file conflicts', r.stdout)
         self.assertEqual(self.git('rev-parse', 'HEAD'), before)
         [tried] = reader.detail(p)['integration']['integrations']
-        self.assertEqual((tried['state'], tried['conflicts'], tried['said']), ('refused', [], 'gpg: signing failed: No secret key'))
+        self.assertEqual((tried['state'], tried['conflicts']), ('refused', []))
+        # A git of 2022 does not hand on what gpg says.
+        self.assertIn(tried['said'], ('gpg: signing failed: No secret key', 'error: gpg failed to sign the data'))
 
         self.program(self.root / 'gpg', KEY)
         r = self.forge('integrate', p, '--approved')

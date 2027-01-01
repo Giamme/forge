@@ -14,6 +14,7 @@ The rest of the decomposition reference is split by phase, so a run reads only w
   worktree setup, failure modes, execution checks and the integration verification.
 - [Opt-in modes](decompose-opt-in.md): groups and group review, retro notes, brief mode and task
   summaries.
+- [Several repositories](decompose-repos.md): one run that changes more than one repository.
 
 ## Contents
 
@@ -108,7 +109,9 @@ same way a single-task forge goal is. `tasks/<id>/approach.md` is optional: a fe
 intended approach, written by the orchestrator or by `--planner`. When present it is shown
 in the approval table, prepended to the dwarf's prompt, and given to qa as the intent to
 review against — so a review can say "this works but abandons the planned shape", which
-matters when a sibling task was planned against that shape.
+matters when a sibling task was planned against that shape. In a run in
+[several repositories](decompose-repos.md#tasks), `tasks/<id>/repo.name` names the one that the task changes, and its `files`
+begin at the top of that one.
 
 `files` is a promise, not a prediction: it is what the wave planner trusts when deciding what
 may run concurrently, and it is what the capsule tells other dwarves not to touch. An
@@ -160,6 +163,12 @@ Each flag takes an ordinary forge spec (`alias[:effort[:harness]]`), so a tier c
 model *and* the harness it runs through. A comma-list pools several models within one tier
 and round-robins across them — useful when a tier has more tasks than one provider should
 carry, since distinct harnesses have independent quotas.
+
+A task's reviewer is not the model that writes it, as long as its pool has another. With
+`--dwarf sonnet:low,terra:medium --qa sonnet:low,terra:medium` each task goes to the other of the
+two: a reviewer whose turn it is passes a task that it writes itself to the next of the pool. The
+model counts, not the alias or the harness. In a pool of one model at several efforts, the
+reviewer takes another effort than the implementer's. A reviewer written into a row stays.
 
 Resolution order per task: explicit column value → the tier's rule → plain `--dwarf` → and if
 none of those exist, `UNASSIGNED`. An `UNASSIGNED` task makes `plan` exit 2 and `run` refuse
@@ -288,7 +297,8 @@ reviewer holds the task.
 A retry runs the same command again from the base. Editing `tasks/<id>/run` is how the diff
 changes. An unchanged command repeats the previous diff, and that retry stops: `FAIL`,
 `noretry`, and `The retry changed nothing: the diff is byte-identical to the previous
-attempt.` It is not reviewed again.
+attempt.` It is not reviewed again, unless nobody judged the attempt before it (`ERROR`,
+`TIMEOUT`, `INTERRUPTED`, `INVALIDATED`): then the same diff is reviewed.
 
 ### External steps
 
@@ -477,6 +487,9 @@ So:
 
 - Split along independently verifiable behaviour and explicit interfaces, not to make more
   parallel tasks. A task should still be reviewable and correct on its own.
+- A task that changes what a person sees on a web page gets a `## Screens` section before its criteria, one
+  line for each view (`- /shop at 1280 and 390, press "Add to cart"`): its reviewers then see those views, and
+  the buttons that a click does not reach ([what a change looks like](decompose-opt-in.md#what-a-change-looks-like)).
 - End every `prompt.md` with an `## Acceptance criteria` section: observable checks the
   reviewer can verify (a behaviour, a command that passes, a file that exists), not
   restated goals. A command names the task's own tests, never the whole suite: the run's

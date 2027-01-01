@@ -8,20 +8,41 @@ import { useLookAgain } from './fresh'
 import { useFollow, useForgeData } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
+import { bareOf, branchesIn, hasPart, intoText, waitingOf } from './run-repos'
 import { atWorkOn } from './splits'
 import { allDone, judged } from './status'
 import { signInLabel } from './stops'
 import { agoSaid } from './time'
-import { listed, quoted } from './words'
+import { joined, listed, quoted } from './words'
 
 const HARD = ['high', 'medium', 'low']
 const rank = (task: Task) => (HARD.includes(task.difficulty ?? '') ? HARD.indexOf(task.difficulty ?? '') : HARD.length)
 
 // reviewersOf are the models that may read the whole of a run: the ones it already runs, the likeliest first, that is
-// the plan's own final reviewer or the reviewer of its hardest tasks.
+// the plan's own final reviewer, the one its profile names, or the reviewer of its hardest tasks.
 export function reviewersOf(run: RunDetail): string[] {
   const byTask = [...run.tasks].sort((a, b) => rank(a) - rank(b)).map((task) => task.qa)
-  return [...new Set([run.settings.final_qa, ...byTask, ...run.models].filter((spec): spec is string => !!spec && !spec.includes(',')))]
+  return [...new Set([run.settings.final_qa, run.settings.profile?.final_reviewer, ...byTask, ...run.models].filter((spec): spec is string => !!spec && !spec.includes(',')))]
+}
+
+// reviewFirst is the box of a run on its way in: have the whole of it reviewed first. forge does that unasked where the
+// run's profile names who reviews it. There the box is there each time, ticked, and without the tick no review holds
+// the run back, one that asked for changes neither.
+function reviewFirst(run: RunDetail): Ask['choice'] {
+  const [reviewer] = reviewersOf(run)
+  const review = judged(run)
+  const unasked = !!run.settings.profile?.final_reviewer
+  const settled = !!review && review !== 'unclear'
+  if (!reviewer || (settled && !unasked)) return undefined
+  const refused = review === 'changes' // the person knows what a review can do to the run, not how to go past it
+  const reads = `${reviewer} reads all of it${settled ? ' again' : ''}. ${refused ? 'Without the tick the run goes in as it is' : 'Changes it asks for keep the run out'}.`
+  return {
+    label: settled ? 'Have it reviewed again first' : 'Have it reviewed as a whole first',
+    hint: unasked ? `The run's profile asks for this: ${reads}` : reads,
+    checked: unasked,
+    apply: (request, on) =>
+      on === unasked ? request : ({ ...request, ...(on ? { final_review: reviewer } : { no_final_review: true }) } as CommandRequest),
+  }
 }
 
 export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null): string {
@@ -55,10 +76,18 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return run.verification_status ? 'Run the checks again' : 'Run the checks'
     case 'review':
       return run.final_review ? 'Review it again' : 'Review it as a whole'
-    case 'take-in':
-      return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
+    case 'look':
+      return 'See how it looks'
+    case 'take-in': {
+      const into = intoText(landing)
+      return into ? `Take it into ${into}` : 'Take it in'
+    }
     case 'by-hand':
       return 'Open a terminal'
+    case 'catch-up': {
+      const lacks = waitingOf(landing)
+      return `Bring ${lacks.length > 1 ? 'your branches' : (lacks[0]?.branch ?? landing?.branch ?? 'your branch')} up to date`
+    }
     case 'commit':
       return 'Commit it'
     case 'sign-in':
@@ -153,11 +182,10 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
       }
     }
     case 'take-in': {
+      if (run.repos) return { ...base, ...intoSeveral(run, landing, before), request: { kind: 'run.integrate', plan: run.key }, choice: reviewFirst(run) }
       const branch = landing?.branch ?? 'your branch'
       const other = run.repo_branch && landing?.branch && run.repo_branch !== landing.branch ? ` The run started from ${run.repo_branch}; ${branch} is the one checked out now.` : ''
       const hook = landing?.hooks?.includes('pre-commit') ? " The repository's pre-commit hook does not run on it." : ''
-      const [reviewer] = reviewersOf(run)
-      const review = judged(run)
       const Branch = branch === 'your branch' ? 'Your branch' : branch
       const checks =
         run.verification_status === 'UNVERIFIED'
@@ -168,18 +196,43 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
         title: `Take this run into ${branch}?`,
         text: `forge merges it with a copy of ${branch}${checks}${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}${hook}`,
         request: { kind: 'run.integrate', plan: run.key },
-        choice:
-          reviewer && (!review || review === 'unclear')
-            ? {
-                label: 'Have it reviewed as a whole first',
-                hint: `${reviewer} reads all of it. Changes it asks for keep the run out.`,
-                apply: (request, on) => (on ? ({ ...request, final_review: reviewer } as CommandRequest) : request),
-              }
-            : undefined,
+        choice: reviewFirst(run),
       }
     }
   }
   return null
+}
+
+// intoSeveral is what the dialog says before a run is taken into a branch of each of its repositories.
+function intoSeveral(run: RunDetail, landing: RunLanding | null | undefined, before: Chain['before']): Pick<Ask, 'title' | 'text'> {
+  const lacks = waitingOf(landing)
+  const parts = lacks.length ? lacks : (landing?.repos ?? [])
+  const into = intoText(landing) ?? 'your branches'
+  const branches = branchesIn(parts) ?? 'your branches'
+  const alone = parts.length === 1
+  const bare = bareOf(run)
+  const checked = parts.map((part) => part.name).filter((name) => !bare.includes(name))
+  const checks = !parts.length
+    ? 'It runs the checks of each on the result.'
+    : !checked.length
+      ? `${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} no checks to run on the result.`
+      : `It runs the checks of ${bare.length ? listed(checked) : alone ? checked[0] : 'each'} on the result${bare.length ? `; ${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} none` : ''}.`
+  const move = alone ? `${branches} moves only when all of that went well.` : 'Either all of them move, or none does.'
+  const moved = parts.flatMap(({ name, branch }) => {
+    const began = run.repos?.find((repo) => repo.name === name)?.branch
+    return began && branch && began !== branch ? [`${name} was on ${began} when the run started; ${branch} is the one checked out now.`] : []
+  })
+  const hooked = parts.filter((part) => part.hooks?.includes('pre-commit')).map((part) => part.name)
+  return {
+    title: `Take this run into ${into}?`,
+    text: joined(
+      `forge merges it with a copy of ${branches}. ${checks} ${move}`,
+      hasPart(landing),
+      before && !before.landed && `The work of ${quoted(before.title)}, which it goes on from, comes with it.`,
+      ...moved,
+      hooked.length > 0 && `The pre-commit ${hooked.length === 1 ? 'hook' : 'hooks'} of ${listed(hooked)} ${hooked.length === 1 ? 'does' : 'do'} not run on it.`,
+    )!,
+  }
 }
 
 // What forge does on a run while none of its tasks is at work, and how one stops it.

@@ -205,10 +205,23 @@ describe('All projects', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     const own = await entries((await lines())[1])
-    expect(names(own)).not.toContain('New run here') // a run needs a repository
+    expect(names(own)).toContain('New run here') // which makes the folder a repository first
     await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
     await waitFor(async () => expect(await lines()).toHaveLength(2))
     expect(screen.queryByText('/work/notes')).toBeNull()
+  })
+
+  it('has the system show a project’s folder, by its menu in the app’s own window', async () => {
+    const own = appWindow('darwin', { folders: true })
+    const h = await renderPanel(<ProjectsPanel />, { routes: { 'GET /api/projects': PROJECTS } })
+    h.send('runs', RUNS)
+    fireEvent.contextMenu((await lines())[0], { button: 2 })
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Show in Finder' }))
+    expect(own.said('forge:show:KEY7:')).toEqual([expect.stringMatching(/^forge:show:KEY7:\d+:\/work\/payments-api$/)])
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    fireEvent.contextMenu((await lines())[1], { button: 2 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy its folder' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Show in Finder' })).toBeNull() // that folder is gone
   })
 
   it('opens the folders that are dropped on it in the app’s own window, also where no project is yet', async () => {
@@ -318,15 +331,18 @@ describe('Findings', () => {
     expect(screen.getByLabelText('Why it needs no work')).toHaveValue('covered by')
   })
 
-  it('marks a finding fixed by a commit when the reason is one', async () => {
+  it.each([
+    ['', '3f9a0c1'],
+    [' of SHA-256', '3f9a0c1b'.repeat(8)],
+  ])('marks a finding fixed by a commit%s when the reason is one', async (_, commit) => {
     const { bodies } = await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Pick: Refund retries reuse the key' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mark fixed' }))
-    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: '3f9a0c1' } })
+    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: commit } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('alertdialog')
-    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit: '3f9a0c1' }])
+    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit }])
   })
 })
 
@@ -492,7 +508,7 @@ describe('Memories', () => {
 
 describe('a project’s detail pane', () => {
   // beside draws a list of the project's page and the pane beside it, with that list's tab in front.
-  async function beside(list: React.ReactNode, panel: string, memories?: unknown): Promise<PanelHarness> {
+  async function beside(list: React.ReactNode, panel: string, memories?: unknown, findings?: unknown): Promise<PanelHarness> {
     const { h } = await render(
       <>
         {list}
@@ -501,6 +517,7 @@ describe('a project’s detail pane', () => {
       {},
       projectHref(ID),
       memories,
+      findings,
     )
     vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'x', title: 'x', panel } as PageTab)
     h.send('runs', RUNS)
@@ -531,9 +548,26 @@ describe('a project’s detail pane', () => {
     expect(detail.getByRole('link', { name: 'Idempotent refunds' })).toHaveAttribute('href', '#/runs/k1/tasks?task=refund-keys')
     expect(detail.getByText('refund-keys · try 3')).toBeInTheDocument()
     expect(detail.getAllByRole('button').map((b) => b.textContent)).toEqual(['File as an issue', 'Dismiss', 'Mark fixed', 'See it in the diff'])
+    // One key is the main one: to see it, and to go on while a title or a reason is asked for.
+    const main = () => detail.getAllByRole('button').filter((b) => b.dataset.variant === 'default').map((b) => b.textContent)
+    expect(main()).toEqual(['See it in the diff'])
+    fireEvent.click(detail.getByRole('button', { name: 'Dismiss' }))
+    expect(main()).toEqual(['Continue'])
+    fireEvent.click(detail.getByRole('button', { name: 'Dismiss' }))
+    expect(main()).toEqual(['See it in the diff'])
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     fireEvent.click(detail.getByRole('button', { name: 'See it in the diff' }))
     expect(open).toHaveBeenCalledWith('diff')
+  })
+
+  it.each([
+    ['ada/payments', 'forge keeps a draft issue for it. “File as an issue” sends it to GitHub, once you have seen what it says.'],
+    ['', 'forge keeps a draft issue for it. This project is not on GitHub, so it stays here.'],
+  ])('says where the draft of a finding goes, in a project on GitHub at "%s"', async (repo, said) => {
+    await beside(<FindingsPanel />, 'findings', undefined, { ...FINDINGS, repo })
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    fireEvent.click(screen.getByText('No test for the expired key'))
+    expect(pane('finding-detail').getByText(said)).toBeInTheDocument()
   })
 
   it('says how full the memory is and who is told what', async () => {

@@ -105,9 +105,9 @@ export interface Forge {
   /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Output that is no text, a picture for one, comes with base64: true: data then holds it in base64, 16 MB of it at most, and stdout is empty. In the kit that is act(name, fields, { base64: true }), for a read only. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>, options?: CallOptions & { base64?: boolean }): Promise<any>
   runs: {
-    /** Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. Needs the permission runs. */
+    /** Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. One that works in several repositories names them in repos and is told as the page's project has it: repo_root, repo, repo_branch and landed are then of its repository there. Needs the permission runs. */
     list(params?: Params, options?: CallOptions): Promise<any>
-    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. Needs the permission runs. */
+    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. One in several repositories is told as in runs.list, integration too; repo of a task is the name of the one that it works in. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
     /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
     follow(params?: Params, options?: CallOptions): Promise<any>
@@ -135,15 +135,15 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
-    /** A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. */
+    /** A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast. */
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>
     /** A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page. Needs the permission notify. */
     notify(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
     start_run(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
     startRun(params?: Params, options?: CallOptions): Promise<any>
     /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
     open_url(params?: Params, options?: CallOptions): Promise<any>

@@ -5,9 +5,9 @@
 // environment and the registry are shown, never edited.
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
-import { CopyKey } from '@/components/copy-key'
 import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
+import { PathKeys } from '@/components/path-keys'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,11 +19,15 @@ import { useAsk } from '@/lib/ask'
 import { isModelKey, isProviderKey, isSet, knownOf, problemOf, REPO_SETTINGS, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
 import { useKept } from '@/lib/kept'
 import { standingOf } from '@/lib/profile-words'
+import { useProjectScreens } from '@/lib/project-screens'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { useProfileUse } from '@/lib/setup'
+import { useTyped } from '@/lib/typed'
 import { cn, shellWord } from '@/lib/utils'
+import { ByHandKey } from './harness-parts'
 import { TextLink } from './home-parts'
 import { Choices } from './library-parts'
+import { PagesRow } from './pages-row'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 import { UnreadConfig } from './unread-config'
 
@@ -52,6 +56,7 @@ export default function ForgeConfigPanel() {
   const asked = known ? project : ''
   const [show, again] = useConfig(asked, version)
   const [which, setWhich] = useKept<Which>('config.which', 'all')
+  const [pages, pagesChanged] = useProjectScreens(asked || null)
   const rows = useMemo(() => (show.value ? rowsOf(show.value, !!asked) : []), [show.value, asked])
   const root = choices.find((p) => p.id === asked)
   const set = rows.filter(isSet)
@@ -59,9 +64,13 @@ export default function ForgeConfigPanel() {
   // The default profile is a row too: it counts as one, and as set when there is one.
   const profiles = show.value?.profiles?.profiles.length ? show.value.profiles : null
   const named = !!profiles?.default?.name
+  // So is how the repository's pages are seen, which git keeps.
+  const seen = root && pages.value
+  const seenSet = !!seen && seen.setting !== 'auto'
   const changed = () => {
     setVersion((n) => n + 1)
     again()
+    pagesChanged()
   }
 
   if (!show.value || (asked && !root)) return <Reading what="the configuration" error={show.value ? null : show.error} />
@@ -77,8 +86,8 @@ export default function ForgeConfigPanel() {
           label="Show"
           value={which}
           options={[
-            { value: 'all', label: 'All', count: rows.length + (profiles ? 1 : 0) },
-            { value: 'set', label: 'Set', count: set.length + (named ? 1 : 0) },
+            { value: 'all', label: 'All', count: rows.length + (profiles ? 1 : 0) + (seen ? 1 : 0) },
+            { value: 'set', label: 'Set', count: set.length + (named ? 1 : 0) + (seenSet ? 1 : 0) },
           ]}
           onChange={setWhich}
         />
@@ -103,9 +112,10 @@ export default function ForgeConfigPanel() {
         {own.map((row) => (
           <KeyRow key={`${asked}:${row.id}`} row={row} {...change} />
         ))}
-        {own.length === 0 && (
+        {seen && (which === 'all' || seenSet) && <PagesRow key={asked} project={root} now={seen} onChanged={pagesChanged} />}
+        {own.length === 0 && !seenSet && (
           <SettingsNote instead={REPO_SETTINGS}>
-            {asked ? 'It sets none of them.' : choices.length ? 'Pick one to read and change its verify and setup commands.' : 'A repository forge ran in shows here.'}
+            {asked ? 'It sets none of them.' : choices.length ? 'Pick one to read and change its commands, and how its reviewers see its pages.' : 'A repository forge ran in shows here.'}
           </SettingsNote>
         )}
       </SettingsGroup>
@@ -120,7 +130,7 @@ export default function ForgeConfigPanel() {
           </SettingsGroup>
         )
       })}
-      {which === 'set' && set.length === 0 && !named && <Say>Nothing is set: forge runs as it comes.</Say>}
+      {which === 'set' && set.length === 0 && !named && !seenSet && <Say>Nothing is set: forge runs as it comes.</Say>}
     </SettingsColumn>
   )
 }
@@ -271,13 +281,18 @@ function TextEdit({ edit, named, project, known, onSet }: { edit: Edit; named: b
   )
 }
 
-// NoProvider says how to add one: it takes a key, which goes straight from you to forge.
+// NoProvider says how to add one. Its key goes straight from the person to forge, which asks for it and shows nothing of it. (With
+// --key-stdin it would wait without a word, and the key would stand on the screen.)
 function NoProvider() {
+  const line = useTyped('forge decide provider add jev --name typesafe')
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="label-small text-muted-foreground">Provider</span>
       <span className="text-[12px] text-muted-foreground">None is set up. In a terminal, this adds one and asks for its key:</span>
-      <CommandLine command="forge decide provider add jev --name typesafe --key-stdin" />
+      <CommandLine command={line} />
+      <span>
+        <ByHandKey manual={{ note: '', copy: line, runs: true }} title="Add a provider" size="sm" />
+      </span>
     </div>
   )
 }
@@ -375,7 +390,7 @@ function Where({ row }: { row: ConfigRow }): ReactNode {
       {row.about} {row.id === 'registry' && <TextLink href="#/library/models">Models and what each did</TextLink>}
       <span className="flex items-center gap-1">
         <span className="min-w-0 mono-code wrap-anywhere">{row.from}</span>
-        {path && <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />}
+        {path && <PathKeys path={path} what={row.id === 'registry' ? 'the registry' : 'the dataset'} />}
       </span>
     </>
   )

@@ -267,6 +267,14 @@ describe('terminals asked for from elsewhere (Z23)', () => {
     expect(window.location.hash).toBe('#/terminals/scratch')
     expect(m.api.getPanel(tileId('t1'))?.title).toBe('shell t1')
   })
+
+  it('keeps how a terminal was started where it does not say so itself: the folder that its harness has its chats in', () => {
+    mounted = mountWorkbench({}, [], '#/home')
+    const m = mounted
+    const launch = { harness: 'claude', session: 's-1', home: '/work/.claude', dir: '/src/shop' }
+    m.store.openInTerminals(info('t1', { harness: 'claude', command: ['/usr/bin/claude', '--resume', 's-1'], dir: '/src/shop' }), launch)
+    expect(m.api.getPanel(tileId('t1'))?.params).toMatchObject({ launch })
+  })
 })
 
 // renderTile draws a tile's body, its tab and its head's keys around a real dock, with the app's
@@ -421,6 +429,22 @@ describe('a tile', () => {
     const post = fetch.mock.calls.find(([path, init]) => path === '/app/terminals' && init?.method === 'POST')
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ command: ['/bin/bash'], dir: '/home/me/code/payments-api', title: 'zsh', cols: 120, rows: 32 })
     await waitFor(() => expect(fetch.mock.calls.some(([path, init]) => path === '/app/terminals/t1' && init?.method === 'DELETE')).toBe(true))
+  })
+
+  // A chat with an agent that the app went on with (panels/run-chat.tsx).
+  it.each([
+    ['claude', '--resume', 's-1'],
+    ['codex', 'resume', 's-1'],
+    ['pi', '--session', 's-1'],
+  ])('goes on with the same chat of %s once it is started again', async (harness, ...way) => {
+    const own = { title: `${harness} · payments-api`, harness, command: [`/usr/bin/${harness}`, ...way] }
+    const start = `/app/harnesses/${harness}/sessions`
+    const { m, fetch, send } = await renderTile([info('t1', own)], { [`POST ${start}`]: info('t3', own) })
+    send(list([info('t1', { ...own, running: false, exit_code: 0 })]))
+    act(() => views.props.get('t1')!.onRestart())
+    await waitFor(() => expect(m.api.getPanel(tileId('t3'))).toBeDefined())
+    const post = fetch.mock.calls.find(([path]) => path === start)
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ dir: '/home/me/code/payments-api', session: 's-1', cols: 120, rows: 32 })
   })
 
   it('says when its terminal is gone, what ran in it and where, and offers to start it again', async () => {

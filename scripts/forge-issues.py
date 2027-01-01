@@ -4,7 +4,8 @@
 A run can end with findings nobody will act on: CONFIRMED findings `--qa-threshold` tolerated
 (`tasks/<id>/known_issues.md`), PLAUSIBLE findings in a passed task's `qa.last` (with
 `--include-plausible`), and whatever a whole-run review left open. This drafts one issue per
-finding (or per task/run with `--group`) and creates them only with `--apply`.
+finding (or per task/run with `--group`) and creates them only with `--apply`. Findings that were kept to
+file with one draft, the same title and text (`forge findings to-file`, a triage's issue), are one issue.
 
 A whole-run review whose integration branch has moved is marked outdated: its findings stay
 listed (a later merge may have fixed only some of them) and the issue names the tasks that
@@ -28,7 +29,8 @@ One the sweep did not fix is drafted as before.
 --json lists every finding in `findings` (fp, severity, origin, plan, task, text, `filed`, `review`, `swept`, ...), and
 `online`: true when GitHub was asked for the filed state. --offline never runs `gh` (no filed state, publication of
 commits judged from local refs only), and neither does a repository with no GitHub name; both list with `online` false. --only FP[,FP] keeps those
-fingerprints. --all-runs reads <run> as a repository (or a plan dir naming one) and collects every run of that
+fingerprints. --title T makes one issue of all that is drafted, with that title.
+--all-runs reads <run> as a repository (or a plan dir naming one) and collects every run of that
 repository, whichever checkout started it (the main working tree, a linked worktree, one that is removed), the newest
 plan winning for a finding present in several. --to-file keeps only the findings whose record status is `to-file`. A caller filing an explicit selection
 passes `--max-issues <len(selection)>`; the default is 10.
@@ -47,6 +49,10 @@ duplicate, swept); a finding that is filed, fixed or a duplicate is never drafte
 with the issue url. A `to-file` record's draft title replaces the generated one and its body follows under Notes.
 A repository with no GitHub origin lists with fingerprints computed from an empty slug (and a warning); --apply
 still needs a slug (--repo).
+
+A run in several repositories is listed, filed and marked in each of them: a finding belongs to the one that its file is
+in, with that one's issues, record and lock. --json then has the lists of all of them, each entry with its `repo` (its name
+in the run), and `repos` [{name, repo, online}]. --repo files all of them in the one that it names.
 
 The repository is the run's own, whatever form <run> takes: a file or task dir resolves to its plan dir and that plan's
 `repo` file, a solo run dir to its own `repo` file, and --all-runs to the repository it names. Listing, filing and
@@ -91,6 +97,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_utf8  # noqa: E402
 from forge_registry import repo_key  # noqa: E402
 import forge_identity  # noqa: E402
@@ -121,6 +128,7 @@ TEXT = {
         "plausible_ctx": "PLAUSIBLE forge review finding (low confidence): verify it before fixing. If it turns out "
                          "to be wrong, close the issue saying why.",
         "group": "Forge review findings left open in run `{plan}` ({n}).",
+        "group_runs": "Forge review findings left open in the runs {plans} ({n}).",
         "group_title": "Non-blocking forge findings: {scope}",
         "group_title_accepted": "Accepted forge findings: {scope}",
         "origin": "Origin: forge `{plan}`, task `{task}`, severity {severity}, reviewed by `{reviewer}`{commit}.",
@@ -149,6 +157,7 @@ TEXT = {
         "plausible_ctx": "Segnalazione PLAUSIBILE della review di forge (confidenza bassa): va verificata prima di "
                          "correggere. Se risulta infondata, chiudi l'issue spiegando perché.",
         "group": "Segnalazioni della review di forge rimaste aperte nel run `{plan}` ({n}).",
+        "group_runs": "Segnalazioni della review di forge rimaste aperte nei run {plans} ({n}).",
         "group_title": "Segnalazioni forge non bloccanti: {scope}",
         "group_title_accepted": "Segnalazioni forge accettate: {scope}",
         "origin": "Origine: forge `{plan}`, task `{task}`, gravità {severity}, review di `{reviewer}`{commit}.",
@@ -429,15 +438,18 @@ def review_freshness(accepted, integration, tip, source, at, merges, verdict):
 
 
 def review_outdated(plan_dir, review_dir):
-    """(outdated, merged_since) for the whole-run review directory `review_dir` in `plan_dir`."""
+    """(outdated, merged_since) for the whole-run review directory `review_dir` in `plan_dir`. Of a run in several
+    repositories the accepted commit of each counts, so the review is outdated once one of them has moved."""
     if not plan_dir or not review_dir:
         return None, []
     review_dir = Path(review_dir)
     meta = _meta_fields(review_dir)
     source, at = review_clock(review_dir)
     verdict = (_first_line(review_dir / "verdict").split() or [""])[0]
-    return review_freshness(_first_line(Path(plan_dir) / "accepted.integration"), _known_integration(meta),
-                            meta.get("tip") or None, source, at, _task_merges(plan_dir), verdict)
+    accepted, integration = _first_line(Path(plan_dir) / "accepted.integration"), _known_integration(meta)
+    if forge_repos.several(plan_dir):
+        accepted, integration = forge_repos.reviewed(plan_dir, meta)
+    return review_freshness(accepted, integration, meta.get("tip") or None, source, at, _task_merges(plan_dir), verdict)
 
 
 def review_stamp(plan_dir, review_dir):
@@ -590,14 +602,31 @@ def collect_plan(plan_dir: Path, include_plausible):
         adopted = plan_dir / cols[6] if len(cols) > 6 and cols[6] else None
         if adopted and adopted.is_dir():
             meta = {"task": adopted.name, "commit": cols[2], "reviewer": cols[5],
-                    "threshold": effective_threshold(adopted, plan_dir)}
+                    "threshold": effective_threshold(adopted, plan_dir), **({"repo": cols[8]} if len(cols) > 8 else {})}
             found += known_findings(read(adopted / "known_issues.md"), adopted, meta)
             if include_plausible:
                 found += [{**f, **meta, "origin": "plausible", "review": None}
                           for f in parse_findings(read(adopted / "qa.last")) if f["confidence"] == "PLAUSIBLE"]
     for f in found:
         f["plan"], f["plan_dir"] = plan_dir.name, str(plan_dir)
-    return found, notes
+    return in_repositories(plan_dir, found), notes
+
+
+def in_repositories(plan_dir, found):
+    """The findings of a run in several repositories, each with the one that it is in (`repo`, its name in the run) and its
+    file as that one has it: what a reviewer called api/src/a.ts is src/a.ts in the api. Others are as they were."""
+    if not plan_dir or not forge_repos.several(plan_dir):
+        return found
+    names = [repo.name for repo in forge_repos.all_of(plan_dir)]
+    for f in found:
+        if f.get("repo") in names:       # an adopted range is in one of them, and its review saw that one alone
+            continue
+        if f.get("task") is None:
+            f["repo"], file = forge_repos.placed(plan_dir, f["file"])
+        else:
+            f["repo"], file = forge_repos.locate(plan_dir, f["task"], f["file"])
+        f["raw"], f["file"] = f["raw"].replace(f["file"], file, 1), file
+    return found
 
 
 def collect_all(path: Path, include_plausible):
@@ -617,6 +646,9 @@ def collect_all(path: Path, include_plausible):
     found = []
     for d in plans:
         items, plan_notes = collect_plan(d, include_plausible)
+        if forge_repos.several(d):       # what is in this repository; the rest is told where the others are asked for
+            here = {one.name for one in forge_repos.all_of(d) if (forge_identity.identity(one.home) or {}).get("key") == ident["key"]}
+            items = [f for f in items if f["repo"] in here]
         found += items
         notes += [f"{d.name}: {n}" for n in plan_notes]
     return {"plan": f"{repo.name} (all runs)", "repo_path": str(repo)}, found, notes
@@ -628,7 +660,22 @@ def recorded_repo(run_dir: Path):
 
 
 def collect(path: Path, include_plausible, all_runs=False):
-    """(meta, findings, notes); meta["repo_path"] is the run's recorded repository, None when it records none."""
+    """(meta, findings, notes); meta["repo_path"] is the run's recorded repository, None when it records none. Of a run in several
+    repositories each finding has the `repo` that it is in, and meta["repos"] is (name, folder, run dir or home) of each that is
+    asked about here: all of the run's, or for a task those that its findings are in, its own first."""
+    meta, found, notes = _collect(path, include_plausible, all_runs)
+    plan_dir, task = meta.pop("plan_dir", None), meta.pop("task", None)
+    if plan_dir and forge_repos.several(plan_dir):
+        in_repositories(plan_dir, found)
+        repos = forge_repos.all_of(plan_dir)
+        if task:
+            own, there = forge_repos.task_name(plan_dir, task), {f["repo"] for f in found}
+            repos = [one for one in repos if one.name == own] + [one for one in repos if one.name != own and one.name in there]
+        meta["repos"] = [(one.name, one.path, str(one.home)) for one in repos]
+    return meta, found, notes
+
+
+def _collect(path: Path, include_plausible, all_runs):
     path = path.resolve()
     if all_runs:
         if not path.is_dir():
@@ -668,10 +715,11 @@ def collect(path: Path, include_plausible, all_runs=False):
             found = [{**f, **meta, "origin": "tolerated" if f["confidence"] == "CONFIRMED" else "plausible", "review": None}
                      for f in parse_findings(read(path)) if f["confidence"] == "CONFIRMED" or include_plausible]
         # plan_root is the plan dir, or for a file outside any plan (a solo run's) the dir holding it
-        return {"plan": plan_root.name, "repo_path": recorded_repo(plan_root)}, found, []
+        return {"plan": plan_root.name, "repo_path": recorded_repo(plan_root), "plan_dir": str(plan_root),
+                "task": parent.name if is_task else None}, found, []
     if (path / "tasks").is_dir():
         found, notes = collect_plan(path, include_plausible)
-        return {"plan": path.name, "repo_path": recorded_repo(path)}, found, notes
+        return {"plan": path.name, "repo_path": recorded_repo(path), "plan_dir": str(path)}, found, notes
     if not ((path / "qa.last").is_file() or (path / "known_issues.md").is_file()):
         raise Fail(f"{path} is not a forge run: no tasks/, qa.last or known_issues.md")
     if path.parent.name == "tasks":
@@ -693,8 +741,8 @@ def collect(path: Path, include_plausible, all_runs=False):
     for f in found:
         f["plan"], f["plan_dir"] = (plan_dir or path).name, str(plan_dir or path)
     # a task or review dir in a plan: the plan's repository; a solo run dir: its own
-    return {"plan": (plan_dir or path).name, "repo_path": recorded_repo(plan_dir or path)}, \
-        found, [note] if note else []
+    return {"plan": (plan_dir or path).name, "repo_path": recorded_repo(plan_dir or path), "plan_dir": str(plan_dir or path),
+            "task": path.name if path.parent.name == "tasks" else None}, found, [note] if note else []
 
 
 def enclosing_run_dir(path):
@@ -718,7 +766,7 @@ def run_identity(args, meta):
     plan dir that is asked), else from the recorded checkout, else from the current directory."""
     ident = None
     if meta["repo_path"]:
-        run_dir = enclosing_run_dir(args.run)
+        run_dir = meta.get("home") or enclosing_run_dir(args.run)
         ident = forge_identity.identity(run_dir) if run_dir else None
         if ident is None:
             ident = forge_identity.identity(meta["repo_path"])
@@ -755,8 +803,9 @@ def fingerprint(slug, f):
 
 def finding_key(f):
     """A finding's fingerprint without the repository, for what is recorded before any slug is known: the
-    finding sweep (forge-sweep.py) keys its findings by it."""
-    return fingerprint("", f)
+    finding sweep (forge-sweep.py) keys its findings by it. In a run in several repositories it has the name of
+    the finding's own in it."""
+    return fingerprint(f.get("repo") or "", f)
 
 
 def swept(plan_dir):
@@ -890,7 +939,10 @@ def body_for(slug, repo_path, items, lang, offline=False):
     plan = first["plan"]
     plausible = all(f["origin"] == "plausible" for f in items)
     accepted = acceptance_lines(lang, items)
-    if len(items) > 1:
+    plans = list(dict.fromkeys(f["plan"] for f in items))
+    if len(plans) > 1:
+        context = t["group_runs"].format(plans=", ".join(f"`{name}`" for name in plans), n=len(items))
+    elif len(items) > 1:
         context = t["group"].format(plan=plan, n=len(items))
     elif plausible:
         context = t["plausible_ctx"]
@@ -1140,8 +1192,35 @@ NO_REASON = "dismissed with forge issues"  # a record's `dismissed` needs a reas
 
 def dismiss(args):
     """--dismiss / --undismiss: write the repository's finding record under its lock. No network: <run> is only
-    read to find the repository it resolves to."""
-    meta, _found, _notes = collect(Path(args.run), False, args.all_runs)
+    read to find the repository it resolves to. Of a run in several repositories each fingerprint is marked where the
+    run has a finding with it, and one that no finding has in the first of them."""
+    meta, found, _notes = collect(Path(args.run), True, args.all_runs)
+    if not meta.get("repos"):
+        return dismiss_in(args, meta)
+    warnings, left = [], [*args.dismiss, *args.undismiss]
+    parts = []
+    for part, items in repositories(meta, found):
+        ident = run_identity(args, part)
+        slug = args.repo or github_slug(run_repository(part, ident)[0]) or forge_identity.github_slug(ident) or ""
+        here = {fingerprint(slug, f) for f in items}
+        parts.append((part, [fp for fp in left if fp in here]))
+        left = [fp for fp in left if fp not in here]
+    parts[0][1].extend(left)
+    for part, fps in parts:
+        if fps:
+            own = argparse.Namespace(**{**vars(args), "dismiss": [fp for fp in args.dismiss if fp in fps],
+                                        "undismiss": [fp for fp in args.undismiss if fp in fps]})
+            warnings += dismiss_in(own, part)["warnings"]
+    return {"ok": True, "dismissed": args.dismiss, "undismissed": args.undismiss, "warnings": warnings}
+
+
+def repositories(meta, found):
+    """(meta, findings) of each repository of a run in several, as a run in that one alone has them."""
+    return [({**meta, "repo_path": path, "home": home, "name": name}, [f for f in found if f["repo"] == name])
+            for name, path, home in meta["repos"]]
+
+
+def dismiss_in(args, meta):
     ident = run_identity(args, meta)
     repo_path, warnings = run_repository(meta, ident)
     with repo_lock(ident, args.repo or github_slug(repo_path) or forge_identity.github_slug(ident) or repo_path):
@@ -1323,6 +1402,8 @@ def build_parser():
     ap.add_argument("--repo", help="owner/repo (default: the run's repository, from its origin remote)")
     ap.add_argument("--lang", choices=sorted(TEXT), default="en", help="language of the issue text (default en)")
     ap.add_argument("--label", action="append", default=[], help="label to add if the repo has it; repeatable")
+    ap.add_argument("--title", metavar="T",
+                    help=f"make one issue of it all, with this title (at most {record_store.MAX_TITLE} characters)")
     ap.add_argument("--apply", action="store_true", help="create the issues (default: show drafts only)")
     ap.add_argument("--confirm-new", action="store_true", help="create even when an issue with the same title exists")
     ap.add_argument("--max-issues", type=int, default=10,
@@ -1361,6 +1442,12 @@ def main(argv=None):
         ap.error("--dismiss and --undismiss cannot be combined with --apply")
     if set(args.dismiss) & set(args.undismiss):
         ap.error("a fingerprint cannot be both --dismiss and --undismiss")
+    if args.title is not None:
+        args.title = args.title.strip()
+        if dismissing:
+            ap.error("--title goes with the draft of an issue, not with --dismiss or --undismiss")
+        if not 1 <= len(args.title) <= record_store.MAX_TITLE or not args.title.isprintable():
+            ap.error(f"--title is one line of 1 to {record_store.MAX_TITLE} characters")
     if args.reason is not None:
         if not args.dismiss:
             ap.error("--reason goes with --dismiss")
@@ -1371,7 +1458,8 @@ def main(argv=None):
         if len(args.reason) > REASON_MAX:
             ap.error(f"--reason is at most {REASON_MAX} characters")
     try:
-        out = dismiss(args) if dismissing else file_findings(args)
+        parts = [dismiss(args)] if dismissing else filed(args)
+        out = as_one(parts)
     except Fail as exc:
         print(f"forge issues: {exc}", file=sys.stderr)
         return 3 if isinstance(exc, Busy) else 2
@@ -1384,7 +1472,8 @@ def main(argv=None):
             if out[verb]:
                 print(f"{verb} {len(out[verb])} finding(s): {', '.join(out[verb])}")
     else:
-        print_human(out, args.apply)
+        for part in parts:
+            print_human(part, args.apply)
     return 0
 
 
@@ -1403,8 +1492,47 @@ def finding_entry(f, filed=None, dismissed=None, commented=None, record=None):
 
 
 def file_findings(args):
+    return as_one(filed(args))
+
+
+def filed(args):
+    """What was listed, drafted and created: one answer, or for a run in several repositories one of each. A finding belongs to
+    one of them, and so do the issues, the record and the lock that go with it."""
     meta, found, notes = collect(Path(args.run), args.include_plausible, args.all_runs)
     mark_swept(found)
+    if not meta.get("repos"):
+        return [file_in(args, meta, found, notes)]
+    answers, told, most = [], [], args.max_issues
+    for part, items in repositories(meta, found):
+        own = argparse.Namespace(**{**vars(args), "max_issues": most})
+        answers.append({"name": part["name"], **file_in(own, part, items, [] if answers else notes)})
+        most = max(0, most - sum(1 for made in answers[-1].get("created") or [] if made.get("url")))
+        told.append({entry["fp"] for entry in answers[-1]["findings"]})
+    for answer in answers:      # a fingerprint that another one of them has is not missing
+        answer["notes"] = [note for note in answer["notes"]
+                           if not any(note.startswith(f"--only {fp}:") for fps in told for fp in fps)]
+    return answers
+
+
+def as_one(answers):
+    """The answers of the repositories of a run as one object: every entry has its `repo` by its name in the run, and `repos` has
+    the `name` and the GitHub name (`repo`) of each."""
+    if len(answers) == 1 and "name" not in answers[0]:
+        return answers[0]
+    lists = ("findings", "already_filed", "drafts", "comments", "created", "commented")
+    out = {"repos": [{key: answer[key] for key in ("name", "repo", "online")} for answer in answers],
+           "online": all(answer["online"] for answer in answers), "plan": answers[0]["plan"],
+           "notes": [note for answer in answers for note in answer["notes"]],
+           "warnings": [f"{answer['name']}: {warning}" for answer in answers for warning in answer["warnings"]],
+           "summary": {key: sum(answer["summary"][key] for answer in answers) for key in answers[0]["summary"]}}
+    for key in lists:
+        if any(key in answer for answer in answers):
+            out[key] = [{**item, "repo": answer["name"]} for answer in answers for item in answer.get(key) or []]
+    out["findings"].sort(key=lambda entry: SEVERITIES.index(entry["severity"]))
+    return out
+
+
+def file_in(args, meta, found, notes):
     ident = run_identity(args, meta)
     repo_path, warnings = run_repository(meta, ident)
     slug = args.repo or github_slug(repo_path) or forge_identity.github_slug(ident)
@@ -1502,13 +1630,24 @@ def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
             todo = [f for f in todo if f["fp"] not in {c["fp"] for c in comments}]
     keyed = {}
     for f in todo:
-        key = id(f) if args.group == "finding" else (f["plan"], f["origin"], f["task"] if args.group == "task" else "")
+        if args.title:
+            key = "all"
+        elif args.group == "finding":
+            kept = draft_notes(record.get(f["fp"]))
+            key = kept if kept[0] else id(f)     # kept together under one title: one issue
+        else:
+            key = (f["plan"], f["origin"], f["task"] if args.group == "task" else "")
         keyed.setdefault(key, []).append(f)
     t = TEXT[args.lang]
     drafts = []
     for items in keyed.values():
         items.sort(key=lambda f: SEVERITIES.index(f["severity"]))
-        if len(items) == 1:
+        written = [draft_notes(record.get(f["fp"])) for f in items]
+        if args.title:
+            title = args.title
+        elif written[0][0] and len({name for name, _text in written}) == 1:
+            title = written[0][0]          # the title a person wrote for it in the record
+        elif len(items) == 1:
             title = title_for(items[0], args.lang)
         else:
             scope = (items[0]["task"] or items[0]["plan"]) if args.group == "task" else items[0]["plan"]
@@ -1518,11 +1657,8 @@ def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
             else:
                 prefix = t["plausible"] if origin == "plausible" else ""
                 title = f"[{items[0]['severity']}] {prefix}{t['group_title'].format(scope=scope)}"
-        written = [draft_notes(record.get(f["fp"])) for f in items]
-        if len(items) == 1 and written[0][0]:
-            title = written[0][0]          # the title a person wrote for it in the record
         body = body_for(slug, repo_path if meta["repo_path"] else None, items, args.lang, offline)
-        extra = [text for _title, text in written if text]
+        extra = list(dict.fromkeys(text for _title, text in written if text))
         if extra:
             body = "\n".join([body, "", f"## {t['notes']}", *[escape(text) for text in extra]])
         drafts.append({"title": title, "severity": items[0]["severity"], "origin": items[0]["origin"],
@@ -1595,7 +1731,8 @@ def print_human(out, applied):
     s = out["summary"]
     dismissed = f", {s['dismissed']} dismissed" if s["dismissed"] else ""
     dismissed += f", {s['swept']} fixed by the run's finding sweep" if s.get("swept") else ""
-    print(f"{out['repo'] or '(no GitHub remote)'} · run {out['plan']}: {s['findings']} finding(s), {s['already_filed']} already filed{dismissed}, "
+    where = f"{out['name']}, {out['repo'] or 'no GitHub remote'}" if out.get("name") else out["repo"] or "(no GitHub remote)"
+    print(f"{where} · run {out['plan']}: {s['findings']} finding(s), {s['already_filed']} already filed{dismissed}, "
           f"{s['drafts']} draft(s) ({s['tolerated']} tolerated, {s['accepted']} accepted, "
           f"{s['review']} review, {s['plausible']} plausible)")
     for warning in out["warnings"]:

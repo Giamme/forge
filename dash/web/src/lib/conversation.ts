@@ -43,6 +43,11 @@ export function firstLine(text: string | undefined): string {
   return (text ?? '').split('\n').find((line) => line.trim() !== '') ?? ''
 }
 
+// unmarked is a line of Markdown without its marks, for a peek at what is set as Markdown when it is opened.
+export function unmarked(line: string): string {
+  return line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+)/, '').replace(/(\*\*|`)([^*`]+)\1/g, '$2')
+}
+
 // patchCounts are the lines an edit's patch adds and removes.
 export function patchCounts(patch: string): { add: number; del: number } {
   let add = 0
@@ -54,11 +59,15 @@ export function patchCounts(patch: string): { add: number; del: number } {
   return { add, del }
 }
 
+// Root is a folder that paths are named from, with the name to put in its place where there are several.
+export type Root = string | null | undefined | readonly [folder: string, name: string]
+
 // relPath is a path in the worktree the agent ran in (or the run's repo) as the diff names it.
-export function relPath(path: string, ...roots: (string | null | undefined)[]): string {
+export function relPath(path: string, ...roots: Root[]): string {
   for (const root of roots) {
-    const base = (root ?? '').replace(/\/+$/, '')
-    if (base && path.startsWith(`${base}/`)) return path.slice(base.length + 1)
+    const [folder, name] = Array.isArray(root) ? (root as readonly [string, string]) : [root as string | null | undefined, '']
+    const base = (folder ?? '').replace(/\/+$/, '')
+    if (base && path.startsWith(`${base}/`)) return `${name && `${name}/`}${path.slice(base.length + 1)}`
   }
   return path
 }

@@ -64,11 +64,11 @@ func (o *Options) windowEnv() []string {
 
 // show opens link: in the app's own window (forge-dash-window, beside this program) when there is one,
 // else in a window of a Chromium-family browser with no tabs and no address bar
-// (browser.FindChromium), else, or with --tab, in a tab of the default browser.
+// (browser.FindChromium), else, or with --tab, in a tab of the default browser. False when nothing opened it.
 // showOpen is browser.ShowOpen; tests stand in for it.
 var showOpen = browser.ShowOpen
 
-func (o *Options) show(link string) {
+func (o *Options) show(link string) bool {
 	machine := browser.This(runtime.GOOS)
 	if o.Machine != nil {
 		machine = *o.Machine
@@ -80,11 +80,11 @@ func (o *Options) show(link string) {
 			o.say("%v: opening a Chrome window instead", err)
 		case program != "":
 			if showOpen(o.StateDir, link) {
-				return // the window that is open came forward, with this link
+				return true // the window that is open came forward, with this link
 			}
 			err := machine.Desktop(program, o.StateDir, link, o.windowEnv()...)
 			if err == nil {
-				return
+				return true
 			}
 			o.say("the app's window did not open (%v): opening a Chrome window instead", err)
 		}
@@ -99,12 +99,14 @@ func (o *Options) show(link string) {
 		default:
 			err := machine.Window(found, o.StateDir, link)
 			if err == nil {
-				return
+				return true
 			}
 			o.say("could not open a window of %s (%v): opening a browser tab instead", found.Name, err)
 		}
 	}
 	if err := machine.Tab(o.StateDir, link); err != nil {
-		o.say("could not open a browser (%v): use the link above", err)
+		o.say("could not open a browser (%v): use the link", err)
+		return false
 	}
+	return true
 }

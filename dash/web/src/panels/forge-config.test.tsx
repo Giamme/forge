@@ -8,6 +8,7 @@ import { GATES, problemOf } from '@/lib/config'
 import { showSetting, TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { seen, served } from '@/test/project-screens'
 import { notOnPage } from '@/test/settings'
 import ForgeConfigPanel from './forge-config'
 
@@ -67,7 +68,7 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 60 }
 }
 
-async function show(values: Record<string, unknown> = { 'config.project': 'p1' }, config: unknown = SHOW) {
+async function show(values: Record<string, unknown> = { 'config.project': 'p1' }, config: unknown = SHOW, screens = seen()) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(<ForgeConfigPanel />, {
     values,
@@ -75,6 +76,7 @@ async function show(values: Record<string, unknown> = { 'config.project': 'p1' }
       '/api/projects': PROJECTS,
       '/app/config?project=p1': config,
       '/app/config': { ...SHOW, repo: undefined },
+      '/app/screens?project=p1': screens,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
         return prepared('c1', String(body.kind))
@@ -135,7 +137,7 @@ describe('forge configuration', () => {
     expect(row('decide.gate.drift')).not.toHaveTextContent('set by')
     expect(group('From the environment').getByText('FORGE_TIMEOUT')).toBeInTheDocument()
     expect(row('registry')).toHaveTextContent('2 rows')
-    expect(within(row('registry')).getByRole('button', { name: 'Copy the registry’s path' })).toBeInTheDocument()
+    expect(within(row('registry')).getByRole('button', { name: 'Copy the path of the registry' })).toBeInTheDocument()
   })
 
   it('shows only what is set, on request', async () => {
@@ -148,6 +150,25 @@ describe('forge configuration', () => {
     h.comeBack()
     await screen.findByRole('region', { name: 'Every run' })
     expect(document.querySelector('[data-key="retro"]')).toBeNull() // the choice is kept
+  })
+
+  it('has how the reviews see the pages of the repository among its own, set or not', async () => {
+    const counts = () => ['All', 'Set'].map((name) => Number(screen.getByRole('button', { name: new RegExp(`^${name}\\s*\\d+$`) }).textContent!.replace(name, '')))
+    const pages = () => document.querySelector('[data-slot="pages-row"]')
+    await show()
+    await waitFor(() => expect(pages()).not.toBeNull())
+    expect(group('A repository’s own').getByText('Pages in its reviews')).toBeInTheDocument()
+    const [all, set] = counts()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(pages()).toBeNull()
+    cleanup()
+    await show({ 'config.project': 'p1', 'config.which': 'set' }, SHOW, served())
+    await waitFor(() => expect(counts()).toEqual([all, set + 1]))
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(pages()).not.toBeNull()
+    cleanup()
+    await show({}) // no repository is picked
+    expect(pages()).toBeNull()
   })
 
   it('shows a setting one is led to, also one that is not set while only the set ones show', async () => {
@@ -239,11 +260,15 @@ describe('forge configuration', () => {
 
   it('says how to add a provider while there is none, and that a check without one does nothing', async () => {
     const config = { ...SHOW, decide: { ...SHOW.decide, providers: {}, gates: { drift: gate('shadow', { source: 'user', ready: false }) } } }
-    await show({ 'config.project': 'p1' }, config)
+    const { h } = await show({ 'config.project': 'p1' }, config)
     expect(row('decide.gate.drift')).toHaveTextContent('It does nothing yet: it has no provider to ask')
     fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: /^The model that/ }))
     expect(within(row('decide.gate.drift')).queryByRole('combobox', { name: 'Provider' })).toBeNull()
-    expect(within(row('decide.gate.drift')).getByRole('group', { name: 'Command' })).toHaveTextContent(/^forge decide provider add/)
+    // With --key-stdin forge would wait without a word, and the key would stand on the screen.
+    const line = 'forge decide provider add jev --name typesafe'
+    expect(within(row('decide.gate.drift')).getByRole('group', { name: 'Command' }).textContent).toBe(line)
+    fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/app/terminals', expect.objectContaining({ method: 'POST', body: JSON.stringify({ typed: line, title: 'Add a provider' }) })))
   })
 
   it('says what forge would not take while it is typed, and leaves out the space around a value', async () => {

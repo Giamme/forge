@@ -9,7 +9,10 @@ import { clearDesk } from '@/lib/chat-desk'
 import type { Chat } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { findModel } from '@/test/pick-model'
+import { runSummary } from '@/test/runs'
 import { focusPanel } from '@/workbench/panel-focus'
 import ChatPanel from './chat'
 import { Composer } from './chat-parts'
@@ -67,6 +70,7 @@ async function panel(ui: React.ReactNode, { values = {}, routes = {} }: { values
     values: { 'newrun.chat': 'c1', ...values },
     routes: {
       '/app/setup': SETUP,
+      '/app/models': SCAN,
       [PATH]: chat(),
       'POST /app/chats/c1/say': record('say', chat({ state: 'replying' })),
       'POST /app/chats/c1/goal': record('goal', chat({ state: 'drafting' })),
@@ -206,10 +210,44 @@ describe('Chat', () => {
 
   it('drafts the goal with the model picked for the next message', async () => {
     const { posts } = await panel(<ChatPanel />)
-    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
+    await findModel(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }), 'sol')
     await userEvent.click(screen.getByRole('button', { name: 'Draft the goal' }))
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
+  })
+
+  it('has another repository join it from the next message on, and the goal planned in all of them', async () => {
+    const both = ['shop', 'api'].map((name) => ({ name, path: `/src/${name}` }))
+    const talk = [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'The API too.', at: NOW } as const]
+    let now = chat()
+    const { h, posts, commands } = await panel(<ChatPanel />, {
+      routes: {
+        [`GET ${PATH}`]: () => now,
+        'POST /app/chats/c1/say': (body: unknown) => {
+          posts.push({ path: 'say', body })
+          return (now = chat({ repos: both, state: 'replying', updated: NOW, messages: talk, turn: { n: 2, kind: 'reply', model: 'opus:high', started: NOW, events: [] } }))
+        },
+      },
+    })
+    h.send('runs', { runs: [runSummary({ key: 'k1', repo: '/src/api', repo_root: '/src/api' })] })
+    // The one that it began in stays: it has no key.
+    expect(await screen.findByRole('button', { name: 'Another repository' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Repository/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Another repository' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'api' }))
+    expect(await screen.findByRole('button', { name: 'Leave out api' })).toBeInTheDocument()
+    expect(posts).toEqual([])
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'The API too.{Enter}')
+    await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'The API too.', repo: '/src/shop', also: ['/src/api'] } }]))
+    expect(await screen.findByText('shop + api')).toBeInTheDocument()
+    // The next message is about the same ones, and need not say so.
+    now = chat({ repos: both, updated: NOW + 1, messages: [...talk, { n: 4, role: 'assistant', kind: 'goal', text: 'Cursors in both.', at: NOW + 1, model: 'opus:high' }] })
+    h.event('chats', { at: NOW + 1, key: 'c1' })
+    const card = (await screen.findByText('The goal for the planner')).closest('[data-slot="goal"]') as HTMLElement
+    await userEvent.click(within(card).getByRole('button', { name: /Plan it/ }))
+    await waitFor(() => expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', also: ['/src/api'], goal: 'Cursors in both.', chat: 'c1', chat_goal: 4, gate: 'always' }]))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Good.{Enter}')
+    await waitFor(() => expect(posts[1]).toEqual({ path: 'say', body: { text: 'Good.' } }))
   })
 
   // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.
@@ -249,11 +287,31 @@ describe('Chat', () => {
     expect(within(card).getByRole('heading', { name: 'Paginate the search' })).toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: /Plan it/ }))
     expect(await screen.findByText('Plan this run?')).toBeInTheDocument()
-    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal }])
+    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal, chat: 'c1', chat_goal: 3 }]) // the run will know its chat
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Plan it' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     h.event('command:c1', { ...prepared({ kind: 'x' }), state: 'done', exit: 0, plan: 'p1' })
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p1'))
+  })
+
+  it('lists the runs that were planned from a goal below it, and edits the goal as one of this chat', async () => {
+    const goal = (n: number, text: string) => ({ n, role: 'assistant', kind: 'goal', text, at: NOW, model: 'opus:high' }) as const
+    const talk = chat({ messages: [...chat().messages, goal(3, '# Paginate the search'), goal(4, '# Paginate the search by cursor')] })
+    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    const cards = (await screen.findAllByText('The goal for the planner')).map((card) => card.closest<HTMLElement>('[data-n]')!)
+    const plans = () => cards.map((card) => within(card).getByRole('button', { name: 'Plan it' }))
+    const looks = plans().map((key) => key.className)
+    expect(looks[0]).toBe(looks[1])
+    const from = (key: string, message: number, over = {}) => runSummary({ key, goal: `The run ${key}`, origin: { kind: 'chat', key: 'c1', message }, ...over })
+    h.send('runs', { runs: [from('k1', 3), from('k2', 3, { counts: {}, planning: { state: 'waiting' } }), runSummary({ key: 'k3' })] })
+    expect(within(cards[0]).getAllByRole('link').map((link) => link.textContent)).toEqual(['The run k1', 'The run k2'])
+    expect(within(cards[1]).queryByRole('link')).toBeNull()
+    // It can be planned again, but that is not what comes next: its key is a quiet one now.
+    expect(plans()[0].className).not.toBe(looks[0])
+    expect(plans()[1].className).toBe(looks[1])
+
+    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Edit the goal' }))
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '# Paginate the search by cursor', repo: '/src/shop', chat: { key: 'c1', goal: 4 } }), { timeout: 2000 })
   })
 
   // What failed, or was stopped, after the user's last message.
@@ -280,8 +338,7 @@ describe('Chat', () => {
     fireEvent.click(within(said).getByText('What it said'))
     expect(await within(said).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
 
-    await userEvent.click(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
+    await findModel(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }), 'sol')
     await userEvent.click(within(said).getByRole('button', { name: 'Try again' }))
     // At once, though forge takes a moment: the failure is gone, the message is not said twice, the model thinks.
     expect(screen.queryByText('Claude stopped with an error.')).toBeNull()
@@ -461,7 +518,7 @@ describe('Chats', () => {
     const { h } = await panel(<ChatsPanel />, {
       values: { 'newrun.chat': null },
       routes: {
-        '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: null, state: 'replying', count: 1 }] },
+        '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: null, state: 'replying', count: 1, repos: ['shop', 'api'].map((name) => ({ name, path: `/src/${name}` })) }] },
         'DELETE /app/chats/c2': () => {
           removed.push('c2')
           return { removed: true }
@@ -470,6 +527,7 @@ describe('Chats', () => {
     })
     expect(await screen.findByText('2 chats')).toBeInTheDocument()
     expect(screen.getByText('A new chat')).toBeInTheDocument()
+    expect(screen.getByText(/^shop \+ api · 1 message/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Answering' })).toBeInTheDocument()
     await userEvent.click(screen.getByText('Paginate the search'))
     expect(h.store.selection.getChat()).toBe('c1')

@@ -3,7 +3,9 @@ import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
+import { chatOf } from '@/lib/run-chat'
 import { runTitle } from '@/lib/runview'
+import { showIn, showWords } from '@/lib/show-in'
 import { mayWork } from '@/lib/status'
 import { openFinding } from './open-finding'
 import type { RowEntry } from './RowMenu'
@@ -20,6 +22,7 @@ export function runEntries(store: WorkbenchStore, run: RunSummary): RowEntry[] {
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: () => store.openRun(run.key) },
     ...(mayWork(run) ? [{ title: 'Follow in Terminals', icon: 'term', run: () => store.followRun(run.key, runTitle(run)) } as const] : []),
+    ...(chatOf(run.origin) ? [{ title: 'Its chat', icon: 'chat', run: () => store.openRun(run.key, 'chat') } as const] : []),
     { title: 'Copy its id', icon: 'copy', run: () => copy(run.run_id ?? run.key, 'The run’s id') },
   ]
 }
@@ -63,9 +66,11 @@ export function findingEntries(store: WorkbenchStore, finding: Finding): RowEntr
 
 // off takes the project off the list, where that is all there is of it.
 export function projectEntries(project: ProjectRow, open: () => void, startHere: () => void, off?: () => void): RowEntry[] {
+  const show = project.exists && showWords()
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: open },
-    ...(project.exists && project.git !== false ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
+    ...(project.exists ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
+    ...(show ? [{ title: show, icon: 'folder' as const, run: () => void showIn(project.root) }] : []),
     { title: 'Copy its folder', icon: 'copy', run: () => copy(project.root, 'The folder') },
     ...(off ? [{ title: 'Take it off the list', icon: 'close' as const, run: off }] : []),
   ]

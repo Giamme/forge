@@ -6,12 +6,13 @@ import { KeyValue } from '@/components/key-value'
 import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf } from '@/lib/forge'
+import { reposText } from '@/lib/forge'
 import { useRun, useSteady } from '@/lib/live'
 import { arrowsGo, oneStop } from '@/lib/one-stop'
+import { startedFrom } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { totalsOf } from '@/lib/runtotals'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { runLook, stripOf } from '@/lib/status'
 import { clock, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -27,7 +28,7 @@ export function RunPeek({ run }: { run: string | null }) {
   const now = useNow(1000)
   const detail = live.value
   if (!detail) return <Reading what="the run" error={live.error} />
-  const state = RUN_STATES[runState(detail)]
+  const state = runLook(detail)
   const totals = totalsOf(detail, now / 1000)
   return (
     <div data-slot="selected-run" className="flex h-full min-h-0 flex-col">
@@ -39,7 +40,7 @@ export function RunPeek({ run }: { run: string | null }) {
           </div>
           <Strip tasks={stripOf(detail)} room={180} className="pl-[17px]" />
           <div className="pl-[17px] mono-meta text-muted-foreground">
-            {[repoName(repoOf(detail)), detail.repo_branch, `started ${clock(totals.started, now)}`].filter(Boolean).join(' · ')}
+            <span className="text-ink-2">{state.word}</span> · {[reposText(detail), startedFrom(detail), `started ${clock(totals.started, now)}`].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div className="px-3 pb-3">

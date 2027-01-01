@@ -61,7 +61,10 @@ These hold for every extension, built in or not:
 - **Read-only mode refuses every change.**
 - **A change to what it asks for turns it off.** When an update, or your own edit, asks for a new
   permission, program, host, folder or action, or for a new call to a program on your computer, the
-  extension stays off until you accept a card that shows only the difference.
+  extension stays off until you accept a card that shows only the difference. The built-in ones change
+  with nearly every version of forge, so they stay on after an update of forge as long as they reach nothing
+  new: no other program, host, folder, kind of file or secret, and nothing more that they do by themselves. What
+  the update changed is beside their page, under **Permissions**.
 - **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
   project is picked, never turned on: cloning a repository never runs its code. What it keeps, and a
   token you type for it, is for that clone alone: another repository's extension with the same id has none of it.
@@ -125,6 +128,16 @@ and exits with 5 when one met a problem.
 
 While `dev` loads a folder, an installed extension with the same id stands back, and the one being written runs in its
 place, with a card of its own; once `dev` ends, the installed one is there again.
+
+### Which forge it needs
+
+`forge_dash_extension` in the manifest is the version of the contract that an extension needs. A forge that is older does
+not put it in, and says that it needs a newer one. Write the lowest that has what you use: each forge takes the older ones too.
+
+| Version | From forge | What came with it |
+|---|---|---|
+| `1` | 0.50 | everything that is in no row below |
+| `2` | 0.50.1 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
 
 ### With TypeScript or React
 
@@ -505,9 +518,9 @@ a computer that is short of memory, it goes on from there. `for await (const par
 in Safari or in forge's own window on a Mac and on Linux; and these two keep the parts that their `getReader()` gave for
 minutes, gigabytes of them.
 
-`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
-largest buffer, how many threads WebAssembly can have, and how many GB of memory the computer has. No page can ask
-how much of it a graphics card has.
+`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name (as a
+sentence has it: "runs on the *NVIDIA graphics card*") and largest buffer, how many threads WebAssembly can have, and
+how many GB of memory the computer has. No page can ask how much of it a graphics card has.
 
 | Where the app is open | Graphics card (WebGPU) | Several threads (`threads`) |
 |---|---|---|
@@ -679,9 +692,9 @@ asks for, and what is different in the rest, such as the words of a tool for you
 problem is not put in, and the app says which. One from the index follows the commit the index pins,
 never a newer one upstream.
 
-One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
-forge** where it would offer the install, and the one that you have goes on as it is until you update
-forge.
+One that is made for a newer forge than yours is not put in either, by the version of the contract in its
+manifest ([Which forge it needs](#which-forge-it-needs)): the index says **Needs a newer forge** where it
+would offer the install, and the one that you have goes on as it is until you update forge.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
@@ -749,7 +762,8 @@ fields:
   action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
+- The environment is your `PATH`, `HOME`, the XDG folders, the locale and where `gh`, `glab` and `git` keep your
+  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`), plus `LANGUAGE=en`, `NO_COLOR=1`,
   `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
   language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
   (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
@@ -954,7 +968,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
   which tool while it works.
 
 With no window of the app open, the AI is told to ask you to open one. What an extension offers AIs is on
-its card: a new tool turns it off until you accept the card again.
+its card: a new tool turns it off until you accept the card again, unless it is a built-in one and came with an
+update of forge.
 
 ## The kit
 
@@ -1028,8 +1043,12 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
-and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
+`--fd-motion-slow` for a pane that comes in. What moves for as long as something is at work may do so for hours: have it go in
+steps (`animation-timing-function: steps(8)` in each keyframe, and `steps(1)` where it rests), as an amber `<fd-lamp>` does,
+or the app's own window draws your page anew at every refresh of the screen. In a list of your own, a row under the pointer
+has `var(--fd-row-hover)`, and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the
+kit's and the app's. A small tile with a fact on it has `var(--fd-chip)`, as `<fd-badge>` does, which shows on a picked row
+too.
 
 In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
 itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
@@ -1039,7 +1058,10 @@ tools show a page so: Rendering, "forced-colors".
 The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
 view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
 there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
-A menu of your own still opens with `contextmenu` and `preventDefault()`.
+A menu of your own still opens with `contextmenu` and `preventDefault()`, and by the keyboard too: the menu key, Shift F10
+and Control Return on a Mac bring that event to what has the keys. Two fingers that pinch on a trackpad come as a `wheel`
+with Ctrl held (`event.ctrlKey`), in every browser and in the app's own window: what listens to that zooms by both, as
+`~kit/stage.js` does. Where nobody does, nothing becomes larger in the app's own window.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
@@ -1123,7 +1145,8 @@ It asks GitHub through the `gh` you signed in to, so it sees what you may see th
   they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
   what is between a pull request and its merge, also what the branch it goes into wants first, and the key that merges
   it. Where GitHub holds it back, **Merge when ready** has GitHub merge it once nothing does any more, if the repository
-  allows that.
+  allows that. Once it is merged, the page says when your own branch on this computer does not have it yet, and **Bring
+  it up to date** opens a terminal with the `git pull` typed.
 - **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
   of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
   place: your comments wait in the page until you send them as one review. They stay with their lines when the author
@@ -1152,7 +1175,8 @@ does the bell when a run is finished (a switch in the extension's settings turns
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
 on an issue makes it the run's goal. A run that mends a failed check goes on from the run whose work the check was about;
-for any other branch, Start a run says which one is checked out, and types the line that switches.
+for any other branch, Start a run says which one is checked out, and types the line that switches. When GitHub has newer
+commits of your branch than this computer, it says that too, for a run starts from what is here.
 
 A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
 extension keeps no list of its own for it.
@@ -1394,6 +1418,10 @@ code is taken out of them. Three can draw, and **What can draw** says what each 
 Several pictures let go of at once are drawn one after the other. What they draw waits among the results, beside what it
 was made from, until you put it into the project. What you throw away can be had back for a day.
 
+A full picture takes the small model minutes. When the window closes in the middle and forge is open again within two minutes, it
+goes on by itself. When that is later, or you stop it, what there is waits among the results too, and **Go on** has it draw on from
+there, for a day.
+
 **Put it on a board in Design**, in the menu of a drawing or a picture, sets it on the board that is open there.
 
 **What is wrong with a drawing** stands beside it: what does not read, parts that are cut off, what loads something from
@@ -1542,7 +1570,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 
 | Field | Type | Needed | Rule | What it is |
 |---|---|---|---|---|
-| `forge_dash_extension` | constant | yes | `1` | The contract's version. |
+| `forge_dash_extension` | one of the values | yes | `1`, `2` | The version of the contract that it needs: 1, or 2 for what came with it. |
 | `id` | string | yes | `^[a-z][a-z0-9-]{1,31}$` | Unique among installed extensions. Panel ids become ext.&lt;id>.&lt;panel>. |
 | `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
 | `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |
@@ -1706,7 +1734,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. 
 
 - `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them, or the path of a part of one that was split: `cart/cart-code`.
-- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`, and `SPLITTING` while a planner reads it to split it; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.
+- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`, `SPLITTING` while a planner reads it to split it, and `AWAITING` while it waits for the work of another task; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.
 - `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.
 - `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.
 
@@ -1732,8 +1760,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
-| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
-| `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. One that works in several repositories names them in repos and is told as the page's project has it: repo_root, repo, repo_branch and landed are then of its repository there |
+| `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. One in several repositories is told as in runs.list, integration too; repo of a task is the name of the one that it works in |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
@@ -1743,10 +1771,10 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
 | `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With tab: false besides it makes none: the document shows in the tab that it has, or else in the page itself, which hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
-| `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
+| `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |
@@ -1827,7 +1855,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
 | `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
 | `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
-| `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
+| `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks}. Of a run in several repositories, project is that of the first, here and in every event of the run; in one of a task it is that of the repository the task works in |
 | `task.status` | runs | The status of a task changed, or of a part of one: data {run, project, task, status, before} |
 | `task.needs_you` | runs | A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which} |
 | `task.failed` | runs | A task failed, or a part of one; forge may still retry it: data {run, project, task, status} |

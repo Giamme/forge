@@ -4,12 +4,25 @@ package proc
 
 import (
 	"os/exec"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
 )
 
 const stillActive = 259
+
+// account is the user that this program runs as. The environment can name another: a sandbox that runs its commands as a user of its
+// own leaves the one there who started it.
+func account() string {
+	var name [257]uint16
+	size := uint32(len(name))
+	if windows.GetUserNameEx(windows.NameSamCompatible, &name[0], &size) != nil {
+		return ""
+	}
+	full := windows.UTF16ToString(name[:])
+	return full[strings.LastIndexByte(full, '\\')+1:]
+}
 
 // Detach starts cmd without a console and outside the launcher's console process group, so closing
 // the terminal that ran `forge dash open` does not end the app.

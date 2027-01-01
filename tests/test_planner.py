@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'forge-planner.py'
 REQUEST = 'Add a `limits` section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
@@ -464,6 +465,28 @@ class PromptTests(PlannerCase):
         self.assertEqual(r.stdout.strip(), str(self.plan / 'planner.prompt'))
         return (self.plan / 'planner.prompt').read_text()
 
+    def test_where_forge_can_open_the_pages_each_task_names_the_views_to_look_at(self):
+        repo, rule = self.dir / 'repo', 'gets a `## Screens` section in its prompt'
+        git = lambda *args: subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True)
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        def told(browser=sys.executable, *more):
+            with mock.patch.dict(os.environ, FORGE_BROWSER=browser):
+                return rule in self.prompt('--repo', str(repo), *more)
+        self.assertTrue(told())                                     # a new program: its pages are still to come
+        (repo / 'app.py').write_text('x\n')
+        git('add', '-A')
+        git('commit', '-qm', 'no pages')
+        self.assertFalse(told())
+        (repo / 'index.html').write_text('<p>x')
+        git('add', '-A')
+        git('commit', '-qm', 'a page')
+        self.assertTrue(told())
+        self.assertFalse(told(sys.executable, '--at', 'HEAD~1'))
+        self.assertFalse(told('nowhere'))
+        git('config', 'forge.screens', 'off')
+        self.assertFalse(told())
+        self.assertNotIn(rule, self.prompt())
+
     def test_contents_and_order(self):
         text = self.prompt('--level', 'high')
         self.assertIn(REQUEST.rstrip('\n'), text)
@@ -525,6 +548,112 @@ class PromptTests(PlannerCase):
         r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal)
         self.assertEqual(r.returncode, 2)
         self.assertFalse((self.plan / 'planner.prompt').exists())
+
+
+class SeveralRepositoriesTests(PlannerCase):
+    """A plan that works in several: every task says which one it changes."""
+
+    def setUp(self):
+        super().setUp()
+        self.folders = {name: self.dir / name for name in ('api', 'web')}
+        for name, folder in self.folders.items():
+            subprocess.run(['git', 'init', '-q', '-b', 'main', str(folder)], check=True)
+            (folder / 'src').mkdir()
+            (folder / 'src' / 'cart').write_text(name)
+            for words in (('add', '-A'), ('commit', '-qm', 'one')):
+                subprocess.run(['git', '-C', str(folder), '-c', 'user.name=t', '-c', 'user.email=t@t', *words], check=True)
+        (self.plan / 'repos.tsv').write_text(''.join(f'{name}\t{folder}\n' for name, folder in self.folders.items()))
+        (self.plan / 'request.md').write_text(REQUEST)
+
+    def prompt(self, *extra):
+        r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, *extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return (self.plan / 'planner.prompt').read_text()
+
+    def parse(self, *tasks, text=None):
+        path = self.dir / 'reply.txt'
+        path.write_text(text or reply(list(tasks)))
+        return self.run_planner('parse', '--plan', self.plan, '--reply', path)
+
+    def test_the_prompt_lists_them_and_how_a_goal_is_divided_over_them(self):
+        text = self.prompt()
+        for needle in (f"- `api` at `{self.folders['api']}` (your working directory)\n- `web` at `{self.folders['web']}`\n",
+                       '**One task changes one repository**', '- `repo`: the repository that the task changes: `api` or `web`;',
+                       'from the top of its repository', "but `repo` (a subtask changes its task's repository)",
+                       '**A pure chain is worse than one task**, except from one repository to the next.'):
+            self.assertIn(needle, text)
+        self.assertNotIn('One task is a valid answer', text)
+        (self.plan / 'repos.tsv').unlink()
+        self.assertNotIn('`repo`', self.prompt())
+
+    def test_its_example_is_a_valid_reply(self):
+        text = self.prompt()
+        start = text.index('```forge-plan\n{"tasks"')
+        r = self.parse(text=text[start:text.index('```\n', start + 5) + 4])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([(self.plan / 'tasks' / name / 'repo.name').read_text() for name in ('limits-endpoint', 'limits-shown')],
+                         ['api\n', 'web\n'])
+
+    def test_it_is_read_where_the_plan_starts_from(self):
+        text = self.prompt('--reads', f'web={self.dir / "earlier"}')
+        self.assertIn(f"- `web` at `{self.dir / 'earlier'}`: `{self.folders['web']}` as this plan starts from it\n", text)
+
+    def test_one_that_holds_nothing_yet_is_named(self):
+        self.assertNotIn('no program yet', self.prompt())
+        folder = self.folders['web']
+        for words in (('checkout', '-q', '--orphan', 'new'), ('rm', '-rqf', '.'), ('commit', '-qm', 'empty', '--allow-empty')):
+            subprocess.run(['git', '-C', str(folder), '-c', 'user.name=t', '-c', 'user.email=t@t', *words], check=True)
+        self.assertIn('**`web` holds no program yet', self.prompt())
+        self.assertNotIn('no program yet', self.prompt('--at', 'web=main'))        # as the plan starts, it has one
+
+    def test_a_task_is_kept_with_its_repository(self):
+        r = self.parse(dict(task('serve', files=['src/cart']), repo='api'),
+                       dict(task('show', deps=['serve'], files=['src/new.js']), repo=' web '))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual({name: (self.plan / 'tasks' / name / 'repo.name').read_text() for name in ('serve', 'show')},
+                         {'serve': 'api\n', 'show': 'web\n'})
+        self.assertIn('show\tserve\tmedium\tsrc/new.js\t', (self.plan / 'tasks.tsv').read_text())
+
+    def test_a_reply_that_does_not_say_whose_a_task_is_is_refused(self):
+        plain = task('serve', files=['src/cart'])
+        parts = [dict(task(name, files=['src/cart']), prompt=f'Do it.{CRITERIA}') for name in ('one', 'two')]
+        for what, given, said in (
+                ('no repository', plain, 'no `repo`: name the repository that the task changes (api, web)'),
+                ('another name', dict(plain, repo='shop'), "`repo` is 'shop', and the repositories of this plan are api, web"),
+                ('no text', dict(plain, repo=['api']), 'the repositories of this plan are api, web'),
+                ('a path as seen from outside', dict(plain, repo='api', files=['api/src/cart']), "write 'src/cart'"),
+                ('a subtask elsewhere', dict(plain, repo='api', subtasks=[parts[0], dict(parts[1], repo='web')]),
+                 "a subtask changes its task's repository, api")):
+            with self.subTest(what):
+                r = self.parse(given)
+                self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+                self.assertIn(said, (self.plan / 'planner.refused').read_text())
+                self.assertFalse((self.plan / 'tasks.tsv').exists())
+        (self.plan / 'repos.tsv').unlink()
+        r = self.parse(dict(plain, repo='api'))
+        self.assertEqual(r.returncode, 4)       # nobody asked a plan in one repository for the key
+
+    def test_the_subtasks_of_a_task_need_no_repository(self):
+        parts = [task('one', files=['src/cart']), dict(task('two', files=['src/new']), repo='web')]
+        r = self.parse(dict(task('whole', files=['src']), repo='web', subtasks=parts))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        stored = json.loads((self.plan / 'tasks/whole/split.proposal.json').read_text())
+        self.assertEqual([part['id'] for part in stored['tasks']], ['one', 'two'])
+        self.assertNotIn('repo', stored['tasks'][1])
+
+    def test_a_planner_is_asked_however_short_the_request_is(self):
+        r = self.run_planner('gate', '--plan', self.plan, '--goal-file', self.goal)
+        self.assertEqual((r.returncode, r.stdout), (0, 'plan\n'))
+        self.assertEqual(json.loads((self.plan / 'plan-gate.json').read_text())['rule'], 'repositories')
+        r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)
+        self.assertEqual((r.returncode, (self.plan / 'tasks.tsv').exists()), (2, False))
+        self.assertIn('one task changes one repository', r.stderr)
+
+    def test_the_question_about_one_task_says_where_it_works(self):
+        self.assertEqual(self.parse(dict(task('show', files=['src/']), repo='web')).returncode, 0)
+        r = self.run_planner('node-prompt', '--plan', self.plan, '--task', 'show')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('The task changes `web` alone', (self.plan / 'tasks/show/split.prompt').read_text())
 
 
 if __name__ == '__main__':

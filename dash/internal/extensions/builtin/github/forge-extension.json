@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 1,
+  "forge_dash_extension": 2,
   "id": "github",
   "name": "GitHub",
   "about": "The picked project's GitHub repository: pull requests with their changes, checks and reviews, issues and milestones, through the gh you signed in to. The app holds no GitHub token.",
@@ -119,7 +119,7 @@
     },
     "pr": {
       "title": "Read a pull request",
-      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number title url body state isDraft locked createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName baseRefOid isCrossRepository additions deletions changedFiles mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate author { __typename login } mergedBy { login } headRepositoryOwner { login } milestone { title number } autoMergeRequest { enabledAt } viewerCanEnableAutoMerge baseRef { refUpdateRule { requiredApprovingReviewCount requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory } rules(first: 100) { nodes { type parameters { ... on PullRequestParameters { allowedMergeMethods requiredApprovingReviewCount requiredReviewThreadResolution } ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } } reactionGroups { content users { totalCount } } labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 50) { nodes { state author { login } } } closingIssuesReferences(first: 20) { nodes { number title url } } reviewThreads { totalCount } last: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } commits(last: 100) { totalCount nodes { commit { oid messageHeadline messageBody committedDate author { name user { login } } } } } comments(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { databaseId body createdAt url includesCreatedEdit isMinimized minimizedReason viewerDidAuthor author { login } reactionGroups { content users { totalCount } } } } reviews(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { id submittedAt state body author { login } commit { oid } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}"],
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number title url body state isDraft locked createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName baseRefOid isCrossRepository additions deletions changedFiles mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate author { __typename login } mergedBy { login } mergeCommit { oid } headRepositoryOwner { login } milestone { title number } autoMergeRequest { enabledAt } viewerCanEnableAutoMerge baseRef { refUpdateRule { requiredApprovingReviewCount requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory } rules(first: 100) { nodes { type parameters { ... on PullRequestParameters { allowedMergeMethods requiredApprovingReviewCount requiredReviewThreadResolution } ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } } reactionGroups { content users { totalCount } } labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 50) { nodes { state author { login } } } closingIssuesReferences(first: 20) { nodes { number title url } } reviewThreads { totalCount } last: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } commits(last: 100) { totalCount nodes { commit { oid messageHeadline messageBody committedDate author { name user { login } } } } } comments(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { databaseId body createdAt url includesCreatedEdit isMinimized minimizedReason viewerDidAuthor author { login } reactionGroups { content users { totalCount } } } } reviews(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { id submittedAt state body author { login } commit { oid } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
@@ -178,12 +178,12 @@
       "timeout": 60
     },
     "files": {
-      "title": "Read a large change in parts",
+      "title": "Read a commit, or a large change in parts",
       "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/{of}?per_page={size}&page={page}"],
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
         "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
-        "of": { "pattern": "^(pulls/[0-9]{1,8}/files|commits/[0-9a-f]{40})$" },
+        "of": { "pattern": "^(pulls/[0-9]{1,8}/files|commits/([0-9a-f]{40}|heads/(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}))$" },
         "size": { "pattern": "^(100|25|5|1)$" },
         "page": { "pattern": "^[1-9][0-9]{0,3}$" }
       },

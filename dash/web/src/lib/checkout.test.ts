@@ -1,6 +1,7 @@
-// Which uncommitted files a goal names, and the lines that a terminal has typed to commit them, or to go to another branch.
+// Which uncommitted files a goal names, and the lines that a terminal has typed to commit them, to go to another branch, or
+// to get what the server has.
 import { describe, expect, it } from 'vitest'
-import { finderOf, pathsIn, saveLine, switchLine } from './checkout'
+import { checkoutPath, finderOf, pathsIn, pullLine, saveLine, switchLine } from './checkout'
 
 const BOARD = ['board.json', 'frames/main.html', 'tokens.css'].map((file) => `design/boards/settings/${file}`)
 
@@ -47,5 +48,21 @@ describe('the line that goes to a branch', () => {
   it('has the server asked for it first', () => {
     expect(switchLine('fix/cart')).toBe('git fetch origin; git switch fix/cart')
     expect(switchLine('fix/50%-off')).toBe('git fetch origin; git switch fix/50%-off')
+  })
+
+  it('for a branch that the server is ahead of', () => {
+    expect(pullLine('main', { ahead: 0 })).toBe('git pull')
+    // Two that parted: git would ask how, and a rebase would write the runs in it anew.
+    expect(pullLine('main', { ahead: 2 })).toBe('git pull --no-rebase --no-edit')
+    expect([pullLine('main', null), pullLine('fix/50%-off')]).toEqual(['git pull origin main', 'git pull origin fix/50%-off'])
+    // Another repository than the terminal is in.
+    expect([pullLine('main', { ahead: 0 }, '/src/api'), pullLine('main', { ahead: 2 }, '/my src/api')]).toEqual(['git -C /src/api pull', 'git -C "/my src/api" pull --no-rebase --no-edit'])
+  })
+})
+
+describe('what forge is asked of a checkout', () => {
+  it('leaves out the files when nobody needs them, for git reads all of the project then', () => {
+    expect(checkoutPath('/src/my shop')).toBe('/api/projects/checkout?folder=%2Fsrc%2Fmy%20shop')
+    expect(checkoutPath('/src/shop', { files: false, commit: 'c0ffee' })).toBe('/api/projects/checkout?folder=%2Fsrc%2Fshop&files=0&needs=c0ffee')
   })
 })

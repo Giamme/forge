@@ -61,7 +61,7 @@ const WORKTREES = {
     worktree('1f08/charts', 'missing', {
       repo: '/code/web-dashboard',
       size: null,
-      commands: [{ label: 'forget the missing folder', command: 'git -C /code/web-dashboard worktree prune' }],
+      commands: [{ label: 'forget the missing folder', command: `git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` }],
     }),
     worktree('0aa1/old', 'removed', { size: null, derived: true }),
   ],
@@ -116,7 +116,7 @@ describe('Worktrees', () => {
     expect(within(row('1f08/charts')).getByText('missing on disk')).toBeInTheDocument()
     const boxes = within(grid()).getAllByRole('checkbox')
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
-    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy prune: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
+    expect(within(row('1f08/charts')).getByRole('button', { name: `Copy command: git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` })).toHaveTextContent('Copy command')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
     expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
   })
@@ -293,6 +293,15 @@ describe('Storage', () => {
     expect(within(runs[0]).getByRole('link', { name: 'Add an exporter' })).toHaveAttribute('href', expect.stringMatching(/^#\/runs\/k1/))
     expect(runs[1]).toHaveTextContent(/^20261216-1200-77b0catalog · 1 d ago · 1\.0 GB can go2\.0 GB$/)
     expect(lines('forge’s data')).toHaveLength(1)
+  })
+
+  it('counts a run that worked in several repositories in each, and names them all', async () => {
+    const { data } = STORAGE
+    const both = { ...data, runs: data.runs.map((run, n) => (n ? run : { ...run, repos: [REPO, '/code/catalog'] })) }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: both } })
+    await screen.findByText('10 GB')
+    expect(lines('By project').map((li) => li.textContent)).toEqual([expect.stringMatching(/^payments-api1 run · about 2\.0 GB can go/), expect.stringMatching(/^catalog2 runs · about 3\.0 GB can go/)])
+    expect(lines('Largest runs')[0]).toHaveTextContent(/payments-api \+ catalog · 1 h ago/)
   })
 
   it('says so when nothing can go', async () => {

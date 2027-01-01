@@ -41,6 +41,8 @@ import uuid
 from pathlib import Path
 
 import forge_registry
+import forge_sandbox
+from forge_registry import data_home
 
 SCHEMA = 2
 SCRIPTS = Path(__file__).resolve().parent.parent
@@ -100,19 +102,6 @@ def enabled() -> bool:
     return os.environ.get('FORGE_DATASET', 'on').strip().lower() not in OFF
 
 
-def data_home() -> Path:
-    explicit = os.environ.get('FORGE_DATA_HOME')
-    if explicit:
-        return Path(explicit).expanduser()
-    # An empty or relative XDG_DATA_HOME counts as unset, as the XDG spec says; taken
-    # literally it named a directory below the current one, usually the user's repo.
-    value = os.environ.get('XDG_DATA_HOME') or ''
-    base = Path(value).expanduser() if value else None
-    if base is None or not base.is_absolute():
-        base = Path.home() / '.local' / 'share'
-    return base / 'forge'
-
-
 def dataset_dir() -> Path:
     return data_home() / 'dataset'
 
@@ -149,7 +138,8 @@ def log_error(where: str, error: BaseException | str) -> None:
 def _private_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     try:
-        path.chmod(0o700)
+        if path.stat().st_mode & 0o077:     # one that its owner closed to writes stays closed
+            path.chmod(0o700)
     except OSError:
         pass
 
@@ -177,9 +167,51 @@ def location_refused(repo: str | Path | None) -> str | None:
 
 
 def connect() -> sqlite3.Connection:
-    directory = dataset_dir()
-    _private_dir(directory)
-    path = directory / 'dataset.sqlite'
+    """The store, made where there is none and brought up to date. Where its folder takes no files, as in the sandbox that an agent
+    runs its commands in, it is opened to be read: SQLite would make a file beside it even for that."""
+    path = dataset_dir() / 'dataset.sqlite'
+    try:
+        return _open(path)
+    except (OSError, sqlite3.OperationalError):
+        if not (path.is_file() and takes_no_files()):
+            raise
+        return for_reading(path)
+
+
+def for_reading(path: Path, timeout: float = BUSY_TIMEOUT_S) -> sqlite3.Connection:
+    """The store, only to be read. SQLite wants a file beside it even for that. Where the folder takes none it has to be told that
+    nobody changes the store (``immutable``); whoever has it open has made that file, and what they wrote last is read too then."""
+    def ready(how: str) -> sqlite3.Connection:
+        db = sqlite3.connect(path.resolve().as_uri() + how, uri=True, timeout=timeout, isolation_level=None)
+        try:
+            db.execute('PRAGMA schema_version').fetchone()
+        except sqlite3.OperationalError:
+            db.close()
+            raise
+        return db
+    try:
+        return ready('?mode=ro')
+    except sqlite3.OperationalError:
+        if not takes_no_files():
+            raise
+        return ready('?mode=ro&immutable=1')
+
+
+def takes_no_files() -> OSError | None:
+    """What keeps this user from writing in the store's folder. None on a full disk, and where there is no such folder yet."""
+    error = forge_sandbox.closed(dataset_dir())
+    return error if error and error.errno in forge_sandbox.REFUSED else None
+
+
+def refusal(error: Exception) -> str | None:
+    """A line for an error of the store that is the disk's, or of whoever keeps forge from it. None for a fault of forge's own."""
+    if isinstance(error, sqlite3.OperationalError):       # it has no number
+        error = forge_sandbox.closed(dataset_dir())
+    return forge_sandbox.refusal(error) if isinstance(error, OSError) else None
+
+
+def _open(path: Path) -> sqlite3.Connection:
+    _private_dir(path.parent)
     new = not path.exists()
     db = sqlite3.connect(str(path), timeout=BUSY_TIMEOUT_S, isolation_level=None)
     if new:

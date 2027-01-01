@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import PROVENANCE, enabled, location_refused, log_error, provenance, put_blob, put_file, record
 from . import harvest as h
+import forge_repos  # noqa: E402  (scripts/ is on sys.path once the package is imported)
 
 
 def _environment() -> dict:
@@ -141,6 +142,8 @@ def point(name: str, directory: str | None, task: str | None = None, values: dic
     try:
         env = _environment()
         ctx = h.locate(Path(directory)) if directory else dict(run_dir=None, run_id=None, mode=None, repo=None)
+        if ctx.get('plan') and not repo and forge_repos.several(ctx['plan']):       # what is about one of the run's repositories
+            repo = (values or {}).get('repo_path') or h.repo_of(ctx['plan'], task or ctx.get('task'), (values or {}).get('group'))
         if location_refused(repo or ctx.get('repo')):
             return
         uid = h.run_uid(ctx['run_dir'], create=False) if ctx.get('run_dir') else None

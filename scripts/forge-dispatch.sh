@@ -21,6 +21,8 @@
 #   forge-dispatch.sh side <spec> ... --continue-session <id>   continue that session (claude, openclaude,
 #                                  codex): the prompt goes as it is, with no preamble (forge run chat)
 #   any role: [--no-ripwire] [--ripwire-query-file <requirements>]
+#   qa, planner, side: [--also <dir>]...   another repository to read, beside --repo: a plan or a question about several.
+#                                  A harness that keeps an agent to its own folder is told of it; the others read there anyway
 #   any role: [--timeout <seconds>]   0 disables the watchdog
 #   any role: [--stream]           claude, openclaude: the log gets the answer's text as it is written
 #                                  (--include-partial-messages), so a caller can show it coming. Other
@@ -96,7 +98,11 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+# Whoever takes in what this dispatch does (forge_proc.ending_with_this), for the follower of its harness and not for the harness
+# itself. When the nearest one is gone already, the names came with an old environment and mean nothing.
+OWNERS="${FORGE_ENDS_WITH:-}"; unset FORGE_ENDS_WITH
+[ -z "$OWNERS" ] || kill -0 "${OWNERS##* }" 2>/dev/null || OWNERS=""
+forge_ensure_python3 "$@"
 REGISTRY="${FORGE_REGISTRY:-$SKILL_DIR/registry.tsv}"
 RUNTIME="$SKILL_DIR/scripts/forge-runtime.py"
 GUARD="$SKILL_DIR/scripts/forge-guard.py"
@@ -332,13 +338,14 @@ OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
 AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=(); AGENT_READS=0
-IMAGES=()
+IMAGES=(); ALSO=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
     --ripwire-query-file) RIPWIRE_QUERY="${2:?}"; shift 2 ;;
     --output) OUTPUT="${2:?}"; shift 2 ;;
     --repo)         REPO="${2:?--repo needs a value}"; shift 2 ;;
+    --also)         [ $# -ge 2 ] && [ -d "$2" ] || die "--also needs a directory"; ALSO+=("$(cd "$2" && pwd)"); shift 2 ;;
     --run-dir)      RUN_DIR="${2:?--run-dir needs a value}"; shift 2 ;;
     --prompt-file)  PROMPT_FILE="${2:?--prompt-file needs a value}"; shift 2 ;;
     --review-base)  REVIEW_BASE="${2:?--review-base needs a value}"; shift 2 ;;
@@ -360,6 +367,7 @@ while [ $# -gt 0 ]; do
 done
 
 case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; esac
+[ "${#ALSO[@]}" = 0 ] || read_only_role || die "--also is for a role that only reads (qa, planner or side): an implementer works in one repository"
 # Where the limit comes from is part of the record, so --timeout and FORGE_TIMEOUT are kept
 # apart from the registry and built-in values instead of being folded into one variable.
 case "$TIMEOUT_FLAG" in *[!0-9]*) die "--timeout must be a nonnegative integer" ;; esac
@@ -592,15 +600,17 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   }
   trap 'on_signal 143' TERM
   trap 'on_signal 130' INT
+  trap 'on_signal 129' HUP
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
   # launch below), in which case $hpid is also the group id and the whole group is
   # signalled. Every wait here is bounded: this runs on the way out of an interrupted
   # dispatch and must not be the thing that hangs it.
   exit_cleanup() {
-    # A second signal must not cut this short: Ctrl-C twice, or a shadow review's dispatch, which gets one with its
-    # task's group and one from forge-shadow.py.
-    trap '' TERM INT
-    [ -z "${tpid:-}" ] || forge_kill "$tpid" TERM
+    # A second signal must not cut this short: Ctrl-C twice, a terminal that closes (its shell says so too), or a shadow
+    # review's dispatch, which gets one with its task's group and one from forge-shadow.py. What cannot be ignored, a kill, may
+    # follow all the same, and then the follower goes on from here: so it is told last.
+    trap '' HUP TERM INT
+    forge_reads_no_more
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
     local _hw="${hwinpid:-${hpid:-}}"
@@ -618,9 +628,10 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     fi
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
     [ -z "${cpid:-}" ] || forge_kill "$cpid"
-    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+    [ -z "${tpid:-}" ] || { forge_kill "$tpid" TERM; wait "$tpid" 2>/dev/null; }
+    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/.$ROLE.said"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
-    trap - TERM INT
+    trap - HUP TERM INT
   }
   # What the EXIT trap's `finish` archives. Pessimistic until an outcome is known, so every
   # path out of a continue request (a signal, a usage error after this point) leaves a record.
@@ -641,6 +652,7 @@ case "$PROMPT_FILE" in -|/dev/stdin) cat > "$RUN_DIR/$ROLE.prompt" ;;
        mv "$prompt_copy" "$RUN_DIR/$ROLE.prompt" || die "cannot install prompt copy"
      fi ;;
 esac
+forge_reads_no_more     # the harness gets its input from a file
 # Reusing the delivered prompt must not accumulate advisory sections or constraints.
 if [ -f "$RUN_DIR/$ROLE.delivered" ] && cmp -s "$RUN_DIR/$ROLE.prompt" "$RUN_DIR/$ROLE.delivered"; then
   cp "$RUN_DIR/$ROLE.original" "$RUN_DIR/$ROLE.prompt"
@@ -709,8 +721,9 @@ fi
 if [ -n "$AGENT_SPEC" ]; then
   [ "$NATIVE_REVIEW" != 1 ] || die "an agent or a task's skills need a prompt, and --native-review sends none" 3
   [ -r "$AGENT_SPEC" ] || die "cannot read --agent-spec '$AGENT_SPEC'"
+  _also=(); for _agent_item in ${ALSO[@]+"${ALSO[@]}"}; do _also+=(--also "$_agent_item"); done
   python3 "$SKILL_DIR/scripts/forge-skillset.py" prepare --spec "$AGENT_SPEC" --harness "$HARNESS" --role "$ROLE" \
-    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
+    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" ${_also[@]+"${_also[@]}"} || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
   # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude and grok take
@@ -762,7 +775,9 @@ codex_images() {
 
 # Sets CMD (and PROMPT_VIA_STDIN) for the dispatch, or for the fresh one when CONTINUE_ID is empty.
 D_REPO="$REPO"; D_RUN_DIR="$RUN_DIR"; D_LAST="$LAST"; D_PROMPT_FILE="$PROMPT_FILE"; D_GUARD="$GUARD"
+D_ALSO=(${ALSO[@]+"${ALSO[@]}"})
 if forge_is_windows; then
+  for _at in ${!D_ALSO[@]}; do D_ALSO[$_at]="$(forge_host_path "${D_ALSO[$_at]}")"; done
   D_REPO="$(forge_host_path "$REPO")"
   D_RUN_DIR="$(forge_host_path "$RUN_DIR")"
   D_LAST="$(forge_host_path "$LAST")"
@@ -821,7 +836,7 @@ build_cmd() {
       # The run dir sits outside the repo (so it stays out of the diff), which also
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
-      CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR" ${D_ALSO[@]+"${D_ALSO[@]}"})
       # Variadic too, so a flag always follows it.
       [ "$LEAN" != 1 ] || CMD+=(--tools "$LEAN_TOOLS")
       # An agent's skills folder and settings (#238), before the variadic flags below.
@@ -906,6 +921,7 @@ build_cmd() {
       # rather than cwd-scoped, so without it the agent searches the wrong tree and
       # the run dies on "Find command timed out: context deadline exceeded".
       CMD+=(--add-dir "$D_REPO" --add-dir "$D_RUN_DIR")
+      for _at in ${D_ALSO[@]+"${D_ALSO[@]}"}; do CMD+=(--add-dir "$_at"); done
       if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-skip-permissions)
       elif read_only_role; then CMD+=(--mode plan)
       else CMD+=(--mode accept-edits); fi
@@ -1200,6 +1216,13 @@ role_env() {
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
+rm -f "$RUN_DIR/.$ROLE.settle"
+# A Ctrl-C that comes from here until `starting=0` must not be lost: the harness would go on.
+# - Nothing is read with $(...), backticks or <(...): bash 5.2 loses one that comes in the instant in which it takes one of them
+#   in. What a program says goes through a file.
+# - This shell waits for no small program of its own, such as rm: in Git Bash one that is just starting as Ctrl-C comes can hang
+#   for ever, and the shell with it. (The mv below is for the systems that have no such trouble, and the first sleep ends
+#   before the harness begins.)
 starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
@@ -1223,7 +1246,16 @@ if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
   done
   { IFS=$'\t' read -r hwinpid _ < "$RUN_DIR/$ROLE.harness"; } 2>/dev/null || hwinpid=""
 else
-  hwinpid="$(forge_winpid "$hpid")"
+  forge_winpid "$hpid" > "$RUN_DIR/.$ROLE.said"; IFS= read -r hwinpid < "$RUN_DIR/.$ROLE.said" || hwinpid=""
+fi
+# The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
+# own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
+# it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
+# The same process ends the harness where this dispatch cannot: when it was killed, and when whoever takes in its work was. So it
+# is there from the start.
+tpid=""
+if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
+  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" --of $$ --with "$OWNERS" </dev/null >/dev/null 2>&1 & tpid=$!
 fi
 # Log clock: when the log grew, so forge-ui can time the commands of a harness whose events
 # carry no time (codex, grok). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
@@ -1237,20 +1269,12 @@ esac
 # (forge-guard.py stop) in case this dispatch dies before the trap finishes. The start time
 # tells the pid apart from a later reuse, and survives the exec chain $! still goes through.
 if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
-  hident="$(python3 "$GUARD" identity "$hwinpid" 2>/dev/null)" || hident=""
+  { python3 "$GUARD" identity "$hwinpid" > "$RUN_DIR/.$ROLE.said" && IFS= read -r hident < "$RUN_DIR/.$ROLE.said"; } 2>/dev/null || hident=""
   if [ -n "$hident" ]; then
     printf '%s\t%s\n' "$hwinpid" "$hident" > "$RUN_DIR/.$ROLE.harness.tmp" \
       && mv -f "$RUN_DIR/.$ROLE.harness.tmp" "$RUN_DIR/$ROLE.harness"
   fi
 fi
-# The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
-# own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
-# it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
-tpid=""
-if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
-  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" </dev/null >/dev/null 2>&1 & tpid=$!
-fi
-
 stop_feeder() {
   local fp n=0
   : > "$FEED_STOP" 2>/dev/null
@@ -1288,7 +1312,7 @@ if [ "${LIMIT:-0}" != "0" ]; then
   (
     # It outlives a dispatch that is killed outright. It must not hold the lock of the run until its time is up, nor
     # end a stranger then: the harness is gone, and its number may be somebody else's.
-    case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
+    forge_unlock
     sleep "$LIMIT"
     kill -0 "$hpid" 2>/dev/null || exit 0
     is="$( [ -z "${hident:-}" ] || python3 "$GUARD" identity "$hwinpid" 2>/dev/null )"
@@ -1303,7 +1327,6 @@ fi
 # Live, its input stays open, so the CLI never exits by itself: with no background task open,
 # FORGE_LIVE_GRACE of silence after the result is enough.
 spid=""; LIVE_QUICK=""; [ "$LIVE" != 1 ] || LIVE_QUICK="$LIVE_GRACE"
-rm -f "$RUN_DIR/.$ROLE.settle"
 case "$HARNESS" in claude|openclaude)
   if [ "$RESULT_GRACE" != 0 ] || [ "$LIVE" = 1 ]; then
     (
@@ -1337,7 +1360,7 @@ for watcher in $wpid $spid; do
   kill "$watcher" 2>/dev/null
   wait "$watcher" 2>/dev/null
 done
-rm -f "$RUN_DIR/.$ROLE.settle"
+rm -f "$RUN_DIR/.$ROLE.settle" "$RUN_DIR/.$ROLE.said"
 # Anything the harness left running in its group is an abandoned background job, and so is
 # anything the tracker saw it start that is still alive, in whatever session: a timeout stops
 # the harness, not the test servers its tools started (#129). Kill them before reading the
@@ -1453,4 +1476,5 @@ if [ "$rc" -ne 0 ]; then
   exit 4
 fi
 write_continue continued
-echo "forge: $ROLE done in ${DURATION}s -> $LAST" >&2
+note "$ROLE done in ${DURATION}s -> $LAST"
+exit 0      # also where that line could not be written: a caller takes the number for the model's

@@ -142,6 +142,8 @@ import forge_legacy  # noqa: E402
 import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_side  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -441,20 +443,20 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process."""
     try:
-        live = json.loads(read_file(plan, 'scheduler.live') or '')
-        return forge_proc.still_running(live['pid'], live.get('id'))
-    except (ValueError, KeyError, TypeError, AttributeError):
+        return forge_proc.record_runs(json.loads(read_file(plan, 'scheduler.live') or ''), os.path.join(plan, 'schedule.lock'))
+    except ValueError:
         return False
 
 
 def holder_of(plan, name='schedule.holder'):
     """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
-    id}. None when none is. A solo run names itself in pipeline.holder."""
+    id, space}. None when none is. A solo run names itself in pipeline.holder."""
     try:
         holder = json.loads(read_file(plan, name) or '')
-        if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
+        lock = os.path.join(plan, name.partition('.')[0] + '.lock')
+        if holder['command'].isidentifier() and forge_proc.record_runs(holder, lock):
             return holder
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -1040,12 +1042,13 @@ def cmd_agent(args):
     if name not in ('none', 'inherit'):
         import forge_agents
         found = ss.load_plan(plan)
-        problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+        problems = ss.keep(ss.freeze_agent, found, name, plan, args.task)   # before the lock: it may scan
         if problems:
             raise Invalid('; '.join(problems))
-        if not forge_agents.for_role(found['agents'][name], args.role):
-            raise Invalid(f'agent {name} is meant for {", ".join(found["agents"][name]["roles"])}, not {args.role}')
-        frozen = {name: found['agents'][name]}
+        agent = ss.kept(found, 'agents', name, forge_repos.own(plan, args.task))
+        if not forge_agents.for_role(agent, args.role):
+            raise Invalid(f'agent {name} is meant for {", ".join(agent["roles"])}, not {args.role}')
+        frozen = ss.every(found, name)
 
     def work():
         current = ss.read_task_agents(plan, args.task)
@@ -1090,13 +1093,14 @@ def cmd_agents(args):
         import forge_agents
         found = ss.load_plan(plan)
         for name in sorted(names):
-            problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+            problems = ss.keep(ss.freeze_agent, found, name, plan)   # before the lock: it may scan
             if problems:
                 raise Invalid('; '.join(problems))
-            frozen[name] = found['agents'][name]
+            frozen.update(ss.every(found, name))
         for role, name in wanted.items():
-            if name in frozen and not forge_agents.for_role(frozen[name], role):
-                raise Invalid(f'agent {name} is meant for {", ".join(frozen[name]["roles"])}, not {role}')
+            for agent in ss.every(found, name).values():
+                if not forge_agents.for_role(agent, role):
+                    raise Invalid(f'agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
     changed, kept = [], {}
 
     def rewrite(prefix, here, rows):
@@ -1116,6 +1120,7 @@ def cmd_agents(args):
                 changed.append(dict(task=prefix + task, **{role: [before.get(role), current.get(role)] for role in wanted}))
         if frozen:
             data = ss.load_plan(here)
+            ss.drop(data, names)
             data['agents'].update(frozen)
             ss.save_plan(here, data)
 
@@ -1165,7 +1170,7 @@ def cmd_skills(args):
     problems = []
     for sign, ref in wanted:
         if sign == '+':
-            problems += ss.freeze_skill(found, ref, text_of(plan, 'repo'))   # before the lock: it may scan
+            problems += ss.keep(ss.freeze_skill, found, ref, plan, args.task)   # before the lock: it may scan
     if problems:
         raise Invalid('; '.join(problems))
     role = args.role
@@ -1218,6 +1223,7 @@ def cmd_models(args):
         doctor(spec, 'qa')
     result = dict(changed=[], kept={})
     given = dict(dwarf=0, qa=0)      # how many of each pool's specs are given out: they go round over the whole tree
+    models = forge_models.registry_rows()
 
     def rewrite(prefix, here, text):
         lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, given['dwarf'], given['qa']
@@ -1233,7 +1239,7 @@ def cmd_models(args):
                 cells[4] = dwarfs[d_i % len(dwarfs)]
                 d_i += 1
             if qas:
-                cells[5] = qas[q_i % len(qas)]
+                cells[5] = forge_models.reviewer_for(qas, q_i, cells[4], models)      # not the model that writes it, as in `plan`
                 q_i += 1
             if cells != before:
                 lines[i] = '\t'.join(cells)
@@ -1266,7 +1272,6 @@ def cmd_models(args):
             value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
             audit(plan, args.actor, 'models', None, args.tier, value, None, tasks=[c['task'] for c in result['changed']])
     controls = show(plan, load(args.plan)[1])
-    models = forge_models.registry_rows()
     labels = {s: forge_models.describe(s, models) for s in (dwarfs or []) + (qas or [])}
     if args.json:
         json.dump(dict(ok=True, changed=dict(action='models', task=None, key=args.tier, value=value, previous=None),
@@ -1579,7 +1584,12 @@ def files_add(plan, task, decide, reason, check=False):
     run or not. Refused (nothing written) when another task declares a path, or the task already owns every one.
     No path any task declares means no new overlap: the waves `plan` computed stay valid. With check, only checks.
     Logs `files-added` in control.log (the paths, the files before, the reason). Returns the new files column."""
-    paths = files_paths(decide)
+    paths, mine_in = files_paths(decide), forge_repos.own(plan, task)
+    for path in paths:
+        where, _inside = forge_repos.locate(plan, task, path)
+        if where and where != mine_in:
+            raise Refused(f'{path} is in {where}, and task {task} changes {mine_in}: a task changes one repository. Another task has to '
+                          'make that change')
     schedule = schedule_module()
     for _ in range(5):
         text = read_file(plan, 'tasks.tsv', strict=True) or ''
@@ -1589,7 +1599,7 @@ def files_add(plan, task, decide, reason, check=False):
         if mine is None or len(mine) < 7:
             raise Invalid(f'task {task!r} is not in this plan')
         for row in rows:
-            if row[0] != task and len(row) > 3:
+            if row[0] != task and len(row) > 3 and forge_repos.own(plan, row[0]) == mine_in:
                 owned = [path for path in paths if schedule.overlap(path, row[3])]
                 if owned:
                     raise Refused(f'{", ".join(owned)} overlaps the files of task {row[0]} ({row[3]}): that is a real '
@@ -2293,6 +2303,11 @@ def cmd_add(args):
         raise Refused(f'task {args.task} is an external step: it joins a plan through `forge-parallel.sh plan`, '
                       'not a live add')
     dwarf, qa = check_row(plan, rows, args.task)
+    if forge_repos.several(plan):
+        try:
+            forge_repos.check(plan)
+        except forge_repos.Refused as error:
+            raise Refused(str(error)) from error
     doctor(dwarf, 'dwarf')
     doctor(qa, 'qa')
     if args.wait:
@@ -2556,7 +2571,7 @@ def main(argv=None) -> int:
         print(f'forge control: {error}', file=sys.stderr)
         return 3
     except OSError as error:
-        print(f'forge control: {error}', file=sys.stderr)
+        print(f'forge control: {forge_sandbox.words(error, args.plan)}', file=sys.stderr)
         return 1
 
 

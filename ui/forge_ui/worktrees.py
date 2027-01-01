@@ -32,7 +32,7 @@ import subprocess
 import threading
 import time
 
-from forge_ui import reader
+from forge_ui import reader, repos
 
 RULES = Path(__file__).resolve().parents[2] / 'scripts' / 'forge_worktrees.py'
 LOCATIONS = Path(__file__).resolve().parents[2] / 'scripts' / 'forge_locations.py'
@@ -105,7 +105,7 @@ def _git(cwd, *args, timeout=_GIT_TIMEOUT):
     what git said on stderr is kept in _LAST_ERROR.text, for a note when a listing fails."""
     _LAST_ERROR.text = ''
     try:
-        done = subprocess.run(['git', '--no-optional-locks', '-C', cwd, *args], stdin=subprocess.DEVNULL,
+        done = subprocess.run(['git', '--no-optional-locks', *repos.place(cwd), *args], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False,
                               env=dict(os.environ, GIT_TERMINAL_PROMPT='0', LC_ALL='C'))
     except subprocess.TimeoutExpired:
@@ -170,7 +170,8 @@ def commands(row):
     if st == 'dirty':
         return [dict(label='see what is uncommitted', command='git -C %s status' % quote(path))]
     if st == 'missing' and repo:
-        return [dict(label='forget the missing folder', command='git -C %s worktree prune' % quote(repo))]
+        # Not `git worktree prune`: it forgets every worktree whose folder is not there just now, on an unplugged disk too.
+        return [dict(label='forget the missing folder', command='git -C %s worktree remove %s' % (quote(repo), quote(path)))]
     if st == 'unknown' and row.get('leftover'):
         return [dict(label='delete the leftover folder: git no longer knows it as a worktree (look inside first)',
                      command='rm -rf -- %s' % quote(path))]
@@ -214,8 +215,10 @@ def _names_a_folder(run_id):
     return bool(run_id) and run_id not in ('.', '..') and not any(c in run_id for c in '/\\\0')
 
 
-def _runs(catalog):
-    """[{key, path, run_id, repo, root, tasks: {id: status}, live, integration}] for each plan forge-ui lists."""
+def _runs(catalog, R):
+    """[{key, path, run_id, repo, root, folders, tasks: {id: status}, live, integration}] for each plan forge-ui lists, and for each
+    repository of a run in several. `folders` are the two where its worktrees can be (wt_roots): those of a further repository
+    have a folder of their own in the run's (scripts/forge_repos.py)."""
     out = []
     try:
         listed = catalog.runs()
@@ -229,11 +232,16 @@ def _runs(catalog):
             live = reader.run_live(read)
         except Exception:
             live = False
-        tasks = {t['id']: t['status'] for t in run.get('task_statuses') or [] if t.get('id')}
-        live = live or any(s == 'RUNNING' for s in tasks.values())
-        out.append(dict(key=run['key'], path=run['path'], run_id=run['run_id'], repo=run['repo'],
-                        root=run.get('repo_root') or run['repo'], tasks=tasks, live=live,
-                        integration=read.exists('accepted.integration') or read.exists('integration.base')))
+        listed_tasks = [t for t in run.get('task_statuses') or [] if t.get('id')]
+        live = live or any(t['status'] == 'RUNNING' for t in listed_tasks)
+        places = run.get('repos') or [dict(name='', path=run['repo'], root=run.get('repo_root'))]
+        for at, one in enumerate(places):
+            home = '%s/%s/' % (reader.forge_repos.FOLDER, one['name']) if at else ''
+            out.append(dict(key=run['key'], path=run['path'], run_id=run['run_id'], repo=one['path'], root=one['root'] or one['path'],
+                            folders=[reader.forge_repos.tree(folder, one['name'], first=not at)
+                                     for folder in R.wt_roots(run['repo'], run['run_id'])],
+                            tasks={t['id']: t['status'] for t in listed_tasks if t.get('repo', '') == one['name']}, live=live,
+                            integration=read.exists(home + 'accepted.integration') or read.exists(home + 'integration.base')))
         # The subtasks of a split task (#153) are a plan of their own under it, with its own run id, branches
         # and worktree folder. It is not a listed run, and its worktrees are forge's all the same.
         for sub in reader.sub_plans(run['path']):
@@ -242,8 +250,10 @@ def _runs(catalog):
             if not _names_a_folder(run_id):
                 continue
             states = {t['id']: t['status'] for t in reader._tasks(below)}
-            out.append(dict(key=reader.run_key(sub), path=str(below.path), run_id=run_id, repo=run['repo'],
-                            root=run.get('repo_root') or run['repo'], tasks=states,
+            whose = reader.forge_repos.task_name(run['path'], Path(sub).parent.name)
+            one = next((one for one in places if one['name'] == whose), places[0])
+            out.append(dict(key=reader.run_key(sub), path=str(below.path), run_id=run_id, repo=one['path'],
+                            root=one['root'] or one['path'], folders=R.wt_roots(one['path'], run_id), tasks=states,
                             live=live or any(s == 'RUNNING' for s in states.values()),
                             integration=below.exists('integration.base')))
     return out
@@ -268,7 +278,7 @@ def _repo_listing(R, repo, failures=None):
 
 
 def _forge_folders(folders):
-    """The worktree folders on disk under each `.forge-worktrees` folder: `<folder>/<run id>/<name>` and
+    """The worktree folders on disk under each `.forge-worktrees` folder: `<folder>/<run id>/<name>` (_in_run) and
     `<folder>/<name>` that hold a `.git` whose repository is still there (a leftover is no repository to ask)."""
     out = []
     for folder in sorted(folders):
@@ -276,15 +286,17 @@ def _forge_folders(folders):
             if _exists(os.path.join(first, '.git')):
                 out += [] if _leftover(first) else [first]
                 continue
-            out += [second for second in _children(first) if _exists(os.path.join(second, '.git')) and not _leftover(second)]
+            out += [second for second in _in_run(first) if _exists(os.path.join(second, '.git')) and not _leftover(second)]
     return out
 
 
 def _layout(path):
-    """(the `.forge-worktrees` folder, run id, name) when `path` is `<x>/.forge-worktrees/<run id>/<name>`,
-    (folder, None, name) when it sits directly in that folder, else None."""
+    """(the `.forge-worktrees` folder, run id, name) when `path` is `<x>/.forge-worktrees/<run id>/<name>`, or is one of a further
+    repository of the run (`<run id>/_repo-<that one>/<name>`), (folder, None, name) when it sits directly in that folder, else None."""
     real = _real(path)
     parent, name = os.path.split(real)
+    if os.path.basename(parent).startswith(reader.forge_repos.TREE):
+        parent = os.path.dirname(parent)
     grand, run_id = os.path.split(parent)
     if os.path.basename(grand) == '.forge-worktrees':
         return grand, run_id, name
@@ -300,10 +312,13 @@ def compute(catalog, history):
         return dict(rows=[], runs=[], repos=[], notes=["forge's worktree rule (scripts/forge_worktrees.py) could not be loaded"],
                     dataset=None, computed=time.time())
     hist = history if isinstance(history, dict) else None
-    runs = _runs(catalog)
+    runs = _runs(catalog, R)
     by_root = {}                     # real wt_root -> run
     for run in runs:
-        by_root[R.wt_root(run['repo'], run['run_id'])] = run
+        beside, own = run['folders']
+        by_root[own] = run
+        if not _isdir(own):          # else a run of the project beside this one may have the other
+            by_root[beside] = run
     integrated = {(_real(i['repo_path']), i['run_id']) for i in (hist or {}).get('integrated') or []
                   if isinstance(i, dict) and i.get('repo_path') and i.get('run_id')}
     dataset_tasks = {}               # (real wt_root) -> set of task ids with an attempt
@@ -335,7 +350,7 @@ def compute(catalog, history):
     known_folders = set()
     for repo in candidates:
         if repo and os.path.isabs(repo):
-            known_folders.add(os.path.join(os.path.dirname(_real(repo)), '.forge-worktrees'))
+            known_folders.update(map(_real, R.folders(_real(repo))))
     for e in events:
         where = _layout(e['path']) if os.path.isabs(e['path']) else None
         if where:
@@ -372,7 +387,8 @@ def compute(catalog, history):
             if wroot == root_key:
                 out |= ids
         for e in events:
-            if e.get('run_id') == run_id and e.get('task') and e.get('repo_path') and R.wt_root(e['repo_path'], run_id) == root_key:
+            if e.get('run_id') == run_id and e.get('task') and e.get('repo_path') \
+                    and root_key in (os.path.dirname(_real(e['path'])), R.wt_root(e['repo_path'], run_id)):
                 out.add(e['task'])
         return out, None
 
@@ -388,7 +404,7 @@ def compute(catalog, history):
         where = _layout(wt['path'])
         if where is None or wt.get('bare'):
             continue
-        folder, run_id, name = where
+        _folder, run_id, name = where
         root_key = _real(root)
         row = dict(path=wt['path'], repo=root, git_dir=root, run=None, run_id=run_id, run_path=None, task=None,
                    branch=(wt['branch'] or '').replace('refs/heads/', '', 1) or None, kind=None, status=None,
@@ -397,7 +413,7 @@ def compute(catalog, history):
         if run_id is None:
             row.update(status='foreign', why="not forge's: not inside a run's folder of .forge-worktrees")
         else:
-            wroot = os.path.join(folder, run_id)
+            wroot = os.path.dirname(real)
             ids, run = tasks_of(wroot, root, run_id)
             if wt['branch'] == 'refs/heads/forge/%s/%s' % (run_id, name):
                 # forge names a task's worktree and branch after it: a task split or dropped since is still the run's
@@ -457,12 +473,12 @@ def compute(catalog, history):
     folders = set()
     for info in roots.values():
         for wt in info['worktrees']:
-            folders.add(os.path.join(os.path.dirname(_real(wt['path'])), '.forge-worktrees'))
+            folders.update(map(_real, R.folders(_real(wt['path']))))
             where = _layout(wt['path'])
             if where:
                 folders.add(where[0])
     for run in runs:
-        folders.add(os.path.join(os.path.dirname(_real(run['repo'])), '.forge-worktrees'))
+        folders.update(map(_real, R.folders(_real(run['repo']))))
     folders |= {_real(f) for f in known_folders if _isdir(f)}
     for folder in sorted(folders):
         for first in _children(folder):
@@ -471,7 +487,7 @@ def compute(catalog, history):
             if _exists(os.path.join(first, '.git')):
                 _unknown(rows, first, None, by_root)
                 continue
-            for second in _children(first):
+            for second in _in_run(first):
                 if _real(second) not in listed:
                     _unknown(rows, second, os.path.basename(first), by_root)
 
@@ -501,7 +517,7 @@ def compute(catalog, history):
                               why='on disk, but git did not list it as a worktree of %s' % (e.get('repo_path') or 'its repository'))
             continue
         root_key = R.wt_root(e['repo_path'], e['run_id']) if e.get('repo_path') and e.get('run_id') else None
-        run = by_root.get(root_key) if root_key else None
+        run = by_root.get(root_key) or by_root.get(os.path.dirname(real))
         rows[real] = dict(path=e['path'], repo=e.get('repo_path'), git_dir=None, run=run['key'] if run else None,
                           run_id=e.get('run_id'), run_path=run['path'] if run else None, task=e.get('task'),
                           branch=e.get('branch'), kind=e.get('kind'), status='removed', merged=None, head=None,
@@ -526,14 +542,21 @@ def compute(catalog, history):
                           run_path=run['path'] if run else None, task=e.get('task'), branch=e.get('branch'),
                           kind=e.get('wt_kind'), status='removed', merged=None, head=None, commit=None,
                           created=e.get('created'), removed=e.get('gone'), derived=False, locked=None, size=None, why=None)
+    used = {os.path.dirname(real) for real in rows}
+
+    def root_of(places):       # of a run that may have no worktree left: where the others of its rows are
+        beside, own = places
+        return own if own in used else beside
+
     for run in runs:
-        wroot = R.wt_root(run['repo'], run['run_id'])
+        wroot = root_of(run['folders'])
         names = [t for t, s in run['tasks'].items() if s not in ('PENDING', 'BLOCKED', None)]
         if run['integration']:
             names.append('_integration')
         for name in names:
             _derived(rows, os.path.join(wroot, name), run['repo'], run['run_id'], name, run)
-    for (wroot, repo, run_id), ids in sorted(dataset_tasks.items()):
+    for (_wroot, repo, run_id), ids in sorted(dataset_tasks.items()):
+        wroot = root_of(R.wt_roots(repo, run_id))
         run = by_root.get(wroot)
         for name in sorted(ids) + ['_integration']:
             _derived(rows, os.path.join(wroot, name), repo, run_id, name, run)
@@ -545,11 +568,16 @@ def compute(catalog, history):
         row.pop('why', None)
         out.append(row)
     out.sort(key=lambda r: (r['status'] == 'removed', STATUSES.index(r['status']), -(r['removed'] or r['created'] or 0), r['path']))
-    run_groups = []
+    run_groups, roots_of = [], {}
     for run in runs:
-        if not any(r['run'] == run['key'] for r in out):
+        roots_of.setdefault(run['key'], []).append(run['root'])
+    for run in runs:
+        if run['key'] not in roots_of or not any(r['run'] == run['key'] for r in out):
             continue
         group = dict(key=run['key'], run_id=run['run_id'], path=run['path'], repo=run['root'], active=run['live'], command=None)
+        others = roots_of.pop(run['key'])
+        if len(others) > 1:       # one command for the whole of a run in several repositories
+            group['repos'] = others
         if not run['live'] and _isdir(run['path']):
             group['command'] = 'forge runs rm %s --worktrees --branches --dry-run' % quote(run['path'])
         run_groups.append(group)
@@ -588,6 +616,12 @@ def _settled(row, run, integrated, roots):
         code, _ = _git(row['git_dir'], 'merge-base', '--is-ancestor', 'refs/heads/' + row['branch'], 'refs/heads/' + int_br)
         return 'finished' if code == 0 else 'failed'
     return 'finished'      # a scratch worktree forge left behind
+
+
+def _in_run(folder):
+    """The folders in a run's folder of worktrees. Of a run in several repositories those of each further one are one level below."""
+    return [tree for child in _children(folder)
+            for tree in (_children(child) if os.path.basename(child).startswith(reader.forge_repos.TREE) else [child])]
 
 
 def _children(folder):

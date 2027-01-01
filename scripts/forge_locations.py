@@ -298,6 +298,7 @@ def _import() -> dict:
     if here not in sys.path:
         sys.path.insert(0, here)
     import forge_registry
+    import forge_repos
     import forge_worktrees
     known = load()
     runs, records, seen_repos = [], [], {}
@@ -320,18 +321,20 @@ def _import() -> dict:
         checkout = record['checkout']
         if not checkout or not os.path.isdir(checkout) or not forge_worktrees.RUN_ID.fullmatch(record['run_id'] or ''):
             continue
-        root = forge_worktrees.wt_root(checkout, record['run_id'])
-        if checkout not in seen_repos:
-            code, out = _git(checkout, 'worktree', 'list', '--porcelain', '-z')
-            seen_repos[checkout] = forge_worktrees.parse_porcelain(out, z=True) if code == 0 else []
-        tasks = _tasks(run_dir)
-        for wt in seen_repos[checkout]:
-            kind = forge_worktrees.owner(wt['path'], wt['branch'], record['run_id'], tasks, root)
-            if kind and ('worktree', _real(wt['path'])) not in known:
-                branch = (wt['branch'] or '').replace('refs/heads/', '', 1) or None
-                records.append(worktree_record('add', wt['path'], checkout, run_dir=run_dir, run_id=record['run_id'],
-                                               branch=branch, wt_kind=kind, task=branch.split('/', 2)[-1] if kind == 'task' and branch else None,
-                                               by='import'))
+        roots, tasks = forge_worktrees.wt_roots(checkout, record['run_id']), _tasks(run_dir)
+        for at, repo in enumerate(forge_repos.all_of(run_dir)):
+            checkout, own = _real(repo.path) if at else record['checkout'], [forge_repos.tree(root, repo.name, first=not at) for root in roots]
+            if not os.path.isdir(checkout):
+                continue
+            if checkout not in seen_repos:
+                seen_repos[checkout] = forge_worktrees.listed(_git, checkout)[1]
+            for wt in seen_repos[checkout]:
+                kind = forge_worktrees.owner(wt['path'], wt['branch'], record['run_id'], tasks, own)
+                if kind and ('worktree', _real(wt['path'])) not in known:
+                    branch = (wt['branch'] or '').replace('refs/heads/', '', 1) or None
+                    records.append(worktree_record('add', wt['path'], checkout, run_dir=run_dir, run_id=record['run_id'],
+                                                   branch=branch, wt_kind=kind, by='import',
+                                                   task=branch.split('/', 2)[-1] if kind == 'task' and branch else None))
     append(records)
     config_dir().mkdir(parents=True, exist_ok=True)
     marker().write_text('%d\n' % int(time.time()))

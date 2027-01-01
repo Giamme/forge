@@ -42,6 +42,16 @@ class ParseTasksTests(unittest.TestCase):
         self.assertEqual(set(parsed), {'a', 'b'})
         self.assertEqual(parsed['a']['title'], 'Good row')
 
+    def test_files_say_their_repository_where_a_plan_has_several(self):
+        # `src/app.py` of the one is not `src/app.py` of the other.
+        self._write('repos.tsv', 'web\t/shop/web\napi\t/shop/api\n')
+        self._write('tasks.tsv', 'a\t-\tlow\tsrc/app.py,docs/\topus\topus\tA\nb\ta\tlow\tsrc/app.py\topus\topus\tB\nc\tb\tlow\t-\topus\topus\tC\n')
+        for name in 'ac':
+            (self.plan / 'tasks' / name).mkdir(parents=True)
+            self._write(f'tasks/{name}/repo.name', 'api\n')
+        parsed = coupling.parse_tasks(self.plan)
+        self.assertEqual([parsed[name]['files'] for name in 'abc'], ['api/src/app.py,api/docs', 'web/src/app.py', '-'])
+
     def test_missing_tasks_tsv_yields_nothing(self):
         self.assertEqual(coupling.parse_tasks(self.plan), {})
 

@@ -196,6 +196,26 @@ class WatchTests(unittest.TestCase):
             self.assertEqual((self.events(), err.count('not running')), ([], 0))
             self.assertNotIn('did not start', err)   # skipped quietly, never attempted
 
+    def test_a_run_in_several_repositories_has_the_hook_of_each(self):
+        web = self.base / 'web'; web.mkdir()
+        subprocess.run(['git', 'init', '-q', str(web)], check=True)
+        for repo in (self.repo, web):
+            hook = repo / '.forge' / 'on-finish'
+            hook.parent.mkdir()
+            hook.write_text('#!/bin/sh\n' + HOOK.replace('"$FORGE_WATCH_GOAL"', '"$(pwd)=$FORGE_WATCH_REPO"') + '\n'); hook.chmod(0o755)
+        run = self.make_run('r1', 'RUNNING', 'RUNNING')
+        (run / 'repos.tsv').write_text('repo\t%s\nweb\t%s\n' % (self.repo, web))
+        for task, name in (('t1', 'repo'), ('t2', 'web')):
+            (run / 'tasks' / task / 'repo.name').write_text(name + '\n')
+        proc = self.start(str(run), '--exec', HOOK.replace('"$FORGE_WATCH_GOAL"', '"$FORGE_WATCH_REPO"'))
+        self.wait_for(proc, '  following ')
+        self.set_status(run, 2, 'FAIL')
+        self.wait_for(proc, 'FAIL    run r1: task t2 FAIL')
+        self.set_status(run, 1, 'MERGED')
+        self.finish(proc, 1)
+        self.assertEqual(self.events(), ['task-failed|r1|FAIL|t2|%s' % web, 'run-failed|r1|FAIL||%s' % self.repo,
+                                         'run-failed|r1|FAIL||%s=%s' % (self.repo, self.repo), 'run-failed|r1|FAIL||%s=%s' % (web, web)])
+
     def test_a_failing_hook_is_reported_and_does_not_stop_the_watch(self):
         run = self.make_run('r1', 'RUNNING')
         proc = self.start(str(run), '--exec', 'exit 7')
@@ -219,6 +239,18 @@ class WatchTests(unittest.TestCase):
             out, _ = self.finish(proc, 0)
         self.assertIn('nothing is running', out)
         self.assertEqual(sorted(self.events()), ['run-done|r1|PASS||Add retries', 'run-failed|r2|FAIL||Second', 'task-failed|r2|FAIL|t1|Second'])
+
+    def test_a_watch_that_nobody_reads_any_more_ends_at_its_next_line(self):
+        run = self.make_run('r1', 'RUNNING', 'RUNNING')
+        proc = subprocess.Popen([str(ROOT / 'forge'), 'watch', '--interval', '0.05', str(run), '--exec', HOOK], cwd=self.repo, env=self.env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.procs.append(proc)
+        self.assertIn(b'Ctrl-C stops', proc.stdout.readline())
+        self.assertIn(b'following r1', proc.stdout.readline())
+        proc.stdout.close()
+        self.set_status(run, 1, 'FAIL')
+        self.assertEqual(proc.wait(30), 141)
+        self.assertEqual([event.split('|')[0] for event in self.events()], ['task-failed'])     # what that line was about is still done
 
     def test_a_directory_that_is_not_a_run_is_refused(self):
         proc = self.start(str(self.base))

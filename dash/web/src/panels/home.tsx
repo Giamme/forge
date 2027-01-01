@@ -8,7 +8,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { useRunsRead } from '@/lib/live'
 import { inAll, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
@@ -16,7 +16,7 @@ import { useProjects } from '@/lib/projects'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
 import { runAge, runTitle, takenIn } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { notIn, runLook, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
@@ -144,9 +144,10 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
 
 function ResultLink({ run, now }: { run: RunSummary; now: number }) {
   const store = useCommands()
-  const look = RUN_STATES[runState(run)]
-  // Where its work is says more than what the checks said before it went there.
-  const taken = takenIn(run)
+  const look = runLook(run)
+  // Where its work is, or did not get, says more than what the checks said before.
+  const out = notIn(run)
+  const where = takenIn(run) ?? out?.word
   return (
     <AddressLink
       href={runHref(run.key)}
@@ -161,12 +162,12 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
       {/* Under the title in a narrow feed; the row's other columns in a wide one. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[17px] @[760px]/section:contents">
         <Strip tasks={stripOf(run)} wrap />
-        <span className="min-w-0 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+        <span className="min-w-0 truncate mono-meta text-muted-foreground">{reposText(run)}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @[760px]/section:contents">
           <VerdictWords verdict={reviewOf(run)} />
-          {taken ? (
-            <span className="max-w-[24ch] truncate text-[12px] text-ink-2" title={taken}>
-              {taken}
+          {where ? (
+            <span className={cn('max-w-[24ch] truncate text-[12px]', out?.lamp === 'red' ? 'text-alert-ink' : 'text-ink-2')} title={where}>
+              {where}
             </span>
           ) : (
             <VerdictWords verdict={verificationOf(run)} />

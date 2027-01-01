@@ -91,6 +91,8 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f"}`, `forge run integrate /data/plans/shop-20261217-101500 --approved`},
 		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f","final_review":"opus:high"}`,
 			`forge run integrate /data/plans/shop-20261217-101500 --approved --final-review opus:high`},
+		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f","no_final_review":true}`,
+			`forge run integrate /data/plans/shop-20261217-101500 --approved --no-final-review`},
 		{`{"kind":"run.split","plan":"0a1b2c3d4e5f","task":"cart","reason":" two\n things "}`,
 			`forge run split /data/plans/shop-20261217-101500 cart '--reason=two things' --approved --harness forge-dash --actor ui`},
 		{`{"kind":"run.split","plan":"0a1b2c3d4e5f","task":"cart/cart-code","reason":"big","planner":"opus:high","fresh":true,"take_over":true}`,
@@ -111,6 +113,76 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 	state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"  Line one\nline two  "}`)
 	if state.Input != "  Line one\nline two  " || !strings.HasPrefix(state.Copy, "printf '%s' '  Line one\nline two  ' | forge run plan") {
 		t.Errorf("input %q copy %q", state.Input, state.Copy)
+	}
+}
+
+func TestOneRunIsPlannedForSeveralRepositories(t *testing.T) {
+	web, api := t.TempDir(), t.TempDir()
+	h := newPlansRunner(t, "echo", &fakePlans{dirs: map[string]string{"0a1b2c3d4e5f": "/data/plans/shop-20261217-101500"}})
+	one, two := strings.Repeat("3c", 20), strings.Repeat("9f", 20)
+	line := "forge run plan --repo " + Quote(web) + " --repo " + Quote(api) + " --goal-file - --detach"
+	ask := func(also, fields string) string {
+		return `{"kind":"run.plan","repo":` + quoteJSON(web) + `,"also":` + also + `,"goal":"x"` + fields + `}`
+	}
+	for request, want := range map[string]string{
+		ask(`[`+quoteJSON(api)+`]`, ""): line,
+		ask(`[]`, ""):                   "forge run plan --repo " + Quote(web) + " --goal-file - --detach",
+		ask(`[`+quoteJSON(api)+`]`, `,"after":"0a1b2c3d4e5f","at":["web=`+one+`","api.v2=`+two+`"]`): line +
+			" --after /data/plans/shop-20261217-101500 --at web=" + one + " --at api.v2=" + two,
+		// The other was taken out of it since: what is left says whose it is all the same.
+		ask(`[]`, `,"after":"0a1b2c3d4e5f","at":["web=`+one+`"]`): "forge run plan --repo " + Quote(web) +
+			" --goal-file - --detach --after /data/plans/shop-20261217-101500 --at web=" + one,
+	} {
+		if state := h.prepare(request); state.Line != want {
+			t.Errorf("%s\n got  %s\n want %s", request, state.Line, want)
+		}
+	}
+	many := "[" + strings.Repeat(quoteJSON(api)+",", maxRepos-1) + quoteJSON(api) + "]"
+	for request, says := range map[string]string{
+		ask(`["api"]`, ""):             "repo must be an absolute path",
+		ask(`"`+"api"+`"`, ""):         "also has the wrong type",
+		ask(many, ""):                  "a run works in at most 12 repositories",
+		ask(`[]`, `,"at":["`+one+`"]`): "at goes with after",
+		ask(`[]`, `,"after":"0a1b2c3d4e5f","at":["web=`+one+`","api=`+two+`"]`):                "at must be a commit",
+		ask(`[`+quoteJSON(api)+`]`, `,"after":"0a1b2c3d4e5f","at":["--upload-pack=`+one+`"]`):  "at must be a commit",
+		ask(`[`+quoteJSON(api)+`]`, `,"after":"0a1b2c3d4e5f","at":["web=`+one+`","api=HEAD"]`): "at must be a commit",
+		ask(`[`+quoteJSON(api)+`]`, `,"after":"0a1b2c3d4e5f","at":[7]`):                        "at must be a commit",
+		ask(`[]`, `,"after":"0a1b2c3d4e5f","at":7`):                                            "at has the wrong type",
+	} {
+		_, err := h.runner.Prepare(context.Background(), []byte(request))
+		var bad *Invalid
+		if !errors.As(err, &bad) || !strings.Contains(bad.Detail, says) {
+			t.Errorf("%s: %v, want %q", request, err, says)
+		}
+	}
+}
+
+// fakeChats knows the folders of the chats a test gives it.
+type fakeChats map[string]string
+
+func (f fakeChats) Dir(_ context.Context, key string) (string, error) { return f[key], nil }
+
+func TestARunIsPlannedFromTheChatItsGoalComesFrom(t *testing.T) {
+	repo := t.TempDir()
+	h := newHarness(t, "echo", func(o *Options) {
+		o.Plans, o.Chats = &fakePlans{}, fakeChats{"0a1b2c3d4e5f": "/data/chats/shop-20261231-181500"}
+	})
+	line := "forge run plan --repo " + Quote(repo) + " --goal-file - --detach"
+	for fields, want := range map[string]string{
+		`"chat":"0a1b2c3d4e5f","chat_goal":4,"planner":"opus"`: line + " --chat /data/chats/shop-20261231-181500 --chat-goal 4 --planner opus",
+		`"chat":"0a1b2c3d4e5f"`:                                line + " --chat /data/chats/shop-20261231-181500",
+		`"chat":"ffffffffffff","chat_goal":4`:                  line, // it was removed: its goal can be planned all the same
+	} {
+		if state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x",` + fields + `}`); state.Line != want {
+			t.Errorf("%s\n got  %s\n want %s", fields, state.Line, want)
+		}
+	}
+	for _, fields := range []string{`"chat":"/data/chats/x"`, `"chat_goal":4`, `"chat":"0a1b2c3d4e5f","chat_goal":-1`} {
+		_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"run.plan","repo":`+quoteJSON(repo)+`,"goal":"x",`+fields+`}`))
+		var bad *Invalid
+		if !errors.As(err, &bad) || !strings.Contains(bad.Detail, "chat is not a chat's key") {
+			t.Errorf("%s: %v", fields, err)
+		}
 	}
 }
 
@@ -135,8 +207,8 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","plan":"0a1b"}`, `unknown field "plan"`},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","replaces":"/data/plans/x"}`, "replaces is not a plan's key"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","after":"/data/plans/x"}`, "after is not a plan's key"},
-		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","at":"` + strings.Repeat("3c", 20) + `"}`, "at must be a commit, and goes with after"},
-		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","after":"0a1b2c3d4e5f","at":"--upload-pack=x"}`, "at must be a commit, and goes with after"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","at":"` + strings.Repeat("3c", 20) + `"}`, "at goes with after"},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","after":"0a1b2c3d4e5f","at":"--upload-pack=x"}`, "at must be a commit"},
 		{`{"kind":"run.next","plan":"0a1b","profile":"lite"}`, `unknown field "profile"`},
 		{`{"kind":"run.start"}`, "plan is required"},
 		{`{"kind":"run.start","plan":"../x"}`, "plan is not a plan's key"},
@@ -163,6 +235,7 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 		`{"kind":"run.next","plan":"0a1b","planner":"--yolo"}`:                               "planner is not an acceptable value",
 		`{"kind":"run.review","plan":"0a1b","qa":"--yolo-qa"}`:                               "qa is not an acceptable value",
 		`{"kind":"run.integrate","plan":"0a1b","final_review":""}`:                           "final_review must not be empty",
+		`{"kind":"run.integrate","plan":"0a1b","final_review":"sol","no_final_review":true}`: "give final_review or no_final_review, not both",
 		`{"kind":"run.verify","plan":"0a1b","max_parallel":2}`:                               `unknown field "max_parallel"`,
 		`{"kind":"run.split","plan":"0a1b","reason":"big"}`:                                  "task must be the id of a task of the run",
 		`{"kind":"run.split","plan":"0a1b","task":"../x","reason":"big"}`:                    "task must be the id of a task of the run",

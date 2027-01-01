@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
@@ -70,7 +71,7 @@ type Entry struct {
 type Failed struct {
 	Key  string
 	Goal string
-	Repo string
+	Repo string // its folder, or the names of several
 	Why  string // a sentence
 	At   time.Time
 }
@@ -328,6 +329,14 @@ func (m *Manager) show(ctx context.Context, key, dir string, mine bool, logLines
 			fields["follows"], _ = json.Marshal(follows)
 		}
 	}
+	// So has the planning chat that its goal comes from.
+	var origin map[string]any
+	if json.Unmarshal(fields["origin"], &origin) == nil {
+		if dir, ok := origin["chat"].(string); ok {
+			origin["key"] = Key(dir)
+			fields["origin"], _ = json.Marshal(origin)
+		}
+	}
 	return json.Marshal(fields)
 }
 
@@ -448,9 +457,10 @@ func (m *Manager) follow(ctx context.Context, asked map[string]time.Time) {
 		asked[e.Key] = now
 		body, err := m.Show(ctx, e.Key, 0, 0)
 		var plan struct {
-			State   string `json:"state"`
-			Goal    string `json:"goal"`
-			Repo    string `json:"repo"`
+			State   string       `json:"state"`
+			Goal    string       `json:"goal"`
+			Repo    string       `json:"repo"`
+			Repos   []paths.Repo `json:"repos"`
 			Failure *struct {
 				Text string `json:"text"`
 			} `json:"failure"`
@@ -473,7 +483,7 @@ func (m *Manager) follow(ctx context.Context, asked map[string]time.Time) {
 		if now.Sub(ended) > tellFor {
 			continue
 		}
-		failed := Failed{Key: e.Key, Goal: plan.Goal, Repo: plan.Repo, At: ended}
+		failed := Failed{Key: e.Key, Goal: plan.Goal, Repo: paths.Where(plan.Repo, plan.Repos), At: ended}
 		if plan.Failure != nil {
 			failed.Why = plan.Failure.Text
 		}

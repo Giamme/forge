@@ -1,15 +1,22 @@
 """A task whose every blocking finding needs a file outside it stops as NEEDS_DECISION (`plan`, #149).
 
 Run cases drive forge-parallel.sh with the fake agent CLI from test_forge.py, as test_needs_decision.py
-does. The plan has two tasks: a declares a.txt, b declares b.txt and depends on a."""
+does. The plan has two tasks: a declares a.txt, b declares b.txt and depends on a; side by side in OvertakenCase,
+where a does what b's review asks for before that review ends, or later."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 from pathlib import Path
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import test_forge as fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_outside  # noqa: E402
 
 
 def finding(line, tag='', severity='P1', status='CONFIRMED'):
@@ -125,6 +132,211 @@ class OutsideStopCase(OutsideBase):
         self.scenario({'b.qa.1': {'verdict': 'PASS'}})
         self.run_script('forge-parallel.sh', 'run', p)
         self.assertNotIn('The implementer says these fixes need files outside the task', self.read(p, 'qa.input'))
+
+
+class OvertakenCase(OutsideBase):
+    """a and b run side by side, and b's review asks for a change of a.txt, which is a's file."""
+
+    ASKS = {'verdict': 'FAIL', 'findings': finding('a.txt:1', '{outside=a.txt}')}
+
+    def side_by_side(self, table, *flags, plan=()):
+        self.p = self.root / 'plan'; self.p.mkdir()
+        (self.p / 'tasks.tsv').write_text('a\t-\tlow\ta.txt\tsol\topus\tA\nb\t-\tlow\tb.txt\tsol\topus\tB\n')
+        for i in 'ab':
+            (self.p / 'tasks' / i).mkdir(parents=True)
+            (self.p / 'tasks' / i / 'prompt.md').write_text('Implement change. REQUIREMENT_SENTINEL TASK_' + i)
+        r = self.run_script('forge-parallel.sh', 'plan', self.p, '--repo', self.repo, '--no-memory', *plan)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.scenario(table)
+        return self.run_script('forge-parallel.sh', 'run', self.p, *flags)
+
+    def told(self, name, task='b'):
+        return self.read(self.p, name, task)
+
+    def rows(self, task='b'):
+        return [line.split('\t')[1:3] for line in self.told('attempts.tsv', task).splitlines()]
+
+    def merged_a(self):
+        return str(self.root / 'plan/tasks/a/merged')
+
+    def test_what_another_task_has_done_meanwhile_is_reviewed_with_it_instead_of_asked_for(self):
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a()), 'b.dwarf.1': {'message': 'REPLY_OF_B'}})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((self.p / 'tasks/b/merged').exists(), r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 3), 'nobody implements b again')
+        self.assertEqual(self.rows()[:2], [['1', 'INVALIDATED'], ['1', 'PASS']])
+        self.assertNotIn('needs you', r.stdout)
+        self.assertRegex(self.told('task.out'), r'b: its review asks only for changes in files of other tasks, and they have changed since '
+                                   r'\(a\.txt: changed by a \([0-9a-f]{12}\)\) — reviewing the same work again with that in it')
+        asked = self.told('qa.input')
+        self.assertIn('## Findings from an earlier review of this same change\nforge: each blocking finding below asks', asked)
+        self.assertRegex(asked, r'\n  - a\.txt: changed by a \([0-9a-f]{12}\)\n\n- \[P1\]\[CONFIRMED\] a\.txt:1')
+        self.assertIn('Your working directory holds that work now, below this change', asked)
+        self.assertNotIn('REPLY_OF_B', asked)
+        self.assertNotIn('Changes since that review', asked)
+        diff = asked[asked.rindex('```diff'):]
+        self.assertIn('+++ b/b.txt', diff)
+        self.assertNotIn('a.txt', diff, "the other task's work is under the diff, not in it")
+        self.assertEqual(self.git('show', 'forge/plan-integration:a.txt'), b'implemented\n')
+
+    def test_what_its_reviewer_repaired_goes_into_the_second_review(self):
+        said = '- [P2][FIXED] b.txt:1 — it said implemented\n' + self.ASKS['findings']
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a(), findings=said, writes={'b.txt': 'repaired\n'})},
+                              plan=['--review-fixes'])
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 3))
+        asked = self.told('qa.input')
+        self.assertIn('\n\nThe findings marked [FIXED] were fixed by that reviewer: its changes are part of the task diff below.\n\n'
+                      '- [P2][FIXED] b.txt:1', asked)
+        self.assertNotIn('Address the ones still open', asked)
+        self.assertIn('+repaired', asked[asked.rindex('```diff'):])
+        self.assertEqual(self.git('show', 'forge/plan-integration:b.txt'), b'repaired\n')
+
+    def test_a_review_that_still_asks_for_it_stops_for_a_person(self):
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a()), 'b.qa.2': self.ASKS})
+        self.assertEqual(self.told('status').strip(), 'NEEDS_DECISION', r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 3))
+        self.assertEqual(self.rows(), [['1', 'INVALIDATED'], ['1', 'FAIL']])
+        self.assertIn('  a.txt — declared by a (MERGED), and unchanged since the copy that was reviewed was made\n', self.told('decision.md'))
+        self.assertNotIn('by itself', self.told('decision.md'))
+        self.assertIn('Nothing resumes it except a decision of yours: the scheduler,\na retry budget and a pinned model do not.\n',
+                      self.told('decision.md'))
+        # What a person decides then starts from that work.
+        r = self.run_script('forge-parallel.sh', 'accept', self.p, 'b', '--reason', 'fine', '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((self.p / 'tasks/b/merged').exists())
+
+    def test_a_task_still_at_work_is_waited_for_and_its_change_starts_the_review(self):
+        r = self.side_by_side({'b.qa.1': self.ASKS, 'a.dwarf.1': {'until': str(self.root / 'plan/tasks/b/decision.md')}})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((self.p / 'tasks/b/merged').exists(), r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 3))
+        self.assertLess(r.stdout.index('forge: needs you: b NEEDS_DECISION (plan)'), r.stdout.index('reviewing the same work again'))
+        self.assertFalse((self.p / 'tasks/b/decision.md').exists())
+
+    def test_the_stop_says_that_a_task_at_work_may_settle_it_and_a_later_run_looks_too(self):
+        r = self.side_by_side({'b.qa.1': self.ASKS, 'a.qa.1': {'verdict': 'FAIL', 'findings': finding('a.txt:1')},
+                               'a.dwarf.1': {'until': str(self.root / 'plan/tasks/b/decision.md')}})
+        self.assertEqual((self.told('status').strip(), self.told('status', 'a').strip()), ('NEEDS_DECISION', 'FAIL'), r.stdout)
+        decision = self.told('decision.md')
+        self.assertRegex(decision, r'  a\.txt — declared by a \([A-Z]+\): once a change of it has merged, forge reviews this task again by itself\n')
+        self.assertIn('a retry budget and a pinned model do not. The work of a task that is not done yet does (below).', decision)
+        r = self.run_script('forge-parallel.sh', 'run', self.p)
+        self.assertEqual(self.told('status').strip(), 'NEEDS_DECISION', 'nothing came in, so a run changes nothing: ' + r.stdout)
+        r = self.run_script('forge-parallel.sh', 'accept', self.p, 'a', '--reason', 'fine', '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.run_script('forge-parallel.sh', 'run', self.p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((self.p / 'tasks/b/merged').exists(), r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 3))
+
+    def test_work_that_does_not_merge_with_the_tasks_own_is_told_and_left(self):
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a()), 'a.dwarf.1': {'files': {'b.txt': 'of a\n'}}})
+        self.assertEqual(self.told('status').strip(), 'NEEDS_DECISION', r.stdout)
+        decision = self.told('decision.md')
+        self.assertRegex(decision, r'  a\.txt — declared by a \(MERGED\), and changed by a \([0-9a-f]{12}\) after the copy that was reviewed was made\n'
+                                   r"forge did not review it again on what came in: it does not merge with this task's work, which changes b\.txt too\.\n")
+        worktree = Path((self.p / 'wt_root').read_text().strip()) / 'b'
+        head = self.git('-C', worktree, 'rev-parse', 'HEAD').decode().strip()
+        self.assertEqual((head, self.git('-C', worktree, 'status', '--porcelain')), (self.told('reviewed.commit').strip(), b''))
+        self.assertEqual(self.told('base_ref').strip(), self.git('rev-parse', 'HEAD').decode().strip())
+        self.assertEqual(self.rows(), [['1', 'FAIL']])
+
+    def test_a_finding_that_nothing_came_in_for_is_asked_at_once(self):
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a(), findings=self.ASKS['findings'] + '\n'
+                                              + finding('docs/x.md:1', '{outside=docs/x.md}'))})
+        self.assertEqual(self.told('status').strip(), 'NEEDS_DECISION', r.stdout)
+        self.assertEqual(self.calls().count('qa'), 2)
+        self.assertRegex(self.told('decision.md'), r'  a\.txt — declared by a \(MERGED\), and changed by a .*\n  docs/x\.md — declared by no task\n')
+
+    def test_a_reviewer_that_is_out_of_usage_takes_the_same_review_up_later(self):
+        limit = {'rc': 1, 'is_error': True, 'verdict': 'none', 'findings': "You've hit your usage limit. Try again in 2 hours."}
+        r = self.side_by_side({'b.qa.1': dict(self.ASKS, until=self.merged_a()), 'b.qa.2': limit})
+        self.assertEqual(self.told('status').strip(), 'INFRA', r.stdout)
+        r = self.run_script('forge-parallel.sh', 'run', self.p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((self.p / 'tasks/b/merged').exists(), r.stdout)
+        self.assertEqual((self.calls().count('dwarf'), self.calls().count('qa')), (2, 4))
+        self.assertIn('## Findings from an earlier review of this same change', self.told('qa.input'))
+
+
+class ReportTests(unittest.TestCase):
+    """forge_outside.py on a plan of its own: who has the files, what changed them, and whose turn it is."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve(); self.plan = root / 'plan'; self.branch = root / 'wt/_integration'
+        self.branch.mkdir(parents=True)
+        self.git('init', '-q'); self.commit('start', 'x.txt')
+        (self.plan / 'tasks').mkdir(parents=True)
+        (self.plan / 'wt_root').write_text(str(root / 'wt') + '\n')
+        self.rows('me\t-\tlow\tme.txt\tsol\topus\tMe', 'a\t-\tlow\tsrc\tsol\topus\tA', 'after\tme\tlow\tz.txt\tsol\topus\tZ',
+                  'last\tafter\tlow\tlast.txt\tsol\topus\tL')
+        self.task('me', base_ref=self.head())
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
+        return subprocess.run(['git', '-C', self.branch, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+    def head(self):
+        return self.git('rev-parse', 'HEAD')
+
+    def commit(self, message, *paths, merge=None):
+        if merge:
+            self.git('checkout', '-qb', merge)
+        for path in paths:
+            (self.branch / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.branch / path).write_text(message)
+        self.git('add', '-A'); self.git('commit', '-qm', message)
+        if merge:
+            self.git('checkout', '-q', '-'); self.git('merge', '-q', '--no-ff', '-m', 'forge: merge ' + merge, merge)
+        return self.head()[:12]
+
+    def rows(self, *rows):
+        (self.plan / 'tasks.tsv').write_text('# id\tdeps\n' + '\n'.join(rows) + '\n')
+
+    def task(self, name, **files):
+        (self.plan / 'tasks' / name).mkdir(exist_ok=True)
+        for file, text in files.items():
+            (self.plan / 'tasks' / name / file).write_text(text + '\n')
+
+    def told(self, *findings):
+        found = [dict(blocking=not f.startswith('?'), outside=[p for p in f.lstrip('?').split(',') if p]) for f in findings]
+        items, overtaken = forge_outside.report(self.plan, 'me', found)
+        return items and forge_outside.describe(items), overtaken
+
+    def test_what_a_path_is_said_to_be(self):
+        self.task('a', status='RUNNING')
+        self.assertEqual(self.told('src/x.py'), (['src/x.py \u2014 declared by a (RUNNING): once a change of it has merged, forge reviews '
+                                                  'this task again by itself'], False))
+        self.assertEqual(self.told('z.txt', 'last.txt')[0], ['z.txt \u2014 declared by after (PENDING), which starts only once this task has merged',
+                                                             'last.txt \u2014 declared by last (PENDING), which starts only once this task has merged'])
+        self.assertEqual(self.told('src/x.py', 'docs/y.md')[0], ['src/x.py \u2014 declared by a (RUNNING)', 'docs/y.md \u2014 declared by no task'],
+                         'a change of the one would not settle the other')
+        commit = self.commit('work', 'src/x.py', 'new name.txt', merge='a')
+        self.task('a', status='PASS', merged='')
+        self.assertEqual(self.told('src/x.py'), (['src/x.py \u2014 declared by a (MERGED), and changed by a (%s) after the copy that was '
+                                                  'reviewed was made' % commit], True))
+        self.assertEqual(self.told('src/y.py'), (['src/y.py \u2014 declared by a (MERGED), and unchanged since the copy that was reviewed was made'], False))
+        self.assertEqual(self.told('new name.txt,docs/y.md')[1], True, 'one path of a finding is enough to look again')
+        self.assertEqual(self.told('src/x.py', 'docs/y.md')[1], False, 'each finding needs one')
+        self.assertEqual(self.told('src/x.py', '?docs/y.md')[1], True, 'one that does not block needs none')
+        adopted = self.commit('forge: adopt 1234', 'src/x.py')
+        self.assertIn('changed by a (%s), a commit (%s) after' % (commit, adopted), self.told('src/x.py')[0][0])
+        self.task('me', base_ref=self.head())
+        self.assertEqual(self.told('src/x.py')[1], False)
+
+    def test_where_the_stop_does_not_apply(self):
+        for findings in ((), ('?src/x.py',), ('src/x.py', ''), ('me.txt',), ('src/x.py', 'me.txt')):
+            self.assertEqual(self.told(*findings), (None, False), findings)
+        self.task('me', base_ref='no commit')
+        self.assertEqual(self.told('src/x.py')[1], False)
+        done = lambda findings: subprocess.run([sys.executable, str(ROOT / 'scripts/forge_outside.py'), str(self.plan), 'me'],
+                                               input=json.dumps(findings), capture_output=True, text=True)
+        self.assertEqual(done([]).returncode, 1)
+        self.assertFalse((self.plan / 'tasks/me/outside.json').exists())
+        self.assertEqual((done([dict(blocking=True, outside=['src/x.py'])]).returncode, sorted(os.listdir(self.plan / 'tasks/me'))),
+                         (0, ['base_ref', 'outside.json']))
 
 
 class FilesAddTests(OutsideBase):

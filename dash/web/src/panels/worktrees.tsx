@@ -364,7 +364,7 @@ function stepColumn(view: WorktreesView, cells: Cells): GridColumn<WorktreeRow> 
         )
       const first = w.commands[0]
       if (!first || view.removable(w)) return null
-      return <Copy command={first.command} title={first.label}>{w.status === 'missing' ? 'Copy prune' : 'Copy command'}</Copy>
+      return <Copy command={first.command} title={first.label} />
     },
   }
 }

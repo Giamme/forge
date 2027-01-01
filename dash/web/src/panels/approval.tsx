@@ -3,7 +3,7 @@
 // no plan: why, and the ways on (plan-failed.tsx). When the plan waits: its tasks to read, each with what its agent
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
@@ -15,20 +15,24 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
 import { pathsIn } from '@/lib/checkout'
-import { beyondGoal, repoName, type RunDetail, type RunSummary } from '@/lib/forge'
+import { beyondGoal, type RunDetail, type RunSummary } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
 import { plansBeside, useAside } from '@/lib/needs'
 import { workedOn } from '@/lib/parts'
-import { afterOf, dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
+import { afterOf, dwarvesOf, goalOf, placesText, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
+import { sameFolder, worksIn } from '@/lib/projects'
+import { rootOf } from '@/lib/run-repos'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
+import { chatHref } from '@/workbench/pages'
 import { PlanFailed } from './plan-failed'
-import { GoesOnFrom } from './chain-parts'
+import { FromChat, GoesOnFrom } from './chain-parts'
+import { PlanPages } from './nobody-looked'
 import { NotSeen } from './not-seen'
 import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
@@ -98,6 +102,8 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const started = plan.plan?.started
   const tasks = plan.tasks?.length
   const after = afterOf(plan)
+  const where = placesText(plan)
+  const { origin } = plan
   return (
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
@@ -109,7 +115,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
               {head.word}
               {plan.state === 'planning' && started ? <span className="font-mono text-ink-strong">{duration(now / 1000 - started)}</span> : null}
             </span>
-            {plan.repo && <span>{repoName(plan.repo)}</span>}
+            {where && <span>{where}</span>}
             {tasks !== undefined && <span>{tasks === 1 ? 'one task' : `${tasks} tasks in ${many(plan.waves ?? 0, 'wave')}`}</span>}
             {planner ? (
               <span className="inline-flex items-center gap-1.5">
@@ -120,6 +126,12 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
             )}
             {plan.state !== 'planning' && plan.made ? <span>{ago(now - plan.made * 1000)}</span> : null}
             {after && <GoesOnFrom run={after} />}
+            {origin?.kind === 'chat' ? (
+              <FromChat run={{ key: plan.key, origin }} href={chatHref(origin.key)} />
+            ) : (
+              // An agent's session shows on the run's page, which is there once forge has the plan.
+              run && <FromChat run={run} />
+            )}
           </div>
           <Stages plan={plan} />
         </div>
@@ -207,12 +219,31 @@ function beside(others: number): string {
   return others === 1 ? ' The other plan of this goal no longer asks for you, and stays in Runs until you discard it.' : ` The ${others} other plans of this goal no longer ask for you, and stay in Runs until you discard them.`
 }
 
+const UNDER = 'border-t border-rule px-3.5 py-2' // a line on the plan, under its tasks
+
+interface Place {
+  name?: string // where there are several
+  path: string
+  inside: boolean // it is a folder inside its repository
+  screens?: Plan['screens']
+}
+
+// placesIn are the repositories that a plan works in, with what is said of each alone.
+function placesIn(plan: Plan, run?: RunDetail): Place[] {
+  if (!plan.repos?.length) return plan.repo ? [{ path: plan.repo, inside: !!run?.repo_root && run.repo_root !== plan.repo, screens: plan.screens }] : []
+  return plan.repos.map(({ name, path, screens }) => {
+    const known = run?.repos?.find((repo) => repo.name === name)
+    return { name, path, inside: !!known && !sameFolder(rootOf(known), path), screens }
+  })
+}
+
 function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const ask = useAsk()
   const store = useCommands()
   const runs = useRuns().value?.runs ?? NONE
   const [, putAside] = useAside()
   const others = plansBeside(runs, plan)
+  const before = plan.follows && runs.find(({ key }) => key === plan.follows?.key)
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
   const prefs = usePrefsStore()
@@ -238,7 +269,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
       request: { kind: 'run.start', plan: plan.key },
       // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
-        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', after: null })
+        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', also: [], after: null })
         putAside(others, runs)
         for (const { key } of [plan, ...others]) store.planOver(key)
       },
@@ -248,7 +279,13 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   return (
     <>
       <PlanRead plan={plan} run={run} />
-      {plan.repo && !plan.follows && <NotSeen all folder={plan.repo} inside={!!run?.repo_root && run.repo_root !== plan.repo} names={names} className="border-t border-rule px-3.5 py-2" />}
+      {placesIn(plan, run).map(({ name, path, inside, screens }) => (
+        <Fragment key={path}>
+          {/* Work to go on from stands in for the last commit, in the repositories that have some. */}
+          {(!plan.follows || (before && !worksIn(before, path))) && <NotSeen all folder={path} inside={inside} names={names} repo={name} className={UNDER} />}
+          {screens && <PlanPages folder={path} screens={screens} className={UNDER} />}
+        </Fragment>
+      ))}
       <Foot title={begins} line={plan.run_command?.line} needs={plan.key}>
         <DiscardKey plan={plan} />
         <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0} data-goes-on>
@@ -287,7 +324,7 @@ function Started({ plan }: { plan: Plan }) {
 interface Waits {
   key: string
   title: string
-  repo: string | null
+  where: string // the repositories it works in
   lamp: LampState
   word: string
   since: number | null // epoch seconds
@@ -301,11 +338,11 @@ function NoPlan() {
   const now = useNow(60_000)
   const made: Waits[] = (plans.value ?? [])
     .filter((plan) => plan.state !== 'started')
-    .map((plan) => ({ key: plan.key, title: planTitle(plan), repo: plan.repo ?? null, ...PLAN_LOOKS[plan.state], since: plan.made ?? null }))
+    .map((plan) => ({ key: plan.key, title: planTitle(plan), where: placesText(plan), ...PLAN_LOOKS[plan.state], since: plan.made ?? null }))
   const here = new Set(made.map((plan) => plan.key))
   const listed: Waits[] = (runs.value?.runs ?? [])
     .filter((run) => runState(run) === 'planned' && !here.has(run.key))
-    .map((run) => ({ key: run.key, title: run.goal?.trim() || run.run_id || run.key, repo: run.repo, ...PLAN_LOOKS.waiting, since: run.created ?? null }))
+    .map((run) => ({ key: run.key, title: run.goal?.trim() || run.run_id || run.key, where: placesText(run), ...PLAN_LOOKS.waiting, since: run.created ?? null }))
   const open = [...made, ...listed]
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
@@ -332,7 +369,7 @@ function NoPlan() {
                     <span className="min-w-0 truncate text-[13px] font-semibold text-ink">{plan.title}</span>
                   </span>{' '}
                   <span className="text-[12px] text-ink-2">{plan.word}</span>{' '}
-                  <span className="mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>{' '}
+                  <span className="mono-meta text-muted-foreground">{plan.where}</span>{' '}
                   <span className="text-right mono-meta whitespace-nowrap text-muted-foreground">{plan.since ? ago(now - plan.since * 1000) : ''}</span>
                 </button>
               </li>

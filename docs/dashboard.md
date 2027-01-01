@@ -221,15 +221,21 @@ terminals with it: on Linux and Windows the first close says so once, with Quit 
 
 The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
 when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
-a Linux desktop with Wayland the desktop itself says where a window opens.
+a Linux desktop with Wayland the desktop itself says where a window opens. What the system draws in it, such as the menu
+over a text and a Mac's three buttons, is dark or light as your theme is, also when the rest of your desktop is not. So
+are the system's dialogs, but for those of Windows, which have the colours of Windows in every program.
+
+Two fingers that pinch, on a trackpad or on a screen, go nearer and farther on what is a canvas: a run's 3D map, the
+Architecture map, a board, a drawing or a model. Everywhere else they leave the window as it is.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
-the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
-for you on its icon, and a press on the icon brings the window back. Cmd Q ends the whole app, and asks first
-only when something would end with it. To keep the icon in the Dock for good, choose so in its menu, under Options.
-The program is `Forge.app`, in Applications or, once you took it out there, in the app's state folder; each start
-brings it up to date. What you type stays as you type it: for Forge the smart quotes and dashes of macOS are off,
-which would make one long dash of the two in `--flag`.
+the app's commands with their keys. Closing the window leaves Forge in the Dock, and a press on the icon brings
+the window back. The icon has the number of what waits for you as well, once you let Forge notify you
+([Notifications](#notifications)): without that macOS shows none. Cmd Q ends the whole app, and asks first only
+when something would end with it. To keep the icon in the Dock for good, choose so in its menu, under Options.
+The program is `Forge.app`, in Applications or, once you took it out there, in the app's state folder; each
+start brings it up to date. What you type stays as you type it: for Forge the smart quotes and dashes of macOS
+are off, which would make one long dash of the two in `--flag`.
 
 On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pinned
 (in its menu, **Pin to taskbar**), it opens the app as the one in the Start menu does. On Windows and Linux a right
@@ -237,8 +243,14 @@ click on the header brings the window's own menu, as on any title bar.
 
 The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
 code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
-words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
-on a row, or one with Ctrl or Cmd held, goes there in the same window.
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there, which the menu
+key or Shift F10 opens too, and on a Mac Control Return. A middle click on a row, or one with Ctrl or Cmd held, goes there
+in the same window.
+
+**Show in Finder** brings your file manager to the front with a file or a folder picked where it lies: on Windows it is
+**Show in File Explorer**, on Linux **Show in the file manager**. It is on the notice about a file that Forge saved, in the
+menu of a project and beside its folder, and as a key with a folder on it beside the other files and folders of this
+computer that a page names. It opens nothing itself.
 
 On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
@@ -254,7 +266,7 @@ What a browser does that this window does not:
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
-  says where.
+  says where and shows it there.
 
 If the desktop window cannot open (on Linux without GTK 4 and WebKitGTK 6.0, or with no display),
 `open` says why and opens a Chrome window instead: a browser's app window, with no tabs and no address
@@ -271,7 +283,8 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 ### The first launch
 
 The first time it opens, four steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
-on. Nothing is installed or changed before the confirm dialog has shown the command.
+on. Nothing is installed or changed before the confirm dialog has shown the command. A window that opens to show a run
+shows the run; the steps come the next time then.
 
 1. **Look**: the theme, and light or dark, put on as you pick them. Settings: Theme has the rest.
 2. **Harnesses**: the agent CLIs on this machine, each with its version, and what is missing for forge to use one.
@@ -397,7 +410,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 |---|---|
 | **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place or put aside; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
 | **Runs: All runs** | Table (every run in rows, or as blocks) and Cloud; the selected run and the filters in the detail pane |
-| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
+| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation, Chat (the one that started it) and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
 | **New run** | the steps Describe (the form, or talk it over first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: all of them** | a table: what each one does now, how its last runs ended, its open findings, its memory and its last run |
 | **Projects: a project** | a strip with the folder, the branch, a terminal in that folder and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; what you pick there in full beside it; triage; terminals |
@@ -428,7 +441,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W ends the terminal in front, then hides the drawer, or closes the window when there is neither, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
-| Space / Shift Space, or Page Down / Page Up | read on and back in the page you went to, with no press in it first; Page Down and Page Up also from the field of a chat, through what was said. Home and End go to its start and its end, ↑ ↓ line by line |
+| Space / Shift Space, or Page Down / Page Up | read on and back in the page you went to, with no press in it first; Page Down and Page Up also from the field of a chat, through what was said. Home and End go to its start and its end, ↑ ↓ line by line. Where the page is a table, they go from row to row, Enter opens the row that is picked, and Tab goes on past the table |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run (on a Mac also Cmd N, in the app's own window) |
@@ -464,15 +477,18 @@ views, an empty workspace) says what goes there, with a way to start.
 ## Runs
 
 The sidebar lists your plans, the runs at work, those that wait for you (a question, a decision, or a
-run that stopped before its work was done, as on Home) and the last thirty that ended. **All runs** has
-two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final review, the
-checks after the last merge, its models, how long its agents worked and when it last changed. The rows
-stand under their repository, their state or their day, each heading with its totals. Find runs by the
-words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
-selected run, has the rest (repository, start, kind, model, final review), and each filter that is on
-stands over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an
-edge between two headings can be dragged. The same runs also show as blocks by repository, each with a
-mark for each task, how it ended and how long ago.
+run that stopped before its work was done or did not get into your branch, as on Home) and the last
+thirty that ended. A run whose work is done says where that is: **In main**, or **Not in main** once it
+was to go there and something stood in the way. **All runs** has two tabs. **Table** has a row for each
+run: its state, its repository, its tasks, the final review, the checks after the last merge, its
+models, how long its agents worked and when it last changed. The rows stand under their repository,
+their state or their day, each heading with its totals. Find runs by the words of their goal, repository
+or branch, and keep one state with a press; **Filters**, beside the selected run, has the rest
+(repository, start, kind, model, final review), and each filter that is on stands over the table, to
+take off. A run in several repositories stands under a heading with the names of all of them, and the filter for any of
+them keeps it. **Columns** picks what the table shows, a heading sorts it, and an edge between two headings
+can be dragged. The same runs also show as blocks by repository, each with a mark for each task, how it
+ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -485,6 +501,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
 | has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
+| has a task whose review wants a file changed that another task has, and is still to change | whom it waits for, and for which file. forge reviews it again by itself then, so nobody is asked; the task's own page lets you decide before that | what the rest of the run needs |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
@@ -497,13 +514,17 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
-| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
+| has a final review that never took place, since its model was not signed in or had no usage left | which of the two, and when a limit lifts | **Sign in to Claude** (or Codex), and the same once more |
+| is done | the size of the change, whether checks and review pass, what a review that passed it found all the same, and why it lets a bad finding through | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
+| was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
 
 Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
 answered or taken as it is too: the app then starts the run again with it. **Take it into** merges the run
 with a copy of your branch and runs the project's checks on both together; your branch moves only when they pass.
+Where the run's profile names a final reviewer, **Have it reviewed as a whole first** is ticked there: take the tick
+away, and the run goes in without that review, or over one that asked for changes.
 When both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up and
 the next stage are new runs that start from the work of this one, and each of the two names the other.
 
@@ -516,8 +537,30 @@ the ways on (**Try again**, **Another way** with a word to it or another model, 
 it as it is**), what its last review found, each try with its session and its review to read (and what it asked,
 with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
 findings send it back, its agents and skills).
+
+**How it looks** has the pictures that [forge took](decomposed-runs.md#what-a-change-looks-like) of the task's pages: each
+page small, and whole after a press, with a key for each time it was taken. **Before** the task, **At work**, when its dwarf asked to see it, **In review**,
+**Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
+one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
+run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
+among its keys. A group with [one review for all of its tasks](reviews.md#group-review-opt-in) has one set of pictures too: it
+stands on the page of each of these tasks, and on the run's once the group has merged. What the review of the whole run saw
+stands there as well, and in **Inspector** under what it found. Where a script failed, the task says how, and where to read
+what it printed.
+
+Under the pages stands what stood out on them: a button that a click does not reach, a file that did not load, an empty
+page. What the change brought comes first, and what was so before is one press away. A press on one shows its page, where
+the same stands beside the picture. A run that is ready to be taken in says it in a sentence, so you know before you take
+it. None of it stops a run: it is for you and the reviewers to judge.
+
+Where nobody saw the pages that a task changed, that stands in their place, with the reason: this computer has no browser, or
+the pages need the project's own server, which forge starts only once you let it. **Let forge start it** asks for that with the
+command, and counts from the next review on. A run that is ready to be taken in says it too.
+
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
-name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Run** there has what the review
+of the whole run found, each finding with a key to its place in the diff, and with a word on
+[what it takes](reviews.md#what-holds-a-whole-run-back) where ordinary use does not bring it about. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
 
 A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when
@@ -534,12 +577,15 @@ path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
-them as they ran, one block per try; the flat one is a timeline of what ran when. **View** switches
-each part of the 3D drawing, sizes the blocks by duration, tokens or tries, colours them by status,
-model, duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
-**Replay** plays the run from its start, faster for a long run than for a short one until you pick a
-speed (ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to
-the run as it is now.
+them as they ran, one block per try; the flat one is a timeline of what ran when. **View** switches each
+part of the 3D drawing, sizes the blocks by duration, tokens or tries, colours them by status, model,
+duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
+**Replay** plays the run from its start, faster for a long run than for a short one until you pick a speed
+(ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to the
+run as it is now. A long stretch in which nothing ran, such as a night, or the hours until a usage limit
+lifted, is only a narrow band in the execution, and the replay passes over it in a moment. Drag to turn
+the 3D plate, with the right or the middle button to move it; the wheel, or two fingers that pinch, go
+nearer and farther where the pointer is.
 
 **Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
 changed files beside the diff. Each finding stands under its line, keys go from file to file and from
@@ -552,13 +598,35 @@ starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off 
 the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
 tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
 have not started. They hold for the parts of a split task too. Below, **The run itself**: forge's report on how the run went, notes for the next session,
-where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
-what goes, what stays and which work would be lost.
+where the run lives, **Export** (one HTML file that opens in any browser; only its 3D map needs a network, see
+[Privacy](#privacy)) and **Delete**, which says first what goes, what stays and which work would be lost.
 
 **Session**, below the page, follows a task's dwarf or reviewer. With no task picked it reads the one at
 work, and steps to the next. The line under it talks to the task: a word while its dwarf works, the answer to
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
 next try, and the app says so when there was none. What you told a task holds for all its later tries.
+
+### The chat that started it
+
+A run notes the chat it comes from: the [talk in the app](#talk-it-over-first) whose goal was planned, or the session of an
+agent that ran forge in a terminal, in the app or elsewhere. The run's header names it after **from**; the run's facts, **Its chat**
+in the menu of its row, and the page of its plan lead to it too. The run's tab **Chat** shows it.
+
+A talk in the app opens at the goal that the run was planned from, and goes on right there. A goal lists the runs that were
+planned from it.
+
+An agent's session opens at the message in which the run began, **This run started here**, with what was said before and after
+a press away. It is there to read, and to go on with in a terminal. **Go to its terminal** leads to the one of the app that it is
+open in. When it is in none, **Open in a terminal** opens it in a new one, as its harness does (`claude --resume`,
+`codex resume`). When another terminal has it, outside the app, the app asks first, for both would then write to the same chat.
+
+The app reads the sessions of Claude Code, openclaude and Codex. It cannot read those of opencode, Grok Build and
+Antigravity, and these do not say which of their sessions ran forge: the tab then says which agent it was, and opens that one in
+its folder. A session that its harness has cleared up is gone here too: Claude Code keeps one for 30 days, unless its settings
+say otherwise.
+
+For a run from before forge noted this, the app looks for the chat once you open the tab: a talk whose goal the run has, else the
+first session that names the run. A run that you started yourself, with **Plan it** or with a command, has no chat, and the tab says so.
 
 ### A run of one task
 
@@ -574,41 +642,67 @@ typed for you, and leaves Enter to you. It takes the run's own files alone when 
 
 Such a run is not taken up again: to go on, start it again where you started it.
 
+### A run in several repositories
+
+One run can change several of your projects, such as a service and the page that calls it
+([what that means](decomposed-runs.md#a-run-in-several-repositories)). On Home, in New run and in a planning chat, the **+**
+beside the repository adds another one for the run to change, and the cross on its chip leaves it out again. A chat keeps
+the repository it began in; one that you add counts from your next message on, so a talk about one project can become one
+about two.
+
+The plan says which repository each task changes, before you approve it. The run is then among the runs of each of these
+projects, and lists name it after all of them: `shop-api + shop-web`. Its page is that of any run, and says whose a thing is
+where that matters. **Changes**, the pictures and what the review of the whole found have the repository in
+front of each file, and **Verification** has the checks of each one.
+
+**Take it into shop-api and shop-web** brings the work into both branches or into neither. When one of them stands in the
+way, with a conflict, checks that fail or changes of yours that are not committed, the page says which and what to do there, and the same key
+then takes it into both. Where you merged the run by hand in one of them, the key names only those that are left. **Plan a
+fix** and **Plan a follow-up** begin with the repositories of the run, and the same **+** adds one more.
+
 ### Needs you
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
 a failed task, a step outside forge to do, a plan to approve, a planning that failed, and the runs of the
-last days that stopped or whose tasks, checks or final review failed. Each is answered in its own row.
+last days that stopped, whose tasks, checks or final review failed, or that did not get into your branch. Each is
+answered in its own row.
 
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
 (from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
-folder; or with **Browse folders**, which marks the folders that are a git repository) and press **Plan it**: the app
-runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
-refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
-beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
-what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
+folder; or with **Browse folders**: a folder inside a repository will do) and press **Plan it**: the app
+runs `forge run plan` there. The **+** beside it adds another repository, for [one run that changes
+several](#a-run-in-several-repositories). A folder that is no repository yet [is made one](#a-folder-that-is-no-repository-yet)
+first, and a repository without a commit is refused before a model is called, with a key that makes the first one. New run
+also lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the planner, how far
+to split the work, the tasks at once and the time limit, and sends only what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
 to have a planner split it. A model is picked from those this machine has, with its effort.
 
 A run starts from the last commit of the branch that is checked out. When a goal names files that you have not
 committed yet, such as a design board you just drew, the page says so under the goal, and once more beside the plan:
 **Commit it** opens a terminal with the line typed. When an extension wrote the goal about another branch, the page says
-that too, with **Switch to it**.
+that too, with **Switch to it**. And when the branch on the server has commits that yours lacks, as after a pull request
+that was merged there, the page says how many, with **Bring main up to date**. forge does not fetch by itself: it knows
+what git fetched last, and of an issue or a failed check what the [GitHub](extensions.md#github) and CI extensions read.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
 its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
 list. Each is read as a task is, and the task itself says why it was split and what the parts together are
 checked against. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
-shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
-goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
-sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
+them by difficulty before anything runs, those of the parts too (`forge control models`). Where tasks change a web page, a
+line above **Approve and run** says how their [reviews will see it](decomposed-runs.md#what-a-change-looks-like), and where
+nobody will, why, with the key that mends it.
+
+**Approve and run** shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan
+again** plans the same goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and
+the sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
-that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
-stands below it, the goal is kept, and **Plan again** takes the place of the planning that failed.
+that is not signed in, with the key that signs you in, a question the planner asks, a goal it had nothing to
+do for. What the planner said stands below it, the goal is kept, and **Plan again** takes the place of the
+planning that failed.
 
 A goal can be too large for one plan. The planner then plans its first part and names the rest, and the app
 offers **Plan the next stage** once the run is done.
@@ -624,7 +718,9 @@ and openclaude stream it; other harnesses show each message once it is whole). O
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
 line, and the square key stops an answer: what was written of it stays. The model can change between two
-messages.
+messages: its key lists those of your profiles first, then the others on this machine. Typing finds one by its
+name, its family or its harness, and an effort typed with it picks that one (`opus high`); the keys below the
+list change the effort alone.
 
 When no answer comes, the chat says why in a sentence: a usage limit and when it lifts, a harness that is
 not signed in, an answer cut off. **Try again** asks the same once more, with the model the box has then,
@@ -632,7 +728,8 @@ and **What it said** opens the end of its log.
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
 The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
-first), and **Edit the goal** puts it in the box of New run to change. **Plan it** beside the chat box
+first), and **Edit the goal** puts it in the box of New run to change. The run then has [this chat](#the-chat-that-started-it)
+as a tab of its page, and the card lists the runs that were planned from it. **Plan it** beside the chat box
 skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
@@ -647,8 +744,8 @@ keeps running when the page reloads (it keeps its newest 2 MB of output), and en
 it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
 Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
-of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
-keeps, and a screen reader mode.
+of the terminals while one has the keys. Settings has the shell (on Windows also Git Bash), the text size, how many
+lines each terminal keeps, and a screen reader mode.
 
 In the app's own window you can drop files and folders on a terminal: it writes where they are, quoted as its shell
 needs it, and runs nothing. A browser does not tell a page where a file is, so there a terminal takes none.
@@ -710,17 +807,19 @@ terminal sessions and forge's dwarves and reviewers running on each (an update w
 ## Projects, the Library and Settings
 
 A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
-page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. In the app's own
-window you can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
-`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
-start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
-no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A browser shows a
+list of your folders to pick from. In the app's own window the system asks, with the dialog of your other programs, and you
+can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
+`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for
+extensions and terminals, and for runs too [once it is made one](#a-folder-that-is-no-repository-yet). The home folder and
+those above it are refused: they hold everything of yours. While no run was in a project, **Take it off the list** in its
+menu takes it away again, and nothing in the folder changes.
 
 | Page | What it has |
 |---|---|
 | **A finished run** | its page as for any run: the finish line under Controls, the diff with its files under Changes, the checks under Verification |
 | **A project: Runs** | the last four weeks as a chart, with how a run ended there day by day (a press keeps one day), beside its open findings, its memory, how long a run takes and the models it uses; then its runs in a table |
-| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; file it as an issue, or dismiss it. **Triage** has a model read what is open and propose what to do: which repeat another, which are fixed already, tags, an issue to file, a plan of runs. You approve or reject each. An approved plan is ready to start, as one of **New run**, and nothing starts by itself |
+| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; dismiss it, or file it as an issue on GitHub: you see what the issue will say before it is there, or keep a draft for later. **Triage** has a model read what is open and propose what to do: which repeat another, which are fixed already, tags, an issue to file, a plan of runs. You approve or reject each. An approved plan is ready to start, as one of **New run**, and nothing starts by itself |
 | **A project: Memory** | what forge learned there, by kind, with who is told and what forge does with it. A line that somebody wrote into `.forge/memory.md` is told only until forge writes that file again: **Keep it** makes it a learning of yours |
 | **A project: Worktrees** | the folders its runs left, each with the safe next step, and why one cannot go yet |
 | **Library: Models** | how each model does on your runs, with a column for each difficulty; the picked one in full: which version it stands for here, its first tries, what came after its misses, its time and tokens. **On this machine** has the models this machine can run, **Profiles** the ones forge routes tasks by, with how each model of one does here, and **Reviewers** how much each reviewer finds and how its verdicts held up |
@@ -738,6 +837,22 @@ here, what you did not touch follows the file, and the app says so where both ch
 profile that was deleted meanwhile keeps what you wrote, and Save makes it again. A project's findings, memory and
 branch follow what you do in a terminal the same way, and what its runs add while they go on. A file that forge cannot
 read, or a part of one, is named with what is wrong with it and where it is, and the rest goes on working.
+
+### A folder that is no repository yet
+
+Each task of a run works on a copy of a repository's last commit. For a plain folder that you opened as a project,
+**Make it a repository** on its page has git do what a run needs. So does **New run here**, a folder that you pick for a new run,
+and the page of a planning that failed for want of a repository or of a commit. Forge shows the exact lines first (`git init`,
+`git add --all` and `git commit`), how many files the first commit takes in, and which of them may hold a password, as a
+`server.pem` does.
+
+- What no commit should hold stays out of it: `node_modules`, `.venv`, `.env` and caches. The ones that are there go into a
+  new `.gitignore`. A `.gitignore` of yours is left as it is.
+- The commit has your name, as git knows it, or else forge's. It is not signed.
+- Some folders are refused, with the reason: your home folder, one that holds repositories of its own, and one with more than
+  20,000 files or 1 GB in it, for each task would get a copy of that.
+
+Nothing leaves your computer: the new repository has no remote.
 
 ## Extensions
 
@@ -804,13 +919,14 @@ also shows for some seconds on the middle of the status bar, where it covers not
 about the run, the plan or the chat in front of you shows there alone, and what comes into **Needs you** while you look
 at that list shows in it. The app tells each thing once.
 
-**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
-no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
-it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
+**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too,
+while no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off
+until you turn it on; when you come back to something that has waited for you meanwhile, Forge offers it, once.
+A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
 own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
-Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. GNOME looks
-up who a notification comes from in the entry that Forge has among your programs ([By its icon](#by-its-icon)). Without
-an icon the entry stays, in no list of programs.
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well.
+GNOME looks up who a notification comes from in the entry that Forge has among your programs
+([By its icon](#by-its-icon)). Without an icon the entry stays, in no list of programs.
 
 ## Read-only mode
 
@@ -834,7 +950,10 @@ to that very setting.
   (every key), and About (which Forge this is and its [updates](#updates), which forge the app found, where its
   icon is and where its settings are kept, the first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
-  one repository. A change shows its command first.
+  one repository. A change shows its command first. **Pages in its reviews** (`forge screens`) says who opens a
+  repository's web pages when a task changes one: nobody, forge from their files, or the project's own server, which
+  the command there starts in a throwaway copy. **Look now** shows the pages as a reviewer would get them, and what
+  stands out on them. That one is kept in the git settings of your copy, for you alone.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
   updates (daily checks or none; when to update).
 - **Storage**: what takes the space, by kind, by project and by run, with the models that extensions keep.
@@ -923,6 +1042,11 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
 
+A run that you exported is a file of its own. Opened in a browser, it loads three.js from `cdn.jsdelivr.net` for its 3D map,
+and sends nothing of the run there. Without a network it shows the run in 2D. [The chat that started the run](#the-chat-that-started-it)
+is not in it, and no extension is told of that chat: the app reads an agent's session where its harness keeps it, once you open the
+tab, and changes nothing there.
+
 Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
 has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
 reach the network as they always do.
@@ -946,10 +1070,16 @@ forge-ui is unchanged: `forge ui open` works as before, with or without the app.
 own forge-ui server, headless and read-only, to read runs; it is not the one `forge ui open` starts,
 so either can stop while the other runs. Both list the same runs.
 
+A run that your agent starts opens in the app: after a yes to its question "Open a live view of this
+run?" (or with `--ui`), the app's window comes forward on the run, or the app starts with it. An app
+that is open stays as it is, with its terminals; in one of the app's own terminals nothing moves, and
+one line says that the run is under **Runs**. `forge dash show RUN_DIR` does the same for any run. To
+have such runs open in forge-ui as before, set `FORGE_UI=forge-ui` in your environment.
+
 ### What the app has of forge-ui
 
 Board 22 of the app's design lists forge-ui's features and where each lives in the app. All 37 are
-in, except the parts the last column names.
+in, except the parts the last column names, and so is the gallery of a task's pictures, which the board did not have.
 
 | forge-ui, or new | In the app | |
 |---|---|---|
@@ -959,6 +1089,8 @@ in, except the parts the last column names.
 | Plan and Files views of the run map, overlays, marks | A run's Map: Plan, and View for overlays and marks | ✓ but the map's Files view and its own window: forge-ui only |
 | Task table with the Now column and summaries | Tasks | ✓ |
 | Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
+| The gallery of a task's pictures, after its merge and in its review | Task, How it looks: each page with its looks on one another; on the run's page for all of its tasks | ✓ |
+| New: whether the reviews see the pages, and a look at them now | a plan that waits, How it looks, and Settings: forge configuration, Pages in its reviews | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
 | The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |
@@ -989,6 +1121,7 @@ in, except the parts the last column names.
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
 | New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
 | New: a run taken to its end and gone on from, with no agent session | what comes next: Go on, Take it into your branch, Plan a fix, a follow-up or the next stage | ✓ |
+| New: the chat that started a run, to read and to go on with | A run's Chat | ✓ |
 | New: terminals inside the app | Terminals | ✓ |
 | New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
 | New: areas on a bar, an address for every page, panels you move with Undo, workspaces of your own | the bar, the sidebar, the page header and Workspaces | ✓ |
@@ -1005,7 +1138,7 @@ waits.
 | `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
-| The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| The app shows "forge was not found" or "too old" | install or update forge as the page says, then have the app start again: by the page's key in Forge's own window, else by `forge dash stop` and `forge dash open` |
 | npm says `ENOTEMPTY: directory not empty, rename …` when you install or update forge | an install in a terminal was cut off, and what npm left behind is in its way. Delete the folder whose name begins with `.forge-`, which the message names last, and install again. The app does this by itself for an update of its own |
 | An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |

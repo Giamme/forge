@@ -1,16 +1,21 @@
 // What the page says when forge cannot serve it: the page in the workbench's place, the data server's
 // banner, and the commands they hand over to copy.
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import type { AppStatus } from '@/lib/api'
+import { forgetStart } from '@/lib/start-again'
+import { appWindow } from '@/test/app-window'
+import { stubFetch } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
 import { blockerOf } from './blockers'
 import { BlockedPage, DataBanner } from './ForgeStates'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function status(change: { forge?: Partial<AppStatus['forge']>; data_server?: Partial<AppStatus['data_server']> } = {}): AppStatus {
@@ -50,7 +55,7 @@ describe('the page in the workbench place', () => {
     const page = screen.getByRole('region', { name: 'forge was not found' })
     expect(within(page).getByRole('list', { name: 'It looked in' })).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
     expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
-    // Without forge, `forge dash stop` cannot run: the app's own program stops it.
+    // By the second step there is a forge. The app's own program would stop it too, but it is on nobody's PATH.
     expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge dash stop && forge dash open'])
     expect(within(within(page).getByRole('list', { name: 'What to do' })).getAllByRole('listitem')).toHaveLength(2)
   })
@@ -64,11 +69,39 @@ describe('the page in the workbench place', () => {
     expect(commands(page)).toEqual(['npm install -g @giamme/forge@latest && forge install', 'forge update', 'forge dash stop && forge dash open'])
   })
 
-  it('says which Python forge needs when there is none', () => {
+  it.each([
+    ['linux', ['sudo apt install python3', 'sudo dnf install python3', 'forge dash stop && forge dash open']],
+    ['darwin', ['xcode-select --install', 'brew install python', 'forge dash stop && forge dash open']],
+    ['windows', ['winget install 9NQ7512CXL7T -e', 'py install default', 'forge.cmd dash stop\nforge.cmd dash open']],
+  ])('says which Python forge needs when there is none, and what installs one on %s', async (os, says) => {
+    const h = await renderPanel(<BlockedPage status={{ ...status({ data_server: { state: 'no-python' } }), os }} blocker="no-python" />)
+    h.event('status', { os })
+    const page = screen.getByRole('region', { name: 'Python was not found' })
+    expect(page).toHaveTextContent('forge reads its runs with Python 3.9 or later, and the app found none on this computer.')
+    expect(within(page).getByRole('heading', { name: 'Install Python' })).toBeInTheDocument()
+    expect(within(page).getByRole('heading', { name: 'Then open the app again' })).toBeInTheDocument()
+    expect(within(page).queryByRole('button', { name: 'Start Forge again' })).toBeNull() // a browser cannot
+    expect(commands(page)).toEqual(says)
+  })
+
+  it('starts again by a key in the own window, with the command below for what only a new terminal finds', async () => {
+    const own = appWindow('darwin', { canStart: true })
+    let answer = new Response('{"error":"busy","detail":"the app is busy"}', { status: 409 })
+    stubFetch({ 'POST /app/shutdown': () => answer, 'GET /app/health': () => Promise.reject(new TypeError('Failed to fetch')) })
     render(<BlockedPage status={status({ data_server: { state: 'no-python' } })} blocker="no-python" />)
     const page = screen.getByRole('region', { name: 'Python was not found' })
-    expect(page).toHaveTextContent('forge reads its runs with Python 3.9 or later, and the app found none on PATH.')
-    expect(within(page).queryByRole('heading', { name: 'Update forge' })).toBeNull()
+    expect(within(page).getByRole('heading', { name: 'Then start Forge again' })).toBeInTheDocument()
+    expect(commands(page)).toContain('forge dash stop && forge dash open')
+
+    fireEvent.click(within(page).getByRole('button', { name: 'Start Forge again' }))
+    expect(await within(page).findByRole('alert')).toHaveTextContent('The app did not end: the app is busy.')
+    expect(own.said('forge:start')).toEqual([])
+
+    answer = new Response('{"stopping":true}', { headers: { 'Content-Type': 'application/json' } })
+    fireEvent.click(within(page).getByRole('button', { name: 'Start Forge again' }))
+    await waitFor(() => expect(own.said('forge:start')).toEqual(['forge:start']))
+    expect(within(page).queryByRole('alert')).toBeNull()
+    act(forgetStart)
   })
 })
 

@@ -13,7 +13,7 @@
 // only GitHub's machines show else. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -113,6 +113,18 @@ const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end pass's demo runs\n${runDirs.join('\n')}\n`)
 const skills = ownSkills(root, (args) => run(python, args, { env }))
+// Each of their tasks has pictures of its page, as forge takes them when a dwarf asks to see its work: one grey point, which
+// the app draws as large as the page.
+const POINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN48eYFAAV8Ar0aDqV7AAAAAElFTkSuQmCC', 'base64')
+const images = [1280, 390].map((width) => ({ file: `start-${width}.png`, route: '/', width, state: 'default', notes: ['A click on “Buy” does not reach it.'] }))
+for (const tasks of runDirs.map((dir) => join(dir, 'tasks'))) {
+  for (const id of readdirSync(tasks)) {
+    const shots = join(tasks, id, 'capture-request')
+    mkdirSync(shots)
+    for (const { file } of images) writeFileSync(join(shots, file), POINT)
+    writeFileSync(join(shots, 'index.json'), JSON.stringify({ status: 'ok', images }))
+  }
+}
 
 // The app's settings: no update checks (they would ask npm and GitHub), no first-launch setup, and a
 // shell whose output the pass knows.
@@ -295,8 +307,8 @@ let focusStops = 0
 // atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
 // outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
 // (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
-// control, on the card that a name opens (data-opens), or over the box that a table is seen through. The line and the
-// shadow of a tile that is on are no ring: it shows one as well.
+// control, on the card that a name opens (data-opens), on a table's picked row, or over the box that a table is seen
+// through while it has none. The line and the shadow of a tile that is on are no ring: it shows one as well.
 const atFocus = (scope) =>
   page.evaluate((scope) => {
     const node = document.activeElement
@@ -314,11 +326,16 @@ const atFocus = (scope) =>
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
-    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
-    const grid = node.closest('[data-slot="data-grid"]')
+    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : [])]
+    const inTable = () => {
+      const [box, row] = [node.closest('[data-slot="data-grid"]'), node.querySelector('[data-row][aria-selected="true"]')]
+      if (!box || !row) return !!box && shows(box, '::after')
+      const [over, at] = [box.getBoundingClientRect(), row.getBoundingClientRect()]
+      return shows(row) && at.bottom > over.top && at.top < over.bottom
+    }
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('[data-opens]') && shows(node, '::after')) || (node.matches('table') && inTable()) }
   }, scope)
 
 // walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard
@@ -520,6 +537,27 @@ try {
   if (!(await until(() => page.locator('[data-slot=app-settings]').evaluate((el) => el.scrollTop > 200)))) fail(`Page Down did not scroll the settings: the keys are on ${(await withKeys()).what}`)
   else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
   else step('the page that opens has the keys, with no ring: Page Down reads on')
+
+  // --- The arrow keys go into a table that is all of a page, to the row that is picked, and Tab leaves it where it is. ---
+  const whole = page.viewportSize()
+  await page.setViewportSize({ ...whole, height: 420 })
+  await go('#/runs/all/table')
+  const table = page.getByRole('grid', { name: 'All runs' })
+  await table.locator('[data-row]').first().waitFor()
+  const far = () => table.evaluate((el) => Math.round(el.parentElement.scrollTop))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
+  const inIt = await until(async () => (await far()) > 0)
+  await still(page)
+  const [end, stop, passed] = [await far(), await atFocus('main'), []]
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab')
+    passed.push(await far())
+  }
+  if (!inIt || !stop?.visible) fail(`Down and End did not go through the table of all runs: the keys are on ${stop?.name}, its last row ${stop?.visible ? 'has' : 'lacks'} the ring`)
+  else if (passed.some((at) => at !== end)) fail(`Tab took the table of all runs from ${end} to ${passed.join(', ')}`)
+  else step('the arrow keys go into a page’s table, and Tab leaves it where it is')
+  await page.setViewportSize(whole)
   await go('#/home')
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
@@ -536,6 +574,36 @@ try {
   const [aFolder, aKey] = [await tipOver(page, folder), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
   if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
   else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
+
+  // --- Two notices, one above the other. What the pointer is on stays there when the lower one goes: a press that had begun on
+  // the upper one came to the page beneath. It comes down once the pointer is off it. ---
+  const notices = page.locator('[data-slot=toast]')
+  for (const many of [1, 2]) {
+    await page.locator('[data-slot=status-address]').click()
+    await until(async () => (await notices.count()) === many)
+  }
+  await notices.first().hover()
+  const top = () => notices.first().evaluate((el) => el.getBoundingClientRect().top)
+  // It is still on its way up when the one below it has come: its place is the one where it stays for ten frames.
+  const upper = await notices.first().evaluate((el) => new Promise((done) => {
+    let last = NaN
+    let still = 0
+    const look = () => {
+      const now = el.getBoundingClientRect().top
+      still = now === last ? still + 1 : 0
+      last = now
+      if (still < 10) requestAnimationFrame(look)
+      else done(now)
+    }
+    look()
+  }))
+  await notices.last().evaluate((el) => el.querySelector('[data-slot=toast-close]').click())
+  const alone = await until(async () => (await notices.count()) === 1)
+  const then = await top()
+  await page.mouse.move(1, 1)
+  const cameDown = await until(async () => (await top()) > upper)
+  if (!alone || Math.abs(then - upper) >= 1 || !cameDown) fail(`a notice with the pointer on it is at ${upper}, with the one below it gone (${!!alone}) at ${then}, and with the pointer off it it ${cameDown ? 'came down' : 'stayed'}`)
+  else step('a notice under the pointer stays in its place when the one below it goes, and comes down once the pointer is off it')
 
   // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
@@ -1052,6 +1120,13 @@ try {
       if (name === 'run' && theme === THEMES[0]) await frameRings(`${address}, the frame`)
       step(`${address}, ${theme}: ${shown} panels`)
     }
+    // The models of a chat, with one line of the list picked.
+    await go('#/new/chat')
+    await page.getByRole('button', { name: /^Model/ }).last().click()
+    await page.keyboard.type('s')
+    await page.locator('[role=option][aria-selected=true]').first().waitFor()
+    await axeCheck(`the models of a chat (${theme})`)
+    await page.keyboard.press('Escape')
     // The panels no page holds, opened from the command palette beside the page, as a person would.
     await go('#/home')
     await page.reload()

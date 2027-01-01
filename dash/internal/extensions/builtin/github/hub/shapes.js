@@ -230,6 +230,7 @@ export function wholePull(raw) {
     rules: rulesOf(raw.baseRef),
     mergedBy: raw.mergedBy ? loginOf(raw.mergedBy) : null,
     merged: raw.mergedAt ?? null,
+    mergedAs: raw.mergeCommit?.oid ?? null, // the commit that brought it into its base
     from: raw.headRepositoryOwner?.login ?? null,
     files: raw.changedFiles ?? 0, // how many
     sum: raw.commits?.totalCount ?? 0, // of its commits, of which the last hundred are here

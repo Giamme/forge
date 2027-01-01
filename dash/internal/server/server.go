@@ -83,6 +83,10 @@ type Options struct {
 	// Config serves GET /app/config[?project=ID]: what `forge config show --json` prints, for the user
 	// or for a project's repository. An error is answered as the command runner's are (commandError).
 	Config func(ctx context.Context, project string) (any, error)
+	// Screens serves GET /app/screens (screens.go): `forge screens --json` for the project it names, which says how the
+	// project's reviews see its pages. Looks is the folder where the last look at each project's pages lies.
+	Screens func(ctx context.Context, project string) (any, error)
+	Looks   string
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
@@ -254,14 +258,11 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/models/scan", s.scanModels)
 	}
 	if opts.Config != nil {
-		s.mux.HandleFunc("GET /app/config", func(w http.ResponseWriter, r *http.Request) {
-			config, err := opts.Config(r.Context(), r.URL.Query().Get("project"))
-			if err != nil {
-				commandError(w, err)
-				return
-			}
-			writeJSON(w, http.StatusOK, config)
-		})
+		s.mux.HandleFunc("GET /app/config", ofProject(opts.Config))
+	}
+	if opts.Screens != nil {
+		s.mux.HandleFunc("GET /app/screens", ofProject(opts.Screens))
+		s.mux.HandleFunc("GET /app/screens/{project}/look/{file}", s.look)
 	}
 	if opts.Harnesses != nil {
 		s.mux.HandleFunc("GET /app/harnesses", s.harnessReport)
@@ -376,7 +377,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if s.needsToken(r) && !s.tokenValid(r) {
-		refuse(w, r, http.StatusUnauthorized, "Open the dashboard with the link `forge dash open` prints.")
+		refuse(w, r, http.StatusUnauthorized, needLink)
 		return false
 	}
 	if !sameOrigin(r) {

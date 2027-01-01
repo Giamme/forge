@@ -53,6 +53,22 @@ describe('what comes next on a run of one task', () => {
     expect(nits.also).toEqual([FINDINGS])
   })
 
+  it('shows how its pages look, with what stands out on them', () => {
+    const screens = { images: 1, taking: null, at: NOW, notes: ['The page is empty: it shows no text and no picture.'] }
+    const note = { text: screens.notes[0], screens: [], before: false }
+    const run = (status: string) => soloRun(status, { task: { screens, findings: found(1, 'P3') } })
+    const passed = nextOf(run('PASS'), NOW, left(), undefined, [note, { ...note, text: 'A file did not load.' }])!
+    expect(passed.why).toBe('Its reviewer confirmed 1 finding, a P3. 2 things stand out on its pages that did not before. 2 files, 70 lines added. A terminal opens with the line typed for you.')
+    expect(passed.also).toEqual([FINDINGS, { do: 'look' }])
+    // Before its pictures are read it says nothing of them, and the pictures are there all the same.
+    expect(nextOf(run('PASS'), NOW, left())).toMatchObject({ why: expect.not.stringContaining('stand'), also: [FINDINGS, { do: 'look' }] })
+  })
+
+  it('says that nobody saw its pages', () => {
+    const screens = { images: 0, taking: null, at: NOW, unseen: { reason: 'there is no browser', offer: null } }
+    expect(nextOf(soloRun('PASS', { task: { id: 'a', screens } }), NOW, left())!.why).toBe('Nobody saw the pages that a changed. 2 files, 70 lines added. A terminal opens with the line typed for you.')
+  })
+
   it('says what became of that change since', () => {
     const passed = (landing: RunLanding | null) => nextOn('PASS', landing)
     expect(passed(committed)).toMatchObject({ text: 'The change passed its review. It is in main.', act: CHANGES, also: [] })

@@ -66,6 +66,14 @@ export function useAppStatus(): AppStatus | undefined {
   return useTopic<AppStatus>('status')
 }
 
+// useHostOS is the system of the computer that the app runs on, in its status's word for it ('windows'). It is '' where nobody
+// knows: on a page without a link, and with an app from before.
+export function useHostOS(): string {
+  const socket = useContext(SocketContext)
+  const subscribe = useCallback((changed: () => void) => socket?.subscribe('status', changed) ?? (() => {}), [socket])
+  return useSyncExternalStore(subscribe, () => (socket?.lastEvent('status') as AppStatus | undefined)?.os ?? '')
+}
+
 // useStream is a live topic's answer (lib/forgedata.ts); with no topic, nothing.
 export function useStream<T>(topic: string | null, shape: Shape<T>): Live<T> {
   const data = useForgeData()
@@ -169,6 +177,33 @@ export function useRead<T>(path: string | null, shape: Shape<T>, version?: unkno
     return (path ? data.readState(path) : NOTHING) as Live<T>
   }, [data, path, shape, version])
   return [live, again]
+}
+
+// useReads is several answers of one kind at once, each read as useRead reads one: again whenever the version beside its
+// path changes. It is the same list for as long as each of them is the same.
+export function useReads<T>(asks: readonly { path: string; version?: unknown }[], shape: Shape<T>): readonly Live<T>[] {
+  const data = useForgeData()
+  const paths = asks.map(({ path }) => path).join('\n')
+  const { watch, now } = useMemo(() => readsOf<T>(data, paths ? paths.split('\n') : []), [data, paths])
+  useEffect(() => {
+    for (const { path, version } of asks) void data.read(path, shape as Shape<unknown>, version)
+  }) // read asks forge for what it does not have yet, and else nothing
+  return useSyncExternalStore(watch, now)
+}
+
+function readsOf<T>(data: ForgeData, paths: readonly string[]) {
+  let last: readonly Live<T>[] = []
+  return {
+    watch: (changed: () => void) => {
+      const stops = paths.map((path) => data.watchRead(path, changed))
+      return () => stops.forEach((stop) => stop())
+    },
+    now: () => {
+      const live = paths.map((path) => data.readState(path) as Live<T>)
+      if (live.length !== last.length || live.some((one, i) => one !== last[i])) last = live
+      return last
+    },
+  }
 }
 
 // useFollow is an answer that keeps changing, such as a log being written: while every is set it is read

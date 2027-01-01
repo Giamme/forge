@@ -43,9 +43,9 @@ function resize(to: number) {
   act(() => observers.filter((o) => o.on.size).forEach((o) => o.sized()))
 }
 
-function Log({ name = 'a', lines, on }: { name?: string; lines: number; on?: boolean }) {
+function Log({ name = 'a', lines, on, first }: { name?: string; lines: number; on?: boolean; first?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
-  const { follow, setFollow, log } = useFollowEnd(box, name, lines, on)
+  const { follow, setFollow, log } = useFollowEnd(box, name, lines, on, first)
   return (
     <>
       <div ref={box} role="log" {...log}>
@@ -104,5 +104,14 @@ describe('useFollowEnd', () => {
     expect(box().scrollTop).toBe(0)
     scroll(200)
     expect(screen.getByRole('status')).toHaveTextContent('false')
+  })
+
+  it('follows one that opens at another place only from when one goes to its end', () => {
+    const { rerender } = render(<Log name="b" lines={10} first={false} />)
+    expect([box().scrollTop, screen.getByRole('status').textContent]).toEqual([0, 'false'])
+    scroll(100)
+    expect(screen.getByRole('status')).toHaveTextContent('true')
+    rerender(<Log name="b" lines={12} first={false} />)
+    expect(box().scrollTop).toBe(240)
   })
 })

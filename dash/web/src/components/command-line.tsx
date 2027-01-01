@@ -5,6 +5,7 @@ import { PathWords } from '@/components/forge/path-words'
 import { Shown } from '@/components/forge/shown'
 import { Button } from '@/components/ui/button'
 import { useScrollFocus } from '@/lib/scroll-focus'
+import { useTyped } from '@/lib/typed'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +24,9 @@ export function CommandWords({ text }: { text: string }) {
   )
 }
 
-export function CommandLine({ command, className }: { command: string; className?: string }) {
+// CommandLine is a command to type, or several of which each runs once the one before it has gone well.
+export function CommandLine({ command: given, className }: { command: string | string[]; className?: string }) {
+  const command = useTyped(given)
   const line = useScrollFocus<HTMLElement>()
   const { copied, copy } = useCopied()
   return (

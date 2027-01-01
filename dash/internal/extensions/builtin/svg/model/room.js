@@ -47,7 +47,9 @@ export class Room {
 
   // draw answers the drawing of a picture, {bitmap, width, height}, once it is its turn: {text, tokens, seconds, why}. why
   // says what ended it before the model did: stopped (by the signal), late (at `until`, a time as performance.now() has it)
-  // or loops. After the first two there may be no text yet. One that is stopped before its turn ends at once.
+  // or loops. After the first two there may be no text yet. One that is stopped before its turn ends at once. With said, the
+  // tokens of a drawing that was not done, the model goes on with that one. far hears after each token how far it is: {said,
+  // text, seconds}.
   draw(picture, how = {}) {
     let begun = false
     const run = this.line.then(() => ((begun = true), this.work(picture, how)))
@@ -63,7 +65,7 @@ export class Room {
     else this.soon()
   }
 
-  async work(picture, { id = null, name = '', from = name, freedom = 0, signal, until = Infinity } = {}) {
+  async work(picture, { id = null, name = '', from = name, freedom = 0, said: before = [], far = () => {}, signal, until = Infinity } = {}) {
     if (signal?.aborted) return STOPPED
     const began = performance.now()
     clearTimeout(this.rest)
@@ -85,19 +87,22 @@ export class Room {
       }
       at('looks')
       const spell = this.model.spelling.reader()
-      let [text, tokens, why, since] = ['', 0, null, 0]
-      for await (const token of this.model.write(this.look(picture), { freedom, at, signal: stop })) {
+      const said = [...before]
+      let [text, why, since] = [said.map((token) => spell(token)).join(''), null, 0]
+      for await (const token of this.model.write(this.look(picture), { freedom, said: before, at, signal: stop })) {
         since ||= performance.now()
         text += spell(token)
-        tokens++
-        this.set({ stage: 'draws', text, tokens, speed: (tokens - 1) / ((performance.now() - since) / 1000) || 0 })
+        said.push(token)
+        const tokens = said.length
+        this.set({ stage: 'draws', text, tokens, speed: (tokens - before.length - 1) / ((performance.now() - since) / 1000) || 0 })
         job.progress(undefined, `${tokens.toLocaleString('en')} tokens`)
+        far({ said, text, seconds: seconds() })
         why = over() ?? (tokens % EACH === 0 && loops(text) ? 'loops' : null)
         if (why || text.endsWith('</svg>')) break
       }
       const drawing = finished(text, picture)
       if (!drawing && why !== 'stopped' && why !== 'late') throw new Told('The model drew nothing of this picture. Some freedom may help it.')
-      return { text: drawing, tokens, seconds: seconds(), why }
+      return { text: drawing, tokens: said.length, seconds: seconds(), why }
     } catch (error) {
       if (error === OVER) return { text: null, tokens: 0, seconds: seconds(), why: over() }
       const gone = !(error instanceof Told) && !!(await this.model?.gaveUp())

@@ -19,7 +19,7 @@ import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { momentsFor, roomFor, sheet, sideFor, sidesFor, timesOf } from './look.js'
-import { TOPICS, boxSay, broughtSay, clipSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
+import { TOPICS, boxSay, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
@@ -137,7 +137,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           lines.push(`${count(library.models.length, 'model')}:`)
           for (const model of library.models.slice(0, 40)) {
             const { text, scene, wrong } = await tried(library.bytes(model.file).then((bytes) => new TextDecoder().decode(bytes)).then((text) => ({ text, ...readScene(text) })))
-            const own = library.exports(model).map((file) => `; ${file.path}, ${sized(file.size)}${text && library.isOlder(file, text) ? ', made before the model was changed' : ''}`)
+            const own = library.exports(model).map((file) => `; ${file.path}, ${sized(file.size)}${library.isCopy(file) ? ', a copy that somebody made' : ''}${text && library.isOlder(file, text) ? ', made before the model was changed' : ''}`)
             lines.push(`- ${wrong ? `${model.name}: does not read, ${wrong}` : headOf(model.name, scene)}${own.join('')}${picked?.open === model.path ? '; the user has it open' : ''}`)
           }
           if (library.models.length > 40) lines.push(`… and ${listed(library.models.slice(40).map((one) => one.name), 200)}`)
@@ -652,9 +652,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
           bytes = new Uint8Array(await (await new Promise((done) => canvas.toBlob(done, 'image/png'))).arrayBuffer())
           what = `a picture of ${wide} by ${high}${clear ? ' with nothing behind the model' : ''}`
         }
-        await bench.act((on, by) => acts.put(on, paths, bytes, by, `Export ${baseOf(path)}`))
+        await bench.act((on, by) => acts.out(on, paths, bytes, by))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })
-        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.`
+        const left = as === 'glb' && file === undefined ? copiesSay(bench.library.copiesOf({ path: folder })) : ''
+        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}`
       })
     },
 

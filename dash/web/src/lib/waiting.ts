@@ -3,12 +3,12 @@
 // no note tells of it (its kind is switched off, or the notes were cleared), and gone the moment it is done. A note that
 // told of it gives its words and its time; without one it has the words such a note would have (internal/notify needsNote,
 // planNote, endNote, NoPlan).
-import { repoName, repoOf, type RunSummary } from './forge'
+import { repoName, reposText, type RunSummary } from './forge'
 import { planOnYou, stoppedOnYou, waitsOnYou as taskWaits, type Aside } from './needs'
 import { waitsOnYou, type Note } from './notifications'
-import { planTitle, type Plan } from './plans'
+import { placesText, planTitle, type Plan } from './plans'
 import { runTitle } from './runview'
-import { countTasks, RUN_STATES, runState, statusesOf } from './status'
+import { countTasks, notIn, runLook, statusesOf, wantedIn } from './status'
 import { namesOf } from './terminal-names'
 import { terminalLamp, waitsForYou, type TerminalInfo } from './terminals'
 
@@ -70,7 +70,7 @@ function planNote(run: RunSummary, at: number): Note {
     id: `plan:${run.key}`,
     kind: 'plan-ready',
     title: `Plan ready: ${runTitle(run)}`,
-    meta: joined(tasks === 1 ? '1 task' : `${tasks} tasks`, repoName(repoOf(run))),
+    meta: joined(tasks === 1 ? '1 task' : `${tasks} tasks`, reposText(run)),
     lamp: 'hollow-red',
     at,
     run: run.key,
@@ -78,20 +78,31 @@ function planNote(run: RunSummary, at: number): Note {
   }
 }
 
+// Why a run did not get into a branch, as the note on that try says it. repo is the one of several that stood in the way.
+const KEPT_OUT: Record<string, (branch: string, repo?: string | null) => string> = {
+  conflict: (branch, repo) => `${branch}${repo ? ` of ${repo}` : ''} and this run changed the same lines`,
+  refused: (_, repo) => `git could not merge it${repo ? ` in ${repo}` : ''}`,
+  checks: (_, repo) => `the checks${repo ? ` of ${repo}` : ''} fail on both together`,
+  review: () => 'the final review did not take place',
+  moved: (branch, repo) => `${branch}${repo ? ` of ${repo}` : ''} moved on while the checks ran`,
+}
+
 function endNote(run: RunSummary, at: number): Note {
-  const { word, lamp } = RUN_STATES[runState(run)]
+  const { word, lamp } = runLook(run)
   const { done, total } = countTasks(run)
-  return { id: `end:${run.key}`, kind: 'run-ended', title: `${word}: ${runTitle(run)}`, meta: joined(repoName(repoOf(run)), `${done} of ${total} done`), lamp, at, run: run.key, read: true }
+  const out = notIn(run) && run.not_taken
+  const [title, meta] = out ? [`Not taken into ${wantedIn(run)}`, KEPT_OUT[out.state]?.(out.branch ?? 'your branch', out.repo)] : [word, `${done} of ${total} done`]
+  return { id: `end:${run.key}`, kind: 'run-ended', title: `${title}: ${runTitle(run)}`, meta: joined(reposText(run), meta), lamp, at, run: run.key, read: true }
 }
 
 function noPlanNote(plan: Plan): Note {
   const lamp = plan.state === 'stopped' ? 'hollow-amber' : 'red'
-  return { id: `plan:${plan.key}`, kind: 'plan-ready', title: `No plan: ${planTitle(plan)}`, meta: repoName(plan.repo ?? null), lamp, at: (plan.made ?? 0) * 1000, run: plan.key, read: true }
+  return { id: `plan:${plan.key}`, kind: 'plan-ready', title: `No plan: ${planTitle(plan)}`, meta: placesText(plan) || repoName(null), lamp, at: (plan.made ?? 0) * 1000, run: plan.key, read: true }
 }
 
 function taskNote(run: RunSummary, task: TaskStatus): Note {
   const name = task.title === task.id ? '' : task.title
-  const repo = repoName(repoOf(run))
+  const repo = task.repo ?? reposText(run)
   const [title, meta] =
     task.status === 'NEEDS_INPUT'
       ? [`${task.id} has a question`, joined(repo, name)]

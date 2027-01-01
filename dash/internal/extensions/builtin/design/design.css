@@ -737,6 +737,9 @@ kbd {
 .fd-section > * + fd-switch {
   margin-top: 6px;
 }
+.fd-section > h3 > .fd-caption {
+  font-weight: 400;
+}
 .fd-section > h3 + * {
   margin-top: 0;
 }
@@ -1238,24 +1241,24 @@ textarea.source {
 textarea:is(.source, .note):focus {
   border-color: var(--fd-route);
 }
-.rule + .rule {
+.css-rule + .css-rule {
   margin-top: 10px;
 }
-.rule > header {
+.css-rule > header {
   display: flex;
   gap: 8px;
   align-items: baseline;
   justify-content: space-between;
   margin-bottom: 4px;
 }
-.rule > header > code {
+.css-rule > header > code {
   overflow: hidden;
   color: var(--fd-ink-strong);
   font: 11px / 1.4 var(--fd-font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rule > header > small {
+.css-rule > header > small {
   flex: none;
   color: var(--fd-muted);
   font: 11px / 1.4 var(--fd-font-sans);

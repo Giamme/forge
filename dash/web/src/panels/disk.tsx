@@ -4,15 +4,15 @@
 // review snapshots and log copies (`forge runs compact --all --logs`, or `--repo DIR` for one project) after its dry
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
-import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
+import { PathKeys } from '@/components/path-keys'
 import { Problem } from '@/components/problem'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
 import { outputJSON, type CommandState } from '@/lib/commands'
-import { useStorage, useStorageView, type StorageData, type StorageView } from '@/lib/housekeeping'
+import { useStorage, useStorageView, type StorageData, type StorageRun, type StorageView } from '@/lib/housekeeping'
 import { useRuns } from '@/lib/live'
 import { sameFolder, useProjects, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
@@ -178,14 +178,21 @@ function Kinds({ data, view }: { data: StorageData; view: StorageView }) {
   )
 }
 
+// placesOf are the repositories that a run works in. It is one of the runs of each, and goes with those of each.
+const placesOf = ({ repo, repos }: Pick<StorageRun, 'repo' | 'repos'>): string[] => repos ?? (repo ? [repo] : [])
+
 function Projects({ data, view, projects, onCompact }: { data: StorageData; view: StorageView; projects: readonly ProjectRow[]; onCompact(target: Target): void }) {
   const repos = view.byRepo(data)
   const top = repos.slice(0, MOST)
   if (!top.length) return null
   const canGo = new Map<string, number>()
-  for (const run of data.runs) if (run.repo && !run.held) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
   const runs = new Map<string, number>()
-  for (const run of data.runs) if (run.repo) runs.set(run.repo, (runs.get(run.repo) ?? 0) + 1)
+  for (const run of data.runs) {
+    for (const repo of placesOf(run)) {
+      runs.set(repo, (runs.get(repo) ?? 0) + 1)
+      if (!run.held) canGo.set(repo, (canGo.get(repo) ?? 0) + run.reclaimable)
+    }
+  }
   return (
     <SettingsGroup id="disk-repos" title="By project" about={repos.length > top.length ? `The ${top.length} largest of ${repos.length}.` : undefined}>
       <ul aria-labelledby="disk-repos-title" className="m-0 list-none p-0">
@@ -231,7 +238,7 @@ function Largest({ data, view, now }: { data: StorageData; view: StorageView; no
               key={row.path}
               title={row.path}
               name={run ? <AddressLink href={runHref(run.key)}>{runTitle(run)}</AddressLink> : <span className="mono-code">{row.run_id ?? row.path.split('/').pop()}</span>}
-              note={[view.repoName(row.repo), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go${row.held ? ' later' : ''}` : null]
+              note={[placesOf(row).map(view.repoName).join(' + ') || view.repoName(null), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go${row.held ? ' later' : ''}` : null]
                 .filter(Boolean)
                 .join(' · ')}
               of={row.total / top[0].total}
@@ -257,7 +264,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
         home && (
           <span className="flex items-center gap-1">
             <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={home.path} /></span>
-            <CopyKey text={home.path} what="the path of forge’s data" />
+            <PathKeys path={home.path} what="forge’s data" />
           </span>
         )
       }

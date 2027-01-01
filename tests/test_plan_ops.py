@@ -6,6 +6,7 @@ tests again under this class."""
 import fcntl
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import unittest
 
@@ -70,6 +71,28 @@ class PlanOpsTests(unittest.TestCase):
         return (self.branches(), self.worktrees(),
                 [(p / 'tasks.tsv').read_text() for p in plans],
                 [sorted(x.name for x in p.iterdir() if x.name != 'schedule.lock') for p in plans])
+
+    def test_a_task_of_the_plan_is_found_however_slowly_the_list_is_written(self):
+        """`all_ids | grep -q` took a task for missing where awk was still writing when grep had found it: at times only,
+        on a busy machine. This awk takes its time between two lines."""
+        awk = self.bin / 'awk'
+        awk.unlink()
+        awk.write_text(f'''#!{shutil.which('bash')}
+case "$*" in *'{{print $1}}'*)
+  "{shutil.which('awk')}" "$@" | while IFS= read -r line; do printf '%s\\n' "$line"; sleep 0.05; done
+  exit "${{PIPESTATUS[1]}}" ;;
+esac
+exec "{shutil.which('awk')}" "$@"
+''')
+        awk.chmod(0o755)
+        p = self.plan_of([('a', '-', 'a.txt'), ('b', 'a', 'b.txt'), ('c', 'a,b', 'c.txt')])
+        for op, refused, *rest in (
+                ('retry', 'never been run'),
+                ('accept', 'no reviewed work to accept', '--reason', 'fine', '--approved')):
+            with self.subTest(op):
+                self.assertIn(refused, self.forge(op, p, 'a', *rest).stdout)
+        r = self.forge('split', p, self.root / 'second', '--tasks', 'a')
+        self.assertNotIn('not in this plan', r.stdout)
 
     # --- accept ------------------------------------------------------------------------
     def test_accept_merges_a_failed_task_and_the_dependents_then_run(self):
@@ -461,7 +484,8 @@ class PlanOpsTests(unittest.TestCase):
 
         r = self.forge('combine', new, p1, p2, '--dry-run')
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn('WOULD CONFLICT', r.stdout)            # predicted without touching anything
+        # predicted without touching anything; a git before 2.38 cannot
+        self.assertRegex(r.stdout, 'plan1 and plan2(?: WOULD CONFLICT|: git cannot tell)')
         self.assertEqual(self.snapshot(p1, p2), before)
 
         r = self.forge('combine', new, p1, p2)

@@ -60,13 +60,7 @@ function Shelf({ children, ...block }: { title: string; count?: number; about?: 
 // Card is a picture over a name that opens it: the name's link or key takes the whole card.
 function Card({ picture, name, more, children, className, ...props }: { picture: ReactNode; name: ReactNode; more?: ReactNode; children?: ReactNode } & Omit<React.ComponentProps<'li'>, 'name'>) {
   return (
-    <li
-      className={cn(
-        'relative card-key flex min-w-0 flex-col gap-2 p-2 has-[[data-opens]:focus-visible]:ring-2 has-[[data-opens]:focus-visible]:ring-route',
-        className,
-      )}
-      {...props}
-    >
+    <li className={cn('relative card-key flex min-w-0 flex-col gap-2 p-2', className)} {...props}>
       {picture}
       <div className="flex min-w-0 flex-col px-1 pb-1">
         <div className="flex min-h-7 items-center gap-1">
@@ -79,7 +73,9 @@ function Card({ picture, name, more, children, className, ...props }: { picture:
   )
 }
 
-const OPENS = 'min-w-0 truncate text-left text-item text-ink-strong no-underline outline-none after:absolute after:inset-0 after:rounded-panel hover:no-underline'
+// The name's ring lies around the whole card, as its press does.
+const OPENS =
+  'min-w-0 truncate text-left text-item text-ink-strong no-underline outline-none after:absolute after:inset-0 after:rounded-panel hover:no-underline focus-visible:after:outline-offset-2 focus-visible:after:[outline:var(--ring-line)]'
 
 function WorkspaceCard({ store, workspace }: { store: WorkbenchStore; workspace: LayoutEntry }) {
   const { id, name, extension } = workspace

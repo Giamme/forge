@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -67,8 +68,8 @@ var (
 	ErrNoRun = errors.New("forge does not list this run")
 	// ErrNoData: the run's folder cannot be found while forge's data server is down.
 	ErrNoData = errors.New("forge's data cannot be read now, so the run's folder is not known")
-	// ErrDryRunFirst: a delete runs only after its dry run, with the same choices, was shown.
-	ErrDryRunFirst = errors.New("run the dry run first: a delete runs only after its dry run, with the same choices, was shown")
+	// ErrDryRunFirst: what cannot be taken back runs only after its dry run, with the same choices, was shown.
+	ErrDryRunFirst = errors.New("run the dry run first: what cannot be taken back runs only after its dry run, with the same choices, was shown")
 	// ErrNotWaiting: only a command that waits can be cancelled.
 	ErrNotWaiting = errors.New("this command does not wait: it ran already or has not been confirmed")
 )
@@ -135,9 +136,17 @@ type Options struct {
 	// Plans finds the plans of the New run commands (plans.go) and is told how each ended; nil: the app
 	// starts no run.
 	Plans Plans
+	// Chats finds the planning chats that a goal can come from; nil: there are none.
+	Chats Chats
 	// Library finds the projects and worktrees the library commands act on (library.go); nil: forge's
 	// data cannot be read, and those commands are refused.
 	Library Library
+	// HoldsHome says whether a folder is the person's home folder or one above it, which is never made a repository
+	// (repository.go).
+	HoldsHome func(dir string) bool
+	// Looks is the app's own folder for the pictures of a look at a project's pages (screens.try), one folder in it for
+	// each project; "": there is none, and that command is refused.
+	Looks string
 	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
 	Extensions Extensions
 	// Acted, when set, is told the end of each such action that ran.
@@ -173,6 +182,8 @@ type State struct {
 	// Plan is the key of the plan a New run command acts on; for run.plan, the plan it made, once it
 	// ended well.
 	Plan string `json:"plan,omitempty"`
+	// Takes is what the first commit of a repository takes in (repository.go).
+	Takes *Takes `json:"takes,omitempty"`
 	// Steps are the lines of a command of several steps, each run once the one before ended well.
 	Steps []string `json:"steps,omitempty"`
 	// Step is the step running now, from 0.
@@ -240,7 +251,9 @@ type command struct {
 	env       []string
 	danger    bool
 	cleanup   func() // removes the empty folder it ran in
+	fills     string // a folder of the app's own that it fills: emptied as it starts
 	plan      string // the plan a run.* command acts on, or made
+	takes     *Takes // what the first commit of a repository takes in
 	steps     []step // a command of several steps (a harness command); nil: argv alone
 	step      int
 	idle      bool     // it waits until nothing uses its harness
@@ -277,11 +290,15 @@ type step struct {
 	env   []string
 	check bool // its exit code is reported and fails nothing (forge doctor exits 1 when a harness is missing)
 	mute  bool // it reads no input: the command's own was for the step before it
+	// do is the step where no program does the same on every computer: the app does it itself, and line says how a
+	// person would.
+	do    func() error
 	guard Guard
 }
 
 // New returns a Runner.
 func New(opts Options) *Runner {
+	opts.Env = withoutGit(opts.Env)
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -327,6 +344,9 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 	}
 	if kind, ok := libraryKind(body); ok {
 		return r.prepareLibrary(ctx, kind, body)
+	}
+	if repositoryRequest(body) {
+		return r.prepareRepository(ctx, body)
 	}
 	if r.opts.Unavailable != "" {
 		return State{}, &Unavailable{Detail: r.opts.Unavailable}
@@ -583,8 +603,17 @@ func (r *Runner) launchFirst(c *command) (State, error) {
 // launch starts the process of the command's current step: as an argument list, never through a
 // shell, in a process group of its own.
 func (r *Runner) launch(c *command) error {
+	if c.steps != nil && c.steps[c.step].do != nil {
+		r.doItself(c, c.steps[c.step].do)
+		return nil
+	}
 	argv, env := c.argv, r.opts.Env
 	var guard Guard
+	if c.fills != "" {
+		if err := errors.Join(os.RemoveAll(c.fills), os.MkdirAll(c.fills, 0o700)); err != nil {
+			return fmt.Errorf("no folder for its pictures: %w", err)
+		}
+	}
 	if c.steps != nil {
 		argv, guard = c.steps[c.step].argv, c.steps[c.step].guard
 		env = append(append([]string{}, env...), c.steps[c.step].env...) // the last value of a name wins
@@ -643,6 +672,21 @@ func (r *Runner) launch(c *command) error {
 	return nil
 }
 
+// doItself does a step that is the app's own work, and leaves it as a program that ended would be. There is none to stop
+// meanwhile, for it takes no time.
+func (r *Runner) doItself(c *command, do func() error) {
+	err := do()
+	if err != nil {
+		fmt.Fprintln(&stream{r: r, c: c, name: "err"}, err)
+	}
+	done, waited := make(chan struct{}), make(chan error, 1)
+	waited <- err
+	close(done)
+	r.mu.Lock()
+	c.cmd, c.done, c.waited = nil, done, waited
+	r.mu.Unlock()
+}
+
 // follow follows a started command to its end, step after step: it sends its output as it comes, at
 // most once per Throttle, and stops it when its time runs out. A step that fails ends the command,
 // unless it is a check.
@@ -676,10 +720,10 @@ func (r *Runner) follow(c *command) {
 			break watch
 		}
 		<-done
-		<-waited
+		err := <-waited
 		back := ""
 		if c.steps != nil && c.steps[c.step].guard != nil {
-			back = c.steps[c.step].guard.Ends(cmd.ProcessState != nil && cmd.ProcessState.Success())
+			back = c.steps[c.step].guard.Ends(cmd != nil && cmd.ProcessState != nil && cmd.ProcessState.Success())
 		}
 		r.mu.Lock()
 		stopped := c.stopping
@@ -694,7 +738,12 @@ func (r *Runner) follow(c *command) {
 			return
 		}
 		code := -1
-		if cmd.ProcessState != nil {
+		switch {
+		case cmd == nil && err == nil:
+			code = 0
+		case cmd == nil:
+			code = 1
+		case cmd.ProcessState != nil:
 			code = cmd.ProcessState.ExitCode()
 		}
 		check := c.steps != nil && c.steps[c.step].check
@@ -986,7 +1035,7 @@ func (c *command) snapshot(readOnly bool) State {
 		State: c.state, Exit: c.exit, Dropped: c.dropped, Detail: c.detail, Prepared: c.prepared.UnixMilli(),
 		Timeout: int(c.timeout / time.Second), DryRun: c.dryRun, Destructive: (c.gate != "" && !c.dryRun) || c.danger,
 		ReadOnly: readOnly, Output: make([]Segment, 0, len(c.output)),
-		Harness: c.harness, Plan: c.plan, Step: c.step, WaitsFor: c.waits, Extension: c.extension,
+		Harness: c.harness, Plan: c.plan, Takes: c.takes, Step: c.step, WaitsFor: c.waits, Extension: c.extension,
 		Trigger: c.trigger,
 		Tool:    c.tool,
 	}

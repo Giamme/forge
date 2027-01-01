@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
+import { PathKeys } from '@/components/path-keys'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { agentKey, deletion, harnessLines, leftOf, useAgents, useAgentShown, useAgentsProject, useAgentsVersion, useAgentsView, useChanged, usePickedAgent, whyUnread, worksAs, type Agent, type AgentList, type AgentsView } from '@/lib/agents'
@@ -106,7 +107,7 @@ function Saved({
         <Part title="On this machine" name="On each harness">
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {harnessLines(draft, here, view, catalogue).map((line) => (
-              <li key={line.harness} className="grid grid-cols-[auto_72px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
+              <li key={line.harness} className="grid grid-cols-[auto_80px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
                 <Lamp className="mt-[5px]" state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
                 <span className="font-mono text-ink">{line.harness}</span>
                 <span className="flex min-w-0 flex-col gap-0.5 break-words">
@@ -235,7 +236,7 @@ function Unread({ agent, reason, view, listing, project, onAgain, onRemoved }: {
           <Part title="Its file">
             <span className="flex items-start gap-1">
               <code className="min-w-0 flex-1 mono-code wrap-anywhere text-ink"><PathWords text={agent.path} /></code>
-              <CopyKey text={agent.path} what="the file’s path" />
+              <PathKeys path={agent.path} what="the file" />
             </span>
           </Part>
         )}

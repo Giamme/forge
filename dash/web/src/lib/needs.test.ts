@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { partsIn, runSummary } from '@/test/runs'
+import { inTwo, partsIn, runSummary } from '@/test/runs'
 import { failedPlans, inAll, isAside, itemsOf, needsOf, plansBeside, putOff, stoppedOnYou, waitsOnYou } from './needs'
 import type { RunSummary } from './forge'
 import type { Plan } from './plans'
@@ -10,7 +10,7 @@ const waiting = (status: string) => ({ id: status, status, difficulty: 'easy', t
 describe('what waits for you', () => {
   it('counts every task that waits, by kind, and the plans at their approval', () => {
     const runs = [
-      runSummary({ task_statuses: [waiting('NEEDS_INPUT'), waiting('NEEDS_INPUT'), waiting('RUNNING')] }),
+      runSummary({ task_statuses: [waiting('NEEDS_INPUT'), waiting('NEEDS_INPUT'), waiting('RUNNING'), waiting('AWAITING')] }),
       runSummary({ task_statuses: [waiting('NEEDS_DECISION'), waiting('EXTERNAL')] }),
       runSummary({ approval: 'waiting', updated: now - 60, counts: { PENDING: 2 }, task_statuses: [] }),
       runSummary({ updated: now - 60, counts: { MERGED: 1, FAIL: 1 }, task_statuses: [] }),
@@ -40,6 +40,10 @@ describe('what waits for you', () => {
     const wrong = { ...stopped, counts: { MERGED: 2 }, verification_status: 'FAIL' }
     expect(stoppedOnYou({ ...wrong, landed: { branch: 'main', at: 1 } }, now)).toBe(false)
     expect(stoppedOnYou({ ...wrong, followed_by: [{ key: 'k2', run_id: null }] }, now)).toBe(false)
+    // It is done, and did not get in.
+    const kept = { ...stopped, counts: { MERGED: 2 }, not_taken: { branch: 'main', state: 'checks', at: 1 } }
+    expect(stoppedOnYou(kept, now)).toBe(true)
+    expect(stoppedOnYou({ ...kept, landed: { branch: 'main', at: 2 } }, now)).toBe(false)
     // At work, finished, asking, or not the user's to go on with.
     expect(stoppedOnYou({ ...stopped, at_work: { command: 'run', at: now } }, now)).toBe(false)
     expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 } }, now)).toBe(false)
@@ -76,6 +80,14 @@ describe('what waits for you', () => {
     const runs = [plan('p1'), plan('p2', { goal: ' Add a cart ' }), plan('p3', { goal: 'Add a card' }), plan('p4', { repo_root: '/src/other' }), plan('p5', { approval: undefined }), plan('p6', { approval: 'failed' }), plan('p7', { goal: null })]
     expect(plansBeside(runs, { key: 'p1', goal: 'Add a cart', repo: '/src/shop/' }).map((run) => run.key)).toEqual(['p2'])
     expect(plansBeside(runs, { key: 'p7', goal: null, repo: '/src/shop' })).toEqual([])
+  })
+
+  it('knows them of a goal for several repositories by all of these', () => {
+    const plan = (key: string, over: Partial<RunSummary> = {}) => runSummary({ ...inTwo(), key, goal: 'Gift cards', approval: 'waiting', ...over })
+    const two = plan('p2')
+    const runs = [two, plan('p3', { repos: [...two.repos!].reverse() }), plan('p4', { repos: undefined }), plan('p5', { repos: two.repos!.map((repo) => (repo.name === 'api' ? { ...repo, root: '/src/blog/api' } : repo)) })]
+    expect(plansBeside(runs, { key: 'p1', goal: 'Gift cards', repo: '/src/web', repos: two.repos }).map((run) => run.key)).toEqual(['p2', 'p3'])
+    expect(plansBeside(runs, { key: 'p1', goal: 'Gift cards', repo: '/src/web' }).map((run) => run.key)).toEqual(['p4'])
   })
 
   it('has a goal that came to no plan, for three days, and once when the run list has it too', () => {

@@ -40,7 +40,7 @@ jobs:
   page:
     name: Page and binary (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 40 # it takes 21 to 29, and minutes more where Ubuntu's packages come slowly
+    timeout-minutes: 60 # it takes 23 to 39, by the machine that GitHub gives it, and minutes more where Ubuntu's packages come slowly
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -77,7 +77,7 @@ jobs:
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
+        timeout-minutes: 24 # it takes 9 to 15; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures

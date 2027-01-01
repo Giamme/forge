@@ -74,6 +74,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn('left blocking review findings unaddressed', self.render('bounce'))
         self.assertIn('said it did not finish', self.render('message'))
         self.assertIn('The user answered your question', self.render('answer'))
+        self.assertIn('The requirements changed since your previous attempt', self.render('prompt'))
 
     def test_an_unknown_source_reads_as_a_review(self):
         self.assertEqual(self.render('nonsense'), self.render('review'))
@@ -81,11 +82,27 @@ class PromptTests(unittest.TestCase):
 
     def test_the_reviewer_is_told_when_nobody_reviewed_the_findings(self):
         self.assertIn('## Findings from the previous review round\nFOUND', self.render('review', 'qa'))
-        for source in ('prereview', 'bounce', 'message', 'answer'):
+        for source in ('prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'):
             text = self.render(source, 'qa')
             self.assertIn('forge sent the previous attempt back without a review (%s); what it was told:\nFOUND'
                           % source, text)
             self.assertNotIn('Findings from the previous review round', text)
+
+    def test_the_reviewer_of_the_same_work_on_top_of_another_tasks_is_told_so(self):
+        text = self.render('overtaken', 'qa')
+        self.assertIn('## Findings from an earlier review of this same change\nFOUND\n\nYour working directory holds that '
+                      'work now, below this change', text)
+        self.assertNotIn('without a review', text)
+        self.assertNotIn('Changes since that review', text)
+
+    def test_the_reviewer_of_another_reviewers_repair_is_told_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in dict(req='REQ', found='FOUND', diff='-old\n+new\n').items():
+                (Path(tmp) / name).write_text(text)
+            text = self.prompt.context(f'{tmp}/req', retry=f'{tmp}/found', role='qa', retry_source='repair', retry_diff=f'{tmp}/diff')
+        self.assertIn("## Findings from an earlier review of this same change\nFOUND\n\nThe changes since that review, below, are that "
+                      "reviewer's own.", text)
+        self.assertTrue(text.endswith('### Changes since that review\n```patch\n-old\n+new\n```\n'))
 
 
 class EscalationTests(unittest.TestCase):
@@ -104,6 +121,10 @@ class EscalationTests(unittest.TestCase):
         self.assertEqual(self.streak('FAIL', 'NEEDS_INPUT', 'FAIL'), 2)
         self.assertEqual(self.streak('NEEDS_INPUT'), 0)
         self.assertEqual(self.streak('BOUNCED', 'NEEDS_INPUT'), 1)
+
+    def test_a_review_that_does_not_count_breaks_no_streak_and_adds_none(self):
+        self.assertEqual(self.streak('FAIL', 'INVALIDATED', 'FAIL'), 2)
+        self.assertEqual(self.streak('INVALIDATED'), 0)
 
 
 class RunCase(unittest.TestCase):
@@ -380,7 +401,7 @@ class HookTests(RunCase):
         self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual(self.calls(), ['dwarf'])
         commit = self.text(p, 'reviewed.commit')
-        self.assertRegex(commit, r'^[0-9a-f]{40}$')
+        self.assertRegex(commit, r'^([0-9a-f]{40}|[0-9a-f]{64})$')
         self.assertEqual(self.logged(), ['addressed a attempt=1 reviewed=%s commit=%s' % (commit, commit)])
         self.assertEqual((self.text(p, 'status'), self.statuses(p)), ('FAIL', ['BOUNCED']))
 

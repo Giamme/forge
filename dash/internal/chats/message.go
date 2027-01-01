@@ -26,10 +26,12 @@ const (
 )
 
 // Message is what the user sends: the words, what they are about, and pictures. Model, when set, is the
-// chat's model from this message on, and Setup who answers from this message on.
+// chat's model from this message on, Setup who answers from this message on, and Repos the repositories
+// that the talk is about from this message on, the first of which the model is started in.
 type Message struct {
 	Text     string
 	Model    string
+	Repos    []string
 	Context  []Item
 	Pictures []Picture
 	Setup    *Setup
@@ -102,6 +104,9 @@ func (m Message) check() error {
 	if err := checkModel(m.Model, false); err != nil {
 		return err
 	}
+	if err := checkRepos(m.Repos); err != nil {
+		return err
+	}
 	if len(m.Context) > MaxItems {
 		return &Invalid{Detail: fmt.Sprintf("a message is about at most %d things", MaxItems)}
 	}
@@ -130,6 +135,9 @@ func (m Message) flags() []string {
 	var out []string
 	if m.Model != "" {
 		out = append(out, "--model", m.Model)
+	}
+	for _, repo := range m.Repos {
+		out = append(out, "--repo", repo)
 	}
 	if m.Timeout > 0 {
 		out = append(out, "--timeout", strconv.Itoa(int(m.Timeout/time.Second)))

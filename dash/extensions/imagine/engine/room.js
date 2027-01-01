@@ -1,14 +1,20 @@
 // room.js: where pictures are drawn, for the page and for the AI's tools alike: on the page that runs unseen, since only
 // one page of the app should have the model in the graphics card's memory. What is wanted waits in a line, one drawing
-// after the other, and each picture is kept as soon as it is there. After a rest the card has its memory back.
+// after the other, and each picture is kept as soon as it is there. After a rest the card has its memory back. What a
+// person ordered outlives the page: it is noted until it is drawn, and the next page takes it up.
 import { refOf } from '../library/library.js'
 import { titleOf } from '../library/names.js'
+import { Wanted } from '../library/wanted.js'
 import { addressOf, canvasOf, fileOf, smallOf } from '../pictures/canvas.js'
 import { soon } from '../view/soon.js'
 
 const REST = 5 * 60_000 // ms
 const OFTEN = 250 // ms between two times that it tells how far it is
 const DAY = 86_400_000
+const NOTED = 10_000 // ms between two notes while it draws, so that the next page can tell how long ago this one ended
+const MOMENT = 2 * 60_000 // ms: a page that ended less long ago was loaded again, or its window closed while another is
+// open. A page that nobody sees may note it only once a minute, since the browser holds its timers back.
+const TRIES = 2 // times in a row that a page may end under one picture before nobody goes on with it unasked
 
 const over = (why) => Object.assign(new Error('Nobody waits for it any more'), { why })
 
@@ -27,6 +33,7 @@ export class Room {
     this.line = Promise.resolve()
     this.soon = soon(() => tell(), OFTEN)
     this.tell = tell
+    this.wanted = new Wanted(bridge.files)
   }
 
   // choose answers the engine that is asked for, or the first that can draw now. It throws the reason when none can.
@@ -43,38 +50,98 @@ export class Room {
 
   // order has something drawn once it is its turn: {words, sent, look, width, height, count, seed, engine (its id, or null for
   // the first that can), by, project}. It answers the order at once, with `done`: a promise of {drawing (its id, or null),
-  // refs, why}. why says what ended it early: stopped, or late (at `until`, a time as performance.now() has it).
-  order(wanted, { signal, until = Infinity } = {}) {
+  // refs, why}. why says what ended it early: stopped, or late (at `until`, a time as performance.now() has it). lasts says
+  // that it outlives the page, since a person ordered it: an AI's call ends with the page.
+  order(wanted, { signal, until = Infinity, lasts = false } = {}) {
     const stop = new AbortController()
-    const order = { ...wanted, id: this.library.freshId(), at: new Date().toISOString(), stage: 'waits', n: 1, refs: [], stop }
-    signal?.addEventListener('abort', () => stop.abort(over('stopped')), { once: true })
+    const order = { id: this.library.freshId(), at: new Date().toISOString(), n: 1, refs: [], tries: 0, ...wanted, stage: 'waits', lasts, stop }
     const late = until < Infinity && setTimeout(() => stop.abort(over('late')), Math.max(0, until - performance.now()))
     this.orders.push(order)
-    order.done = this.line.then(() => this.work(order)).finally(() => {
+    const turn = this.line.then(() => this.work(order))
+    // One that is stopped before it is drawn is over at once, whatever is drawn in front of it.
+    const never = new Promise((done) => stop.signal.addEventListener('abort', () => order.stage === 'waits' && done(this.ended(order))))
+    order.done = Promise.race([turn, never]).finally(() => {
       clearTimeout(late)
-      this.orders = this.orders.filter((one) => one !== order)
-      this.tell()
+      this.drop(order)
     })
-    this.line = order.done.catch(() => {})
-    this.tell()
+    this.line = Promise.allSettled([turn, order.done])
+    if (signal?.aborted) stop.abort(over('stopped'))
+    else signal?.addEventListener('abort', () => stop.abort(over('stopped')), { once: true })
+    this.changed()
     return order
   }
 
+  drop(order) {
+    this.orders = this.orders.filter((one) => one !== order)
+    this.changed()
+  }
+
+  changed() {
+    this.note()
+    this.tell()
+  }
+
   stop(id) {
-    this.orders.find((one) => one.id === id)?.stop.abort(over('stopped'))
+    const order = this.orders.find((one) => one.id === id)
+    if (order?.stage === 'left') return this.drop(order)
+    order?.stop.abort(over('stopped'))
+    this.note() // the next page does not take it up, however long the engine needs to hear of it
   }
 
   set(order, fields) {
     const other = fields.stage !== undefined && fields.stage !== order.stage
     Object.assign(order, fields)
-    if (other) this.tell()
-    else this.soon()
+    return other ? this.changed() : this.soon()
+  }
+
+  // ---- what outlives the page
+
+  note = () => this.wanted.note(this.orders.filter(({ lasts, stop }) => lasts && !stop?.signal.aborted))
+
+  // takeUp goes on with what the page before this one was at, and answers those orders. Where that page ended a while ago, or
+  // one after the other ended under the same picture, an order stays with the stage `left` until the person says so.
+  async takeUp() {
+    const { orders, when } = await this.wanted.read()
+    const now = Date.now() - when < MOMENT
+    const goes = []
+    const news = []
+    for (const { stage, ...wanted } of orders) {
+      const made = this.library.drawings.find(({ id }) => id === wanted.id)?.pictures ?? []
+      const order = { ...wanted, n: Math.max(wanted.n, ...made.map(({ n }) => n + 1)), refs: made.map((picture) => refOf(wanted, picture)) }
+      if (order.n > order.count) continue // its last picture was kept
+      const known = stage === 'left'
+      if (!known && stage !== 'waits') order.tries++
+      if (!known && now && order.tries <= TRIES) {
+        goes.push(order)
+        continue
+      }
+      this.orders.push({ ...order, stage: 'left', lasts: true })
+      if (!known) news.push(order)
+    }
+    if (news.length) this.sayLeft(news)
+    if (!goes.length) this.changed()
+    return goes.map((order) => this.order(order, { lasts: true }))
+  }
+
+  sayLeft([{ words, tries }, ...more]) {
+    const title = more.length ? `${more.length + 1} drawings are not done` : `“${titleOf(words, 40)}” is not done`
+    const why = tries > TRIES ? 'The page that draws ended at it more than once: this computer may have too little memory for it.' : 'The window that drew went away.'
+    this.bridge.ui.toast({ title, description: `${why} In Imagine, Go on draws the rest.`, lamp: 'amber' }).catch(() => {})
+  }
+
+  // goOn draws what is left of an order.
+  goOn(id) {
+    const left = this.orders.find((one) => one.id === id && one.stage === 'left')
+    if (!left) return null
+    this.orders = this.orders.filter((one) => one !== left)
+    return this.order({ ...left, tries: 0 }, { lasts: true })
   }
 
   async work(order) {
     const { signal } = order.stop
     if (signal.aborted) return this.ended(order)
     clearTimeout(this.resting)
+    const notes = setInterval(this.note, NOTED)
     const job = await this.job(order)
     let engine = null
     try {
@@ -89,6 +156,7 @@ export class Room {
       if (!order.refs.length) throw error
       return { ...this.ended(order), wrong: error.message }
     } finally {
+      clearInterval(notes)
       job.end()
       this.resting = setTimeout(() => this.engines.forEach((one) => one.close()), this.rest)
     }
@@ -127,7 +195,8 @@ export class Room {
     await this.library.add(drawing, picture)
     await this.paced(engine, order, marks, made).catch(() => {}) // only the times that it says beforehand
     order.refs.push(refOf(drawing, picture))
-    this.tell()
+    order.tries = 0
+    this.changed()
   }
 
   async becomes({ id, n }, step, picture) {

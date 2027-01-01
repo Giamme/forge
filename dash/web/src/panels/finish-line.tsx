@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useAsk } from '@/lib/ask'
 import { minutesOf } from '@/lib/controls'
-import { repoName, repoOf, working, type RunDetail } from '@/lib/forge'
+import { reposText, working, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useRun } from '@/lib/live'
 import { removalWords, type Removal } from '@/lib/removal'
@@ -47,7 +47,7 @@ export default function FinishLinePanel() {
   const { total, done } = countTasks(run)
   const took = workOf(run, now / 1000)
   const end = busy ? null : (run.timeline.ended ?? run.updated)
-  const facts = [repoName(repoOf(run)), `${done} of ${total} done`, took === null ? null : span(took), end ? `ended ${clock(end, now)}` : null]
+  const facts = [reposText(run), `${done} of ${total} done`, took === null ? null : span(took), end ? `ended ${clock(end, now)}` : null]
   return (
     <SettingsColumn key={run.key} slot="finish-line">
       <div className="flex flex-col gap-2">
@@ -198,12 +198,20 @@ function Facts({ run }: { run: RunDetail }) {
   const start = run.timeline.started ?? run.created
   const took = atWork(run) ? null : workOf(run, 0)
   const profile = s.profile ? `${s.profile.name}${s.profile.overridden.length ? `, with its own ${s.profile.overridden.join(', ')}` : ''}` : null
-  const repo = run.repo_root ?? run.repo
-  const facts: { name: string; value: string | null | undefined; copy?: string; code?: boolean }[] = [
+  type Fact = { name: string; value: string | null | undefined; copy?: string; code?: boolean }
+  const where: Fact[] = run.repos?.length
+    ? run.repos.flatMap(({ name, root, path, branch }) => [
+        { name: `Repository ${name}`, value: root ?? path, copy: `the path of ${name}`, code: true },
+        { name: `Branch of ${name}`, value: branch, code: true },
+      ])
+    : [
+        { name: 'Repository', value: run.repo_root ?? run.repo, copy: 'the path of its repository', code: true },
+        { name: 'Branch', value: run.repo_branch, code: true },
+      ]
+  const facts: Fact[] = [
     { name: 'Run', value: run.run_id ?? run.key, copy: 'its id', code: true },
     { name: 'Folder', value: run.path, copy: 'the path of its folder', code: true },
-    { name: 'Repository', value: repo, copy: 'the path of its repository', code: true },
-    { name: 'Branch', value: run.repo_branch, code: true },
+    ...where,
     { name: 'Started', value: start ? startedOn(start * 1000) : null },
     { name: 'Took', value: took === null ? null : span(took) },
     { name: 'Profile', value: profile },
@@ -256,6 +264,7 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
           <AlertDialogTitle>Export this run</AlertDialogTitle>
           <AlertDialogDescription>
             One HTML file that opens in any browser, without the app: the goal, the tasks, their models and times, and each finding’s headline.
+            For its 3D map it loads three.js from cdn.jsdelivr.net and sends nothing of the run; without a network it shows the run in 2D.
           </AlertDialogDescription>
           <Check
             id={`export-texts-${run.key}`}

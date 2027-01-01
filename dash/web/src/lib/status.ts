@@ -3,6 +3,7 @@
 // lamp means one thing (components/forge/states.ts). status.test.ts checks every word forge-ui knows.
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, working, type FinalReviewSummary, type RunDetail, type RunSummary, type Task } from './forge'
+import { shared } from './words'
 
 export interface Look {
   lamp: LampState
@@ -31,6 +32,7 @@ export const STATUS: Record<string, Look> = {
   IMPLEMENTED: { lamp: 'hollow-amber', word: 'awaiting group review' }, // forge reviews the group once all of it is in
   PENDING: { lamp: 'off', word: 'pending' },
   BLOCKED: { lamp: 'off', word: 'blocked' }, // nothing is wrong with it: a task it waits on stopped
+  AWAITING: { lamp: 'off', word: 'waits for another task' }, // its review asks for a change in a file of that one: once it is in, forge looks again
   UNKNOWN: { lamp: 'hollow-amber', word: 'no clear verdict' },
   INVALIDATED: { lamp: 'hollow-amber', word: 'needs a new review' }, // files changed under its review, or after it
   STALE: { lamp: 'hollow-amber', word: 'starts over' }, // its plan changed while it was at work
@@ -115,7 +117,7 @@ interface Splits {
 // became of them is over.
 const below = (task: Splits): string[] => (isDone(task.status) ? [] : (task.decomposition?.tasks ?? []).flatMap((part) => [part.status, ...below(part)]))
 
-const WAITS = ['PENDING', 'BLOCKED', 'RUNNING']
+const WAITS = ['PENDING', 'BLOCKED', 'AWAITING', 'RUNNING']
 
 // standing is how a task stands that waits for its parts, which forge calls blocked: as the one that asks something, else
 // as one that broke, else at work while one of them is split again, else as one that was stopped.
@@ -134,10 +136,11 @@ type WithParts = Partial<Pick<RunSummary, 'task_statuses' | 'decomposition'>>
 function partStatuses({ task_statuses: tasks = [], decomposition }: WithParts): TaskStatus[] {
   if (!decomposition?.statuses.length) return []
   const over = new Set(tasks.filter((task) => isDone(task.status)).map((task) => task.id))
+  const repos = new Map(tasks.map((task) => [task.id, task.repo]))
   return decomposition.statuses.flatMap(({ id, status, title }) => {
     const gone = over.has(id.slice(0, id.lastIndexOf('/')))
     if (gone || isDone(status)) over.add(id)
-    return gone ? [] : [{ id, status, title: title ?? id, difficulty: null, accepted: false }]
+    return gone ? [] : [{ id, status, title: title ?? id, difficulty: null, accepted: false, repo: repos.get(id.split('/')[0]) }]
   })
 }
 
@@ -226,7 +229,7 @@ export const goesOn = (run: Pick<RunSummary, 'landed' | 'followed_by'>): boolean
 export type Stated = Counted &
   WithParts &
   Reviewed &
-  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'landed' | 'followed_by'>
+  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'landed' | 'not_taken' | 'followed_by'>
 
 export function runState(run: Stated): RunState {
   if (working(run)) return 'running'
@@ -244,6 +247,29 @@ export function runState(run: Stated): RunState {
   }
   return 'stopped' // interrupted, stopped by the provider, or left part done
 }
+
+// KEPT_OUT are the ways in which a try to take a run in came to nothing, each with its lamp.
+const KEPT_OUT: Record<string, LampState> = { conflict: 'red', refused: 'red', checks: 'red', moved: 'hollow-amber' }
+
+// notIn is what a finished run is that somebody wanted in a branch of theirs and that did not get there, null of every
+// other: its work is as good as before, and what stood in the way is for them to settle. A final review that asked for
+// changes at that try is told by the run's state, one that passes since is over it, and without a verdict it never took
+// place. With another run that goes on from it, all that is looked at there.
+export function notIn(run: Stated): Look | null {
+  const { state } = run.not_taken ?? {}
+  if (!state || run.landed || goesOn(run) || runState(run) !== 'finished') return null
+  const lamp = state === 'review' && !judged(run) ? 'hollow-amber' : KEPT_OUT[state]
+  return lamp ? { lamp, word: `Not in ${wantedIn(run)}` } : null
+}
+
+// wantedIn is the branch that somebody wanted a run in; one of several repositories was wanted in one of each.
+export function wantedIn({ not_taken: out }: Pick<RunSummary, 'not_taken'>): string {
+  const tried = Object.values(out?.branches ?? {})
+  return tried.length ? (shared(tried) ?? 'your branches') : (out?.branch ?? 'your branch')
+}
+
+// runLook is a run's lamp and its word, on every page and in every list: its state's, or that it is not where it was to go.
+export const runLook = (run: Stated): Look => notIn(run) ?? RUN_STATES[runState(run)]
 
 // What waits on a person in a run, in a word for its row: "Needs input", "Needs decision".
 export function runWaitingWord(run: Pick<RunSummary, 'counts'> & WithParts): string | null {

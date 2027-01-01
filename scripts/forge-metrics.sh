@@ -26,7 +26,7 @@ forge_metric_begin() {
   forge_beside_here
   # The hook, when the caller defines it, records status, before anything that takes time. A review
   # snapshot the runner names in FORGE_REVIEW_SNAPSHOT is removed on every way out (#139).
-  trap 'metric_rc=$?; ! declare -F forge_metric_on_exit >/dev/null || forge_metric_on_exit "$metric_rc"; forge_beside_wait; [ -z "${FORGE_REVIEW_SNAPSHOT:-}" ] || ! declare -F forge_drop_snapshot >/dev/null || forge_drop_snapshot "$FORGE_REVIEW_SNAPSHOT"; python3 "$SKILL_DIR/scripts/forge-runtime.py" finish "$FORGE_METRIC" "$FORGE_METRIC_ROOT" "$FORGE_METRIC_ROLE" pipeline "$metric_rc"; exit "$metric_rc"' EXIT
+  trap 'metric_rc=$?; forge_reads_no_more; ! declare -F forge_metric_on_exit >/dev/null || forge_metric_on_exit "$metric_rc"; forge_beside_wait; [ -z "${FORGE_REVIEW_SNAPSHOT:-}" ] || ! declare -F forge_drop_snapshot >/dev/null || forge_drop_snapshot "$FORGE_REVIEW_SNAPSHOT"; python3 "$SKILL_DIR/scripts/forge-runtime.py" finish "$FORGE_METRIC" "$FORGE_METRIC_ROOT" "$FORGE_METRIC_ROLE" pipeline "$metric_rc"; forge_said; exit "$metric_rc"' EXIT
 }
 forge_metric_phase() {
   python3 "$SKILL_DIR/scripts/forge-runtime.py" phase "$FORGE_METRIC" "$1"
@@ -61,14 +61,17 @@ forge_worktree_event() { # forge_worktree_event created|removed <run dir> <repo>
 forge_outcomes_harvest() { # forge_outcomes_harvest <plan dir>
   forge_dataset_off && return 0
   case "${FORGE_OUTCOMES:-on}" in off|OFF|Off|0|no|false) return 0 ;; esac
-  local repo limit pid watcher
+  local repo limit pid watcher name more=()
   repo="$(cat "$1/repo" 2>/dev/null)"
   [ -n "$repo" ] && [ -d "$repo" ] || return 0
   limit="${FORGE_OUTCOMES_TIMEOUT:-20}"
   case "$limit" in ''|*[!0-9]*) limit=20 ;; esac
   [ "$limit" -gt 0 ] || return 0
+  if [ -s "$1/repos.tsv" ]; then      # a run in several repositories
+    for name in $(repos_each "$1"); do more+=(--repo "$(cat "$(repos_home "$1" "$name")/repo" 2>/dev/null)"); done
+  fi
   python3 "$SKILL_DIR/scripts/forge-dataset.py" outcomes --repo "$repo" --deadline "$limit" --quiet \
-    </dev/null >/dev/null 2>&1 &
+    ${more[@]+"${more[@]}"} </dev/null >/dev/null 2>&1 &
   pid=$!
   ( sleep $(( limit + 10 )); forge_kill "$pid" KILL ) >/dev/null 2>&1 &
   watcher=$!

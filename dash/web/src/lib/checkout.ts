@@ -1,24 +1,36 @@
 // What a run that starts in a folder begins with: the last commit of the branch that is checked out there. What is not
 // committed is not there for the run, as a board that was just drawn or a model that was just made, nor what is on another
-// branch. forge tells of the first in the run's log alone, so the app says it where a goal is written and where its plan is
-// approved (panels/not-seen.tsx).
+// branch, or on a server alone, as a pull request that was merged on GitHub. forge tells of the first in the run's log
+// alone, so the app says it where a goal is written and where its plan is approved (panels/not-seen.tsx).
 import { typedWord } from './commit-line'
+import { Remote } from './forge'
 import { useLookAgain } from './fresh'
 import { useFollow, useForgeData } from './live'
-import { arr, int, nullable, obj, str, type Infer } from './shape'
+import { arr, bool, int, nullable, obj, optional, str, type Infer } from './shape'
 
 const EVERY = 10_000 // ms: a commit is made in a terminal
 const MOST = 1000 // characters of a line that a terminal takes (internal/term/term.go)
 
-const Checkout = obj('checkout', {
+export const Checkout = obj('checkout', {
   branch: nullable(str), // null: none is checked out
   dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // the first of them, from the repository's top; null: git did not say
+  remote: optional(nullable(Remote)), // that the branch follows; null: none
+  lacks: optional(nullable(bool)), // whether the commit that was asked about is not here
 })
 type Checkout = Infer<typeof Checkout>
 
+interface Asked {
+  files?: boolean // false: nobody needs the files that are not committed, which git reads all of the project for
+  commit?: string // that has what the run is about; '': none it is known of
+}
+
+// checkoutPath is what forge is asked of the checkout of a folder.
+export const checkoutPath = (folder: string, { files = true, commit = '' }: Asked = {}) =>
+  `/api/projects/checkout?folder=${encodeURIComponent(folder)}${files ? '' : '&files=0'}${commit && `&needs=${commit}`}`
+
 // useCheckout follows the checkout of a folder; undefined while nobody said, and for no folder.
-export function useCheckout(folder: string | null): Checkout | undefined {
-  const path = folder ? `/api/projects/checkout?folder=${encodeURIComponent(folder)}` : null
+export function useCheckout(folder: string | null, asked?: Asked): Checkout | undefined {
+  const path = folder && checkoutPath(folder, asked)
   const data = useForgeData()
   const live = useFollow(path, Checkout, EVERY)
   useLookAgain((since) => {
@@ -83,3 +95,12 @@ export function saveLine(named: readonly string[], inside = false): string {
 }
 
 export const switchLine = (branch: string) => `git fetch origin; git switch ${typedWord(branch)}`
+
+// pullLine brings the branch that is checked out up to date with the server's. Where each has commits that the other lacks
+// it says that the two are merged, as forge takes a run in: git would ask, and a rebase would write the runs in it anew.
+// Without a branch to follow, git has to be told which one. folder is another repository than the terminal is in.
+export function pullLine(branch: string, remote?: Pick<Remote, 'ahead'> | null, folder?: string): string {
+  const pull = folder ? `git -C ${typedWord(folder)} pull` : 'git pull'
+  if (!remote) return `${pull} origin ${typedWord(branch)}`
+  return remote.ahead ? `${pull} --no-rebase --no-edit` : pull
+}

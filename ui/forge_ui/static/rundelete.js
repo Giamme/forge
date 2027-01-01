@@ -50,6 +50,9 @@
   const unmerged = (result, branches) => list(object(result) && result.branches).filter(b => isUnmerged(b) && !(branches && heldBy(b)));
   const dirtyRun = result => list(object(result) && result.worktrees).filter(w => w && w.kind !== 'foreign' && w.dirty);
 
+  // a run in several repositories has its branches in each: api:forge/r1-integration
+  const branchName = b => (b.repo ? text(b.repo) + ':' : '') + text(b.name);
+
   // Warnings for a dry-run result under the options as they stand: [{id, tone: 'warn' | 'note', text, names}].
   // 'warn' is what the delete would do; 'note' is a risk the options do not take.
   function warningsOf(result, opts) {
@@ -58,7 +61,7 @@
       out.push({ id: 'no-archive', tone: 'warn', names: [],
         text: 'Without the archive the transcripts and run files are lost for good. The dataset events are still preserved first.' });
     }
-    const bad = unmerged(result, o.branches).map(b => text(b.name));
+    const bad = unmerged(result, o.branches).map(branchName);
     if (bad.length) {
       out.push({ id: 'unmerged', tone: o.branches ? 'warn' : 'note', names: bad,
         text: o.branches ? 'Deleting these branches drops commits that are merged nowhere: ' + bad.join(', ')
@@ -260,7 +263,7 @@
       const brs = list(r.branches).filter(object);
       if (brs.length) {
         const ul = el('ul', undefined, 'del-list');
-        for (const b of brs) { const pl = branchPlate(b, s.v); row(ul, pl, text(b.name), pl.note || text(b.note)); }
+        for (const b of brs) { const pl = branchPlate(b, s.v); row(ul, pl, branchName(b), pl.note || text(b.note)); }
         parts.push(section('Branches', ul));
       }
       previewHost.replaceChildren(...parts);

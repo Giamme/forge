@@ -255,9 +255,25 @@ describe('Needs you', () => {
     const row = stopped('f1')!
     expect(within(row).getByText('cart changed nothing new on the last of its 3 tries.')).toBeInTheDocument()
     expect(within(row).getByRole('link', { name: 'A cart for the shop · payments-api' })).toHaveAttribute('href', '#/runs/f1/tasks')
-    await userEvent.click(within(row).getByRole('button', { name: 'Try again' }))
+    // Several runs have the same keys here: their group says whose they are.
+    await userEvent.click(within(within(row).getByRole('group', { name: 'A cart for the shop' })).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Try cart again?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.resume', plan: 'f1', retry: ['cart'] }])
+  })
+
+  it('has a run that did not get into your branch, with what stood in the way, until it is in', async () => {
+    const { h, bodies } = await panel()
+    const over = { key: 'f2', goal: 'Prices in cents', counts: { MERGED: 1 }, task_count: 1, verification_status: 'PASS', updated: hour() }
+    const kept = runSummary({ ...over, task_statuses: [{ ...failedStatus, status: 'MERGED' }], not_taken: { branch: 'main', state: 'moved', at: hour() } })
+    h.send('runs', { runs: [kept] })
+    const integrations = [{ name: 'integrate-1', at: hour(), ended: hour(), state: 'moved', branch: 'main', commit: null, conflicts: [] }]
+    h.send('run:f2', runDetail({ ...over, tasks: [task({ id: 'cart', status: 'MERGED', merged_at: hour() - 60 })], integration: { base: null, accepted: null, integrations } }))
+    const row = stopped('f2')!
+    expect(row).toHaveTextContent(/main moved on while the checks ran, so the run is not in it yet\..*Not taken in/)
+    await userEvent.click(within(row).getByRole('button', { name: /^Take/ }))
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ kind: 'run.integrate', plan: 'f2' })]))
+    h.send('runs', { runs: [{ ...kept, not_taken: undefined, landed: { branch: 'main', at: hour() } }] })
+    await waitFor(() => expect(stopped('f2')).toBeNull())
   })
 
   it('takes a stopped run off the list until it changes', async () => {
@@ -276,8 +292,8 @@ describe('Needs you', () => {
   it('takes a plan off the list too, and leaves it to its page', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Rotate the key', approval: 'waiting', counts: { PENDING: 1 }, task_count: 1, task_statuses: [], updated: hour() })] })
-    const row = screen.getByText('Plan ready: Rotate the key').closest('li')!
-    await userEvent.click(within(row).getByRole('button', { name: 'Not now' }))
+    expect(screen.getByText('Plan ready: Rotate the key')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('group', { name: 'Rotate the key' })).getByRole('button', { name: 'Not now' }))
     expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
     expect(Object.keys(h.saved.get('needs.aside') as object)).toEqual(['p1'])
   })

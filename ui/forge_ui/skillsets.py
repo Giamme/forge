@@ -62,10 +62,11 @@ def _changes(entries, role):
     return [n for n in forced if n not in blocked], blocked
 
 
-def task_agents(reader, task_id, difficulty):
+def task_agents(reader, task_id, difficulty, repo=None):
     """TaskDetail.agents: {dwarf: {agent, from, forced, blocked}, qa: {...}, skills: [lines], agents: {name: ...}}
     for a plan task, or None when the plan names no agent and the task no skill. `from` is task, a tier, role
-    (the plan's agent for every task) or null."""
+    (the plan's agent for every task) or null. `repo` is the task's repository in a run of several: an agent of its
+    own under a name that another one uses too is kept as `<repo>/<name>`."""
     plan = _json(reader.text('agents.json'))
     own = reader.text(f'tasks/{task_id}/agent')
     lines = reader.text(f'tasks/{task_id}/skills')
@@ -98,7 +99,7 @@ def task_agents(reader, task_id, difficulty):
     out['skills'] = [f'{r + ":" if r else ""}{sign}{ref}' for r, sign, ref in entries]
     agents = {}
     for name in sorted(used):
-        agent = frozen.get(name) if isinstance(frozen.get(name), dict) else {}
+        agent = next((frozen[key] for key in (f'{repo}/{name}', name) if isinstance(frozen.get(key), dict)), {})
         agents[name] = {'mode': _text(agent.get('mode')), 'fallback': _text(agent.get('fallback')),
                         'roles': _words(agent.get('roles')), 'level': _text(agent.get('level')),
                         'description': _text(agent.get('description')),

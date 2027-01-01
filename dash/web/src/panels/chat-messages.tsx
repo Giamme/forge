@@ -1,7 +1,7 @@
-// The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
+// The talk of a chat, for Start a run's Chat panel, an extension's and a run's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (one line, that opens), the answer
-// on its way, and a drafted goal as a card to plan at once or to edit.
-import { memo, useRef, useState, type ReactNode } from 'react'
+// on its way, and a drafted goal as a card to plan at once or to edit, with the runs that were planned from it.
+import { memo, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -10,110 +10,128 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
-import { lastGoal, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import { alsoIn, lastGoal, modelBefore, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
-import { useAppStatus } from '@/lib/live'
-import { useDraft } from '@/lib/plans'
+import { useAppStatus, useRuns } from '@/lib/live'
+import { useOpensAt } from '@/lib/opens-at'
+import { useDraft, type Of } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
+import { plannedFrom } from '@/lib/run-chat'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { Failed, Stopped } from './chat-ended'
 import { ContextKey } from './context-key'
+import { RunsOfGoal } from './run-marks'
 import { takeGoal } from './take-goal'
 import { usePlanIt } from './use-next-run'
 
-// Messages is the talk, scrolled along with the answer while the reader is at its end. In a narrow pane
-// (an extension's chat beside its page) it is set closer. onRetry asks the model once more for what failed last;
-// doing is what a key asked for that forge does not have yet, which shows as if it had.
-export function Messages({
-  chat,
-  sending = null,
-  doing = null,
-  onRetry,
-}: {
-  chat: Pick<Chat, 'key' | 'repo' | 'messages' | 'turn'>
-  sending?: Sending | null
-  doing?: Doing | null
-  onRetry?: () => void
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  const last = chat.messages[chat.messages.length - 1]
-  const messages = doing === 'again' ? saidIn(chat.messages) : chat.messages
-  const working = !!chat.turn || !!sending || doing === 'again' || doing === 'goal'
-  const drafting = chat.turn ? chat.turn.kind === 'goal' : doing === 'goal' || (doing === 'again' && last?.asked === 'goal')
-  const { log } = useFollowEnd(box, `chat:${chat.key}`, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`)
-  const goal = lastGoal(chat)
+// Talk is the box that a talk is in. In a narrow pane (an extension's chat beside its page) it is set closer.
+export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivElement | null>; name: string; children: ReactNode; onScroll?: () => void; 'data-follows'?: string }) {
   return (
     <div
       ref={box}
       role="log"
       aria-label="The chat"
       tabIndex={0}
-      data-scroll-key={chat.key}
+      data-scroll-key={name}
       {...log}
-      className="@container min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
+      className="@container min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @min-[512px]:gap-5 @min-[512px]:px-5 @min-[512px]:py-5">
-        {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
-        {[
-          ...messages.map((message, i) => (
-            <Message
-              key={message.n}
-              message={message}
-              chat={chat.key}
-              repo={chat.repo}
-              latestGoal={goal?.n === message.n}
-              newModel={message.model !== modelBefore(messages, i)}
-              onRetry={message === last && !working ? onRetry : undefined}
-            />
-          )),
-          sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} />,
-          // It has the number that it will have once it is there, and so stays the same part of the page.
-          working && (
-            <Message
-              key={(messages.at(-1)?.n ?? 0) + (sending ? 2 : 1)}
-              turn={chat.turn}
-              word={doing === 'stop' ? 'Stopping' : drafting ? 'Drafting the goal' : chat.turn?.text?.trim() ? 'Writing' : 'Thinking'}
-              drafts={drafting}
-              chat={chat.key}
-              repo={chat.repo}
-            />
-          ),
-        ]}
-      </div>
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @min-[512px]:gap-5 @min-[512px]:px-5 @min-[512px]:py-5">{children}</div>
     </div>
   )
 }
 
-// modelBefore is the model of the answer before message i: an answer names its model only when it changed.
-function modelBefore(messages: ChatMessage[], i: number): string | undefined {
-  for (let j = i - 1; j >= 0; j--) if (messages[j].role === 'assistant' && messages[j].model) return messages[j].model
-  return undefined
+// Messages is the talk, scrolled along with the answer while the reader is at its end. onRetry asks the model once more for
+// what failed last; doing is what a key asked for that forge does not have yet, which shows as if it had. run is the one
+// whose page the talk is on, planned from the goal with that number: there the talk opens.
+export function Messages({
+  chat,
+  sending = null,
+  doing = null,
+  onRetry,
+  run,
+}: {
+  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'messages' | 'turn'>
+  sending?: Sending | null
+  doing?: Doing | null
+  onRetry?: () => void
+  run?: { key: string; goal?: number }
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const last = chat.messages[chat.messages.length - 1]
+  const messages = doing === 'again' ? saidIn(chat.messages) : chat.messages
+  const working = !!chat.turn || !!sending || doing === 'again' || doing === 'goal'
+  const drafting = chat.turn ? chat.turn.kind === 'goal' : doing === 'goal' || (doing === 'again' && last?.asked === 'goal')
+  const name = run ? `chat:${chat.key} ${run.key}` : `chat:${chat.key}`
+  const opensAt = run?.goal !== undefined && messages.some((message) => message.n === run.goal)
+  const { log } = useFollowEnd(box, name, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`, true, !opensAt)
+  useOpensAt(box, name, `[data-n="${run?.goal}"]`, opensAt)
+  const goal = lastGoal(chat)
+  // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
+  const further = alsoIn(chat).join('\n')
+  const also = useMemo(() => further.split('\n').filter(Boolean), [further])
+  return (
+    <Talk box={box} name={chat.key} {...log}>
+      {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
+      {[
+        ...messages.map((message, i) => (
+          <Message
+            key={message.n}
+            message={message}
+            chat={chat.key}
+            repo={chat.repo}
+            also={also}
+            latestGoal={goal?.n === message.n}
+            newModel={message.model !== modelBefore(messages, i)}
+            onRetry={message === last && !working ? onRetry : undefined}
+            run={run?.key}
+          />
+        )),
+        sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} />,
+        // It has the number that it will have once it is there, and so stays the same part of the page.
+        working && (
+          <Message
+            key={(messages.at(-1)?.n ?? 0) + (sending ? 2 : 1)}
+            turn={chat.turn}
+            word={doing === 'stop' ? 'Stopping' : drafting ? 'Drafting the goal' : chat.turn?.text?.trim() ? 'Writing' : 'Thinking'}
+            drafts={drafting}
+            chat={chat.key}
+            repo={chat.repo}
+          />
+        ),
+      ]}
+    </Talk>
+  )
 }
 
 interface MessageProps {
   message?: ChatMessage // none yet: the model is at work on it
   turn?: Chat['turn']
+  n?: number // with turn: the number of the message that it will be, where that is known
   word?: string // what the model does
   drafts?: boolean // it is to be a goal
   chat: string // its key
   repo: string | null
+  also?: readonly string[] // further repositories that the talk is about
   latestGoal?: boolean
   newModel?: boolean
   onRetry?: () => void
+  mark?: ReactNode // what began while the model was at work on it (panels/run-marks.tsx)
+  run?: string // the run whose page the talk is on
 }
 
 // Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
 // one holds hundreds of them.
-const Message = memo(function Message({ message, turn, word = '', drafts = false, chat, repo, latestGoal = false, newModel = false, onRetry }: MessageProps) {
+export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, mark, run }: MessageProps) {
   if (!message) {
     const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
     return (
-      <Reply working steps={turn?.steps}>
+      <Reply n={n} working steps={turn?.steps} mark={mark}>
         {drafts && text ? (
           <GoalCard working goal={text} model={turn?.model} foot={<AtWork word={word} started={turn?.started} className="min-h-key-small" />} />
         ) : (
@@ -123,12 +141,18 @@ const Message = memo(function Message({ message, turn, word = '', drafts = false
     )
   }
   if (message.role === 'user') {
-    return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
+    return <Said n={message.n} text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
   }
   return (
-    <Reply steps={message.steps} seconds={message.seconds}>
+    <Reply
+      n={message.n}
+      steps={message.steps}
+      seconds={message.seconds}
+      mark={mark}
+      foot={message.kind === 'goal' && <RunsOfGoal chat={chat} goal={message.n} here={run} />}
+    >
       {message.kind === 'goal' ? (
-        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} repo={repo ?? ''} latest={latestGoal} />} />
+        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} of={{ key: chat, goal: message.n }} repo={repo ?? ''} also={also} latest={latestGoal} />} />
       ) : message.kind === 'error' ? (
         <Failed message={message} name={chat} onRetry={onRetry} />
       ) : message.kind === 'stopped' ? (
@@ -157,13 +181,25 @@ const unfenced = (goal: string) => goal.replace(/^\s*```[A-Za-z]*\n/, '').replac
 
 // Reply is what comes of a message, under what the model did on the way to it. It is the same part of the page from the
 // first step of the model until all of it is there: so nothing moves as it lands, and steps that one opened stay open.
-function Reply({ steps, seconds, working, children }: { steps?: ChatStep[]; seconds?: number; working?: boolean; children: ReactNode }) {
+function Reply({ n, steps, seconds, working, mark, children, foot }: ReplyProps) {
   return (
-    <div className="group flex min-w-0 flex-col gap-2">
+    <div data-n={n} className="group flex min-w-0 flex-col gap-2">
       <Steps steps={steps} seconds={seconds} working={working} />
+      {mark}
       {children}
+      {foot}
     </div>
   )
+}
+
+interface ReplyProps {
+  n?: number
+  steps?: ChatStep[]
+  seconds?: number
+  working?: boolean
+  mark?: ReactNode
+  children: ReactNode
+  foot?: ReactNode
 }
 
 // The foot of an answer and of a goal is what the model does until it is there, then its keys.
@@ -235,9 +271,9 @@ function Copy({ text, what, className }: { text: string; what: string; className
 }
 
 // Said is what the user said, over what it is about and its pictures.
-function Said({ text, context = [], pictures = [] }: { text: string; context?: ChatItem[]; pictures?: string[] }) {
+function Said({ n, text, context = [], pictures = [] }: { n?: number; text: string; context?: ChatItem[]; pictures?: string[] }) {
   return (
-    <div data-slot="said" className="flex flex-col items-end gap-1.5">
+    <div data-slot="said" data-n={n} className="flex flex-col items-end gap-1.5">
       {(context.length > 0 || pictures.length > 0) && (
         <div className="flex max-w-[90%] flex-wrap items-end justify-end gap-1">
           {context.map((item, i) => (
@@ -345,21 +381,23 @@ function Steps({ steps, seconds, working = false }: { steps?: ChatStep[]; second
 
 // ---- the goal
 
-// GoalKeys is what one does with a goal: plan it, or edit it first on Describe.
-function GoalKeys({ goal, repo, latest }: { goal: string; repo: string; latest: boolean }) {
+// GoalKeys is what one does with a goal: plan it, or edit it first on Describe. The run knows the chat that it comes from.
+function GoalKeys({ goal, of, repo, also: further = [], latest }: { goal: string; of: Of; repo: string; also?: readonly string[]; latest: boolean }) {
   const store = useCommands()
   const [draft] = useDraft()
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
-  const plan = () => planIt({ ...draft, goal, repo, after: null })
+  const planned = plannedFrom(useRuns().value?.runs, of.key, of.goal).length > 0 // it can be planned again: that is not what comes next
+  const also = [...further]
+  const plan = () => planIt({ ...draft, goal, repo, also, after: null, chat: of })
   const edit = () => {
-    takeGoal(prefs, { goal, repo })
+    takeGoal(prefs, { goal, repo, also, chat: of })
     store.openPlan(null)
   }
   return (
     <>
-      <Button size="sm" onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
+      <Button size="sm" variant={planned ? 'outline' : 'default'} onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
         Plan it
         <Icon name="arrow" size={12} />
       </Button>

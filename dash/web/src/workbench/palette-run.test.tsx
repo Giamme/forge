@@ -1,9 +1,10 @@
 // The palette's commands for the run and the task picked: what the run's page offers, in words that stand alone.
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { RunDetail, Task } from '@/lib/forge'
+import { useAskedLooks } from '@/lib/run-looks'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { partTask, runDetail, soloRun, splitTask, task } from '@/test/runs'
@@ -66,6 +67,13 @@ describe('what the palette can do with the run picked', () => {
     await userEvent.click(take)
     expect(within(await screen.findByRole('alertdialog')).getByText('Take this run into main?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.integrate', plan: 'k1' }])
+  })
+
+  it('shows how its pages look, where forge took pictures of them', async () => {
+    await commands(run({ prices: { status: 'MERGED' }, cart: { status: 'MERGED', screens: { images: 2, taking: null, at: 1 } } }, { verification_status: 'PASS' }))
+    await waitFor(() => expect(names()).toEqual(['Take this run into main', 'Have the whole run reviewed', 'See how this run looks', 'Plan a follow-up']))
+    await press('See how this run looks')
+    expect(renderHook(useAskedLooks).result.current).toBe('k1')
   })
 
   it('offers what comes next before anything is typed on the page of that run alone', async () => {

@@ -333,11 +333,13 @@ func (p *Poller) due(t *topic) time.Time {
 
 func (p *Poller) interval(working bool) time.Duration {
 	switch {
-	case p.Hub.AllHidden():
-		return p.Hidden
 	case p.Now().Before(p.lively.Add(brisk - lively)):
 		return min(quick, p.Fast)
-	case working || p.Now().Before(p.lively):
+	case p.Now().Before(p.lively):
+		return p.Fast
+	case p.Hub.AllHidden(): // but not in the moments after a command: whoever left the window then is told how it went
+		return p.Hidden
+	case working:
 		return p.Fast
 	default:
 		return p.Slow

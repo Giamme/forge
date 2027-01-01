@@ -107,7 +107,8 @@ function Block({ task, now, picked, critical, x, y, onPick }: { task: Task; now:
       <span className="line-clamp-2 text-[12px] leading-[1.3] text-ink-2">{saysMore(task.id, task.title)}</span>
       <span className="mt-auto flex w-full items-center gap-2">
         {parts ? <span className="mono-meta text-[11px] text-muted-foreground">in {parts} parts</span> : model && <ModelPlate model={model} effort={effort} />}
-        <span className="flex-1" />
+        {/* where it works, in a run of several repositories */}
+        <span className="min-w-0 flex-1 truncate text-right mono-meta text-[11px] text-muted-foreground">{task.repo}</span>
         {time !== null && <span className="flex-none mono-meta text-[11px] text-muted-foreground">{duration(time)}</span>}
       </span>
     </button>

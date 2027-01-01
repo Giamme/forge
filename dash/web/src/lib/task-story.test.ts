@@ -1,9 +1,9 @@
 // @vitest-environment node
 // What a task's page tells first: which task, what happened to it, its tries and the ways on.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import type { RunSplit, Task, TaskDetail, TrailEntry } from './forge'
-import { lastReview, ownWord, stepLook, storyOf, taskToShow, triesOf, waysOn } from './task-story'
+import { lastReview, ownWord, repairWords, stepLook, storyOf, taskToShow, triesOf, waysOn } from './task-story'
 
 const NOW = 1_765_901_000
 const trail = (attempt: number, verdict: string | null, over: Partial<TrailEntry> = {}): TrailEntry => ({ attempt, dwarf: 'sonnet:medium', verdict, findings: null, worst: null, reason: 'first', executions: [], ...over })
@@ -70,6 +70,8 @@ describe('what happened to a task', () => {
     const all = [task({ id: 'cart', status: 'FAIL' }), task({ id: 'coupons', status: 'PENDING' })]
     expect(storyOf(task({ id: 'orders', status: 'BLOCKED', deps: ['cart', 'coupons'] }), NOW, all).text).toBe('It waits for cart and coupons. cart stopped.')
     expect(storyOf(task({ status: 'PENDING', waiting: { kind: 'overlap', on: ['cart'] } }), NOW, all).text).toBe('It waits for cart, for they change the same files.')
+    expect(storyOf(awaiting('orders', 'cart'), NOW, all).text).toBe('It waits for cart to change shop/cart.py.')
+    expect(storyOf(awaiting('orders', 'cart', 'shop/cart.py', { waiting: { kind: 'owner', on: ['cart'], stopped: ['cart'] } }), NOW, all).text).toBe('It waits for cart to change shop/cart.py. cart stopped.')
     expect(storyOf(task({ status: 'PENDING', waiting: { kind: 'slot', running: 4, max_parallel: 4 } }), NOW).text).toBe('Waits for room: 4 of 4 at work.')
     const call = { kind: 'command', command: 'pytest -q', tool: null, started: NOW - 5, check: 'test' }
     const now = { role: 'dwarf', execution: 'e', attempt: 1, phase: 'model', phase_started: NOW, started: NOW, last_output_at: NOW - 600, call }
@@ -85,7 +87,7 @@ describe('what happened to a task that nothing of its own stopped', () => {
     expect(stopped({})).toMatch(/^It was stopped by the provider\. Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
     expect(stopped({ reset_at: NOW - 60 })).toBe("It was stopped by the provider. Claude's usage limit stopped the run. It has lifted since.")
     expect(stopped({ needs_you: true, hint: "wait for the reset, or add another harness to this tier's pool" })).toMatch(/Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
-    expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in. Log in to Claude again.')
+    expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in.')
     expect(storyOf(task({ status: 'INFRA', waiting: null }), NOW).text).toBe('It was stopped by the provider.')
   })
 })
@@ -197,9 +199,41 @@ describe('how a step of a task went', () => {
     // The first of two reviews, and one that checks another.
     expect([word(null, 'PASS'), word('FAIL', 'PASS'), word('PASS', null)]).toEqual(['It came to no clear verdict.', 'It asked for changes.', 'It passed the work.'])
   })
+
+  it('has what its reviewer repaired itself, and why forge did not take that', () => {
+    const review = (verdict: string, repair: Task['executions'][number]['repair']) => step('qa', 1, 90, { verdict, repair })
+    const words = (one: Task['executions'][number], judged: string) => [repairWords(one), ownWord(one, judged)]
+    const took = { taken: true, findings: 2, files: 1, lines: 14, why: null }
+    expect(words(review('PASS', took), 'PASS')).toEqual(['It repaired 2 findings itself, in 14 lines.', undefined])
+    expect(words(review('FAIL', { ...took, findings: 1, lines: 1 }), 'ACCEPTED')).toEqual([
+      'It repaired a finding itself, in 1 line.',
+      'It asked for changes, but for nothing that holds the work back.',
+    ])
+    // Its own word was that the work passes. What it repaired is why that did not count.
+    const refused = { taken: false, findings: 2, files: null, lines: null, why: 'it changed 240 lines, over the limit of 200' }
+    expect(words(review('PASS', refused), 'FAIL')).toEqual(['It repaired 2 findings itself, but forge did not take that: it changed 240 lines, over the limit of 200.', undefined])
+    expect(words(step('qa', 1, 90, { verdict: 'PASS' }), 'PASS')).toEqual([undefined, undefined])
+    expect(repairWords({ repair: { ...took, lines: 240, unread: true } })).toBe('It repaired 2 findings itself, in 240 lines. No other reviewer has read that yet.')
+  })
 })
 
 describe('the tries of a task', () => {
+  it('have what their reviewers repaired', () => {
+    const repair = { taken: true, findings: 1, files: 1, lines: 3, why: null }
+    const tried = triesOf(
+      task({ status: 'MERGED', attempts_total: 2, trail: [trail(1, 'FAIL'), trail(2, 'PASS')], executions: [step('dwarf', 1, 900), step('qa', 1, 880), step('dwarf', 2, 700), step('qa', 2, 680, { repair })] }),
+      NOW,
+    )
+    expect(tried.map((one) => [one.n, one.repair])).toEqual([[2, 'Its reviewer repaired a finding itself, in 3 lines.'], [1, undefined]])
+  })
+
+  it('keep that where a second review only read it', () => {
+    const repair = { taken: true, findings: 1, files: 4, lines: 230, why: null, unread: false }
+    const executions = [step('dwarf', 1, 900), step('qa', 1, 880, { repair, verdict: 'PASS' }), step('qa', 1, 700, { verdict: 'PASS' })]
+    const [one] = triesOf(task({ status: 'MERGED', attempts_total: 2, trail: [trail(1, 'PASS'), trail(1, 'PASS')], executions }), NOW)
+    expect([one.repair, one.words, one.qa]).toEqual(['Its reviewer repaired a finding itself, in 230 lines.', 'passed its review', executions[2].id])
+  })
+
   it('are told the newest first: how each ended, its time and the sessions to read', () => {
     const found = { P0: 0, P1: 1, P2: 1, P3: 0, unlabelled: 0, plausible: 0, confirmed: 2, worst: 'P1' as const }
     const tried = triesOf(

@@ -172,6 +172,28 @@ export async function readBranches(gh, repo, options) {
 }
 export const readLocal = async (gh, options) => localBranches((await gh.read('local-branches', {}, { raw: true, ...options })).text)
 
+// readNewest is the last commit that GitHub has of the branch that is checked out here, null when none is.
+export async function readNewest(gh, repo, options) {
+  const own = (await readLocal(gh, options)).find(({ here }) => here)
+  if (!own) return null
+  const name = own.upstream?.replace(/^[^/]+\//, '') ?? own.name
+  return (await gh.read('files', { host: repo.host, repo: repo.slug, of: `commits/heads/${inPath(name)}`, size: '1', page: '1' }, options)).sha
+}
+
+// readLacks is the branch of this computer that lacks a commit that GitHub has on the one of that name, null when it has
+// it or there is no such branch here.
+export async function readLacks(gh, name, sha, options) {
+  const own = (await readLocal(gh, options)).find((one) => one.name === name)
+  if (!own) return null
+  try {
+    const { text } = await gh.read('local-commits', { base: name, branch: sha }, { raw: true, ...options })
+    return text.trim() ? own : null
+  } catch (error) {
+    if (/invalid revision range|unknown revision|bad (object|revision)/i.test(error.detail)) return own // it was not fetched yet
+    throw error
+  }
+}
+
 // readLone is which of forge's runs finished without a pull request: {runs, closed}. The closed pull requests and
 // this computer's branches are read only when a run asks for it. open and closed are pages of the list.
 export async function readLone(gh, repo, runs, { open, closed = null }, options) {

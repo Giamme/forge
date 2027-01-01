@@ -29,20 +29,20 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
 import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, usePickedRoot, type Extension } from '@/lib/extensions'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
 import { stoppedOnYou, useAside } from '@/lib/needs'
 import { findTask } from '@/lib/parts'
-import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
+import { placesText, PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
-import { countTasks, RUN_STATES, runState, taskLook, type RunState } from '@/lib/status'
+import { countTasks, runLook, runState, taskLook, type RunState } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { namesOf } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, turnSeconds, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -436,7 +436,8 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   const all = runs.value?.runs
   const now = useNow(3_600_000) / 1000
   const [aside] = useAside()
-  // A run that stopped before its work was done waits for you for as long as Home says so.
+  // A run that stopped before its work was done, or that did not get into your branch, waits for you for as long as Home
+  // says so.
   const placeOf = (run: RunSummary): RunState => (stoppedOnYou(run, now, aside) ? 'needs-you' : runState(run))
   // Being made: a run once it is planned and approved, so it is listed here from the start.
   const making = useUnlistedPlans().filter((plan) => plan.state === 'planning' && planMatches(plan, filter))
@@ -444,7 +445,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   const current = r?.page.id === 'runs/run' ? r.params.run : undefined
   const tab = r?.page.id === 'runs/run' ? (r.tab?.id ?? 'tasks') : 'tasks'
   const page = PAGE_BY_ID['runs/run']
-  const shown = useMemo(() => (all ?? []).filter((run) => matches(filter, runTitle(run), repoName(repoOf(run)), run.key)), [all, filter])
+  const shown = useMemo(() => (all ?? []).filter((run) => matches(filter, runTitle(run), reposText(run), run.key)), [all, filter])
   return (
     <>
       <SideRow href="#/runs/all" label="All runs" icon="list" current={r?.page.id === 'runs/all'} meta={all ? String(all.length) : undefined} />
@@ -483,14 +484,14 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 }
 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
-  const state = runState(run)
+  const look = runLook(run)
   // A plan that waits stands under Plans, and its lamp says so: its size tells it from another plan of the same goal.
   const tasks = run.approval === 'waiting' ? countTasks(run).total : 0
   const tag = tasks ? { text: `${tasks} ${tasks === 1 ? 'task' : 'tasks'}`, alert: false } : runTag(run)
-  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
+  return <SideRow href={href} label={runTitle(run)} lamp={look.lamp} lampLabel={look.word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
-const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)
+const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), placesText(plan), plan.key)
 
 // PlanRow is a plan forge's run list does not hold: being made, or ended with none.
 function PlanRow({ plan, store, current = false }: { plan: Plan; store: WorkbenchStore; current?: boolean }) {

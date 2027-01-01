@@ -1,9 +1,10 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
-import { actLabel } from './acts'
+import { awaiting, beingSplit, execution, finalReview, finding, inTwo, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { actLabel, askOfAct } from './acts'
 import type { Chain, Link } from './chain'
-import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
+import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task, TaskInfra } from './forge'
+import type { Note } from './looks'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
 
@@ -15,7 +16,7 @@ function run(tasks: Task[], over: Partial<RunDetail> = {}): RunDetail {
   for (const { status } of tasks) counts[status] = (counts[status] ?? 0) + 1
   return runDetail({ tasks, counts, task_count: tasks.length, ...over })
 }
-const merged = (id: string) => task({ id, status: 'MERGED' })
+const merged = (id: string, over: Partial<Task> = {}) => task({ id, status: 'MERGED', ...over })
 const review = (attempt: number, verdict = 'FAIL') => ({ attempt, dwarf: null, verdict, findings: null, worst: null, reason: '', executions: [] })
 const failed = (id: string, over: Partial<Task> = {}) => task({ id, status: 'FAIL', merged_at: null, attempt: 2, attempts_total: 2, trail: [review(1), review(2)], ...over })
 const blocked = (id: string, deps: string[]) => task({ id, status: 'BLOCKED', deps, merged_at: null })
@@ -125,6 +126,8 @@ describe('what comes next on a run', () => {
   it('offers a try also while the rest of the run works', () => {
     const next = nextOf(run([failed('a'), task({ id: 'b', status: 'RUNNING' })], { at_work: { command: 'run', at: NOW } }), NOW)
     expect(next).toMatchObject({ why: 'The rest of the run goes on.', act: { do: 'go-on', retry: ['a'] } })
+    // One waits for its change in a file of it.
+    expect(nextOf(run([failed('a'), merged('b'), awaiting('c', 'a')], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // With nothing left but what waits for it, there is no rest.
     expect(nextOf(run([failed('a'), merged('b'), blocked('c', ['a'])], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // The retry itself is at work: nothing to press.
@@ -187,7 +190,7 @@ describe('what comes next on a run', () => {
     const lost = (harness: string) =>
       nextOf(run([merged('a'), task({ id: 'b', status: 'INFRA', infra: { cause: 'auth', harness, model: null, reset_at: null, detail: null, needs_you: true, hint: `log in to ${harness} again` } })]), NOW)
     const next = lost('claude')
-    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: 'Log in to Claude again. 1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
+    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: '1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
     expect(actLabel(next!.act!, run([]))).toBe('Sign in to Claude')
     // Grok has no command for it that the app knows.
     expect(lost('grok')).toMatchObject({ why: 'Log in to Grok again. 1 task of 2 is left.', act: { do: 'go-on', retry: [] } })
@@ -232,7 +235,7 @@ describe('what comes next on a run', () => {
     const live = (scheduler: Partial<NonNullable<RunDetail['scheduler']>>, tasks = waiting) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW }, scheduler: { ...LIVE, ...scheduler } }), NOW)
     const pause = { scope: 'harness:claude', class: 'usage_limit', harness: 'claude', model: null, until: NOW + 60, exhausted: false, reset_at: NOW + 3600, needs_you: false, hint: null }
     expect(live({ pauses: [pause] })).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/, in 1h00m\. The run goes on by itself then\.$/) })
-    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', why: 'Log in to Claude again.', act: { do: 'sign-in', harness: 'claude' } })
+    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: undefined, act: { do: 'sign-in', harness: 'claude' } })
     // With a task at work, the table says who waits.
     expect(live({ pauses: [pause] }, [task({ id: 'a', status: 'RUNNING' }), ...waiting])).toBeNull()
     expect(live({ drained: true })).toMatchObject({ text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' } })
@@ -306,6 +309,42 @@ describe('what comes next on a run', () => {
     expect(cut('review', 143, { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
   })
 
+  it('shows how its pages look, once forge took pictures of them', () => {
+    const screens = { images: 3, taking: null, at: NOW - 50 }
+    const does = (tasks: Task[], over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)?.also.map((one) => one.do)
+    const pictured = [merged('a'), merged('b', { screens })]
+    expect(does(pictured)).toEqual(['review', 'see', 'look', 'follow-up'])
+    expect(does([merged('a'), merged('b', { screens: { ...screens, images: 0 } })])).toEqual(['review', 'see', 'follow-up'])
+    // Beside what its review found, and what broke, and once it is in the branch.
+    expect(does(pictured, { final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })).toEqual(['see', 'take-in'])
+    expect(does(pictured, { final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, worst: 'P3' } } as RunDetail['final_review'] })).toEqual(['see', 'look', 'follow-up'])
+    expect(does(pictured, { launch: { command: 'review', at: NOW - 9, ended: NOW - 8, exit: 143, said: null } })).toEqual(['take-in', 'see', 'look'])
+    expect(does(pictured, {}, landing({ has: true }))).toEqual(['see', 'look'])
+  })
+
+  it('says what stands out on its pages before it is taken in', () => {
+    const note = { text: 'A click on "Pay" does not reach it.', screens: [], before: false }
+    const tasks = [merged('a'), merged('b', { screens: { images: 1, taking: null, at: NOW - 50, notes: [note.text] } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing(), notes: Note[] = [note]) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where, undefined, notes)
+    const one = 'One thing stands out on its pages: A click on "Pay" does not reach it.'
+    expect(says()).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', why: `${one} 12 files, 340 lines added and 25 removed.`, act: { do: 'take-in' }, held: false })
+    expect(says({}, landing(), [{ ...note, before: true }])?.why).toBe('12 files, 340 lines added and 25 removed.')
+    // Beside what stands in the way, and where its final review could not tell.
+    expect(says({}, landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringMatching(/^One thing stands out on its pages: .* Commit or stash/) })
+    expect(says({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })?.why).toContain(one)
+    // What its review refused comes first, and what is in is in.
+    expect(says({ final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })?.why ?? '').not.toContain('stands out')
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('stands out')
+  })
+
+  it('says that nobody saw its pages before it is taken in', () => {
+    const unseen = { reason: 'its pages need a server', offer: 'npm run dev' }
+    const tasks = [merged('a'), merged('b', { screens: { images: 0, taking: null, at: NOW - 50, unseen } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)
+    expect(says()).toMatchObject({ lamp: 'green', why: 'Nobody saw the pages that b changed. 12 files, 340 lines added and 25 removed.', act: { do: 'take-in' } })
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('Nobody')
+  })
+
   it('takes a finished run in, once its checks pass', () => {
     const done = (over: Partial<RunDetail> = {}, where: RunLanding | null = landing()) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where)
     expect(done()).toEqual({
@@ -316,7 +355,11 @@ describe('what comes next on a run', () => {
       held: false,
       also: [{ do: 'review' }, { do: 'see', tab: 'changes', label: 'See the changes' }, { do: 'follow-up' }],
     })
+    // What a task's own review left to you is said before the run is taken in, unless a final review sums it all up.
+    const asks = { ...merged('b'), trail: [], findings: { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 1, confirmed: 0, worst: null } }
+    expect(done({ tasks: [merged('a'), asks] })?.why).toBe('1 finding is left for you to decide, in b. 12 files, 340 lines added and 25 removed.')
     const passed = { verdict: 'PASS', published: true } as RunDetail['final_review']
+    expect(done({ tasks: [merged('a'), asks], final_review: passed })?.why).toBe('12 files, 340 lines added and 25 removed.')
     expect(done({ final_review: passed })?.text).toBe('Both tasks are in. The checks and the final review pass.')
     expect(done({ final_review: passed })?.also).toEqual([{ do: 'see', tab: 'changes', label: 'See the changes' }, { do: 'follow-up' }])
     expect(done({ verification_status: null })).toMatchObject({ text: 'Both tasks are in.', why: expect.stringContaining('The run has no checks of its own.') })
@@ -342,6 +385,11 @@ describe('what comes next on a run', () => {
     })
     // A review that settles nothing says nothing against the work either.
     const unclear = { lamp: 'hollow-amber', why: 'Both tasks are in and the checks pass.', act: { do: 'review' }, also: [{ do: 'take-in' }, { do: 'see', tab: 'changes' }] }
+    const rare = { P0: 0, P1: 1, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 0, confirmed: 1, worst: 'P1' as const }
+    expect(done({ final_review: finalReview({ verdict: 'ACCEPTED', findings: rare }) })).toMatchObject({
+      text: 'Both tasks are in. The checks and the final review pass.',
+      why: expect.stringMatching(/^Its reviewer confirmed 1 finding, a P1\. The P1 takes something that hardly ever happens, so the review passes all the same\./),
+    })
     expect(done({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review has no clear verdict.', ...unclear })
     expect(done({ final_review: { verdict: 'INVALIDATED', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review does not count: files changed while it read them.', ...unclear })
     // The branch has it already: forge took it in, or somebody merged it.
@@ -359,6 +407,31 @@ describe('what comes next on a run', () => {
     expect(taken(60)).toMatchObject({ text: 'Both tasks are in and the checks pass.', act: { do: 'take-in' } })
     expect(taken(60, landing({ has: true, branch: 'main' }))?.text).toBe('Both tasks are in main.')
     expect(taken(60, null)?.text).toBe('Both tasks are in dev.')
+  })
+
+  it('says that it is on the server alone, and brings your branch up to date with that instead of merging it again', () => {
+    const remote = { branch: 'origin/main', behind: 30, ahead: 0 }
+    const done = (where: RunLanding | null, over: Partial<RunDetail> = {}, chain?: Chain) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where, chain)
+    expect(done(landing({ remote }))).toEqual({
+      lamp: 'green',
+      text: 'Both tasks are in origin/main.',
+      why: 'Your own main does not have them yet.',
+      act: { do: 'catch-up' },
+      also: [{ do: 'see', tab: 'changes', label: 'See the changes' }],
+    })
+    expect(nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, landing({ remote }))).toMatchObject({ text: "The run's work is in origin/main.", why: 'Your own main does not have it yet.' })
+    // Your own branch counts for more, and files that are not committed or lines that both changed say nothing here.
+    expect(done(landing({ remote, has: true }))).toMatchObject({ text: 'Both tasks are in main.' })
+    expect(done(landing({ remote, dirty: { total: 1, paths: ['README.md'] } }))?.act).toEqual({ do: 'catch-up' })
+    // Of a run whose branch is gone the list still knows it.
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })).toMatchObject({ text: 'Both tasks are in origin/main.', why: 'Your own branch does not have them yet.' })
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })?.act).toBeUndefined()
+    // The next stage, or the run that goes on from it, stays within reach.
+    const later = { stages: [{ title: 'Orders from a cart.', goal: '' }], stage: null }
+    expect(done(landing({ remote }), { later })).toMatchObject({ why: expect.stringContaining('Next: Orders from a cart.'), act: { do: 'catch-up' }, also: [{ do: 'next-stage' }, { do: 'see' }] })
+    const then = { key: 'k2', title: 'Refunds in parts', state: 'finished', landed: false } as const
+    expect(done(landing({ remote }), {}, { before: null, then })?.also?.map((one) => one.do)).toEqual(['run', 'see'])
+    expect(done(landing({ remote }), {}, { before: null, then: { ...then, landed: true } })?.also?.map((one) => one.do)).toEqual(['see'])
   })
 
   it('has nothing to take in when the run changed nothing', () => {
@@ -434,6 +507,9 @@ describe('what comes next on a run', () => {
     const done = (where: RunLanding) => nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, where)
     expect(done(landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringContaining('Commit or stash your own changes first: README.md.') })
     expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'] } }))).toBe('Commit or stash your own changes first: a, b and 10 more.')
+    // New files, which a stash would leave where they are, are only ever told of where the run brings some of those names.
+    expect(heldBy(landing({ dirty: { total: 1, paths: ['notes.md'], new: true } }))).toBe('A new file of yours is in the way, for the run brings one of that name: notes.md. Commit, move or remove yours first.')
+    expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'], new: true } }))).toBe('New files of yours are in the way, for the run brings some of the same names: a, b and 10 more. Commit, move or remove yours first.')
     expect(heldBy(landing({ branch: null }))).toContain('on no branch')
     expect(done(landing({ gone: true, branch: null, change: null }))?.act).toBeUndefined()
     expect(heldBy(landing())).toBeNull()
@@ -467,11 +543,12 @@ describe('what comes next on a run', () => {
   })
 
   it('says how the last try to take it in ended, until more work merged', () => {
-    const tried = (state: string, over: Partial<NonNullable<RunDetail['integration']>['integrations'][number]> = {}, at = NOW) =>
+    const tried = (state: string, over: Partial<NonNullable<RunDetail['integration']>['integrations'][number]> = {}, at = NOW, more: Partial<RunDetail> = {}) =>
       nextOf(
         run([task({ id: 'a', status: 'MERGED', merged_at: NOW - 500 })], {
           verification_status: 'PASS',
           integration: { base: null, accepted: null, integrations: [{ name: 'integrate-1', at, ended: at + 5, state, branch: 'main', commit: null, conflicts: [], ...over }] },
+          ...more,
         }),
         NOW,
         landing(),
@@ -493,10 +570,138 @@ describe('what comes next on a run', () => {
       act: { do: 'by-hand' },
       also: [{ do: 'take-in' }, { do: 'see' }],
     })
-    expect(tried('review')).toMatchObject({ act: { do: 'fix', of: 'review' }, also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }] })
+    const reviewed = (verdict: string | null, at = NOW) => tried('review', {}, NOW, { final_review: { verdict, published: true, at } as RunDetail['final_review'] })
+    expect(reviewed('FAIL')).toMatchObject({ lamp: 'red', text: 'The final review asks for changes.', act: { do: 'fix', of: 'review' }, also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }] })
+    expect(reviewed('UNKNOWN')).toMatchObject({ lamp: 'hollow-amber', text: 'The final review has no clear verdict.', act: { do: 'take-in' } })
+    // Its reviewer could not start, whatever an earlier review said; or a later one passes.
+    for (const none of [tried('review'), reviewed(null), reviewed('PASS', NOW - 60)]) expect(none).toMatchObject({ lamp: 'hollow-amber', text: 'The final review did not take place.', why: 'Nothing changed in main.', act: { do: 'take-in' } })
+    expect(reviewed('PASS', NOW + 60)?.text).toBe('The task is in. The checks and the final review pass.')
     expect(tried('moved')).toMatchObject({ lamp: 'hollow-amber', text: 'main moved on while the checks ran, so the run is not in it yet.' })
     expect(tried('merged')?.text).toBe('The task is in and the checks pass.')
     expect(tried('conflict', {}, NOW - 600)?.text).toBe('The task is in and the checks pass.')
+  })
+
+  it('says what stopped the final review, with the key that helps, until another took place', () => {
+    const LIMIT: TaskInfra = { cause: 'usage_limit', harness: 'claude', model: null, reset_at: NOW + 4320, detail: null, needs_you: false, hint: null }
+    const AUTH: TaskInfra = { ...LIMIT, cause: 'auth', reset_at: null, needs_you: true, hint: 'log in to claude again' }
+    const SEE = { do: 'see', tab: 'changes', label: 'See the changes' }
+    const review = (infra: TaskInfra | null, at = NOW, verdict: string | null = null) => ({ final_review: { verdict, published: true, at, infra: infra ?? undefined } as RunDetail['final_review'] })
+    const kept = (state: string, at: number) => ({ integration: { base: null, accepted: null, integrations: [{ name: 'integrate-1', at, ended: at + 5, state, branch: 'main', commit: null, conflicts: [] }] } })
+    const next = (over: Partial<RunDetail>, now = NOW) => nextOf(run([task({ id: 'a', status: 'MERGED', merged_at: NOW - 500 })], { verification_status: 'PASS', ...over }), now, landing())
+
+    // By itself, and at a try to take the run in.
+    expect(next(review(AUTH))).toEqual({
+      lamp: 'hollow-red',
+      text: 'Claude is not signed in.',
+      why: 'The final review did not take place.',
+      tried: NOW,
+      act: { do: 'sign-in', harness: 'claude' },
+      also: [{ do: 'review' }, { do: 'take-in' }, SEE],
+    })
+    expect(next({ ...review(AUTH), ...kept('review', NOW) })).toMatchObject({
+      why: 'The final review did not take place, and nothing changed in main.',
+      act: { do: 'sign-in' },
+      also: [{ do: 'take-in' }, SEE],
+    })
+    const limited = { ...review(LIMIT), ...kept('review', NOW) }
+    expect(next(limited)).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/^It lifts at .* in 1h12m\. The final review did not take place, and nothing changed in main\.$/), act: { do: 'take-in' }, also: [SEE] })
+    expect(next(limited, NOW + 5000)).toMatchObject({ text: "Claude's usage limit stopped the final review. It has lifted since.", why: 'The final review did not take place, and nothing changed in main.' })
+    // The command that ended with it says no more; what came after it does, and so does work that merged since.
+    const launch = { command: 'review', at: NOW, ended: NOW + 5, exit: 8, said: 'forge: claude: not logged in' }
+    expect(next({ ...review(AUTH), launch })?.text).toBe('Claude is not signed in.')
+    expect(next({ ...review(AUTH), ...kept('checks', NOW + 60) })?.text).toBe('The checks fail on main and this run together.')
+    expect(next({ ...review(null, NOW + 60, 'PASS'), ...kept('review', NOW) })?.text).toBe('The task is in. The checks and the final review pass.')
+    expect(next(review(AUTH, NOW - 600))?.text).toBe('The task is in and the checks pass.')
+  })
+})
+
+describe('what comes next on a run in several repositories', () => {
+  type Part = NonNullable<RunLanding['repos']>[number]
+  const part = (name: string, over: Partial<Part> = {}): Part => ({ name, gone: false, branch: 'main', has: false, dirty: null, change: null, ...over })
+  const into = (web: Partial<Part> = {}, api: Partial<Part> = {}, over: Partial<RunLanding> = {}) => landing({ repos: [part('web', web), part('api', api)], ...over })
+  const checked = (status: string) => ({ verification: { status } }) as object
+  const done = (where: RunLanding | null, over: Partial<RunDetail> = {}, repos = inTwo().repos) =>
+    nextOf(run([merged('page'), merged('codes')], { ...inTwo(), repos, verification_status: 'PASS', ...over }), NOW, where)
+
+  it('takes it into each with one key', () => {
+    const next = done(into())
+    expect(next).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', act: { do: 'take-in' } })
+    const both = run([merged('page')], { ...inTwo(), verification_status: 'PASS' })
+    expect(actLabel(next!.act!, both, into())).toBe('Take it into web and api')
+    expect(askOfAct({ do: 'take-in' }, both, into())).toMatchObject({
+      title: 'Take this run into web and api?',
+      text: 'forge merges it with a copy of main of web and api. It runs the checks of each on the result. Either all of them move, or none does.',
+      request: { kind: 'run.integrate', plan: 'k1' },
+    })
+  })
+
+  it('says before it does so which has no checks, began elsewhere, or has a hook that does not run', () => {
+    const two = inTwo(checked('PASS'), { ...checked('UNVERIFIED'), branch: 'develop' })
+    const both = run([merged('page')], { ...two, verification_status: 'UNVERIFIED' })
+    expect(done(into(), { verification_status: 'UNVERIFIED' }, two.repos)).toMatchObject({ text: 'Both tasks are in and the checks pass.', why: expect.stringContaining('api has no checks of its own.') })
+    expect(askOfAct({ do: 'take-in' }, both, into({ hooks: ['pre-commit'] }))?.text).toBe(
+      'forge merges it with a copy of main of web and api. It runs the checks of web on the result; api has none. Either all of them move, or none does. api was on develop when the run started; main is the one checked out now. The pre-commit hook of web does not run on it.',
+    )
+  })
+
+  it('says in which of them its own checks fail', () => {
+    const { repos } = inTwo(checked('PASS'), checked('FAIL'))
+    expect(done(into(), { verification_status: 'FAIL' }, repos)).toMatchObject({ lamp: 'red', text: 'Both tasks are in, but the checks of api fail.', act: { do: 'fix', of: 'checks' } })
+    expect(done(into(), { verification_status: 'FAIL' }, inTwo(checked('FAIL'), checked('FAIL')).repos)?.text).toBe('Both tasks are in, but the checks of web and api fail.')
+  })
+
+  it('says where its parts are, and which of them the user has already', () => {
+    const all = into({ has: true }, { has: true, branch: 'develop' }, { has: true })
+    expect(done(all)?.text).toBe('Both tasks are in main of web and develop of api.')
+    expect(done(into({ has: true }))).toMatchObject({ act: { do: 'take-in' }, why: expect.stringContaining('web has its part already.') })
+  })
+
+  it('brings one branch up to date where the server alone has the work, or each', () => {
+    const remote = { branch: 'origin/main', behind: 3, ahead: 0 }
+    const both = into({ remote }, { remote }, { remote })
+    expect(done(both)).toMatchObject({ text: 'Both tasks are in origin/main of web and api.', why: 'Your own branches do not have them yet.', act: { do: 'catch-up' } })
+    expect(actLabel({ do: 'catch-up' }, runDetail(inTwo()), both)).toBe('Bring your branches up to date')
+    const one = into({ has: true }, { remote }, { remote })
+    expect(done(one)).toMatchObject({ text: 'Both tasks are in main of web and origin/main of api.', why: 'Your own main of api does not have them yet.' })
+    expect(actLabel({ do: 'catch-up' }, runDetail(inTwo()), one)).toBe('Bring main up to date')
+  })
+
+  it('says what stood in the way in which of them, and that none has any of it', () => {
+    const tried = (state: string, over: object = {}, where = into()) =>
+      done(where, {
+        integration: {
+          base: null,
+          accepted: null,
+          integrations: [
+            {
+              name: 'integrate-1', at: NOW, ended: NOW, state, branch: 'main', commit: null, conflicts: [], repo: 'api',
+              repos: [{ name: 'web', state: 'held', branch: 'main', commit: null, conflicts: [] }, { name: 'api', state, branch: 'main', commit: null, conflicts: [] }],
+              ...over,
+            },
+          ],
+        },
+      })
+    expect(tried('conflict', { conflicts: ['api/codes.py'] })).toMatchObject({ text: 'main of api and this run changed the same lines.', why: 'In api/codes.py. Nothing changed in your branches. Bring the two together by hand: a terminal opens with the line typed for you.' })
+    expect(tried('checks')).toMatchObject({ text: 'The checks fail on main of api and this run together.', why: 'Nothing changed in your branches.' })
+    expect(tried('moved')?.text).toBe('main of api moved on while the checks ran, so the run is not in your branches yet.')
+    // Once the user merged it there by hand, nothing stands in the way any more: the other one gets its part with the same key.
+    const byHand = into({}, { has: true })
+    const both = run([merged('page')], { ...inTwo(), verification_status: 'PASS' })
+    expect(tried('conflict', { conflicts: ['api/codes.py'] }, byHand)).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', why: '12 files, 340 lines added and 25 removed. api has its part already.', act: { do: 'take-in' } })
+    expect(actLabel({ do: 'take-in' }, both, byHand)).toBe('Take it into web')
+    expect(askOfAct({ do: 'take-in' }, both, byHand)).toMatchObject({
+      title: 'Take this run into web?',
+      text: 'forge merges it with a copy of main of web. It runs the checks of web on the result. main of web moves only when all of that went well. api has its part already.',
+    })
+    expect(tried('conflict', {}, into({ has: true }))?.text).toBe('main of api and this run changed the same lines.')
+  })
+
+  it('names the one that holds it up', () => {
+    expect(heldBy(into({}, { gone: true }, { gone: true }))).toBe('api is not where it was.')
+    expect(heldBy(into({ branch: null }, { branch: null }, { branch: null }))).toBe('web and api are on no branch. Switch each to the one the work should go into.')
+    expect(heldBy(into({}, {}, { dirty: { total: 1, paths: ['api/codes.py'] } }))).toBe('Commit or stash your own changes first: api/codes.py.')
+    expect(heldBy(into({ has: true, branch: null }))).toBeNull() // nothing goes into that one any more
+    expect(heldBy(into())).toBeNull()
   })
 })
 

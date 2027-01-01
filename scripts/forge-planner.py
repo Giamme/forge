@@ -44,6 +44,10 @@ P/tasks/<id>/split.proposal.json for `plan` to apply within the run's limits; a 
 kept whole goes to P/tasks/<id>/split.reason. A reply may also carry `later`, the stages of a goal
 larger than one plan: they go to P/later.json, and forge plans each when the one before has merged.
 
+A plan that works in several repositories (repos.tsv, see forge_repos.py): the prompt lists them and says how a
+goal is divided over them, every task of the reply names the one it changes in `repo` (P/tasks/<id>/repo.name), its
+`files` start at the top of that one, the gate always says `plan`, and one-task refuses: a task changes one repository.
+
 prompt, parse, gate and one-task refuse (exit 2) a plan dir that already has tasks.tsv, so nothing
 is overwritten. Exit codes: 0 done, 2 usage or input problem, 4 reply refused.
 """
@@ -52,15 +56,19 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_decompose  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_look  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_utf8  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 
@@ -84,6 +92,8 @@ TASK_KEYS = ('id', 'deps', 'difficulty', 'files', 'title', 'approach', 'prompt')
 OPTIONAL_KEYS = ('risk', 'subtasks', 'reason')
 MAX_SUBTASKS = 20
 MAX_REASON = 500
+# The repository that a task changes, in a plan that works in several: a required key there, and an unknown one elsewhere.
+REPO_KEY = 'repo'
 # #153: the stages of a goal larger than one plan, in order. Optional on the reply.
 LATER_KEYS = ('title', 'goal')
 MAX_LATER = 10
@@ -108,6 +118,28 @@ TSV_HEADER = '# id\tdeps\tdifficulty\tfiles\tdwarf\tqa\ttitle'
 WHOLE_REQUEST = '## The whole request'
 ONE_TASK_CRITERION = ('- Every requirement of the request above is met, and the tests for the '
                       'files you changed pass.')
+
+# The same reply for a plan in several repositories, with two of its own names in it.
+EXAMPLE_SEVERAL = """\
+```forge-plan
+{{"tasks": [
+  {{"id": "limits-endpoint", "repo": "{first}", "deps": [], "difficulty": "medium", "risk": "low",
+   "files": ["src/limits.py", "tests/test_limits.py"],
+   "title": "Answer what is left of a limit",
+   "approach": "GET /limits answers {{\\"max\\": 10, \\"used\\": 3}}, both whole numbers. {second} reads exactly this.",
+   "prompt": "Add GET /limits in src/limits.py ...\\n\\n## Acceptance criteria\\n\\n- GET /limits answers `max` and `used` as whole numbers.\\n- python3 -m unittest tests.test_limits passes."}},
+  {{"id": "limits-shown", "repo": "{second}", "deps": [], "difficulty": "low", "risk": "low",
+   "files": ["src/limits.js", "tests/limits.test.js"],
+   "title": "Show what is left of a limit",
+   "approach": "Reads GET /limits of {first}: {{\\"max\\": 10, \\"used\\": 3}}, both whole numbers.",
+   "prompt": "Show `max` minus `used` beside the button ...\\n\\n## Acceptance criteria\\n\\n- With max 10 and used 3 the page says 7.\\n- node --test tests/limits.test.js passes."}}
+],
+ "groups": [
+  {{"id": "limits", "title": "Limits people can see",
+   "goal": "A person sees how much of a limit is left, from the numbers the service answers.",
+   "members": ["limits-endpoint", "limits-shown"]}}
+]}}
+```"""
 
 LEVEL_GUIDANCE = {
     'low': 'low: split only where the request holds obviously independent pieces; 2-3 coarse tasks.',
@@ -141,6 +173,14 @@ EXAMPLE = """\
 
 class Refusal(Exception):
     """A reply that breaks the contract. Carries the first reason."""
+
+
+class Place(NamedTuple):
+    """One of the repositories of a plan that works in several."""
+    name: str
+    path: str               # its checkout
+    at: str | None = None   # the commit the plan starts from there, where that is not the checkout's (plan --after)
+    reads: str = ''         # where the planner finds the code at that commit; '' where it is `path`
 
 
 def die(message: str, code: int = 2):
@@ -178,6 +218,14 @@ def write_atomic(path: Path, data):
         tmp.unlink(missing_ok=True)
 
 
+def places(plan, at=(), reads=()) -> list:
+    """The repositories of a plan that works in several; none for any other plan. `at` and `reads` are NAME=VALUE."""
+    if not forge_repos.several(plan):
+        return []
+    starts, folders = ({name: value for name, _, value in (one.partition('=') for one in given or ())} for given in (at, reads))
+    return [Place(repo.name, repo.path, starts.get(repo.name), folders.get(repo.name, '')) for repo in forge_repos.all_of(plan)]
+
+
 # --- prompt --------------------------------------------------------------------------------
 
 def contract():
@@ -195,11 +243,28 @@ def new_program(repo, request: str, at=None) -> bool:
 # One implementer of a whole program is told so by its own rules (forge-contract.py). Of several each builds what its
 # task says and no more, so here the planner thinks of the rest.
 WHOLE_PROGRAM = (
-    '**The repository holds no program yet, so the request asks for a whole one.** What it leaves open is yours to '
+    '**{where} no program yet, so the request asks for a whole one.** What it leaves open is yours to '
     'work out, the way somebody would who has to use the program every day: what these people need to see first, what '
     'they want to do next, how they change it or take it back, what they see while there is nothing yet and when '
     'something fails, and one look for all of it. Write it into the prompts, with example data that shows the program '
     'at work: an implementer builds what its task says and nothing else.')
+
+
+# What forge's look at the pages reads (forge_look.py, views_of). Without it the look is at the start page.
+SCREENS = (
+    '**A task that changes what a person sees on a web page** gets a `## Screens` section in its prompt, before the '
+    'acceptance criteria: a line for each view that shows the change, at most four, with the path, the window widths and '
+    'what to press on the way there, such as `- /shop at 1280 and 390, press "Add to cart"`. Before the review forge '
+    'opens these views in a browser, with the change and without it, and gives the reviewer the pictures and the buttons '
+    'that a click does not reach. A task that shows on no page has no such section.')
+
+
+def shows_pages(repo, at, new: bool) -> bool:
+    """Whether forge can open this project's pages for the reviews; those of a new program (`new`) are still to come."""
+    if not repo:
+        return False
+    state = forge_look.state(Path(repo), at or 'HEAD')
+    return bool(state['by'] or (new and state['browser'] and not state['off']))
 
 
 def design_rule(piece: str) -> str:
@@ -211,18 +276,44 @@ def design_rule(piece: str) -> str:
             + '\n'.join('   ' + line for line in contract().DESIGN_RULES))
 
 
-def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
+def no_program(new: list) -> str:
+    """WHOLE_PROGRAM's rule: the names of those of several repositories that hold nothing yet, or [''] for the plan's only one."""
+    names = [f'`{name}`' for name in new]
+    where = ('The repository holds' if new == [''] else f'{names[0]} holds' if len(new) == 1
+             else ', '.join(names[:-1]) + f' and {names[-1]} hold')
+    return WHOLE_PROGRAM.format(where=where)
+
+
+SEVERAL = ('**One task changes one repository**, the one that its `repo` names, and its `files` start at the top of that one. '
+           'Work that needs a change in two repositories is two tasks. A repository that needs no change gets no task. '
+           'Each implementer works in a worktree of its own repository and can read the others as this run has them by then: with '
+           'what was merged there before its task began. So a task that cannot be built or tested without another one\'s work in '
+           'another repository names it in `deps`; where it is enough that both sides agree on the form of what passes between '
+           'them, fix that form in both and let them run at once. What the run changes in all of them lands together, so no '
+           'repository has to go on working with the state that another one had before, unless the request says so.')
+
+
+def build_prompt(request: str, level: str | None, repo=None, at=None, repos=()) -> str:
     rules = []
+    starts = [(one.name, one.path, one.at) for one in repos] or [('', repo, at)]
+    new = [name for name, path, start in starts if new_program(path, request, start)]
+    pages = any(shows_pages(path, start, name in new) for name, path, start in starts)
+    several = bool(repos)
+    if several:
+        rules.append(SEVERAL)
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
                      'not quotas: a request with three natural seams yields three tasks at any level.')
     rules += [
+        ('**One task for each repository that changes is a valid answer**, and the right one when the change to it is one '
+         'coherent piece. Do not split to look thorough.') if several else
         '**One task is a valid answer**, and the right one when the change is one coherent piece. '
         'Do not split to look thorough.',
-        '**A pure chain is worse than one task.** In a chain no two tasks can run at once, and each '
+        ('**A pure chain is worse than one task**, except from one repository to the next. ' if several else
+         '**A pure chain is worse than one task.** ') + 'In a chain no two tasks can run at once, and each '
         'link pays its own implementation and review and sees the earlier links\' code only after '
         'they merge. Prefer branches that can run in parallel; when the request allows none, return '
-        'one task.',
+        'one task' + (' for each repository that changes.' if several else '.'),
         'Never split so fine that a task cannot be verified on its own: each task must be '
         'reviewable and correct by itself.',
         '**Never two tasks that edit the same file**, unless a dependency orders them. Either make '
@@ -255,9 +346,12 @@ def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
         design_rule('task'),
-        *([WHOLE_PROGRAM] if new_program(repo, request, at) else []),
+        *([no_program(new)] if new else []),
+        *([SCREENS] if pages else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
-        'every task that touches it, so both sides build the same thing.',
+        'every task that touches it, so both sides build the same thing.'
+        + (' An endpoint, a message, a type or a version that one repository provides and another one uses is such a seam: write '
+           'its exact form in both, for neither implementer sees the other one\'s prompt.' if several else ''),
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
         'stated acceptance criteria passes its first review far more often.',
         f'At most {MAX_TASKS} tasks.',
@@ -279,11 +373,20 @@ def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
         'do not write their tasks now.',
     ]
     numbered = '\n'.join(f'{n}. {rule}' for n, rule in enumerate(rules, 1))
+    role, where, repo_key, relative = ROLE, '', '', 'repo-relative paths the task creates or edits'
+    alike, example = 'with these same keys', EXAMPLE
+    if several:
+        role = ROLE.replace('inspect the repository', 'inspect the repositories').replace('changes the repository', 'changes one of them')
+        where = several_places(repos)
+        repo_key = f'- `{REPO_KEY}`: the repository that the task changes: ' + ' or '.join(f'`{one.name}`' for one in repos) + ';\n'
+        relative = 'paths the task creates or edits, from the top of its repository'
+        alike = f'with these same keys but `{REPO_KEY}` (a subtask changes its task\'s repository)'
+        example = EXAMPLE_SEVERAL.format(first=repos[0].name, second=repos[1].name)
     return f"""\
 # Role
 
-{ROLE}
-
+{role}
+{where}
 # The request
 
 The request follows verbatim between the markers. It is the whole requirement.
@@ -302,15 +405,15 @@ JSON object with the key `tasks` and, optionally, `groups` and `later`. `tasks` 
 {MAX_TASKS} objects, each with these keys and no others:
 
 - `id`: lowercase slug matching `^[a-z0-9][a-z0-9-]{{0,39}}$`, unique in the plan;
-- `deps`: list of ids of tasks that must land first (`[]` for none), no cycles;
+{repo_key}- `deps`: list of ids of tasks that must land first (`[]` for none), no cycles;
 - `difficulty`: `low`, `medium` or `high`;
 - `risk`: `low`, `medium` or `high`, as the rules above define it;
-- `files`: non-empty list of repo-relative paths the task creates or edits (no absolute path, no
+- `files`: non-empty list of {relative} (no absolute path, no
   `..`, no tab, comma or newline in a path);
 - `title`: one line without a tab;
 - `approach`: a few lines on the intended shape (a string; `""` for none);
 - `prompt`: the task's full instruction, ending with a `## Acceptance criteria` section;
-- `subtasks`: optional. A list of 2 to {MAX_SUBTASKS} objects with these same keys, each `files`
+- `subtasks`: optional. A list of 2 to {MAX_SUBTASKS} objects {alike}, each `files`
   entry inside this task's `files`, `deps` naming sibling subtasks only. Omit it for a task that
   is one piece;
 - `reason`: optional. One line, at most {MAX_REASON} characters: why the task is split, or why it
@@ -332,8 +435,21 @@ to return no groups:
 Put no other `forge-plan` block in the reply. Text outside the block is ignored. Anything that
 breaks these rules makes the whole reply refused; nothing is repaired. A valid reply:
 
-{EXAMPLE}
+{example}
 """
+
+
+def several_places(repos: list) -> str:
+    """Which repositories a plan works in and where the planner finds them. It is started in the first one."""
+    lines = []
+    for at, one in enumerate(repos):
+        there = one.reads or one.path
+        said = ' (your working directory)' if not at else ''
+        if one.reads:
+            said += f': `{one.path}` as this plan starts from it'
+        lines.append(f'- `{one.name}` at `{there}`{said}')
+    return ('\n# The repositories\n\nThe run changes several repositories together: planned as one, reviewed as one and landed at once. Read all '
+            'of them\nbefore you plan, each at its path:\n\n' + '\n'.join(lines) + '\n')
 
 
 def refused_section(plan: Path, reply_path) -> str:
@@ -360,7 +476,8 @@ def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    text = build_prompt(request, args.level, args.repo, args.at)
+    repos = places(plan, args.at, args.reads)
+    text = build_prompt(request, args.level, args.repo, None if repos else (args.at or [None])[-1], repos)
     if args.refused_reply:
         text += refused_section(plan, args.refused_reply)
     write_atomic(out, text)
@@ -455,9 +572,32 @@ def check_path(path, where: str):
 MAX_SPLIT_DEPTH = 6   # forge_decompose.LIMIT_RANGE's deepest; a reply nested past it is not a plan
 
 
-def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '') -> dict:
+def check_repo(task: dict, where: str, repos: list) -> Place:
+    """The repository of a task, in a plan that works in several."""
+    names = ', '.join(repo.name for repo in repos)
+    if REPO_KEY not in task:
+        raise Refusal(f'{where}: no `{REPO_KEY}`: name the repository that the task changes ({names})')
+    said = task[REPO_KEY]
+    found = next((repo for repo in repos if isinstance(said, str) and repo.name == said.strip()), None)
+    if found is None:
+        raise Refusal(f'{where}: `{REPO_KEY}` is {said!r}, and the repositories of this plan are {names}')
+    return found
+
+
+def check_from_top(path: str, repo: Place, where: str):
+    """A path starts at the top of the task's repository. `api/src/a.ts` in a repository api that has `src/` and no `api/` is
+    src/a.ts, written as the planner saw it from outside."""
+    first, _, rest = path.replace('\\', '/').partition('/')
+    top = rest.partition('/')[0]
+    if (first == repo.name and top and not os.path.exists(os.path.join(repo.path, first))
+            and os.path.exists(os.path.join(repo.path, top))):
+        raise Refusal(f'{where}: file {path!r}: `files` start at the top of the repository, and {repo.name} has no folder '
+                      f'{first}/ but {top!r}: write {rest!r}')
+
+
+def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '', repos=()) -> dict:
     where = f'{prefix}task {index + 1}' if not prefix else f'{prefix}{index + 1}'
-    check_keys(task, TASK_KEYS, where, OPTIONAL_KEYS)
+    check_keys(task, TASK_KEYS, where, OPTIONAL_KEYS + ((REPO_KEY,) if repos else ()))
     tid = task['id']
     if not isinstance(tid, str) or not ID_RE.fullmatch(tid):
         raise Refusal(f'{where}: id {tid!r} does not match ^[a-z0-9][a-z0-9-]{{0,39}}$')
@@ -477,6 +617,14 @@ def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '') ->
         raise Refusal(f'{where}: files is not a non-empty list')
     for path in files:
         check_path(path, where)
+    if repos and not depth:
+        repo = check_repo(task, where, repos)
+        for path in files:
+            check_from_top(path, repo, where)
+        repos = [repo]                                    # its subtasks change the same one
+    elif repos and task.get(REPO_KEY, repos[0].name) != repos[0].name:
+        raise Refusal(f'{where}: `{REPO_KEY}` is {task[REPO_KEY]!r}: a subtask changes its task\'s repository, {repos[0].name}; '
+                      'work in another one is a task of its own')
     title = task['title']
     if not isinstance(title, str) or not title.strip() or LINE_BREAKS_RE.search(title):
         raise Refusal(f'{where}: title is not one non-empty line without a tab')
@@ -504,12 +652,14 @@ def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '') ->
             raise Refusal(f'{where}: reason is not one line of at most {MAX_REASON} characters')
         check_text(reason, where)
     checked['reason'] = (reason or '').strip() or None
+    if repos:
+        checked[REPO_KEY] = repos[0].name
     if 'subtasks' in task:
-        checked['subtasks'] = check_subtasks(task['subtasks'], tid, files, depth + 1)
+        checked['subtasks'] = check_subtasks(task['subtasks'], tid, files, depth + 1, repos=repos)
     return checked
 
 
-def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: int = 2) -> list:
+def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: int = 2, repos=()) -> list:
     """A task's `subtasks`: `low` to MAX_SUBTASKS tasks under the same rules, ids unique among the
     siblings, deps naming siblings only and forming no cycle, and every file inside the parent's."""
     where = f'task {parent}'
@@ -522,7 +672,7 @@ def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: in
     seen: set = set()
     checked = []
     for index, item in enumerate(raw):
-        child = check_task(item, index, seen, depth, f'{where}: subtask ')
+        child = check_task(item, index, seen, depth, f'{where}: subtask ', repos)
         for path in child['files']:
             if not forge_decompose.inside(path, parent_files):
                 raise Refusal(f'{where}: subtask {child["id"]}: file {path!r} is outside its parent\'s files '
@@ -691,9 +841,9 @@ def load_block(body: str):
     return data
 
 
-def parse_plan(reply: str):
+def parse_plan(reply: str, repos=()):
     """(tasks, groups, later). groups is None when the reply has no groups key, else a list (maybe
-    empty); later is None when it has no later key."""
+    empty); later is None when it has no later key. `repos`: those of a plan that works in several (places)."""
     data = load_block(extract_block(reply))
     check_keys(data, ('tasks',), 'the forge-plan body', ('groups', 'later'))
     tasks = data['tasks']
@@ -701,7 +851,7 @@ def parse_plan(reply: str):
         count = f' ({len(tasks)})' if isinstance(tasks, list) else ''
         raise Refusal(f'tasks must be a list of 1 to {MAX_TASKS} objects{count}')
     seen: set = set()
-    checked = [check_task(t, i, seen) for i, t in enumerate(tasks)]
+    checked = [check_task(t, i, seen, repos=repos) for i, t in enumerate(tasks)]
     check_graph(checked)
     groups = check_groups(data['groups'], seen) if 'groups' in data else None
     later = check_later(data['later']) if 'later' in data else None
@@ -722,7 +872,7 @@ def cmd_parse(args) -> int:
     request = read_text(request_path, 'request')
     reply = read_text(args.reply, 'reply')
     try:
-        tasks, groups, later = parse_plan(reply)
+        tasks, groups, later = parse_plan(reply, places(plan))
     except Refusal as err:
         # A key or path may hold a lone surrogate; escape it so the reason can be written and printed.
         reason = str(err).encode('utf-8', 'backslashreplace').decode('utf-8')
@@ -743,6 +893,7 @@ def cmd_parse(args) -> int:
         outputs.append((folder / 'prompt.md', text.encode('utf-8')))
         outputs.append((folder / 'approach.md', t['approach'].encode('utf-8') if t['approach'].strip() else None))
         outputs.append((folder / 'risk', (t['risk'] + '\n').encode('utf-8') if t['risk'] else None))
+        outputs.append((folder / forge_repos.TASK_FILE, (t[REPO_KEY] + '\n').encode('utf-8') if t.get(REPO_KEY) else None))
         # #153: what the planner decided about splitting this task. `plan` applies a proposal within
         # the run's limits (forge_decompose.py settle) and records the reason of a task kept whole.
         split = json.dumps(proposal_of(t)).encode('utf-8') if t.get('subtasks') else None
@@ -772,11 +923,12 @@ def cmd_gate(args) -> int:
     chars = len(request)
     requirements = len(split_requirements(request))
     paths = len(set(PATH_RE.findall(request)))
-    decision = 'one-task' if chars <= MAX_CHARS else 'plan'
+    several = forge_repos.several(plan)
+    decision = 'one-task' if chars <= MAX_CHARS and not several else 'plan'
     record = {'decision': decision,
               'signals': {'chars': chars, 'requirements': requirements, 'paths': paths},
               'thresholds': {'chars': MAX_CHARS},
-              'rule': 'size'}
+              'rule': 'repositories' if several else 'size'}
     write_atomic(plan / 'plan-gate.json', json.dumps(record, indent=2) + '\n')
     print(decision)
     return 0
@@ -832,12 +984,14 @@ def one_task_prompt(request: str) -> str:
 
 def cmd_one_task(args) -> int:
     plan = plan_dir(args)
+    if forge_repos.several(plan):
+        die('a run in several repositories needs a planner, which divides the request over them: one task changes one repository')
     request = read_text(args.goal_file, 'goal file')
     title = request_title(request)
     if not title:
         die(f'goal file {args.goal_file} is empty')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
-    tier = args.difficulty or request_difficulty(request, new_program(args.repo, request, args.at))
+    tier = args.difficulty or request_difficulty(request, new_program(args.repo, request, (args.at or [None])[-1]))
     row = '\t'.join(['task', '-', tier, '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
@@ -871,7 +1025,7 @@ def tail_text(path: Path, limit: int) -> str:
 
 def build_node_prompt(plan: Path, row: dict, start: str) -> str:
     tdir = plan / 'tasks' / row['id']
-    limits = forge_decompose.limits(plan)
+    limits, repo = forge_decompose.limits(plan), forge_repos.task_name(plan, row['id'])
     most = min(limits['children'], MAX_SUBTASKS)
     prompt = read_text(tdir / 'prompt.md', 'task prompt')
     review = tail_text(tdir / 'qa.last', 6000).strip()
@@ -908,6 +1062,8 @@ def build_node_prompt(plan: Path, row: dict, start: str) -> str:
         'Rate `difficulty` by what the subtask demands of the model: `low` mechanical and local, '
         '`medium` a self-contained implementation against a clear spec, `high` design judgment or '
         'subtle edge cases.',
+        *([f'This run works in several repositories. The task changes `{repo}` alone, and so does each of its subtasks: `files` start '
+           'at the top of that one.'] if repo else []),
         work,
         f'At most {most} subtasks.',
     ]
@@ -997,7 +1153,11 @@ def main(argv=None) -> int:
     p.add_argument('--goal-file', required=True)
     p.add_argument('--level', choices=LEVELS)
     p.add_argument('--repo', metavar='DIR', help='the repository: one that holds no program yet changes what its implementers are told')
-    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
+    p.add_argument('--at', metavar='[NAME=]COMMIT', action='append',
+                   help='the commit the plan starts from, where that is not the checkout (plan --after); in a plan of several '
+                        'repositories, once for each of those')
+    p.add_argument('--reads', metavar='NAME=DIR', action='append',
+                   help='where the planner reads a repository of several, where that is not its checkout')
     p.add_argument('--refused-reply', metavar='FILE',
                    help='add why the reply in FILE was refused (P/planner.refused) and the reply, to be corrected')
     p.set_defaults(fn=cmd_prompt)
@@ -1018,7 +1178,8 @@ def main(argv=None) -> int:
     p.add_argument('--goal-file', required=True)
     p.add_argument('--repo', metavar='DIR',
                    help='the repository: in one that holds no program yet only a described service is a small request')
-    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
+    p.add_argument('--at', metavar='COMMIT', action='append',
+                   help='the commit the plan starts from, where that is not the checkout (plan --after)')
     p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')

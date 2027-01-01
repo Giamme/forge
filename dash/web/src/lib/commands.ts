@@ -59,6 +59,7 @@ export type CommandRequest =
   | {
       kind: 'run.plan'
       repo: string
+      also?: string[] // further repositories: one run in all of them
       goal: string
       planner?: string
       profile?: string
@@ -68,7 +69,9 @@ export type CommandRequest =
       timeout?: number
       replaces?: string // the plan it takes the place of, one that failed
       after?: string // the run whose work it goes on from, taken in or not
-      at?: string // with after: the merge of that work with the user's branch to start from
+      at?: string | string[] // with after: the merge of that work with the user's branch to start from; name=commit of each of several
+      chat?: string // the planning chat that the goal comes from, by its key
+      chat_goal?: number // with chat: the number of the goal's message in it
     }
   // The next stage of the goal of plan, which its planner found larger than one plan.
   | { kind: 'run.next'; plan: string; planner?: string; decompose_level?: 'low' | 'medium' | 'high'; max_parallel?: number; timeout?: number; replaces?: string }
@@ -76,15 +79,18 @@ export type CommandRequest =
   | { kind: 'run.discard'; plan: string }
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:
   // its checks again, a final review by one model (qa: a model spec, else the run's own), and its work taken into the
-  // branch checked out in its repository.
+  // branch checked out in its repository: reviewed first by final_review, or by the one its profile names for it, whom
+  // no_final_review leaves out.
   | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean; stop_checks?: boolean }
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
-  | { kind: 'run.integrate'; plan: string; final_review?: string }
+  | { kind: 'run.integrate'; plan: string; final_review?: string; no_final_review?: boolean }
   // A planner (a model spec, else the run's own) is asked to split a task, or a part of one by its path, and the run
   // goes on with what it wrote; fresh sets the work done so far aside. One is asked at a time: run.split-stop ends it.
   | { kind: 'run.split'; plan: string; task: string; reason: string; planner?: string; fresh?: boolean; take_over?: boolean }
   | { kind: 'run.split-stop'; plan: string }
+  // A folder is made a repository with a commit in it (internal/command/repository.go).
+  | { kind: 'repository.start'; dir: string }
   // The library and housekeeping (internal/command/library.go). project is forge-ui's 8-hex project id:
   // the server finds its folders in forge's data.
   | LibraryRequest
@@ -94,6 +100,7 @@ export type LibraryRequest =
   | { kind: 'findings.dismiss'; project: string; fps: string[]; reason: string }
   | { kind: 'findings.reopen'; project: string; fps: string[] }
   | { kind: 'findings.to-file'; project: string; fps: string[]; title?: string }
+  | { kind: 'findings.file'; project: string; fps: string[]; title?: string; dry_run?: boolean }
   | { kind: 'triage.start'; project: string; spec: string; max_findings?: number }
   | { kind: 'triage.apply'; project: string; triage: string; proposal: string; hash: string }
   | { kind: 'triage.reject'; project: string; triage: string; proposal: string; reason?: string }
@@ -111,6 +118,8 @@ export type LibraryRequest =
   | { kind: 'disk.compact'; project?: string; all?: boolean; dry_run?: boolean }
   | { kind: 'config.set'; project?: string; key: string; value: string }
   | { kind: 'config.unset'; project?: string; key: string }
+  | { kind: 'screens.on' | 'screens.try'; project: string; start?: string }
+  | { kind: 'screens.auto' | 'screens.off'; project: string }
   | { kind: 'app.icon'; remove?: boolean }
 
 export interface AgentFields {
@@ -133,6 +142,16 @@ export interface OutputSegment {
   text: string
 }
 
+// Takes is what the first commit of a repository takes in (internal/command.Takes).
+export interface Takes {
+  root: string // the folder that is a repository then
+  new: boolean // it is none yet, not one that only lacks a commit
+  files: number
+  bytes: number
+  out?: string[] // what a new .gitignore keeps out: "node_modules/", ".env"
+  secrets?: string[] // those of the files that are called as what holds passwords and keys is
+}
+
 // CommandState is a command as the server tells it (internal/command.State).
 export interface CommandState {
   id: string
@@ -145,6 +164,7 @@ export interface CommandState {
   trigger?: string // the run event whose trigger offered it: "run.ended #12"
   tool?: string // the extension's tool an AI called that asked for it: "branches__tag"
   plan?: string // the plan a New run command acts on; run.plan's: the plan it made, once it ended well
+  takes?: Takes
   steps?: string[] // a command of several steps: their lines, each run once the one before ended well
   step?: number // the step running now, from 0
   waits_for?: string[] // a waiting update: the sessions and agents it waits for

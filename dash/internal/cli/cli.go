@@ -18,8 +18,11 @@ import (
 	"github.com/Giamme/forge/dash/internal/app"
 	"github.com/Giamme/forge/dash/internal/buildinfo"
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	harnesses "github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/proc"
+	"github.com/Giamme/forge/dash/internal/term"
 )
 
 const usage = `usage: forge dash <command> [options]
@@ -31,6 +34,8 @@ commands:
   open [DIR]   start the app, or reuse the running one, print its link and open it in its desktop
                window (else a Chrome window, else a tab); DIR, a run dir, opens that run, and any other
                folder (such as .) opens as a project
+  show RUN     show a run, by its run dir, in the app that is open, as it is, or start the app for it: what
+               a run with --ui does where the app is installed. It prints the link only where no window opens
   status       whether the app is running: exit 0 when it is, 1 when not
   stop         stop the app and everything it started (exit 0 when nothing was running)
   icon         put Forge among the computer's programs, where it opens by its icon with no terminal:
@@ -121,7 +126,7 @@ options of ext:
 options of board:
   --json        every board command prints its answer as JSON
 
-Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR cannot be opened, 4 the app's state or start
+Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR or RUN cannot be opened, 4 the app's state or start
 failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
 theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open, or does not answer, and was left
 running (open, stop: answer no, or no terminal to ask on; --force ends it).
@@ -177,6 +182,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return launcher.ExitOK
 	case "open":
 		return open(args[1:], stdout, stderr)
+	case "show":
+		return show(args[1:], stdout, stderr)
 	case "status":
 		return status(args[1:], stdout, stderr)
 	case "stop":
@@ -276,7 +283,7 @@ func base(stdout, stderr io.Writer) (launcher.Options, error) {
 	}
 	return launcher.Options{
 		StateDir: state, Self: self, Build: buildinfo.BuildID(), Version: buildinfo.Version(),
-		Forge: forgeHint(), Stdout: stdout, Stderr: stderr,
+		Forge: forgeHint(), Sandbox: proc.AgentSandbox(), Stdout: stdout, Stderr: stderr,
 	}, nil
 }
 
@@ -325,6 +332,33 @@ func open(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return launcher.Open(o)
+}
+
+func show(args []string, stdout, stderr io.Writer) int {
+	_, positional, err := options(args, nil, nil)
+	if err != nil {
+		return usageError(stderr, "%v", err)
+	}
+	if len(positional) != 1 {
+		return usageError(stderr, "show takes the run dir of one run")
+	}
+	o, err := base(stdout, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "forge dash: error: %v\n", err)
+		return launcher.ExitState
+	}
+	if o.Port, err = port(nil); err != nil {
+		return usageError(stderr, "%v", err)
+	}
+	o.Dir = positional[0]
+	if python, err := forgefind.FindPython(runtime.GOOS); err == nil {
+		o.Python = python.Command
+	}
+	o.ReadOnly = envOn("FORGE_DASH_READONLY")
+	o.Browser = launcher.BrowserWanted(false)
+	o.Tab = launcher.TabWanted(false)
+	o.Inside = os.Getenv("TERM_PROGRAM") == "forge-dash" // what the app's terminals call themselves (internal/term)
+	return launcher.Show(o)
 }
 
 func status(args []string, stdout, stderr io.Writer) int {
@@ -401,6 +435,14 @@ func asker(in *os.File, stderr io.Writer) func(string) bool {
 	}
 }
 
+// leaveSession takes out of the environment what says that an agent's session, or a terminal of another app, started this one:
+// a run that is planned in the app, or in a terminal of it, would be taken for that session's own.
+func leaveSession() {
+	for _, name := range append([]string{term.IDVariable}, harnesses.ShellVariables...) {
+		_ = os.Unsetenv(name)
+	}
+}
+
 // serve is the server process. The launcher starts it detached with the launch's token in
 // FORGE_DASH_TOKEN; run by hand (development), it makes a token and prints the link.
 func serve(args []string, stdout, stderr io.Writer) int {
@@ -436,6 +478,7 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg.Token = os.Getenv("FORGE_DASH_TOKEN")
 	_ = os.Unsetenv("FORGE_DASH_TOKEN") // nothing the app starts may inherit it
+	leaveSession()
 	if cfg.Token == "" {
 		if cfg.Token, err = launcher.NewToken(); err != nil {
 			fmt.Fprintf(stderr, "forge dash: error: %v\n", err)

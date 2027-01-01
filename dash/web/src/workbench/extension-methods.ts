@@ -23,8 +23,10 @@ import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import { runTitle } from '@/lib/runview'
 import { keysAgain } from '@/lib/pressed'
+import { detailIn, runIn } from '@/lib/run-repos'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
+import { Checkout, checkoutPath } from '@/lib/checkout'
 import type { CommandState } from '@/lib/commands'
 import { actResult, askAction, askControl } from '@/lib/extension-act'
 import { brokerCall } from '@/lib/extension-broker'
@@ -204,14 +206,21 @@ function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortS
   })
 }
 
+// What started a run is a chat of the person's own: an extension that is told of the run is not told which. A run in several
+// repositories is told as the project has it that the page is about.
+const untold = <T extends { origin?: unknown }>({ origin: _chat, ...run }: T): Omit<T, 'origin'> => run
+const listFor = (list: RunList, project: string) => ({ ...list, runs: list.runs.map((run) => untold(runIn(run, project))) })
+const detailFor = (run: RunDetail, project: string) => untold(detailIn(run, project))
+
 function runKey(params: Params, name = 'run'): string {
   const run = params[name]
   if (typeof run !== 'string' || !RUN_KEY.test(run)) throw new BridgeError('invalid', `${name} is a run's key, as runs.list gives it`)
   return run
 }
 
-// A branch's name, as git takes one, with no letter that does not show.
+// A branch's name, as git takes one, with no letter that does not show; and a commit's whole one.
 const BRANCH = /^(?!-)[^\s~^:?*[\\\p{C}]+$/u
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
 const LAMPS = new Set(Object.keys(LAMP_WORDS))
 
@@ -296,18 +305,24 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
   // startOf is where a new run begins whose goal a page writes: in the frame's project, the one its panels show, or on the
   // work of the run it says, while that is on the branch forge gathered it on. That branch stands for its run too. Any
-  // other is only told of, as a run starts from the one that is checked out.
+  // other is only told of, as a run starts from the one that is checked out, and so is a commit that it lacks: one of the
+  // branch that the goal is about, else of the one that is checked out now.
   const startOf = async (params: Params, call: CallContext): Promise<Omit<Goal, 'goal'>> => {
     const said = params.after !== undefined && params.after !== null
     const branch = text(params, 'branch', 250, false)
     if (branch && !BRANCH.test(branch)) throw new BridgeError('invalid', 'branch is the name of a branch')
-    const here = { repo: rootOf(env, call), branch }
+    const commit = text(params, 'commit', 64, false)
+    if (commit && !COMMIT.test(commit)) throw new BridgeError('invalid', 'commit is the whole name of a commit: 40 or 64 of 0-9 and a-f')
+    const repo = rootOf(env, call)
+    const of = branch || (commit && repo ? (await live(env.data, checkoutPath(repo, { files: false, commit }), Checkout, call.signal).catch(() => null))?.branch : '')
+    const here = { repo, branch, newest: commit && of ? { branch: of, commit } : null }
     const id = /^forge\/(.+)-integration$/.exec(branch)?.[1]
     const key = said ? runKey(params, 'after') : id && (await live(env.data, 'runs', RunList, call.signal)).runs.find((run) => run.run_id === id)?.key
     if (!key) return here
-    const run = await live(env.data, `run:${key}`, RunDetail, call.signal)
-    if (run.landed) return { repo: repoOf(run), branch: run.landed.branch ?? '' }
-    if (run.kind === 'solo') return { repo: here.repo }
+    const run = runIn(await live(env.data, `run:${key}`, RunDetail, call.signal), repo)
+    // What was merged on a server alone is not in the branch here yet, and the run's own has it.
+    if (run.landed && !run.landed.remote) return { repo: repoOf(run), branch: run.landed.branch ?? '' }
+    if (run.kind === 'solo') return { repo }
     if (lands(run)) return { repo: repoOf(run), after: { key, title: runTitle(run) } }
     if (said) throw new BridgeError('unavailable', 'That run is not done. A new one can go on from its work once every task is in')
     return here
@@ -318,9 +333,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     hello: () => helloParams(env),
 
-    'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
+    'runs.list': async (_params, call) => listFor(await live(env.data, 'runs', RunList, call.signal), rootOf(env, call)),
 
-    'runs.get': (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal),
+    'runs.get': async (params, call) => detailFor(await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal), rootOf(env, call)),
 
     'runs.follow': (params, call: CallContext) => {
       const run = params.run === undefined || params.run === null ? null : runKey(params)
@@ -338,7 +353,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
         const now = env.data.answer(topic)
         if (now?.value === undefined || now.value === last) return
         last = now.value
-        call.emit('runs.changed', run ? { run, detail: now.value } : { runs: (now.value as RunList).runs })
+        const project = rootOf(env, call)
+        call.emit('runs.changed', run ? { run, detail: detailFor(now.value as RunDetail, project) } : { runs: listFor(now.value as RunList, project).runs })
       }
       call.keep(`follow:${topic}`, env.data.watch(topic, (run ? RunDetail : RunList) as Shape<unknown>, send))
       send()

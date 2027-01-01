@@ -31,6 +31,9 @@ P1 = '- [P1][CONFIRMED] a.txt:1 — the combined result drops the write (a then 
 P3 = '- [P3][CONFIRMED] a.txt:1 — cosmetic naming (none)'
 P2 = '- [P2][CONFIRMED] a.txt:1 — the result loses a line (b)'
 UNLABELLED = '- [CONFIRMED] a.txt:1 — no severity given (x)'
+# In a final review a state that nobody brings about holds no run back; what a stranger can do still does.
+UNUSUAL = '- [P2][CONFIRMED] a.txt:1 — a file damaged by hand is read as empty (x) {reach=unusual origin=new evidence=ran}'
+HOSTILE = '- [P2][CONFIRMED] a.txt:1 — a request without an end is read whole (x) {reach=hostile origin=new evidence=ran}'
 FOUR = ['dwarf', 'qa', 'dwarf', 'qa']      # a merged two-task plan, before any review
 
 
@@ -193,6 +196,9 @@ class ReviewTests(unittest.TestCase):
             ({'verdict': 'FAIL', 'findings': P3}, ['--qa-threshold', 'P2'], 0, 'ACCEPTED'),
             ({'verdict': 'FAIL', 'findings': P1 + '\n' + P3}, [], 5, 'FAIL'),         # P1 beats the persisted P2
             ({'verdict': 'FAIL', 'findings': UNLABELLED}, [], 5, 'FAIL'),             # unlabelled is never tolerated
+            ({'verdict': 'FAIL', 'findings': UNUSUAL + '\n' + P3}, [], 0, 'ACCEPTED'),
+            ({'verdict': 'PASS', 'findings': UNUSUAL + '\n' + P3}, [], 0, 'PASS'),
+            ({'verdict': 'FAIL', 'findings': UNUSUAL + '\n' + HOSTILE}, [], 5, 'FAIL'),
             ({}, [], 0, 'PASS'),
             ({'verdict': 'PASS', 'findings': P3}, ['--qa-threshold', 'P3'], 5, 'FAIL'),   # persists P3: keep it last
         ]
@@ -218,6 +224,12 @@ class ReviewTests(unittest.TestCase):
                     self.assertTrue(self.text(out, 'qa.gate').startswith('P2\tfail'))
                 if said.get('verdict') == 'PASS' and verdict == 'PASS':
                     self.assertIn('cosmetic naming', (out / 'known_issues.md').read_text())
+                    self.assertIn('nothing that the reviewer confirmed holds the combined result back', r.stdout)
+                if not said:
+                    self.assertIn('found no confirmed defect', r.stdout)
+                if code == 0 and said:
+                    self.assertIn('known issues: %s' % (out / 'known_issues.md'), r.stdout)
+                    self.assertEqual('damaged by hand' in (out / 'known_issues.md').read_text(), UNUSUAL in said['findings'])
                 if verdict == 'ACCEPTED':
                     self.assertIn('cosmetic naming', (out / 'known_issues.md').read_text())
                     self.assertTrue(self.text(out, 'qa.gate').startswith('P2\taccept'))

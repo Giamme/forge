@@ -51,6 +51,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
 DISPATCH = SCRIPTS / 'forge-dispatch.sh'
@@ -247,6 +248,11 @@ def run(args) -> int:
             return 0
         # The prompt is the primary's, so this checkout has to hold what it says.
         bash('forge_review_deps', args.worktree, str(review), os.devnull)
+        if forge_repos.several(forge_repos.run_of(plan)[0]):
+            subprocess.run(forge_proc.bash_cmd('-c', 'SKILL_DIR="$1"; shift; note() { :; }; for lib in lib-env artifact lib-repos; do '
+                                               'source "$SKILL_DIR/scripts/forge-$lib.sh"; done; repos_links_beside "$@"', '_',
+                                               str(SCRIPTS.parent), str(plan), forge_repos.own(plan, args.task), str(review)),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PREPARE_TIMEOUT_S)
         before = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
         text = (Path(args.tdir) / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')
         if (plan / 'review_fixes').exists():

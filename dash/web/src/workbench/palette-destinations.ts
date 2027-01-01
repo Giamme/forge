@@ -6,11 +6,11 @@
 // Palette.tsx's: they do something rather than go somewhere.
 import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
-import { RUN_STATES, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
+import { notIn, RUN_STATES, runLook, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
@@ -67,6 +67,7 @@ const TASK_NOTES: Record<string, string> = {
   NEEDS_DECISION: 'Needs decision',
   EXTERNAL: 'Needs a person',
   SPLITTING: 'Being split',
+  AWAITING: 'Waits for another task',
   IMPLEMENTED: 'Needs group review',
 }
 
@@ -79,7 +80,7 @@ const LEFT_OUT = new Set(['take-the-tour', 'what-moved', 'quit-the-app', 'forge'
 function runMeta(run: RunSummary): string {
   const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
   const state = RUN_STATES[runState(run)].word.toLowerCase()
-  return [repoName(repoOf(run)), merged ? `${merged} merged` : state].join(' · ')
+  return [reposText(run), merged ? `${merged} merged` : state].join(' · ')
 }
 
 // runAddress is where a run's result goes: its page (in the tab in front there), or, for a run being
@@ -256,13 +257,14 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   const runName = (run: RunSummary) => ((titles.get(runTitle(run)) ?? 0) > 1 ? `${runTitle(run)} · ${startOf(run)}` : runTitle(run))
   for (const run of data.runs) {
     const waiting = runWaitingWord(run)
+    const out = notIn(run)
     items.push({
       id: `run:${run.key}`,
       group: 'Runs',
       title: runTitle(run),
       meta: runMeta(run),
-      lamp: RUN_STATES[runState(run)].lamp,
-      note: waiting ? { text: waiting, alert: true } : undefined,
+      lamp: runLook(run).lamp,
+      note: waiting ? { text: waiting, alert: true } : out ? { text: out.word, alert: out.lamp === 'red' } : undefined,
       words: `${run.run_id ?? ''} ${run.key} ${run.repo_branch ?? ''}`,
       address: runAddress(run),
       qualifier: startOf(run),
@@ -283,7 +285,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         meta: task.title,
         lamp: taskLook(task).lamp,
         note: note ? { text: note, alert: true } : undefined,
-        words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
+        words: `${runTitle(run)} ${task.repo ?? run.repo ?? ''} ${taskLook(task).word}`,
         address,
         qualifier: runName(run),
         beside: PICK,
@@ -365,7 +367,7 @@ function markOf(address: string, data: PaletteData): Pick<PaletteItem, 'lamp' | 
   const a = parse(address)
   const r = a && resolve(a)
   const run = data.runs.find((x) => x.key === r?.params.run)
-  if (run) return { lamp: RUN_STATES[runState(run)].lamp }
+  if (run) return { lamp: runLook(run).lamp }
   const project = data.projects.find((x) => x.id === r?.params.project)
   if (project) return { lamp: project.lamp }
   return { icon: AREAS.find((area) => area.id === r?.page.area)?.icon ?? 'arrow' }

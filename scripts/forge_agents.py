@@ -33,6 +33,7 @@ import tempfile
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_posix  # noqa: E402
 import forge_prefs  # noqa: E402
 import forge_skills  # noqa: E402
 
@@ -139,6 +140,9 @@ def read(file: Path) -> dict:
 def write(agent: dict, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f'{agent["name"]}.md'
+    if folder == user_dir():
+        forge_posix.save_own(target, render(agent))
+        return target
     fd, tmp = tempfile.mkstemp(prefix=f'.{agent["name"]}.', suffix='.tmp', dir=str(folder))
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as fh:

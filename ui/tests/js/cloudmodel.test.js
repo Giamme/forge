@@ -207,6 +207,15 @@ test('projects are repository roots: three checkouts of one root are one project
   assert.deepEqual(F.filter(f => CM.match(f, { projects: [F[1].checkout] }, NOW)).map(f => f.key), [hex(2)]);
 });
 
+test('a run in several repositories stands in its first project, and the others\' filters find it too', () => {
+  const [web, api] = ['/shop/web', '/shop/api'];
+  const both = { key: hex(1), repo: web, repo_root: web, created: NOW - 200, updated: NOW - 100, repos: [{ name: 'web', path: web, root: web }, { name: 'api', path: api, root: api }] };
+  const alone = { key: hex(2), repo: api, repo_root: api, created: NOW - 100, updated: NOW - 10 };
+  assert.deepEqual(CM.projects([both, alone]).map(p => [p.name, p.count]), [['web', 1], ['api', 1]]);
+  const F = facts([both, alone]), found = repo => F.filter(f => CM.match(f, { projects: [CM.hashId(repo)] }, NOW)).map(f => f.key);
+  assert.deepEqual([found(web), found(api)], [[hex(1)], [hex(1), hex(2)]]);
+});
+
 test('projects: two roots with one folder name stay two projects, named by their parent folder', () => {
   const rs = [
     { key: hex(1), repo: '/work/forge', repo_root: '/work/forge', created: NOW - 200, updated: NOW - 100 },

@@ -15,9 +15,10 @@ repository's source yourself.
 
 ## One implementation
 
-`/forge "<goal>"` without `--decompose-level` or `--planner` is one command, however large the goal. Once the
-user's [choices](#choices-and-boundaries) are known, this section is all you need: open no reference and none
-of the repository's files first.
+`/forge "<goal>"` without `--decompose-level` or `--planner` is one command, however large the goal, unless
+it changes [several repositories](references/decompose-repos.md). Once the user's
+[choices](#choices-and-boundaries) are known, this section is all you need: open no reference and none of the
+repository's files first.
 
 ```bash
 bash <skill_dir>/scripts/forge-solo.sh [<run dir>] --profile <name> --request - <<'FORGE_REQUEST'
@@ -27,15 +28,15 @@ FORGE_REQUEST
 
 - **Hand the goal over; do not work on it.** Copy it unchanged (`--request <file>` when it is in a file), and
   add below it only what this conversation settled that a new session cannot know. The implementer reads the
-  repository itself, and would build your rewording instead of what was asked. On forge's benchmarks that
-  study cost as much as the run.
+  repository itself, and would build your rewording instead of what was asked. That study costs as much
+  as the run.
 - `--dwarf <spec> [--qa <spec>]` takes the profile's place; pass on the flags the user gave. The command
   checks both models first.
 - Run it in the background, with the longest time limit, if your shell tells you when a command ends; else
   as one blocking command with the longest timeout. Until it ends do nothing for the task: no polling, no
   checks of your own.
 - It prints both reports, the verdict and what the reviewer repaired. Report from that and stop: the
-  reviewer has read the diff and run the tests. A second look or another round is the user's to ask for.
+  reviewer has read the diff and run the tests. A second look or round is the user's to ask for.
 - On FAIL list the open findings and offer another run. That, exit codes, other flags: [solo](references/solo.md).
 
 ## References
@@ -47,11 +48,12 @@ For anything else, read the one that applies before acting; every flag is in [co
   [reviews and verdicts](references/decompose-review.md),
   [retries, stops and recovery](references/decompose-recovery.md),
   [integration and verification](references/decompose-integration.md),
+  [several repositories](references/decompose-repos.md),
   [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries, screenshots).
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
 - [Skills and agents](references/agents.md): agents, a task's skills, the marketplace.
-- [Memory](references/memory.md): `.forge/` learning and spend records (`--no-memory` disables them).
+- [Memory](references/memory.md): `.forge/` learning and spend records (`--no-memory`: none).
 - [forge-ui](references/ui.md): the opt-in run viewer; `forge ui open|status|stop`, `FORGE_UI=off`.
 - [Dataset](references/dataset.md): every run's inputs and outcomes, outside the repo; `FORGE_DATASET=off`.
 - [Decision models](references/decision-models.md): optional Jev or Clef gates, off until opted in with
@@ -70,9 +72,9 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 
 ## Choices and boundaries
 
-- **The user picks the models.** A dwarf must be chosen by the user; never invent one. A selected
-  `--profile NAME`, or a default they set (`forge config profile use`), is that choice. When neither a
-  flag nor a profile names models, offer one profile and wait: their default if set, else `balanced`
+- **The user picks the models.** Never invent a dwarf. A selected `--profile NAME`, or a default they set
+  (`forge config profile use`), is that choice. When neither a flag nor a profile names models, offer one
+  profile and wait: their default if set, else `balanced`
   ([recommended routing](docs/models.md#recommended-routing)); ask role by role only if they decline.
   The runner applies their default by itself, never `balanced`: pass `--profile balanced` when accepted,
   `--no-profile` when declined. A profile with no dwarf pool still needs `--dwarf`. QA defaults to `opus`
@@ -85,9 +87,9 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
   asks for speed).
 - **Setup.** If `forge setup show --json` says `done: false`, offer `forge setup` once before the first
   run. Its saved answers ([setup](references/setup.md)) are the user's word for what they cover.
-- Ask **"Open forge-ui to watch this run? [y/N]"** once when a new interactive run starts,
-  unless a flag or setup answered it, and pass the answer on ([forge-ui](references/ui.md)). Never ask on
-  resume or retry; unattended runs leave it off. Relay the `forge-ui:` URL; a UI failure never changes a run.
+- Ask **"Open a live view of this run? [y/N]"** once when a new interactive run starts, unless a flag or
+  setup answered it, and pass the answer on ([live view](references/ui.md)). Never ask on resume or
+  retry; unattended runs leave it off. Relay the line it prints; a UI failure never changes a run.
 - One implementer per tree. Solo edits stay uncommitted; decomposed runs commit only on forge's task and
   integration branches. Updating the user's branch needs its own approval and `integrate --approved`.
   Never push.
@@ -109,12 +111,12 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 |---|---|---|
 | `--retry-failed N`, `--infra-retries M` | `run` | auto-retry failed or infra-stopped tasks |
 | `--shadow-qa SPEC` | `plan` | second, never-read review of sampled attempts (measures agreement) |
-| `--reviewer-session`, `--implementer-session` | `plan` | continue the reviewer's / implementer's session across rounds |
+| `--reviewer-session`, `--implementer-session` | `plan` | continue that model's session across rounds |
 | `--sweep Pn` / `--sweep-ahead` | `run` | fix tolerated Pn+ findings after merge / pass open findings in owned files |
 | `--fail-first` | solo, `plan` | re-run new tests without code changes (still-passing are P2; needs `.forge/verify-subset`) |
 | `--pre-review-tests`; `--review-fixes` | `plan`; solo, `plan` | affected tests before review; reviewer fixes small findings |
-| `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits, shown with the table |
-| `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks; keep high-risk tasks per task |
+| `--auto-split`; `--split-depth\|children\|nodes N` | `run`; `plan` | the planner splits a task stopped on `split`; split limits |
+| `--groups`, `--group-review` | `plan` | shared review for small, related, low-risk tasks |
 | `--fast ROLES` | any | faster service tier, billed higher ([fast tier](references/harnesses.md#fast-service-tier)): harnesses without one exit 3; solo takes `dwarf`, `qa`, `none` |
 | retro, brief, summaries | `plan` | [opt-in modes](references/decompose-opt-in.md); brief, summaries need a user-named model |
 
@@ -151,16 +153,16 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
 
 1. `--decompose-level low|medium|high`: read [planning a plan](references/decompose.md). Preflight each role
    without quota: `bash <skill_dir>/scripts/forge-dispatch.sh doctor --spec <spec> --role <role>`; auth and
-   live availability stay unverified unless the user asks for a live probe.
+   availability stay unverified unless the user asks for a live probe.
 2. With `--planner`, or a profile that names one, call `forge-parallel.sh auto` once, as one blocking
    command (backgrounded if foreground commands time out; do not poll or read logs), without `--approved`
-   unless the user pre-approved; show the table and wait. The planner reads the repository. `--decompose-level`
-   makes it split the goal; without it a request of up to 30,000 characters stays one task: say so.
+   unless the user pre-approved; show the table, wait, then start the `run` it printed. The planner reads the
+   repository. `--decompose-level` makes it split the goal; without it a request of up to 30,000 characters
+   stays one task: say so.
 3. Otherwise read the repository, write the request verbatim to `request.md` and the task table yourself,
    get approval, then `forge-parallel.sh plan/run`. Pass `--decompose-level` with the level you split at,
    end each `prompt.md` with `## Acceptance criteria` the reviewer can check, and keep tasks small (`plan`
    names any over 7K characters or 9 files).
 4. If `plan` exits 4, fix what `<plan>/plan.sendback.md` lists (with `--planner`, re-dispatch with that file
    appended), then run `plan` once more.
-5. After the run (the `run` that `auto` printed, or `auto --approved`), read `<plan>/results.tsv` and each
-   failed task's `qa.last`, and report as above.
+5. After the run, read `<plan>/results.tsv` and each failed task's `qa.last`, and report as above.

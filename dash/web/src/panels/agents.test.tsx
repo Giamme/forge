@@ -83,6 +83,19 @@ describe('Agents', () => {
     expect(open).toHaveBeenCalledTimes(2)
   })
 
+  it('is a table only where a name has room beside the columns, with six harnesses here too', async () => {
+    const all = Object.fromEntries(Object.keys(CATALOGUE.installed).map((harness) => [harness, true]))
+    for (const [columns, installed] of [[3, CATALOGUE.installed], [6, all]] as const) {
+      await render(<AgentsPanel />, {}, { '/api/skills': { ...CATALOGUE, installed } })
+      const row = await screen.findByRole('button', { name: /^backend/ })
+      await waitFor(() => expect(row.textContent.match(/loads|refuses/g)).toHaveLength(columns))
+      const [, from, skills, column] = row.className.match(/@min-\[(\d+)px\]:grid-cols-\[minmax\(0,1fr\)_minmax\(0,(\d+)px\)_repeat\(var\(--harnesses\),(\d+)px\)\]/)!.map(Number)
+      const gaps = 12 * (columns + 1) + 2 * 12
+      expect(from - gaps - skills - columns * column).toBeGreaterThanOrEqual(150) // for the name, in the narrowest table
+      cleanup()
+    }
+  })
+
   it('says what an agent is where there is none, and starts the first one', async () => {
     const { h } = await render(<AgentsPanel />, {}, { '/api/agents': { agents: [], shadowed: [], repo: null } })
     expect(await screen.findByText('No agents yet')).toBeInTheDocument()

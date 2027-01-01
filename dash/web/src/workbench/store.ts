@@ -41,6 +41,7 @@ import {
   BAR_AREAS,
   buildPage,
   canonical,
+  chatHref,
   clearAll,
   defaultOf,
   ensureRegion,
@@ -332,6 +333,7 @@ export class WorkbenchStore {
   readonly search = new PageSearch()
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
   openingFolder = false // "Open a folder" (OpenFolder.tsx)
+  forRun = false // a link brought a run: the one that the window was opened with, or one that it was given since
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -360,7 +362,10 @@ export class WorkbenchStore {
     this.selection.subscribe(() => this.selectionChanged())
     // Where the window opens: the address it was opened at, else the last one the user saw. It is settled before the
     // dock is there, so that the bar and the sidebar have its area from their first frame on.
-    if (!history.hasHash()) history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
+    const atRun = () => resolve(history.current())?.page.id === 'runs/run'
+    if (history.hasHash()) this.forRun = atRun()
+    else history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
+    history.subscribe(() => (this.forRun ||= atRun()))
   }
 
   // attach takes the dock once it is ready and shows the address.
@@ -2439,11 +2444,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there.
-  openInTerminals(info: TerminalInfo) {
+  // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there. launch is how it was
+  // started, where that says more than the terminal does.
+  openInTerminals(info: TerminalInfo, launch?: TerminalLaunch) {
     noteOpened(info)
     if (!this.resolved?.page.tiles) this.goArea('terminals')
-    this.openTile(info)
+    this.openTile(info, { launch })
   }
 
   // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
@@ -2998,7 +3004,7 @@ export class WorkbenchStore {
 
   // openChat shows a planning chat in New run; null, a new one.
   openChat(key: string | null) {
-    this.go(key ? `#/new/chat?chat=${encodeURIComponent(key)}` : '#/new/chat')
+    this.go(key ? chatHref(key) : '#/new/chat')
   }
 
   // openProject shows a project's page.

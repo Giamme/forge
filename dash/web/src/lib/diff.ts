@@ -2,7 +2,7 @@
 // each try of a task, the diff each review read, and a final review's combined diff, with the review
 // findings forge-ui pinned to the file and line they name. Here: the answer's shape, its endpoints, which source an endpoint
 // names, and the rows the Diff panel draws, each finding after the line it names.
-import type { FinalReviewSummary, RunDetail, Task } from './forge'
+import { Finding, type FinalReviewSummary, type RunDetail, type Task } from './forge'
 import { named, oddIn } from './hidden'
 import { everyTask, findTask, homeOf, partsLeft, partsOf } from './parts'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
@@ -21,6 +21,7 @@ export const DiffFinding = obj('diff finding', {
   status: str,
   location: nullable(str),
   summary: str,
+  facts: optional(Finding.fields.facts),
   text: str,
   // Where it points: the file (its index in files), the line, and the hunk line; hunk and index are
   // null when the line is outside the changed hunks.
@@ -185,7 +186,7 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   if (working || !task.executions.length) {
     return { title: 'No changes yet', text: `${task.id} ${working ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
-  return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
+  return { title: 'No changes kept', text: task.status === 'MERGED' ? `${task.id} is merged, and forge kept no copy of its changes.` : `${task.id} stopped before its changes went to review.` }
 }
 
 function wholeMissing(reason: string, merged: boolean): { title: string; text: string } {
