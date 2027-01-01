@@ -653,6 +653,17 @@ class SetupTests(ChatCase):
         self.assertNotIn('What is missing?', back)
         self.assertTrue(back.endswith('</conversation>\n\nHow would you split it?\n'), back)
         self.assertEqual([m.get('by') for m in self.show(folder)['messages'] if m['role'] == 'assistant'], [None, who, who, None])
+        self.assertIsNone(self.show(folder)['began'])
+
+    def test_a_chat_knows_who_began_it(self):
+        folder, _ = self.new()
+        who = {'extension': 'design', 'chat': 'designer', 'title': 'Design'}
+        self.assertEqual(self.chat('hand', folder, '--setup', self.setup_file(about=who)).returncode, 0)
+        self.assertEqual(self.show(folder)['began'], who)      # nobody answered yet: whoever has it will
+        self.answers('Drew it.')
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='Draw it').returncode, 0)
+        self.assertIsNone(self.state(self.chat('hand', folder))['about'])
+        self.assertEqual(self.show(folder)['began'], who)
 
     def test_a_goal_drafted_after_it_came_back_has_what_the_other_said(self):
         folder, _ = self.new()

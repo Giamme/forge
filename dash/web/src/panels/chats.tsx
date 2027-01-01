@@ -1,4 +1,5 @@
-// Chats: every chat forge keeps, whoever answers in it, the newest first. Open one to go on with it, or start a new one;
+// Chats: every chat forge keeps, whoever answers in it, the newest first. Open one to go on with it, beside the page of the
+// extension that has it or on its own, or start a new one;
 // removing one asks first (it takes the talk and its drafted goals with it).
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
@@ -15,6 +16,7 @@ import { useKept } from '@/lib/kept'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useChatWays } from '@/workbench/chat-ways'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { intoFront } from '@/workbench/go-into'
 import { chatHref } from '@/workbench/pages'
@@ -74,6 +76,7 @@ export default function ChatsPanel() {
 
 function Row({ chat, who }: { chat: ChatSummary; who: Who }) {
   const store = useCommands()
+  const ways = useChatWays()
   const status = useAppStatus()
   const [shown] = useChatPick()
   const [sure, setSure] = useState(false)
@@ -96,7 +99,7 @@ function Row({ chat, who }: { chat: ChatSummary; who: Who }) {
         <AddressLink
           href={chatHref(chat.key)}
           onOpen={() => {
-            store.openChat(chat.key)
+            ways.open(chat)
             intoFront(store) // as from the sidebar
           }}
           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-small px-2.5 py-2 text-ink hover:bg-key-hover hover:no-underline"

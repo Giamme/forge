@@ -4,11 +4,13 @@
 // what failed in it, to add to it, or as the next stage of its goal.
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
-import { changeDesk, clearDesk, deskAt, goalWith, NEW_RUN, sendFrom, talkPlace, useDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, goalWith, NEW_RUN, sendFrom, showChat, useDesk } from '@/lib/chat-desk'
+import { answererOf, answerers } from '@/lib/chat-who'
 import { useChatModels } from '@/lib/chats'
 import type { CommandRequest } from '@/lib/commands'
 import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
 import { rootsOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
+import { useInstalledExtensions } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { lastTry, type Fix } from '@/lib/next'
 import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, placesOf, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
@@ -18,6 +20,7 @@ import { useRepoToStart } from '@/lib/repos'
 import { namesOf, reposIn } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { quoted } from '@/lib/words'
+import { useChatWays } from '@/workbench/chat-ways'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { giveBack, takeGoal } from './take-goal'
@@ -163,7 +166,9 @@ export function useNextRun() {
   useRepoToStart()
   const [draft, change] = useDraft()
   const desk = useDesk(NEW_RUN)
-  const { model } = useChatModels()
+  const who = answererOf(draft.after ? null : desk.who, answerers(useInstalledExtensions()?.extensions))
+  const { model } = useChatModels(who.extension)
+  const ways = useChatWays()
   const store = useCommands()
   const planIt = usePlanIt()
   const { readsOf } = usePointing([draft.repo.trim(), ...draft.also])
@@ -184,11 +189,13 @@ export function useNextRun() {
     }
     const way = fromHere(store)
     const text = draft.goal.trim()
-    const chat = await sendFrom(NEW_RUN, { text, items: folderItem(draft.folder), to: null, model, project, reads: readsOf(text), ...(draft.also.length ? { also: draft.also } : {}) })
+    const chat = await sendFrom(NEW_RUN, { text, items: folderItem(draft.folder), to: null, model, project, reads: readsOf(text), extension: who.at ?? undefined, ...(draft.also.length ? { also: draft.also } : {}) })
     if (!chat) return false
-    changeDesk(talkPlace(chat.key), { answered: chat, text: deskAt(NEW_RUN).text })
+    const place = ways.deskOf(chat)
+    showChat(place, chat.key)
+    changeDesk(place, { answered: chat, text: deskAt(NEW_RUN).text })
     clear()
-    way.go(() => opens(() => store.openChat(chat.key)), 'Your chat has started')
+    way.go(() => opens(() => ways.open(chat)), 'Your chat has started')
     return true
   }
 
@@ -209,5 +216,5 @@ export function useNextRun() {
     say(null)
   }
 
-  return { draft, change, desk, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
+  return { draft, change, desk, who, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
 }

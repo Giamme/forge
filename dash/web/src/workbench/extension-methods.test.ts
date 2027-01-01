@@ -1,11 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { clearDesk, deskAt, talkPlace } from '@/lib/chat-desk'
+import { chatPlace, talksBeside } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
 import { ForgeData } from '@/lib/forgedata'
 import { draftNow, writeGoal } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
 import type { Socket } from '@/lib/socket'
+import { withAgent } from '@/test/agents'
+import { stubFetch } from '@/test/fakes'
 import { inTwo, runDetail, runSummary } from '@/test/runs'
+import { parse } from './address'
 import { frameMethods, type FrameEnv } from './extension-methods'
+import { registry } from './registry'
 import { Selection } from './selection'
 
 function env(projectRoot: string, prefs = new PrefsStore()) {
@@ -42,6 +49,31 @@ describe('ui.start_run', () => {
     await frameMethods(env('/work/shop', prefs).value)['ui.start_run']({ goal: 'one' }, call)
     await frameMethods(env('', prefs).value)['ui.start_run']({ goal: 'two' }, call)
     expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
+  })
+
+  it('goes back to the chat that stands beside the page and came from Forge, with the goal in its composer', async () => {
+    const about = { extension: 'github', key: 'built-in:github', chat: 'detail', title: 'Maintainer' }
+    const place = chatPlace('github', 'detail', '/work/shop')
+    syncPanels([withAgent('github', 'GitHub', { id: 'detail', title: 'Maintainer', agent: 'Maintainer' }, 'Reads issues')])
+    onTestFinished(() => registry.clear())
+    onTestFinished(talksBeside('ext.github.detail', { key: 'c1', repo: '/work/shop', about, place }))
+    onTestFinished(() => clearDesk(talkPlace('c1')))
+    const sent: unknown[] = []
+    stubFetch({
+      'POST /app/chats/c1/hand': (body: unknown) => {
+        sent.push(body)
+        return { key: 'c1', chat_dir: '/d/c1', id: 'c1', repo: '/work/shop', model: 'opus:high', title: 'x', made: 1, updated: 1, state: 'idle', about: null, messages: [], turn: null }
+      },
+    })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { value, begin, prefs } = env('/work/shop')
+    const openChat = vi.fn()
+    const store = { begin, openChat, address: () => parse('#/home'), api: { getPanel: () => ({ api: { isVisible: true } }) } }
+    await frameMethods({ ...value, store: store as never })['ui.start_run']({ goal: 'Mend the login' }, call)
+    await vi.waitFor(() => expect(openChat).toHaveBeenCalledWith('c1'))
+    expect(sent).toEqual([{ repo: '/work/shop' }])
+    expect(deskAt(talkPlace('c1'))).toMatchObject({ text: 'Mend the login', goal: true })
+    expect([begin.mock.calls.length, draftNow(prefs).goal]).toEqual([0, ''])
   })
 
   // startOn asks for a goal that is about a run or a branch, where forge has one run as given.

@@ -25,8 +25,9 @@ export type ChatItem = Infer<typeof ChatItem>
 const ChatStep = obj('chat step', { kind: str, title: str, text: str, tool: optional(str), error: optional(bool), running: optional(bool) })
 export type ChatStep = Infer<typeof ChatStep>
 
-// Whose chat it is: an extension's, by the chat's id in its manifest.
-const ChatAbout = obj('chat about', { extension: optional(str), key: optional(str), chat: optional(str), title: optional(str) })
+// Who answers in it, or gave one answer: an extension's agent, by the chat's id in its manifest. None is forge itself.
+const ChatAbout = obj('chat about', { extension: optional(str), key: optional(str), chat: optional(str), title: optional(str), name: optional(str) })
+export type ChatAbout = Infer<typeof ChatAbout>
 
 const ChatRead = obj('folder that a message points into', { name: str, path: str })
 
@@ -45,6 +46,7 @@ export const ChatMessage = obj('chat message', {
   reads: optional(arr(ChatRead)), // outside of the chat's repositories
   steps: optional(arr(ChatStep)),
   seconds: optional(num), // how long the answer took
+  by: optional(ChatAbout), // who gave the answer; none: forge itself
 })
 export type ChatMessage = Infer<typeof ChatMessage>
 
@@ -66,6 +68,7 @@ export const Chat = obj('chat', {
   updated: nullable(num),
   state: literal(...STATES),
   about: optional(nullable(ChatAbout)),
+  began: optional(nullable(ChatAbout)), // who answered first
   messages: arr(ChatMessage),
   turn: nullable(
     obj('turn', {
@@ -92,6 +95,7 @@ export const ChatSummary = obj('chat summary', {
   updated: nullable(num),
   state: literal(...STATES),
   about: optional(nullable(ChatAbout)),
+  began: optional(nullable(ChatAbout)),
   count: int,
 })
 export type ChatSummary = Infer<typeof ChatSummary>
@@ -159,6 +163,8 @@ export const chatApi = {
   // What failed or was stopped last, again: the user's message is not said twice.
   retry: (key: string, model?: string, more: Pick<ChatMore, 'extension' | 'also'> & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/retry`, { ...(model ? { model } : {}), ...more }),
+  // Who answers from now on, forge itself where extension is left out. Nothing is sent.
+  hand: (key: string, repo: string, extension?: { key: string; chat: string } | null) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/hand`, { repo, ...(extension ? { extension } : {}) }),
   stop: (key: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/stop`, {}),
   remove: (key: string) => api.delete<{ removed: boolean }>(`/app/chats/${encodeURIComponent(key)}`),
 }
@@ -197,11 +203,13 @@ const isString = (value: unknown): value is string => typeof value === 'string'
 
 // useChatModels are the models to offer, from forge's profiles: the planners first (a plan is what the
 // talk is for), then each dwarf and reviewer, each once. The chosen one is kept (pref chat.model, or for
-// an extension's chats one of its own); with none chosen, the plan's planner, or the profile's.
+// an extension's chats one of its own, until then the same); with none chosen, the plan's planner, or the profile's.
 export function useChatModels(extension?: string): { models: string[]; model: string; reading: boolean; choose: (spec: string) => void } {
   const profiles = useProfiles()
   const [draft] = useDraft()
-  const [chosen, choose] = usePref<string>(extension ? `chat.model.${extension}` : 'chat.model', '', isString)
+  const [picked] = usePref<string>('chat.model', '', isString)
+  const [own, choose] = usePref<string>(extension ? `chat.model.${extension}` : 'chat.model', '', isString)
+  const chosen = own || picked
   const seen = new Set<string>()
   const add = (spec: string | undefined) => {
     for (const one of (spec ?? '').split(',')) {

@@ -358,6 +358,7 @@ what they are at stays before them.
 },
 "chats": [
   { "id": "writer", "title": "Write with AI", "agent": "writer", "tools": ["list", "read", "write"],
+    "start": "Write a note", "hint": "Say what to write down",
     "starters": ["Write a note on how this project is tested"] }
 ]
 ```
@@ -2160,8 +2161,10 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `chats[]` | object |  |  |  |
 | `chats[].agent` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | One of its agents. |
 | `chats[].hello` | string |  | at most 300 characters | What an empty chat says it is for. |
+| `chats[].hint` | string |  | not empty; at most 120 characters | What the empty composer asks for once it is picked: Say what to draw: a screen, a flow. |
 | `chats[].icon` | string |  | `^[a-z0-9-]{1,24}$` | A name from the app's icon set. |
 | `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
+| `chats[].start` | string |  | not empty; at most 32 characters | What one would pick it for on Home, in a few words: Draw a screen. Its title when left out. |
 | `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
 | `chats[].title` | string | yes | not empty; at most 40 characters |  |
 | `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 96 | The tools the chat's AI may call; all of them when left out. |
@@ -2261,7 +2264,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Home with the goal of a run written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. Where the chat beside the page came from Forge, it goes back to that chat instead, with the goal in its composer, unless the goal says after or branch. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |

@@ -1,6 +1,7 @@
 // NextRunComposer is where a chat begins, and with it the next run: on Home, and in a panel of a workspace. What is written
 // goes out as the first message of a chat (Enter), with the project it is about and the model to talk with. Plan it (Ctrl
 // Enter) skips the talk and plans the text as it is: the command shows first, and forge stops at the plan for approval. A
+// key names who answers: with an extension's agent there, the chat begins beside that extension's page, and nothing is planned. A
 // goal that goes on from a finished run says so in a chip, and is planned: a chat reads the repository, which may not have
 // that run's work yet. What a run would not see of what the goal is about is said below: it starts from the last commit.
 import { useMemo } from 'react'
@@ -18,6 +19,7 @@ import { NotSeen } from './not-seen'
 import { PlanKey } from './plan-key'
 import { RepoChips } from './repo-chips'
 import type { useNextRun } from './use-next-run'
+import { WhoChip } from './who-chip'
 
 const ALT_ENTER = describe({ ctrl: true, code: 'Enter' })
 
@@ -32,8 +34,8 @@ interface NextRunProps {
 }
 
 export function NextRunComposer({ next, label, placeholder, onTalk, leaving = false, autoFocus, minRows = 2 }: NextRunProps) {
-  const { draft, change, desk, plan, read, ready } = next
-  const { models, model, reading, choose } = useChatModels()
+  const { draft, change, desk, who, plan, read, ready } = next
+  const { models, model, reading, choose } = useChatModels(who.extension)
   const readOnly = useAppStatus()?.read_only ?? false
   const off = readOnly || leaving || !!desk.sending
   const { after, also } = draft
@@ -47,11 +49,11 @@ export function NextRunComposer({ next, label, placeholder, onTalk, leaving = fa
         project={draft.repo.trim()}
         also={also}
         label={label}
-        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to write here.' : leaving ? 'The model is answering…' : after ? 'What should come on top of it?' : placeholder}
+        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to write here.' : leaving ? 'The model is answering…' : after ? 'What should come on top of it?' : who.at ? who.hint : placeholder}
         value={leaving ? desk.text : draft.goal}
         onChange={(text) => (leaving ? changeDesk(NEW_RUN, { text }) : change({ goal: text }))}
         onSend={after ? plan : onTalk}
-        onAlt={plan}
+        onAlt={who.at ? undefined : plan}
         onText={(file) => void read(file)}
         disabled={readOnly}
         busy={leaving || !!desk.sending}
@@ -75,21 +77,24 @@ export function NextRunComposer({ next, label, placeholder, onTalk, leaving = fa
         chips={
           <>
             <RepoChips repo={draft.repo} also={also} folder={draft.folder} onPick={(repo, folder = '') => change({ repo, folder })} onAlso={(also) => change({ also })} disabled={off} />
+            {!after && <WhoChip at={who.at} disabled={off} onPick={(to) => changeDesk(NEW_RUN, { who: to.at, focus: desk.focus + 1 })} />}
             {/* Only planning needs one: it is asked for once there is something to plan. */}
-            {!leaving && (draft.profile || draft.goal.trim()) && <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />}
+            {!leaving && !who.at && (draft.profile || draft.goal.trim()) && <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />}
           </>
         }
         extra={
           <>
             {!after && <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />}
-            <PlanKey
-              onPlan={plan}
-              disabled={off || !ready}
-              also={also}
-              look={after ? 'default' : 'ghost'}
-              earlier
-              title={`Skip the talk and plan this (${after ? 'Enter' : ALT_ENTER}): nothing runs before you approve the plan`}
-            />
+            {(after || !who.at) && (
+              <PlanKey
+                onPlan={plan}
+                disabled={off || !ready}
+                also={also}
+                look={after ? 'default' : 'ghost'}
+                earlier
+                title={`Skip the talk and plan this (${after ? 'Enter' : ALT_ENTER}): nothing runs before you approve the plan`}
+              />
+            )}
           </>
         }
         keys={after ? <></> : undefined}

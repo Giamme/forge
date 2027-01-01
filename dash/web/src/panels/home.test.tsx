@@ -3,10 +3,13 @@
 // and no chat yet, what is ready and how it goes.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { deskAt, talkPlace } from '@/lib/chat-desk'
+import { chatPlace } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
 import { draftNow } from '@/lib/plans'
 import { dayKey } from '@/lib/results'
+import { CI, DESIGN, OFF } from '@/test/agents'
 import { harnessUse, report } from '@/test/harnesses'
 import { renderPanel } from '@/test/panel'
 import { runDetail, runSummary, task } from '@/test/runs'
@@ -121,6 +124,51 @@ describe('Home', () => {
     await waitFor(() => expect(open).toHaveBeenCalledWith('c9'))
     expect(deskAt(talkPlace('c9'))).toMatchObject({ text: 'And', answered: { key: 'c9' } })
     expect(draftNow(h.prefs).goal).toBe('')
+  })
+
+  it('has the ways to start, and a chat that one of them begins goes on beside that extension’s page', async () => {
+    const posted: unknown[] = []
+    const about = { extension: 'design', key: DESIGN.key, chat: 'designer', title: 'Design with AI' }
+    const h = await renderPanel(<HomePanel />, {
+      values: { 'newrun.draft': { repo: '/src/shop' }, 'chat.model': 'opus:high' },
+      routes: {
+        '/api/projects': { projects: [{ id: 'p1', name: 'Shop', root: '/src/shop', exists: true, runs: 1, archived: 0, latest: null }] },
+        'POST /app/chats': (body: unknown) => {
+          posted.push(body)
+          return { key: 'c9', chat_dir: '/d/c9', id: 'c9', repo: '/src/shop', model: 'opus:high', title: 'A page of orders', made: now(), updated: now(), state: 'replying', about, messages: [], turn: null }
+        },
+      },
+    })
+    syncPanels([DESIGN, CI])
+    onTestFinished(() => syncPanels([]))
+    h.event('extensions', { dir: '/x', extensions: [DESIGN, CI, OFF] })
+    h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
+    const ways = await screen.findByRole('group', { name: 'Ways to start' })
+    expect(within(ways).getAllByRole('button').map((way) => way.textContent)).toEqual(['Draw a screen', 'Why did CI fail?'])
+    const box = screen.getByRole('textbox', { name: 'Your message' })
+    await userEvent.click(within(ways).getByRole('button', { name: 'Draw a screen' }))
+    expect(within(ways).getByRole('button', { name: 'Draw a screen' })).toHaveAttribute('aria-pressed', 'true')
+    expect(box).toHaveAttribute('placeholder', 'Say what to draw')
+    expect(screen.getByRole('button', { name: /^Who answers/ })).toHaveTextContent('Design')
+    expect(screen.queryByRole('button', { name: /^Plan it/ })).toBeNull() // that is Forge's
+    const goes = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await userEvent.type(box, 'A page of orders{Enter}')
+    await waitFor(() => expect(goes.mock.calls.map(([id]) => id)).toEqual(['ext.design.main', 'ext.design.designer']))
+    expect(posted).toEqual([expect.objectContaining({ text: 'A page of orders', repo: '/src/shop', model: 'opus:high', extension: { key: DESIGN.key, chat: 'designer' } })])
+    expect(deskAt(chatPlace('design', 'designer', '/src/shop')).chat).toBe('c9')
+  })
+
+  it('gives a way that is pressed again back to Forge', async () => {
+    const h = await renderPanel(<HomePanel />, { values: { 'newrun.draft': { repo: '/src/shop' } } })
+    h.event('extensions', { dir: '/x', extensions: [CI] })
+    h.send('runs', { runs: [] })
+    const way = await screen.findByRole('button', { name: 'Why did CI fail?' })
+    await userEvent.click(way)
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveAttribute('placeholder', 'Say which check')
+    await userEvent.click(way)
+    expect(way).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /^Who answers/ })).toHaveTextContent('Forge')
   })
 
   it('is as it was, with the message and why, when no chat could start', async () => {

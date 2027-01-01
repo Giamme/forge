@@ -84,6 +84,8 @@
       "icon": "bot",
       "agent": "mechanic",
       "hello": "Ask why something failed, or whether trying again would help. What it finds out it can leave on the failed job, with the goal of a run that mends it.",
+      "start": "Why did CI fail?",
+      "hint": "Ask why something failed, and since when",
       "starters": ["What is broken right now, and what should I look at first?", "Why did this fail, and what would mend it?", "Does this come and go, or is it our code?", "What changed since it last passed?", "What makes this workflow slow?", "Read the workflow file with me and say what is wrong in it"]
     }
   ],

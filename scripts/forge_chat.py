@@ -555,7 +555,7 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
     setup = chat.get('setup') or {}
     out = dict(chat_dir=str(folder), id=folder.name, repo=chat.get('repo'), repos=chat.get('repos') or [], model=chat.get('model'),
                title=chat.get('title'), made=chat.get('made'), updated=chat.get('updated'), about=setup.get('about'),
-               state='idle', messages=chat.get('messages', []), turn=None)
+               began=began(chat), state='idle', messages=chat.get('messages', []), turn=None)
     turn = chat.get('turn')
     if isinstance(turn, dict):
         out['state'] = 'drafting' if turn.get('kind') == 'goal' else 'replying'
@@ -773,6 +773,13 @@ def answers(chat: dict) -> dict | None:
     """Who answers a chat: what its setup says of itself (about), or the name of its agent. None is forge itself."""
     setup = chat.get('setup') or {}
     return setup.get('about') or ({'title': setup['agent']['name']} if setup.get('agent') else None)
+
+
+def began(chat: dict) -> dict | None:
+    """Who answered a chat first, which is where it came from when another has it now."""
+    first = next((m for m in chat.get('messages') or [] if m.get('role') == 'assistant'), None)
+    # One of an earlier forge names nobody in its answers, and nobody could hand it on.
+    return first.get('by') if first and chat.get('v', 1) > 2 else answers(chat)
 
 
 def name_of(by: dict | None) -> str:

@@ -1,10 +1,11 @@
-// Home: where one starts. The composer stands in the middle; below it are the widgets, each a tile or an open card: what
+// Home: where one starts. The composer stands in the middle, with the ways to start under it; below them are the widgets, each a tile or an open card: what
 // waits for you, what works, the last chats and results, the projects. What is sent clears the page: the widgets leave, the
 // composer goes to the foot, and the chat that it begins has the whole room, at its own address. On the first day, with no
 // run and no chat yet, it says what is ready and how it goes. The composer is there at once; the rest comes together.
 import { useState } from 'react'
 import { useDrawsBack } from '@/backdrop/away'
-import { useDesk, deskAt, NEW_RUN } from '@/lib/chat-desk'
+import { changeDesk, deskAt, NEW_RUN, useDesk } from '@/lib/chat-desk'
+import { FORGE_ANSWERS } from '@/lib/chat-who'
 import { useChats, type Sending } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { move } from '@/lib/move'
@@ -19,6 +20,7 @@ import { FirstDay } from './home-first'
 import { NeedsWidget } from './home-needs'
 import { ResultsWidget } from './home-results'
 import { HomeTips } from './home-tips'
+import { Ways } from './home-ways'
 import { Widgets } from './home-widgets'
 import { WorkWidget } from './home-work'
 import { useKeysInField } from './keys-in-field'
@@ -29,7 +31,7 @@ import { useNextRun } from './use-next-run'
 
 const NONE: readonly string[] = []
 
-const chatIsThere = () => !!document.querySelector('[data-slot=chat]')
+const chatIsThere = () => !!document.querySelector('[data-slot=chat], [data-slot=extension-chat]')
 
 export default function HomePanel() {
   const next = useNextRun()
@@ -42,7 +44,8 @@ export default function HomePanel() {
   const talk = () => {
     if (!next.draft.repo.trim()) return void next.talk()
     void move('start', () => {
-      void next.talk((open) => void move('arrive', open, chatIsThere)).then((went) => went || void move('back', () => setHeld(null)))
+      // An extension's agent answers beside the extension's page, where the talk draws aside.
+      void next.talk((open) => void move(next.who.at ? 'join' : 'arrive', open, chatIsThere)).then((went) => went || void move('back', () => setHeld(null)))
       setHeld(deskAt(NEW_RUN).sending)
     })
   }
@@ -57,14 +60,23 @@ export default function HomePanel() {
             <NextRunComposer
               next={next}
               label="Your message"
-              placeholder="Describe a change, ask about the code, or start with a drawing"
+              placeholder={FORGE_ANSWERS.hint}
               onTalk={talk}
               leaving={!!leaving}
               minRows={leaving ? 1 : 2}
             />
           </div>
         </div>
-        {!leaving && <Below />}
+        {!leaving && (
+          <>
+            {!next.draft.after && (
+              <div className="mx-auto w-full max-w-[760px] flex-none px-4 pt-3">
+                <Ways at={next.who.at} onPick={(to) => changeDesk(NEW_RUN, { who: to?.at ?? null, focus: next.desk.focus + 1 })} />
+              </div>
+            )}
+            <Below />
+          </>
+        )}
       </div>
     </div>
   )

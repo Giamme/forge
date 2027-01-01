@@ -440,7 +440,7 @@
 [data-detail-over] .dv-shell > .dv-split-view-container > .dv-sash-container {
   visibility: hidden;
 }
-/* An extension's frame in it is drawn over its group, and so over the pane that is raised. */
+/* An extension's page or chat in it is drawn over its group, and so over the pane that is raised. */
 [data-detail-over] .dv-render-overlay:has([data-dock='right']) {
   z-index: 21;
 }

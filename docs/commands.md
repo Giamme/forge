@@ -250,7 +250,8 @@ forge run chat rm CHAT_DIR
 
 Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `repos` (`[]`, or
 `[{name, path}]` of a chat about several), `model`, `title` (the
-first message's first line), `about` (the setup's, or `null`), `made`, `updated`, `state` (`idle`, `replying` or
+first message's first line), `about` (the setup's, or `null`), `began` (the `about` of who answered first, or `null` for
+forge itself), `made`, `updated`, `state` (`idle`, `replying` or
 `drafting`), `messages: [{n, role, kind, text, at, model, context, images, steps, seconds, by}]` (`by` is who gave an answer: the `about` of the setup
 it was given with, and missing where it was forge itself; `kind` is `message`,
 `goal`, `error` when the model gave no answer, with why, or `stopped`) and `turn` (`null`, or `{n, kind, model,

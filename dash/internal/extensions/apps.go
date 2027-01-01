@@ -69,6 +69,10 @@ type Chat struct {
 	Agent    string   `json:"agent"`
 	Tools    []string `json:"tools,omitempty"`
 	Hello    string   `json:"hello,omitempty"`
+	// Start and Hint are for where a chat begins before it is known who answers: what one would pick it for there ("Draw a
+	// screen"), and what the empty composer then asks for.
+	Start    string   `json:"start,omitempty"`
+	Hint     string   `json:"hint,omitempty"`
 	Starters []string `json:"starters,omitempty"`
 }
 

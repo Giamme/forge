@@ -748,8 +748,10 @@ p[aria-busy='true']::before {
 }
 
 /* A change of the page whose way is drawn (lib/move.ts). Only while it goes on do things have names, by which the browser
-   finds them again on the page that comes: what has data-moves goes to where it is then, and the rest fades. */
-[data-move] [data-moves] {
+   finds them again on the page that comes: what has data-moves goes to where it is then, and the rest fades. A talk and its
+   composer beside an extension's page ("aside") have theirs only where a chat comes there or leaves. */
+[data-move] [data-moves]:not([data-moves='aside']),
+:is([data-move='join'], [data-move='part']) [data-moves='aside'] {
   view-transition-name: var(--moves-as);
 }
 [data-move] [data-moves='leaves'] {
@@ -787,8 +789,20 @@ p[aria-busy='true']::before {
 [data-move] .home-tip {
   display: none;
 }
+/* A talk goes from the middle of its own page to beside an extension's, or back: it has another width there, so it is drawn
+   as it is in each, at its own size, and what it was fades while it goes. */
+::view-transition-old(talk),
+::view-transition-new(talk) {
+  height: 100%;
+  overflow: clip;
+  object-fit: none;
+  object-position: top;
+}
+::view-transition-old(talk) {
+  animation-duration: 120ms;
+}
 /* Home clears for a chat: what stood around the composer goes away, each a moment after the one before. */
-[data-move='start'] {
+:is([data-move='start'], [data-move='join']) {
   &::view-transition-old(hero) {
     animation: fd-leaves-up 220ms ease-in both;
   }

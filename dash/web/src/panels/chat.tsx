@@ -2,27 +2,34 @@
 // the project (`forge run chat say`): the model can read the code and run read-only commands, and changes nothing. While it
 // works, what it reads and runs shows under the talk. "Draft the goal" has it write the goal for forge's planner from what
 // was said; the goal shows as a card, to change there and to plan (the confirm dialog shows `forge run plan` first). On its
-// own page the chat has the whole room; beside something else it has its name over it.
+// own page the chat has the whole room; beside something else it has its name over it. A key in the composer names who
+// answers, and gives the chat to another: an extension takes it beside its own page (workbench/chat-ways.ts).
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { actIn, changeDesk, sendFrom, talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { actIn, changeDesk, goalWith, sendFrom, talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { agentOf, answererOf, answerers, whoIn } from '@/lib/chat-who'
 import { alsoIn, chatApi, chatRepos, chatTitle, others, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
-import { usePointing } from '@/lib/pointing'
+import { useInstalledExtensions } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useLookedAt } from '@/lib/looked-at'
+import { useDraft } from '@/lib/plans'
+import { usePointing } from '@/lib/pointing'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { useChatWays } from '@/workbench/chat-ways'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
 import { Messages } from './chat-messages'
 import { ModelChip } from './chat-parts'
 import { useGoesOn, useKeysInField, useKeysInNext } from './keys-in-field'
 import { NextRunComposer } from './next-run'
+import { PlanKey } from './plan-key'
 import { RepoChips } from './repo-chips'
-import { useNextRun } from './use-next-run'
+import { useNextRun, usePlanIt } from './use-next-run'
+import { WhoChip } from './who-chip'
 
 export default function ChatPanel() {
   const [key] = useChatPick()
@@ -36,7 +43,7 @@ export default function ChatPanel() {
 // begins on Home.
 function NewChat() {
   const next = useNextRun()
-  const store = useCommands()
+  const ways = useChatWays()
   const chats = useChats()
   const now = useNow(60_000)
   const field = useKeysInField('chat', !useAppStatus()?.read_only)
@@ -52,7 +59,7 @@ function NewChat() {
               <button
                 key={c.key}
                 type="button"
-                onClick={() => store.openChat(c.key)}
+                onClick={() => ways.open(c)}
                 className="flex items-center gap-2 rounded-small px-2 py-1.5 text-left hover:bg-key-hover"
               >
                 <Icon name="chat" size={13} className="text-muted-foreground" />
@@ -100,10 +107,17 @@ export function Gone({ run = false }: { run?: boolean }) {
 
 function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } }) {
   const store = useCommands()
+  const ways = useChatWays()
   const status = useAppStatus()
-  const { models, choose } = useChatModels()
+  const extensions = useInstalledExtensions()?.extensions
+  const at = agentOf(chat.about)
+  const who = answererOf(at, answerers(extensions))
+  const gone = chat.about && !who.at ? whoIn(chat, extensions) : undefined // it has the chat, and is not on
+  const { models, choose } = useChatModels(who.extension)
   const place = talkPlace(chat.key)
   const desk = useDesk(place)
+  const [draft] = useDraft()
+  const planIt = usePlanIt()
   const busy = chat.state !== 'idle' || !!desk.sending || !!desk.doing
   const readOnly = status?.read_only ?? false
   const shown = desk.model ?? chat.model ?? ''
@@ -118,9 +132,17 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
 
   const further = desk.also ?? alsoIn(chat)
   const { readsOf } = usePointing([chat.repo ?? '', ...further])
-  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also, reads: readsOf(desk.text) })
+  // Each message says anew who answers it, so that an extension's agent has the tools that are there now.
+  const extension = who.at ?? undefined
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also, reads: readsOf(desk.text), extension })
   const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel, places), 'No goal was drafted', 'goal')
-  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, places), 'It could not be tried again', 'again')
+  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, extension ? { ...places, extension, repo: chat.repo ?? '' } : places), 'It could not be tried again', 'again')
+  // A goal that an extension's page wrote is planned as it stands, with what is attached written below it.
+  const plan = () =>
+    planIt(
+      { ...draft, goal: goalWith(desk.text, desk.attached), repo: chat.repo ?? '', also: [...further], after: null, chat: { key: chat.key } },
+      { onPlanned: () => changeDesk(place, { text: '', goal: false, attached: [], pictures: [] }) },
+    )
   const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
 
   return (
@@ -150,16 +172,32 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
             project={chat.repo ?? ''}
             also={further}
             label="Your message"
-            placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : busy ? 'The model is answering…' : 'Reply…'}
+            placeholder={
+              readOnly
+                ? 'The app is read-only: turn it off in Settings to chat.'
+                : busy
+                  ? `${who.agent ?? 'The model'} is answering…`
+                  : gone
+                    ? `${gone.name} is not on: pick who answers.`
+                    : who.agent
+                      ? `Reply to ${who.agent}…`
+                      : 'Reply…'
+            }
             value={desk.text}
-            onChange={(text) => changeDesk(place, { text })}
+            onChange={(text) => changeDesk(place, { text, ...(text.trim() ? {} : { goal: false }) })}
             onSend={send}
             onStop={stop}
             stops={!!chat.turn && !desk.doing}
             busy={busy}
+            alone={!!gone}
             disabled={readOnly}
             minRows={1}
-            chips={<RepoChips repo={chat.repo ?? ''} also={further} onAlso={(picked) => changeDesk(place, { also: picked })} disabled={busy || readOnly} />}
+            chips={
+              <>
+                <RepoChips repo={chat.repo ?? ''} also={further} onAlso={(picked) => changeDesk(place, { also: picked })} disabled={busy || readOnly} />
+                <WhoChip at={at} gone={gone} disabled={busy || readOnly} onPick={(to) => void ways.hand(chat, to, place)} />
+              </>
+            }
             extra={
               <>
                 <ModelChip
@@ -171,18 +209,25 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
                     choose(spec)
                   }}
                 />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!spoke || busy || readOnly}
-                  onClick={(event) => {
-                    asks(event.currentTarget)
-                    draftGoal()
-                  }}
-                  title="The model writes the goal for forge's planner from this talk"
-                >
-                  Draft the goal
-                </Button>
+                {desk.goal && desk.text.trim() ? (
+                  <PlanKey onPlan={plan} disabled={busy || readOnly} also={further} look="default" title="Plan what is written here, as it is: nothing runs before you approve the plan" />
+                ) : (
+                  !who.at &&
+                  !gone && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!spoke || busy || readOnly}
+                      onClick={(event) => {
+                        asks(event.currentTarget)
+                        draftGoal()
+                      }}
+                      title="The model writes the goal for forge's planner from this talk"
+                    >
+                      Draft the goal
+                    </Button>
+                  )
+                )}
               </>
             }
           />

@@ -7,7 +7,7 @@ import { useInstalledExtensions } from '@/lib/extensions'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
-import { useCommands } from '@/workbench/context'
+import { useChatWays } from '@/workbench/chat-ways'
 import { chatHref } from '@/workbench/pages'
 import { AddressLink, More, ROW } from './home-parts'
 import { Tipped, TipLine, TipPart } from './home-tips'
@@ -54,9 +54,9 @@ export function ChatsWidget({ open }: { open: boolean }) {
 const ageOf = (chat: ChatSummary, now: number) => (chat.updated ? ago(now - chat.updated * 1000) : '')
 
 function ChatLink({ chat, who, now }: { chat: ChatSummary; who: Who; now: number }) {
-  const store = useCommands()
+  const ways = useChatWays()
   return (
-    <AddressLink href={chatHref(chat.key)} onOpen={() => store.openChat(chat.key)} className={cn(ROW, 'grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-1.5')}>
+    <AddressLink href={chatHref(chat.key)} onOpen={() => ways.open(chat)} className={cn(ROW, 'grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-1.5')}>
       <span className="flex justify-center text-ink-2">
         {chat.state === 'idle' ? <Icon name={who.icon} size={15} /> : <Lamp state="amber" label="Answering" />}
         <span className="sr-only">{who.name}: </span>

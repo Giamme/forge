@@ -11,8 +11,10 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
 import { alsoIn, lastGoal, modelBefore, partsOf, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import { handedIn, type Who } from '@/lib/chat-who'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
+import { useInstalledExtensions } from '@/lib/extensions'
 import { useFollowEnd } from '@/lib/follow-end'
 import { useGrows } from '@/lib/grows'
 import { useKept } from '@/lib/kept'
@@ -29,6 +31,7 @@ import { MentionText } from './mention-text'
 import { PlanKey } from './plan-key'
 import { RunsOfGoal } from './run-marks'
 import { usePlanIt } from './use-next-run'
+import { WhoSign } from './who-chip'
 
 // Talk is the box that a talk is in. In a narrow pane (an extension's chat beside its page) it is set closer.
 export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivElement | null>; name: string; children: ReactNode; onScroll?: () => void; 'data-follows'?: string }) {
@@ -39,6 +42,8 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
       aria-label="The chat"
       tabIndex={0}
       data-scroll-key={name}
+      data-moves="aside"
+      style={{ '--moves-as': 'talk' } as React.CSSProperties}
       {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
@@ -58,7 +63,7 @@ export function Messages({
   run,
   end,
 }: {
-  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'messages' | 'turn'>
+  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'about' | 'messages' | 'turn'>
   sending?: Sending | null
   doing?: Doing | null
   onRetry?: () => void
@@ -78,11 +83,15 @@ export function Messages({
   // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
   const further = alsoIn(chat).join('\n')
   const also = useMemo(() => further.split('\n').filter(Boolean), [further])
+  const extensions = useInstalledExtensions()?.extensions
+  const places = handedIn(chat, extensions)
+  const handed = (before: number | null) => places.flatMap((place) => (place.before === before ? [<HandedOver key={`handed ${before}`} who={place.who} />] : []))
   return (
     <Talk box={box} name={chat.key} {...log}>
       {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
       {[
-        ...messages.map((message, i) => (
+        ...messages.flatMap((message, i) => [
+          ...handed(message.n),
           <Message
             key={message.n}
             message={message}
@@ -93,8 +102,9 @@ export function Messages({
             newModel={message.model !== modelBefore(messages, i)}
             onRetry={message === last && !working ? onRetry : undefined}
             run={run?.key}
-          />
-        )),
+          />,
+        ]),
+        ...handed(null),
         sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} reads={sending.reads} />,
         // It has the number that it will have once it is there, and so stays the same part of the page.
         working && (
@@ -110,6 +120,18 @@ export function Messages({
       ]}
       {!working && end}
     </Talk>
+  )
+}
+
+// HandedOver is the line in a talk from where somebody else answers.
+function HandedOver({ who }: { who: Who }) {
+  return (
+    <p data-slot="handed" className="m-0 flex items-center gap-2 text-[12.5px] text-muted-foreground before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule">
+      <WhoSign who={who} />
+      <span>
+        <span className="text-ink-2">{who.name}</span> answers from here, and has read all of the above
+      </span>
+    </p>
   )
 }
 

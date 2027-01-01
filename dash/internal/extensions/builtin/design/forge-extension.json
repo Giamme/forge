@@ -268,6 +268,8 @@
       "icon": "sparkles",
       "agent": "designer",
       "hello": "Say what to design, or pick something on the canvas and say what should change. It draws on the board before you: each change is one step, and you can take it back.",
+      "start": "Draw a screen",
+      "hint": "Say what to draw: a screen, a flow, three takes on one idea",
       "starters": [
         "Set up the design system from this project’s code",
         "Design a settings screen for this project, in its own style",

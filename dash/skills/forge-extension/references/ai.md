@@ -125,6 +125,7 @@ One that they changed by hand stays as it is.
                         "file": "agents/writer.md", "skills": ["skills/writing"] } },
 "chats": [ { "id": "writer", "title": "Write with AI", "icon": "sparkles", "agent": "writer",
              "tools": ["list", "read", "write"], "hello": "Say what to write down.",
+             "start": "Write a note", "hint": "Say what to write down, and where you read of it",
              "starters": ["Write a note on how this project is built and tested"] } ]
 ```
 
@@ -137,6 +138,8 @@ there but through the tools. Without `tools` it has all of the extension's; with
   the steps, an example. Its `SKILL.md` has a `name` and a `description`. The agent sees it as
   `<extension id>-<folder>`, so name it so in the agent's file.
 - **Starters** are first messages a person would really send. Three are enough.
+- **`start` and `hint`** are for Home, where a chat may begin with your agent: `start` is what one picks it for there, as a
+  person would say it ("Draw a screen"), and `hint` is what the empty composer asks for then.
 - **What it is about** goes with the next message: `forge.chat.context({ chat, items: [{ id, title, icon,
   text, image }] })`, again each time the selection changes. Put the ids the tools take in `text`. `image` is
   a Blob; the person sees each item as a chip and may leave it out. 8 items, 8,000 characters, 4 pictures.

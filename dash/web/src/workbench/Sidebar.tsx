@@ -58,6 +58,7 @@ import { carry } from './drag-picture'
 import { intoFront } from './go-into'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
+import { useChatWays } from './chat-ways'
 import { AREA_BY_ID, chatHref, PAGE_BY_ID, pageAddress, projectHref, runHref, type AreaId } from './pages'
 import type { Scope } from './panels'
 import { PointMenu } from './PieceMenu'
@@ -504,6 +505,7 @@ function PlanRow({ plan, store, current = false }: { plan: Plan; store: Workbenc
 // ChatsList is every chat, whoever answers in it, the newest first.
 function ChatsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const chats = useChats()
+  const ways = useChatWays()
   const extensions = useInstalledExtensions()?.extensions
   const settled = useSettled(!chats.loading)
   const r = store.resolved
@@ -522,7 +524,7 @@ function ChatsList({ store, filter }: { store: WorkbenchStore; filter: string })
               icon={whoIn(c, extensions).icon}
               {...(c.state !== 'idle' && { lamp: 'amber', lampLabel: 'The model is answering' })}
               current={r?.params.chat === c.key}
-              onOpen={() => store.openChat(c.key)}
+              onOpen={() => ways.open(c)}
             />
           ))}
         </SideGroup>

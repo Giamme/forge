@@ -61,6 +61,8 @@
       "icon": "sparkles",
       "agent": "architect",
       "hello": "Ask what a part is for, what happens when somebody does something, or what a change would reach. It looks at the same map as you, and can write names, layers and rules on it: each is one step, and you can take it back.",
+      "start": "Explore the code",
+      "hint": "Ask what a part is for, or what a change would reach",
       "starters": [
         "Show me around: make a tour of this project that I can play on the map",
         "Look through this project and write on the map what each part is for",

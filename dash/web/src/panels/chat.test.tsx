@@ -5,9 +5,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/forge/markdown'
-import { clearDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, talkPlace } from '@/lib/chat-desk'
 import type { Chat, ChatStep } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
+import { chatPlace } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
+import { CI, DESIGN, OFF } from '@/test/agents'
 import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
@@ -300,6 +303,66 @@ describe('Chat', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Good.{Enter}')
     await waitFor(() => expect(posts[1]).toEqual({ path: 'say', body: { text: 'Good.' } }))
+  })
+
+  describe('with an extension', () => {
+    const about = { extension: 'design', key: DESIGN.key, chat: 'designer', title: 'Design with AI', name: 'Design' }
+    const on = (h: Awaited<ReturnType<typeof panel>>['h'], extensions = [DESIGN, CI, OFF]) => h.event('extensions', { dir: '/x', extensions })
+    afterEach(() => syncPanels([]))
+
+    it('gives the chat to one that is picked, and goes on beside its page', async () => {
+      const { h, posts } = await panel(<ChatPanel />, {
+        routes: {
+          '/api/projects': { projects: [{ id: 'p1', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }] },
+          'POST /app/chats/c1/hand': (body: unknown) => {
+            posts.push({ path: 'hand', body })
+            return chat({ about })
+          },
+        },
+      })
+      syncPanels([DESIGN])
+      on(h)
+      const goes = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Your message' }), 'Draw it')
+      await userEvent.click(screen.getByRole('button', { name: /^Who answers/ }))
+      await userEvent.click(await screen.findByRole('option', { name: /^Design/ }))
+      await waitFor(() => expect(goes.mock.calls.map(([id]) => id)).toEqual(['ext.design.main', 'ext.design.designer']))
+      expect(posts).toEqual([{ path: 'hand', body: { repo: '/src/shop', extension: { key: DESIGN.key, chat: 'designer' } } }])
+      expect(deskAt(chatPlace('design', 'designer', '/src/shop'))).toMatchObject({ chat: 'c1', text: 'Draw it' })
+      clearDesk(chatPlace('design', 'designer', '/src/shop'))
+    })
+
+    it('says who answers from where, and has each message answered by who has the chat now', async () => {
+      const { h, posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ about, began: null }) } })
+      on(h)
+      expect(await screen.findByText(/answers from here/)).toHaveTextContent('Design answers from here, and has read all of the above')
+      expect(screen.queryByRole('button', { name: 'Draft the goal' })).toBeNull()
+      await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'For a phone.{Enter}')
+      await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'For a phone.', repo: '/src/shop', extension: { key: DESIGN.key, chat: 'designer' } } }]))
+    })
+
+    it('sends nothing while the one that has it is not on, and says so', async () => {
+      const { h, posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ about: { ...about, extension: 'speak', key: OFF.key, chat: 'speaker', name: 'Speak' } }) } })
+      on(h)
+      const box = await screen.findByPlaceholderText('Speak is not on: pick who answers.')
+      await userEvent.type(box, 'Hello{Enter}')
+      expect(posts).toEqual([])
+      expect(box).toHaveValue('Hello')
+    })
+
+    it('plans the goal that an extension wrote as it stands, and lets one send it to the model instead', async () => {
+      const { h, commands, posts } = await panel(<ChatPanel />)
+      on(h)
+      const box = await screen.findByRole('textbox', { name: 'Your message' })
+      act(() => changeDesk(talkPlace('c1'), { text: 'Build the board "Checkout"', goal: true }))
+      await userEvent.click(screen.getByRole('button', { name: /^Plan it/ }))
+      await waitFor(() => expect(commands).toEqual([expect.objectContaining({ kind: 'run.plan', repo: '/src/shop', goal: 'Build the board "Checkout"', chat: 'c1' })]))
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Build the board "Checkout"' } }]))
+      expect(box).toHaveValue('')
+      expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeInTheDocument()
+    })
   })
 
   // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.

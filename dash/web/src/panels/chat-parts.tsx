@@ -158,10 +158,10 @@ export function Composer({
           </span>
         </p>
       )}
-      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside the
-          round one, which stays in its corner. */}
-      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
-        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
+      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside a
+          round one alone, which stays in its corner. */}
+      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', (keys || extra) && 'flex-wrap justify-end')}>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys || extra ? 'flex-auto' : 'flex-1')}>
           {/* What goes with the words. */}
           <span className="inline-flex flex-none items-center empty:hidden">
             {(onPictures || onText) && (

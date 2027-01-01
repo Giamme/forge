@@ -86,6 +86,8 @@
       "icon": "sparkles",
       "agent": "illustrator",
       "hello": "Say what to draw, or mark drawings and say what should become of them. It draws icons, logos and illustrations into the project, in the style of those beside them. Each change is one step, and you can take it back.",
+      "start": "Draw an icon",
+      "hint": "Say what to draw, to go with the icons you have",
       "starters": [
         "Draw an empty basket, to go with the other icons",
         "Make the drawings of this folder one set: size, lines and colour",
