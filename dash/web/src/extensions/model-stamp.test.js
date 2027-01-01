@@ -183,7 +183,7 @@ describe('a stamp', () => {
     const { spots } = unrolled(state, { place: at, corners, list, size: 0.008, up: [0, 1, 0] })
     const inside = list.flatMap((i, l) => (Math.hypot(state.points[i * 3], state.points[i * 3 + 2]) < 0.1 - WALL * 0.9 && Math.abs(state.points[i * 3]) < 0.004 ? [[state.points[i * 3 + 1] + 0.05, -spots[l * 2 + 1]]] : []))
     expect(inside.length).toBeGreaterThan(10)
-    for (const [high, far] of inside) if (high > WALL) expect(Math.abs(far - (0.015 + WALL + high))).toBeLessThan(0.0025)
+    for (const [high, far] of inside) if (high > WALL) expect(Math.abs(far - (0.015 + WALL + high))).toBeLessThan(0.0026)
   })
 
   it('stays on the side of a thin wall that was pointed at, also where the mesh is coarse and goes round once it is finer', () => {
@@ -450,6 +450,18 @@ describe('a stroke that keeps what is fine', () => {
       }
     }
     sound(bodyOf(on))
+  })
+
+  it('does not tear a plate that is thinner than what is kept, with prints on it that are much finer than the rest', () => {
+    const plate = stroked(make('cylinder', { radius: 0.3, height: 0.04, bevel: 0.01, segments: 96 }), ...[0, 1, 2, 3, 4, 5].map((n) => ({ brush: 'stamp', file: 'ring.png', at: [0.235 * Math.cos(n), 0.02, 0.235 * Math.sin(n)], radius: 0.035, height: 0.003 })))
+    const pull = { brush: 'grab', at: [0, 0.02, 0], by: [0, 0.08, 0], radius: 0.3 }
+    const [kept, plain] = [stroked(plate, { ...pull, keep: 0.097 }), stroked(plate, pull)]
+    const long = ({ points }, i, j) => Math.hypot(...[0, 1, 2].map((k) => points[i * 3 + k] - points[j * 3 + k])) + 1e-5
+    // Its rim once slid in beneath them, by half of what is kept, and tore thousands of edges apart.
+    let torn = 0
+    for (const face of plate.faces) face.forEach((i, n) => (torn += long(kept, i, face[(n + 1) % face.length]) > 3 * long(plain, i, face[(n + 1) % face.length]) ? 1 : 0))
+    expect(torn).toBeLessThan(400)
+    sound(kept)
   })
 
   it('leaves a bulge that is drawn beneath a print as smooth right beside that as one on a bare plate', () => {

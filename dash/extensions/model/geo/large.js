@@ -12,73 +12,122 @@
 // wide size. Here points that lie together become one, and those again, until a few of them lie within the size; what is
 // smooth there is spread over all of them on the way back, which needs a handful of rounds, however fine the mesh is.
 //
-// A leg that is thinner than the size is not a detail of anything: smoothed like that it would be a needle, and what rides on a needle
-// is torn when that turns. So where hardly anything of the surface is left, the form is that of half the size, or of half of that:
-// what a brush keeps is never much wider than the part that it is on.
+// A leg that is thinner than the size is not a detail of anything, nor is the rim of a plate: smoothed like that they would be a needle and
+// a blade, and what rides on those is torn when they turn. So where hardly anything of the surface is left, or where it looks to all sides
+// about one place, the form is that of half the size, or of half of that: what a brush keeps is never much wider than the part that it is on.
 import { between2 } from './vec.js'
 
-const WIDE = 0.17 // of the size: with edges as long as that nothing more is put together,
+const WIDE = 0.12 // of the size: with edges as long as that nothing more is put together,
 const FIRST = .45 // but once it is, where they are no longer than that to begin with
+const CLOSE = 0.25 // of WIDE: those that lie that near to one another go together before all others. Else the points of a strip that is
+// much narrower than it is long would be told apart by where they lie along it, and not by the side that they are on
+const SOME = 1e-3 // of all points: fewer than that are left to go with the others
+const LEAST = WIDE / 2 // of the size: two that are nearer than that count as if they were so far apart, and the heat of none has no end
 const FEW = 48 // points that are too few to put together
 const HOT = 2 / WIDE ** 2 // the heat of a point with edges as long as WIDE. Where one is hotter, those that lie so near are put together
 // however far apart the rest are: or a handful of tiny faces takes the whole body through hundreds of rounds
 const SPREAD = 8 // rounds that spread what is smooth over the points that it was found for
 const MOST = 16 // levels
+const FLAT = 1e-3 // of how far those beside a point lie from it: less than that across the line that they lie in is nothing
+const LITTLE = 0.1 // of what it would count is the least that one beside a point does
 const HALVES = 5 // times that the size is halved for what is thin
 const [GONE, THERE] = [0.2, 0.45] // of its area is left where a form is none of a part any more, and where it is one
+const [THIN, THICK] = [0.5, 0.7] // of that looks one way where a part is too thin for a form of this size, as at the rim of a plate, and where
+// it is not, as at the edge of a box
 const BIT = 0.02 // of a part that goes by another size is as good as nothing
 const ABOUT = 6 // rounds in which the area is told about a place, on the last level
 
 export function largeOf(state, size, list = null) {
   const { at, levels } = smoothed(state, size, list)
-  if (!list) thicker(state, size, at, levels)
-  return { at, looks: looksOf(state, at, list) }
+  return { at, looks: list ? looksOf(state, at, list) : thicker(state, size, at, levels) }
 }
 
-// thicker has the form of what is thinner than the size be that of a finer one, bit by bit.
+// thicker has the form of what is thinner than the size be that of a finer one, bit by bit, and says where it looks.
 function thicker(state, size, at, levels) {
-  let left = leftOf(state, at, levels) // how much of a point goes by the finer sizes
+  let { left, looks } = aboutOf(state, at, levels) // left is how much of a point goes by the finer sizes
   for (let n = 1; n <= HALVES && left; n++) {
     const finer = smoothed(state, size / 2 ** n)
-    for (let i = 0; i < state.count; i++) for (let k = i * 3; k < i * 3 + 3; k++) at[k] += (finer.at[k] - at[k]) * left[i]
-    const more = leftOf(state, finer.at, finer.levels)?.map((one, i) => one * left[i])
+    const about = aboutOf(state, finer.at, finer.levels)
+    for (let i = 0; i < state.count; i++) {
+      for (let k = i * 3; k < i * 3 + 3; k++) {
+        at[k] += (finer.at[k] - at[k]) * left[i]
+        looks[k] += (about.looks[k] - looks[k]) * left[i]
+      }
+    }
+    const more = about.left?.map((one, i) => one * left[i])
     left = more?.some((one) => one > BIT) ? more : null
   }
+  for (let o = 0; o < looks.length; o += 3) {
+    const long = Math.hypot(looks[o], looks[o + 1], looks[o + 2])
+    for (let k = o; k < o + 3; k++) looks[k] = long > 1e-9 ? looks[k] / long : state.normals[k]
+  }
+  return looks
 }
 
-// leftOf says of each point how much of the part that it is on a form has lost, 0 to 1, or null where that is nothing anywhere.
-function leftOf(state, at, levels) {
+// aboutOf says two things of a form. looks is where it looks at each point: told by all that lies about that, or a fold in it would have
+// what rides there stand on its head. left is how much of each point is on a part that the form has lost, or that is too thin for it,
+// 0 to 1: null where that is nothing anywhere.
+function aboutOf(state, at, levels) {
   const { count, faces, first, sides, corners, ground } = state
-  let [was, now] = [new Float64Array(count), new Float64Array(count)]
+  // Its area as it was and as it is now, and the three ways that it looks, as far as it is large, on each level.
+  let all = [0, 0, 0, 0, 0].map(() => new Float64Array(count))
+  const [old, own, x1, y1, z1] = all
+  const add = (i, was, now) => {
+    old[i] += was
+    own[i] += now
+    x1[i] += WAY[0]
+    y1[i] += WAY[1]
+    z1[i] += WAY[2]
+  }
   for (let f = 0; f < faces; f++) {
     const o = first[f]
     for (let n = 1; n < sides[f] - 1; n++) {
       const [a, b, c] = [corners[o], corners[o + n], corners[o + n + 1]]
-      was[a] += areaOf(ground, a, b, c)
-      now[a] += areaOf(at, a, b, c)
+      const was = areaOf(ground, a, b, c)
+      const now = areaOf(at, a, b, c)
+      add(a, was, now)
+      add(b, was, now)
+      add(c, was, now)
     }
   }
-  for (const { owner, count: many } of levels.slice(1)) [was, now] = [was, now].map((list) => summed(list, owner, many))
+  const ways = []
+  for (const { owner, count: many } of levels) {
+    if (owner) all = all.map((list) => summed(list, owner, many))
+    const way = new Float64Array(many * 3)
+    for (let i = 0; i < many; i++) for (let k = 0; k < 3; k++) way[i * 3 + k] = all[1][i] > 0 ? all[2 + k][i] / all[1][i] : 0
+    ways.push(way)
+  }
+  let looks = ways.at(-1)
+  for (let l = levels.length - 2; l >= 0; l--) looks = spread({ ...levels[l], at: ways[l] }, looks, levels[l + 1].owner)
   const last = levels.at(-1)
-  for (let round = 0; round < ABOUT; round++) [was, now] = [was, now].map((list) => shared(last, list))
-  let lost = was.map((n, i) => {
-    const t = Math.min(1, Math.max(0, ((n > 0 ? now[i] / n : 1) - GONE) / (THERE - GONE)))
-    return 1 - t * t * (3 - 2 * t)
-  })
-  if (!lost.some((n) => n > BIT)) return null
+  for (let round = 0; round < ABOUT; round++) all = all.map((list) => shared(last, list))
+  const [was, now, x, y, z] = all
+  let left = was.map((n, i) => 1 - between(GONE, THERE, n > 0 ? now[i] / n : 1) * between(THIN, THICK, now[i] > 0 ? Math.hypot(x[i], y[i], z[i]) / now[i] : 1))
+  if (!left.some((n) => n > BIT)) return { looks, left: null }
   // Back to the points, and evened out on the way: what goes by another size beside what does not has to go over into it.
   for (let l = levels.length - 1; l >= 0; l--) {
-    for (let round = 0; round < SPREAD / 2; round++) lost = evened(levels[l], lost)
-    if (l) lost = Float64Array.from(levels[l].owner, (o) => lost[o])
+    for (let round = 0; round < SPREAD / 2; round++) left = evened(levels[l], left)
+    if (l) left = Float64Array.from(levels[l].owner, (o) => left[o])
   }
-  return lost
+  return { looks, left }
 }
 
+// between goes from 0 at low to 1 at high, softly.
+function between(low, high, n) {
+  const t = Math.min(1, Math.max(0, (n - low) / (high - low)))
+  return t * t * (3 - 2 * t)
+}
+
+// areaOf is how large a triangle is, twice, and WAY is as long as that and looks where it does.
+const WAY = new Float64Array(3)
 function areaOf(at, a, b, c) {
   const [i, j, k] = [a * 3, b * 3, c * 3]
   const [ux, uy, uz] = [at[j] - at[i], at[j + 1] - at[i + 1], at[j + 2] - at[i + 2]]
   const [vx, vy, vz] = [at[k] - at[i], at[k + 1] - at[i + 1], at[k + 2] - at[i + 2]]
-  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+  WAY[0] = uy * vz - uz * vy
+  WAY[1] = uz * vx - ux * vz
+  WAY[2] = ux * vy - uy * vx
+  return Math.hypot(WAY[0], WAY[1], WAY[2])
 }
 
 function summed(list, owner, many) {
@@ -92,9 +141,9 @@ function shared({ count, start, near, weight }, list) {
   const out = new Float64Array(count)
   for (let i = 0; i < count; i++) {
     let all = 0
-    for (let e = start[i]; e < start[i + 1]; e++) all += weight ? weight[e] : 1
+    for (let e = start[i]; e < start[i + 1]; e++) all += weight[e]
     out[i] += all ? list[i] / 2 : list[i]
-    for (let e = start[i]; e < start[i + 1]; e++) out[near[e]] += ((weight ? weight[e] : 1) / all) * (list[i] / 2)
+    for (let e = start[i]; e < start[i + 1]; e++) out[near[e]] += ((weight[e]) / all) * (list[i] / 2)
   }
   return out
 }
@@ -104,7 +153,7 @@ function evened({ count, start, near, weight }, list) {
   for (let i = 0; i < count; i++) {
     let [sum, all] = [0, 0]
     for (let e = start[i]; e < start[i + 1]; e++) {
-      const w = weight ? weight[e] : 1
+      const w = weight[e]
       sum += list[near[e]] * w
       all += w
     }
@@ -120,6 +169,10 @@ function smoothed(state, size, list = null) {
     if (!next) break
     levels.push(next)
   }
+  for (const level of levels) {
+    steadied(level)
+    warmed(level, size)
+  }
   const last = levels.at(-1)
   // What a second cooling takes away again is what the first one shrank: that is given back.
   const once = cooled(last, last.at)
@@ -129,41 +182,56 @@ function smoothed(state, size, list = null) {
   return { at, levels }
 }
 
-// ---- levels: { count, at, mass, start, near, weight, heat, owner }: near are the points beside each, weight how much each of them
-// counts, or null where all count the same, and owner is where in this level each point of the one before it went.
+// ---- levels: { count, at, ways, mass, start, near, weight, heat, owner }: near are the points beside each, weight how much each of them
+// counts, ways where the surface looks there, as far as it is large, mass how many points became one (null: it is one), and owner is
+// where in this level each point of the one before it went.
+//
+// What counts is how long the line is that two share, against how far apart they are, as it is for heat in a sheet, and then as much
+// less on one side that a point is drawn to neither (`steadied`). So what is flat stays where it is, however much finer its mesh is on
+// one side than on the other, and nothing slides over anything.
 
 function finest(state, size, list) {
-  const { corners, head, next, rim, ground: points } = state
+  const { corners, sides, owner, head, next, rim, ground: points } = state
   const count = list ? list.length : state.count
   const slot = list ? slots(state) : null
   if (list) for (let l = 0; l < count; l++) slot[list[l]] = l
   const start = new Int32Array(count + 1)
   let near = new Int32Array(count * 7)
+  let weight = new Float32Array(count * 7)
   let many = 0
   const at = new Float64Array(count * 3)
+  const ways = new Float64Array(count * 3)
+  // share is how much of its face goes by a corner. WAY looks where that does.
+  const share = (c) => (areaOf(points, corners[c], corners[state.after(c)], corners[state.before(c)]) * (sides[owner[c]] - 2)) / sides[owner[c]]
   for (let l = 0; l < count; l++) {
     const i = list ? list[l] : l
     for (let k = 0; k < 3; k++) at[l * 3 + k] = points[i * 3 + k]
-    if (many + 256 > near.length) near = longer(near, near.length * 2)
-    const take = (j) => {
+    const take = (j, line) => {
       const m = list ? slot[j] : j
-      if (m >= 0) near[many++] = m
+      if (m < 0) return
+      if (many === near.length) [near, weight] = [longer(near, many * 2), longer(weight, many * 2)]
+      const far = Math.sqrt(between2(points, i, j))
+      weight[many] = far > 0 ? line / far / Math.max(far, size * LEAST) : 0
+      near[many++] = m
     }
     for (let c = head[i]; c >= 0; c = next[c]) {
       const j = corners[state.after(c)]
-      if (!rim[i]) take(j)
-      else {
+      const own = share(c)
+      for (let k = 0; k < 3; k++) ways[l * 3 + k] += WAY[k]
+      if (!rim[i]) {
+        const other = state.edgeAt(j, i)
+        take(j, own + (other < 0 ? 0 : share(other)))
+      } else {
         // The rim of an open body goes along itself.
-        if (rim[j] && state.edgeAt(j, i) < 0) take(j)
+        if (rim[j] && state.edgeAt(j, i) < 0) take(j, own)
         const b = corners[state.before(c)]
-        if (rim[b] && state.edgeAt(i, b) < 0) take(b)
+        if (rim[b] && state.edgeAt(i, b) < 0) take(b, own)
       }
-      if (many + 8 > near.length) near = longer(near, near.length * 2)
     }
     start[l + 1] = many
   }
   if (list) for (let l = 0; l < count; l++) slot[list[l]] = -1
-  return warmed({ count, at, mass: null, start, near, weight: null }, size)
+  return warmed({ count, at, ways, mass: null, start, near, weight }, size)
 }
 
 // slots are places for a number of each point, all -1 while nobody has any use for them.
@@ -179,40 +247,97 @@ const longer = (list, size) => {
 function warmed(level, size) {
   const { count, at, start, near, weight } = level
   const heat = (level.heat = new Float64Array(count))
-  let sum = 0
-  let all = 0
+  const [close, short] = [WIDE * CLOSE, LEAST].map((part) => (size * part) ** 2)
+  let [sum, all] = [0, 0]
+  level.close = 0
   for (let i = 0; i < count; i++) {
-    let [long, much] = [0, 0]
+    let [long, much, least] = [0, 0, Infinity]
     for (let e = start[i]; e < start[i + 1]; e++) {
-      const j = near[e] * 3
-      const w = weight ? weight[e] : 1
-      long += ((at[i * 3] - at[j]) ** 2 + (at[i * 3 + 1] - at[j + 1]) ** 2 + (at[i * 3 + 2] - at[j + 2]) ** 2) * w
-      much += w
+      const far = between2(at, i, near[e])
+      long += Math.max(far, short) * weight[e]
+      much += weight[e]
+      least = Math.min(least, far)
     }
-    heat[i] = much ? (size * size * 2) / Math.max(long / much, size * size * 1e-9) : 0
-    sum += Math.sqrt(much ? long / much : 0)
-    all += much ? 1 : 0
+    if (least < close) level.close++
+    if (!much) continue
+    heat[i] = (size * size * 2 * much) / long
+    sum += Math.sqrt(long / much)
+    all++
   }
   level.edge = all ? sum / all : 0
   level.most = heat.reduce((most, one) => Math.max(most, one), 0)
   return level
 }
 
+// steadied has those beside a point count so that the middle of them lies right above it or below it, where the surface looks.
+function steadied({ count, at, ways, start, near, weight }) {
+  for (let i = 0; i < count; i++) {
+    const o = i * 3
+    const long = Math.hypot(ways[o], ways[o + 1], ways[o + 2])
+    if (!(long > 0)) continue
+    const [nx, ny, nz] = [ways[o] / long, ways[o + 1] / long, ways[o + 2] / long]
+    let [mx, my, mz, xx, xy, xz, yy, yz, zz] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for (let e = start[i]; e < start[i + 1]; e++) {
+      const j = near[e] * 3
+      let [x, y, z] = [at[j] - at[o], at[j + 1] - at[o + 1], at[j + 2] - at[o + 2]]
+      const up = x * nx + y * ny + z * nz
+      x -= up * nx
+      y -= up * ny
+      z -= up * nz
+      const w = weight[e]
+      mx += x * w
+      my += y * w
+      mz += z * w
+      xx += x * x * w
+      xy += x * y * w
+      xz += x * z * w
+      yy += y * y * w
+      yz += y * z * w
+      zz += z * z * w
+    }
+    // How much more each has to count by how far it lies to one side: where all lie in a line there is nothing to tell across it.
+    const all = xx + yy + zz
+    const [a, b, c] = [xx + all * (nx * nx + FLAT), xy + all * nx * ny, xz + all * nx * nz]
+    const [d, f, g] = [yy + all * (ny * ny + FLAT), yz + all * ny * nz, zz + all * (nz * nz + FLAT)]
+    const [p, q, r] = [d * g - f * f, c * f - b * g, b * f - c * d]
+    const size = a * p + b * q + c * r
+    if (!(size > 0)) continue
+    const [sx, sy, sz] = [
+      (p * mx + q * my + r * mz) / size,
+      (q * mx + (a * g - c * c) * my + (b * c - a * f) * mz) / size,
+      (r * mx + (b * c - a * f) * my + (a * d - b * b) * mz) / size,
+    ]
+    for (let e = start[i]; e < start[i + 1]; e++) {
+      const j = near[e] * 3
+      const off = (at[j] - at[o]) * sx + (at[j + 1] - at[o + 1]) * sy + (at[j + 2] - at[o + 2]) * sz
+      weight[e] *= Math.min(1 / LITTLE, Math.max(LITTLE, 1 - off))
+    }
+  }
+}
+
 // coarser puts points that lie together in one: null where that is not worth it any more.
 function coarser(level, size) {
-  const { count, at, mass, edge, most } = level
-  const isFine = edge <= size * (mass ? WIDE : FIRST)
-  if (count < FEW || (!isFine && most <= HOT)) return null
-  const { owner, many } = together(level, isFine ? Math.max(size * WIDE, edge) : size * WIDE)
-  if (many === count || (most <= HOT && many > count * 0.75)) return null
-  const next = { count: many, at: new Float64Array(many * 3), mass: new Float64Array(many), owner }
+  const { count, at, ways, mass, edge, most, close } = level
+  if (count < FEW) return null
+  let found = close > count * SOME ? together(level, size * WIDE * CLOSE) : null
+  if (!found || found.many === count) {
+    const isFine = edge <= size * (mass ? WIDE : FIRST)
+    if (!isFine && most <= HOT) return null
+    found = together(level, isFine ? Math.max(size * WIDE, edge) : size * WIDE)
+    if (found.many === count || (most <= HOT && found.many > count * 0.75)) return null
+  }
+  const { owner, many } = found
+  const next = { count: many, at: new Float64Array(many * 3), ways: new Float64Array(many * 3), mass: new Float64Array(many), owner }
   for (let i = 0; i < count; i++) {
     const [o, m] = [owner[i], mass ? mass[i] : 1]
     next.mass[o] += m
-    for (let k = 0; k < 3; k++) next.at[o * 3 + k] += at[i * 3 + k] * m
+    for (let k = 0; k < 3; k++) {
+      next.at[o * 3 + k] += at[i * 3 + k] * m
+      next.ways[o * 3 + k] += ways[i * 3 + k]
+    }
   }
   for (let o = 0; o < many; o++) for (let k = 0; k < 3; k++) next.at[o * 3 + k] /= next.mass[o]
-  return warmed(Object.assign(next, linked(level, owner, many)), size)
+  return warmed(Object.assign(next, linked(level, owner, next, size * LEAST)), size)
 }
 
 // together says which points become one: owner is the number of that for each of them, and many how many there are then.
@@ -247,14 +372,15 @@ function together({ count, at, start, near }, wide) {
   return { owner, many }
 }
 
-// linked says which of them lie beside one another: those that have points which do, as strongly as there are such.
-function linked({ count, start, near, weight }, owner, many) {
-  const next = { start: new Int32Array(many + 1), near: new Int32Array(near.length), weight: new Float64Array(near.length) }
+// linked says which of them lie beside one another: those that have points which do. The line that they share is as long as those
+// of all such points together.
+function linked({ count, at, start, near, weight }, owner, { count: many, at: to }, least) {
+  const next = { start: new Int32Array(many + 1), near: new Int32Array(near.length), weight: new Float32Array(near.length) }
   const [from, order] = [new Int32Array(many + 1), new Int32Array(count)]
   for (let i = 0; i < count; i++) from[owner[i] + 1]++
   for (let o = 0; o < many; o++) from[o + 1] += from[o]
-  const to = from.slice()
-  for (let i = 0; i < count; i++) order[to[owner[i]]++] = i
+  const place = from.slice()
+  for (let i = 0; i < count; i++) order[place[owner[i]]++] = i
   const seen = new Int32Array(many).fill(-1)
   let used = 0
   for (let o = 0; o < many; o++) {
@@ -268,9 +394,10 @@ function linked({ count, start, near, weight }, owner, many) {
           seen[p] = used
           next.near[used++] = p
         }
-        next.weight[seen[p]] += weight ? weight[e] : 1
+        next.weight[seen[p]] += weight[e] * Math.max(least, Math.sqrt(between2(at, i, near[e])))
       }
     }
+    for (let e = begin; e < used; e++) next.weight[e] /= Math.max(least, Math.sqrt(between2(to, o, next.near[e])))
     next.start[o + 1] = used
   }
   return next
@@ -321,7 +448,7 @@ function meanOf(at, start, near, weight, i) {
   let [x, y, z, all] = [0, 0, 0, 0]
   for (let e = start[i], end = start[i + 1]; e < end; e++) {
     const j = near[e] * 3
-    const w = weight ? weight[e] : 1
+    const w = weight[e]
     x += at[j] * w
     y += at[j + 1] * w
     z += at[j + 2] * w
