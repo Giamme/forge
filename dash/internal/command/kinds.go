@@ -25,6 +25,7 @@ import (
 //	control.models  tier, dwarf?, qa?           forge control models PLAN TIER [--dwarf SPECS] [--qa SPECS]
 //	control.agents  tier, dwarf?, qa?           forge control agents PLAN TIER [--dwarf NAME] [--qa NAME]
 //	control.agent   task, agent, role?          forge control agent PLAN ID NAME [--role R]
+//	control.extensions  task, give?, take?      forge control extensions PLAN ID +X --block=X
 //	control.skills  task, force?, drop?,        forge control skills PLAN ID +S =S --block=S [--role R] [--clear]
 //	                block?, role?, clear?
 //	control.pin     task, spec                  forge control pin PLAN ID SPEC
@@ -85,13 +86,14 @@ const (
 )
 
 var (
-	runKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	profile  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	taskID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-	groupID  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
-	skillRef = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
-	decision = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
-	spaces   = regexp.MustCompile(`\s+`)
+	runKey      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	profile     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	taskID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	groupID     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	skillRef    = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
+	extensionID = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	decision    = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
+	spaces      = regexp.MustCompile(`\s+`)
 
 	wholeCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 	repoWord    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$`) // forge_repos.NAME: a repository of a run in several
@@ -125,6 +127,8 @@ type request struct {
 	Drop       []string        `json:"drop"`
 	Block      []string        `json:"block"`
 	Clear      bool            `json:"clear"`
+	Give       []string        `json:"give"`
+	Take       []string        `json:"take"`
 	Text       string          `json:"text"`
 	Choice     *string         `json:"choice"`
 	Files      []string        `json:"files"`
@@ -243,6 +247,29 @@ var kinds = map[string]kind{
 		}
 		if q.Clear {
 			args = append(args, "--clear")
+		}
+		return built{args: append(args, actorUI...)}, nil
+	}},
+	// Which extensions of the app a task works with, for its next try.
+	"control.extensions": {fields: []string{"task", "give", "take"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		dir, task, err := taskOf(q, run)
+		if err != nil {
+			return built{}, err
+		}
+		if n := len(q.Give) + len(q.Take); n == 0 || n > maxSkills {
+			return built{}, invalid("extensions needs give or take, %d extensions at most", maxSkills)
+		}
+		args := []string{"control", "extensions", dir, task}
+		for _, list := range []struct {
+			items []string
+			form  string
+		}{{q.Give, "+%s"}, {q.Take, "--block=%s"}} {
+			for _, item := range list.items {
+				if !extensionID.MatchString(item) {
+					return built{}, invalid("%q is not an extension's id", item)
+				}
+				args = append(args, fmt.Sprintf(list.form, item))
+			}
 		}
 		return built{args: append(args, actorUI...)}, nil
 	}},

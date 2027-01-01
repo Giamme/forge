@@ -35,6 +35,7 @@ export type CommandRequest =
       role?: 'dwarf' | 'qa'
       clear?: boolean
     }
+  | { kind: 'control.extensions'; run: string; task: string; give?: string[]; take?: string[] }
   | { kind: 'control.pin'; run: string; task: string; spec: string }
   | { kind: 'control.unpin'; run: string; task: string }
   | ({ kind: 'control.retry'; run: string; task: string; dwarf?: string; text?: string } & GoOn)

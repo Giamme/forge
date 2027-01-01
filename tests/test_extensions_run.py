@@ -170,6 +170,7 @@ class PlanTests(ExtensionsCase):
         sub = plan / 'tasks/a/sub'
         self.assertEqual([fx.task_uses(sub, one) for one in ('one', 'two')], [['svg'], ['design']])
         self.assertEqual(list(fx.offered(sub)), ['design', 'svg'])
+        self.assertEqual(fx.view(plan)['tasks'], {'a': ['design'], 'a/one': ['svg'], 'a/two': ['design']})
 
     def test_a_goal_of_one_task_gets_the_extension_whose_files_it_names(self):
         self.board()

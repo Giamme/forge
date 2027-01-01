@@ -6,6 +6,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { finderOf, useCheckout } from '@/lib/checkout'
+import { useExtensions } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import type { Newest } from '@/lib/plans'
 import { ownNames } from '@/lib/run-repos'
@@ -17,6 +18,11 @@ import { useCommands } from '@/workbench/context'
 const SHOWN = 3
 const NONE: string[] = []
 
+interface Dirty {
+  total: number
+  paths: string[]
+}
+
 interface NotSeenProps {
   folder: string // that the run starts in
   names: readonly string[] // what the goal names, or its tasks are to change (pathsIn)
@@ -25,17 +31,22 @@ interface NotSeenProps {
   all?: boolean // speaks of the other files too, when none of them is named
   fetched?: boolean // speaks of all that the server's branch has beyond the one here, as git last fetched it
   inside?: boolean // the folder is one inside its repository
+  first?: readonly { repo: string; path: string; files: number }[] // what the run commits itself as it starts
+  along?: boolean // no plan says so yet: the files of an extension that is on go along, once the goal names them
   repo?: string // its name, where the run changes other repositories too
   className?: string
 }
 
-export function NotSeen({ folder, names, branch = '', newest, all, fetched, inside, repo, className }: NotSeenProps) {
+export function NotSeen({ folder, names, branch = '', newest, all, fetched, inside, first, along, repo, className }: NotSeenProps) {
   const store = useCommands()
   const files = !!all || !!branch || names.length > 0
   const found = useCheckout(folder && (files || newest || fetched) ? folder : null, { files, commit: newest?.commit })
-  const dirty = found?.dirty
+  const dirty = useMemo(() => without(found?.dirty, first, repo), [found?.dirty, first, repo])
   const find = useMemo(() => finderOf(dirty?.paths ?? NONE), [dirty])
-  const named = useMemo(() => find(repo ? ownNames(names, repo) : names), [find, names, repo])
+  const own = useOwnFolders(!!along)
+  const mentioned = useMemo(() => find(repo ? ownNames(names, repo) : names), [find, names, repo])
+  const goes = mentioned.filter((path) => own.some((folder) => path === folder || path.startsWith(`${folder}/`)))
+  const named = mentioned.filter((path) => !goes.includes(path))
   const total = named.length || (all && dirty?.total) || 0
   const elsewhere = !!found?.dirty && !!branch && found.branch !== branch
   const here = found?.branch
@@ -43,7 +54,7 @@ export function NotSeen({ folder, names, branch = '', newest, all, fetched, insi
   const lacks = !!found?.lacks && here === newest?.branch
   const behind = fetched && remote?.behind ? remote.behind : 0
   const older = !!here && !elsewhere && (lacks || behind > 0)
-  if (!total && !elsewhere && !older) return null
+  if (!total && !elsewhere && !older && !goes.length) return null
   const where = repo ? ` in ${repo}` : ''
   return (
     <div data-slot="not-seen" role="status" className={cn('flex flex-col gap-2', className)}>
@@ -63,6 +74,12 @@ export function NotSeen({ folder, names, branch = '', newest, all, fetched, insi
           text={`A run starts from your last commit, so it will not see ${behind === 1 ? 'this one' : 'them'}.`}
           act={`Bring ${here}${where} up to date`}
           onAct={() => pullByHand(store, folder, here, remote)}
+        />
+      )}
+      {goes.length > 0 && !elsewhere && (
+        <Said
+          title={`${listed(goes)}${where} ${goes.length === 1 ? 'goes' : 'go'} into your branch first`}
+          text={`The run commits ${goes.length === 1 ? 'it' : 'them'} as it starts, because the goal names ${goes.length === 1 ? 'it' : 'them'}.`}
         />
       )}
       {total > 0 && (
@@ -85,13 +102,31 @@ export function NotSeen({ folder, names, branch = '', newest, all, fetched, insi
   )
 }
 
+// without leaves out what the run commits by itself. Not all files are named, so those are counted as the plan has them.
+function without(dirty: Dirty | null | undefined, first: NotSeenProps['first'], repo = ''): Dirty | null | undefined {
+  const mine = first?.filter((one) => one.repo === repo)
+  if (!dirty || !mine?.length) return dirty
+  const paths = dirty.paths.filter((path) => !mine.some((one) => path === one.path || path.startsWith(`${one.path}/`)))
+  return { paths, total: Math.max(paths.length, dirty.total - mine.reduce((sum, one) => sum + one.files, 0)) }
+}
+
+// useOwnFolders are the folders of the extensions that are on which hold nothing else: design/boards, and not models, which
+// may be anything in a project (its_own in scripts/forge_extensions.py).
+function useOwnFolders(wanted: boolean): readonly string[] {
+  const list = useExtensions()?.extensions
+  return useMemo(
+    () => (wanted ? (list ?? []).flatMap((e) => (e.state === 'on' && !e.project ? (e.manifest?.permissions?.folders ?? []) : [])).filter((folder) => folder.includes('/')) : NONE),
+    [list, wanted],
+  )
+}
+
 interface SaidProps {
-  warns: boolean
+  warns?: boolean
   title: string
   about?: string // the whole of what the title names a part of
   text: ReactNode
-  act: string
-  onAct: () => void
+  act?: string
+  onAct?: () => void
 }
 
 function Said({ warns, title, about, text, act, onAct }: SaidProps) {
@@ -107,9 +142,11 @@ function Said({ warns, title, about, text, act, onAct }: SaidProps) {
           <p className="m-0 text-[12px] text-muted-foreground">{text}</p>
         </div>
       </div>
-      <Button size="sm" variant="outline" disabled={readOnly} title="Opens a terminal with the line typed: read it, and press Enter" onClick={onAct}>
-        {act}
-      </Button>
+      {act && (
+        <Button size="sm" variant="outline" disabled={readOnly} title="Opens a terminal with the line typed: read it, and press Enter" onClick={onAct}>
+          {act}
+        </Button>
+      )}
     </div>
   )
 }

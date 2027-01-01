@@ -304,11 +304,21 @@ def waits(plan, data=None) -> list:
 
 
 def view(plan) -> dict | None:
-    """For a program that shows the plan: {extensions: [{id, name, about, skill, tools}], tasks: {id: [ids]}, first}; None without any."""
+    """For a program that shows the plan: {extensions: [{id, name, about, skill, tools}], tasks: {id: [ids]}, first}; None without any.
+    A part of a task that was split goes by its path: cart/cart-code."""
     data = load(plan)
     if not data:
         return None
-    tasks = {row['id']: [key for key in task_uses(plan, row['id']) if key in data['extensions']] for row in forge_decompose.read_rows(plan)}
+    tasks: dict = {}
+
+    def look(folder: Path, above: str) -> None:
+        for row in forge_decompose.read_rows(folder):
+            tasks[above + row['id']] = [key for key in task_uses(folder, row['id']) if key in data['extensions']]
+            sub = folder / 'tasks' / row['id'] / 'sub'
+            if (sub / 'tasks.tsv').is_file():
+                look(sub, f'{above}{row["id"]}/')
+
+    look(Path(plan), '')
     return {'extensions': [{'id': key, 'name': one['name'], 'about': one['about'], 'skill': (one.get('skill') or {}).get('name'), 'tools': len(one['tools'])}
                            for key, one in data['extensions'].items()],
             'tasks': {task: used for task, used in tasks.items() if used}, 'first': waits(plan, data)}

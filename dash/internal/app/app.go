@@ -532,7 +532,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
+		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), told(program(), os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned, Chats: talks,
 		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Looks: looksFolder(stateDir), Extensions: acts,

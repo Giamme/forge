@@ -98,6 +98,9 @@ func TestTheUpdateFetchesTheAppFromWhereSomebodyHasIt(t *testing.T) {
 		t.Errorf("with none named: %q", got)
 	}
 	env["FORGE_DASH_RELEASES"] = "/srv/forge"
+	if got, want := told("/opt/forge-dash", get), []string{"FORGE_DASH_RELEASES=/srv/forge", "FORGE_DASH_BIN=/opt/forge-dash"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("forge's commands are told %q, want %q", got, want)
+	}
 	if got, want := ownReleases(get), []string{"FORGE_DASH_RELEASES=/srv/forge"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}

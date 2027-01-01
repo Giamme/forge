@@ -113,6 +113,7 @@ export function NextRunComposer({ next, label, placeholder, onTalk, leaving = fa
             names={names}
             {...(n ? {} : { branch: draft.branch, newest: draft.newest })}
             fetched
+            along
             className="px-1 pt-0.5"
           />
         ))}

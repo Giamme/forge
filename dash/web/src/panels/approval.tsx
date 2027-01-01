@@ -37,6 +37,7 @@ import { NotSeen } from './not-seen'
 import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
+import { CommittedFirst } from './task-extensions'
 
 export default function ApprovalPanel() {
   const [key] = usePickedPlan()
@@ -219,6 +220,12 @@ function beside(others: number): string {
   return others === 1 ? ' The other plan of this goal no longer asks for you, and stays in Runs until you discard it.' : ` The ${others} other plans of this goal no longer ask for you, and stay in Runs until you discard them.`
 }
 
+// goesFirst says what the approval puts in the person's branch before anything runs.
+function goesFirst(plan: Plan): string {
+  const first = plan.extensions?.first ?? []
+  return first.length ? `forge first commits ${listed(first.map(({ repo, path }) => (repo ? `${path} in ${repo}` : path)))} to your branch. Then ` : ''
+}
+
 const UNDER = 'border-t border-rule px-3.5 py-2' // a line on the plan, under its tasks
 
 interface Place {
@@ -263,7 +270,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const approve = () =>
     ask({
       title: `Approve and run ${many(tasks.length, 'task')}?`,
-      text: `forge starts the run in the background: ${work}. The run shows in Runs.${beside(others.length)}`,
+      text: `${goesFirst(plan)}forge starts the run in the background: ${work}. The run shows in Runs.${beside(others.length)}`,
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
@@ -279,10 +286,11 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   return (
     <>
       <PlanRead plan={plan} run={run} />
+      <CommittedFirst all={plan.extensions} className={UNDER} />
       {placesIn(plan, run).map(({ name, path, inside, screens }) => (
         <Fragment key={path}>
           {/* Work to go on from stands in for the last commit, in the repositories that have some. */}
-          {(!plan.follows || (before && !worksIn(before, path))) && <NotSeen all folder={path} inside={inside} names={names} repo={name} className={UNDER} />}
+          {(!plan.follows || (before && !worksIn(before, path))) && <NotSeen all folder={path} inside={inside} names={names} first={plan.extensions?.first} repo={name} className={UNDER} />}
           {screens && <PlanPages folder={path} screens={screens} className={UNDER} />}
         </Fragment>
       ))}

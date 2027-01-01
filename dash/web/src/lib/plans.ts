@@ -7,8 +7,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
 import type { Root } from './conversation'
-import { PlanGroup, PlanStage, repoName, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
-import { useFollow, useRead, useRuns, useTopic } from './live'
+import { PlanGroup, PlanStage, repoName, RunExtensions, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
+import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -66,6 +66,7 @@ export const Plan = obj('plan', {
   tasks: optional(arr(PlannedTask)),
   groups: optional(arr(PlanGroup)),
   later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
+  extensions: optional(nullable(RunExtensions)), // of the app, that its tasks can work with
   waves: optional(int),
   screens: optional(nullable(PlanScreens)), // how its reviews will see the pages that its tasks change; null: it changes none
   start: optional(CommandLine),
@@ -142,6 +143,12 @@ export function usePlan(key: string | null | undefined) {
   const want = state === 'planning' || state === undefined ? FOLLOW.planning : FOLLOW.other
   if (want !== every) setEvery(want) // the pace follows the state the last answer gave
   return live
+}
+
+// usePlanAgain reads one plan again at once, after something in it was changed.
+export function usePlanAgain(key: string): () => void {
+  const data = useForgeData()
+  return () => data.refresh(planPath(key)!, Date.now())
 }
 
 // usePlanNamed is one plan for its name alone: read once, and as the panels that follow it read it.
