@@ -5,9 +5,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/forge/markdown'
-import { clearDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, talkPlace } from '@/lib/chat-desk'
 import type { Chat, ChatStep } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
+import { chatPlace } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
+import { CI, DESIGN, OFF } from '@/test/agents'
 import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
@@ -98,7 +101,7 @@ describe('Chat', () => {
     expect(screen.getByText('page numbers').tagName).toBe('STRONG')
     expect(screen.getByText('api/search.py').tagName).toBe('CODE')
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Cursor, please.{Shift>}{Enter}{/Shift}Keep the API stable.{Enter}')
-    await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Cursor, please.\nKeep the API stable.' } }]))
+    await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Cursor, please.\nKeep the API stable.', repo: '/src/shop' } }]))
     expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('')
   })
 
@@ -114,7 +117,7 @@ describe('Chat', () => {
     looks.mockReturnValue(true)
     fireEvent(window, new Event('focus'))
     await waitFor(() => expect(looked()).toBe('subscribe'))
-    act(() => h.store.openChat(null)) // another chat
+    act(() => h.store.openChat('c2')) // another chat
     await waitFor(() => expect(looked()).toBe('unsubscribe'))
   })
 
@@ -285,7 +288,7 @@ describe('Chat', () => {
     expect(await screen.findByRole('button', { name: 'Another repository' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Repository/ })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Another repository' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'api' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'api' }))
     expect(await screen.findByRole('button', { name: 'Leave out api' })).toBeInTheDocument()
     expect(posts).toEqual([])
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'The API too.{Enter}')
@@ -299,7 +302,133 @@ describe('Chat', () => {
     await waitFor(() => expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', also: ['/src/api'], goal: 'Cursors in both.', chat: 'c1', chat_goal: 4, gate: 'always' }]))
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Good.{Enter}')
-    await waitFor(() => expect(posts[1]).toEqual({ path: 'say', body: { text: 'Good.' } }))
+    await waitFor(() => expect(posts[1]).toEqual({ path: 'say', body: { text: 'Good.', repo: '/src/shop' } }))
+  })
+
+  describe('with an extension', () => {
+    const about = { extension: 'design', key: DESIGN.key, chat: 'designer', title: 'Design with AI', name: 'Design' }
+    const on = (h: Awaited<ReturnType<typeof panel>>['h'], extensions = [DESIGN, CI, OFF]) => h.event('extensions', { dir: '/x', extensions })
+    afterEach(() => syncPanels([]))
+
+    it('gives the chat to one that is picked, and goes on beside its page', async () => {
+      const { h, posts } = await panel(<ChatPanel />, {
+        routes: {
+          '/api/projects': { projects: [{ id: 'p1', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }] },
+          'POST /app/chats/c1/hand': (body: unknown) => {
+            posts.push({ path: 'hand', body })
+            return chat({ about })
+          },
+        },
+      })
+      syncPanels([DESIGN])
+      on(h)
+      const goes = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Your message' }), 'Draw it')
+      await userEvent.click(screen.getByRole('button', { name: /^Who answers/ }))
+      await userEvent.click(await screen.findByRole('option', { name: /^Design/ }))
+      await waitFor(() => expect(goes.mock.calls.map(([id]) => id)).toEqual(['ext.design.main', 'ext.design.designer']))
+      expect(posts).toEqual([{ path: 'hand', body: { repo: '/src/shop', extension: { key: DESIGN.key, chat: 'designer' } } }])
+      expect(deskAt(chatPlace('design', 'designer', '/src/shop'))).toMatchObject({ chat: 'c1', text: 'Draw it' })
+      clearDesk(chatPlace('design', 'designer', '/src/shop'))
+    })
+
+    describe('that Forge suggests', () => {
+      const PLACE = chatPlace('design', 'designer', '/src/shop')
+      const suggests = (extension: string) => `Guests first.\n\n\`\`\`forge-suggest\nextension: ${extension}\ntitle: Draw the three screens first\ntext: Nothing is built yet.\nkey: Draw it in Design\nask: Draw the cart.\n\`\`\``
+      const talk = (extension = 'design') => chat({ messages: [...chat().messages.slice(0, 1), { n: 2, role: 'assistant', kind: 'message', text: suggests(extension), at: NOW - 590, model: 'opus:high' }] })
+      const hand = (posts: unknown[]) => ({
+        '/api/projects': { projects: [{ id: 'p1', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }] },
+        'POST /app/chats/c1/hand': (body: unknown) => {
+          posts.push(body)
+          return { ...talk(), about }
+        },
+      })
+      afterEach(() => clearDesk(PLACE))
+
+      it('takes the chat with one key, and is asked what Forge said at once', async () => {
+        const handed: unknown[] = []
+        const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk(), ...hand(handed) } })
+        syncPanels([DESIGN])
+        on(h)
+        vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+        const card = await screen.findByRole('region', { name: 'Forge suggests Design' })
+        expect(card).toHaveTextContent('Draw the three screens firstNothing is built yet.')
+        expect(screen.getByRole('log')).not.toHaveTextContent('forge-suggest')
+        await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'And then')
+        await userEvent.click(within(card).getByRole('button', { name: 'Draw it in Design' }))
+        await waitFor(() => expect(deskAt(PLACE)).toMatchObject({ chat: 'c1', send: 'Draw the cart.', text: 'And then' }))
+        expect(handed).toEqual([{ repo: '/src/shop', extension: { key: DESIGN.key, chat: 'designer' } }])
+      })
+
+      it('is left alone for the rest of the chat after "Not now", which Forge is told', async () => {
+        const { h, posts } = await panel(<ChatPanel />, { routes: { [PATH]: talk() } })
+        on(h)
+        await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+        expect(screen.queryByRole('region', { name: 'Forge suggests Design' })).toBeNull()
+        expect(screen.getByText(/Left for now/)).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Draw it in Design' })).toBeEnabled() // for who thinks again
+        await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Go on.{Enter}')
+        await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Go on.', repo: '/src/shop', declined: ['design'] } }]))
+      })
+
+      it('is turned on first where it is not', async () => {
+        const turned: unknown[] = []
+        const { h } = await panel(<ChatPanel />, {
+          routes: {
+            [PATH]: talk('speak'),
+            ...hand([]),
+            'POST /app/extensions/enable': (body: unknown) => {
+              turned.push(body)
+              return { extensions: [] }
+            },
+          },
+        })
+        on(h)
+        const card = await screen.findByRole('region', { name: 'Forge suggests Speak' })
+        expect(card).toHaveTextContent('This turns Speak on.')
+        await userEvent.click(within(card).getByRole('button', { name: 'Draw it in Design' }))
+        await waitFor(() => expect(turned).toHaveLength(1))
+      })
+
+      it('shows no card for one that is not there', async () => {
+        const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk('nobody') } })
+        on(h)
+        expect(await screen.findByText('Guests first.')).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+      })
+    })
+
+    it('says who answers from where, and has each message answered by who has the chat now', async () => {
+      const { h, posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ about, began: null }) } })
+      on(h)
+      expect(await screen.findByText(/answers from here/)).toHaveTextContent('Design answers from here, and has read all of the above')
+      expect(screen.queryByRole('button', { name: 'Draft the goal' })).toBeNull()
+      await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'For a phone.{Enter}')
+      await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'For a phone.', repo: '/src/shop', extension: { key: DESIGN.key, chat: 'designer' } } }]))
+    })
+
+    it('sends nothing while the one that has it is not on, and says so', async () => {
+      const { h, posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ about: { ...about, extension: 'speak', key: OFF.key, chat: 'speaker', name: 'Speak' } }) } })
+      on(h)
+      const box = await screen.findByPlaceholderText('Speak is not on: pick who answers.')
+      await userEvent.type(box, 'Hello{Enter}')
+      expect(posts).toEqual([])
+      expect(box).toHaveValue('Hello')
+    })
+
+    it('plans the goal that an extension wrote as it stands, and lets one send it to the model instead', async () => {
+      const { h, commands, posts } = await panel(<ChatPanel />)
+      on(h)
+      const box = await screen.findByRole('textbox', { name: 'Your message' })
+      act(() => changeDesk(talkPlace('c1'), { text: 'Build the board "Checkout"', goal: true }))
+      await userEvent.click(screen.getByRole('button', { name: /^Plan it/ }))
+      await waitFor(() => expect(commands).toEqual([expect.objectContaining({ kind: 'run.plan', repo: '/src/shop', goal: 'Build the board "Checkout"', chat: 'c1' })]))
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Build the board "Checkout"', repo: '/src/shop' } }]))
+      expect(box).toHaveValue('')
+      expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeInTheDocument()
+    })
   })
 
   // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.
@@ -346,10 +475,10 @@ describe('Chat', () => {
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p1'))
   })
 
-  it('lists the runs that were planned from a goal below it, and edits the goal as one of this chat', async () => {
+  it('lists the runs that were planned from a goal below it, and edits the goal where it stands', async () => {
     const goal = (n: number, text: string) => ({ n, role: 'assistant', kind: 'goal', text, at: NOW, model: 'opus:high' }) as const
     const talk = chat({ messages: [...chat().messages, goal(3, '# Paginate the search'), goal(4, '# Paginate the search by cursor')] })
-    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    const { h, commands } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
     const cards = (await screen.findAllByText('The goal for the planner')).map((card) => card.closest<HTMLElement>('[data-n]')!)
     const plans = () => cards.map((card) => within(card).getByRole('button', { name: 'Plan it' }))
     const looks = plans().map((key) => key.className)
@@ -362,8 +491,20 @@ describe('Chat', () => {
     expect(plans()[0].className).not.toBe(looks[0])
     expect(plans()[1].className).toBe(looks[1])
 
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Edit the goal' }))
-    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '# Paginate the search by cursor', repo: '/src/shop', chat: { key: 'c1', goal: 4 } }), { timeout: 2000 })
+    // It is changed where it stands, and planned as it is then.
+    const last = within(cards[1])
+    await userEvent.click(last.getByRole('button', { name: 'Edit the goal' }))
+    const text = last.getByRole('textbox', { name: 'The goal' })
+    expect(text).toHaveFocus()
+    await userEvent.type(text, ', newest first')
+    await userEvent.click(last.getByRole('button', { name: 'Done' }))
+    expect(last.getByRole('heading', { name: 'Paginate the search by cursor, newest first' })).toBeInTheDocument()
+    await userEvent.click(plans()[1])
+    await waitFor(() => expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: '# Paginate the search by cursor, newest first', chat: 'c1', chat_goal: 4 }]))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(last.getByRole('button', { name: 'As it was drafted' }))
+    expect(last.getByRole('heading', { name: 'Paginate the search by cursor' })).toBeInTheDocument()
+    expect(last.queryByRole('button', { name: 'As it was drafted' })).toBeNull()
   })
 
   // What failed, or was stopped, after the user's last message.
@@ -397,7 +538,7 @@ describe('Chat', () => {
     expect(screen.getByText('Thinking')).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getAllByText('Paginate the search')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeDisabled()
-    expect(bodies).toEqual([{ model: 'sol:medium' }])
+    expect(bodies).toEqual([{ model: 'sol:medium', repo: '/src/shop' }])
     // The chat as the try answered it stands until it is read again.
     answer(chat({ state: 'replying', model: 'sol:medium', messages: failed.messages.slice(0, 1), turn: { n: 2, kind: 'reply', model: 'sol:medium', started: NOW, events: [] } }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeEnabled())
@@ -488,7 +629,7 @@ describe('Chat', () => {
         '/app/chats/c2?events=40': chat({ key: 'c2' }),
       },
     })
-    expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
+    expect(await screen.findByText('What should we make?')).toBeInTheDocument()
     await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
@@ -592,7 +733,7 @@ describe('Chats', () => {
     })
     expect(await screen.findByText('2 chats')).toBeInTheDocument()
     expect(screen.getByText('A new chat')).toBeInTheDocument()
-    expect(screen.getByText(/^shop \+ api · 1 message/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /A new chat.*shop \+ api.*1 message/ })).toHaveAttribute('href', '#/chats/c2')
     expect(screen.getByRole('img', { name: 'Answering' })).toBeInTheDocument()
     await userEvent.click(screen.getByText('Paginate the search'))
     expect(h.store.selection.getChat()).toBe('c1')
@@ -600,6 +741,18 @@ describe('Chats', () => {
     expect(removed).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(removed).toEqual(['c2']))
+  })
+
+  it('has those with an extension among them, by its name too, and finds one by its words', async () => {
+    const summary = { key: 'c1', chat_dir: '/d/c1', repo: '/src/shop', model: 'opus:high', title: 'Paginate the search', made: NOW, updated: NOW, state: 'idle', count: 4 }
+    const about = { extension: 'design', key: 'built-in:design', chat: 'designer', title: 'Designer' }
+    await panel(<ChatsPanel />, { routes: { '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: 'A settings page', about }] } } })
+    const links = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('link').map((a) => a.getAttribute('href'))
+    await screen.findByText('2 chats')
+    expect(links()).toEqual(['#/chats/c1', '#/chats/c2'])
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Find a chat' }), 'designer')
+    expect(links()).toEqual(['#/chats/c2'])
+    expect(screen.getByText('1 of 2 chats')).toBeInTheDocument()
   })
 })
 

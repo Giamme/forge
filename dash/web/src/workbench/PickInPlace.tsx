@@ -30,8 +30,8 @@ export function PickRun({ what }: { what: string }) {
     return (
       <>
         <p className="m-0 text-body text-ink-2">No run yet: start one, and {what} shows it here.</p>
-        <Button variant="outline" size="sm" onClick={() => commands.openPlan(null)}>
-          New run
+        <Button variant="outline" size="sm" onClick={() => commands.begin()}>
+          Start a run
         </Button>
       </>
     )
@@ -109,8 +109,8 @@ export function NoProject({ busy }: { busy?: boolean }) {
         <Button variant="outline" size="sm" onClick={() => commands.setOpeningFolder(true)}>
           Open a folder
         </Button>
-        <Button variant="outline" size="sm" onClick={() => commands.openPlan(null)}>
-          New run
+        <Button variant="outline" size="sm" onClick={() => commands.begin()}>
+          Start a run
         </Button>
       </div>
     </div>

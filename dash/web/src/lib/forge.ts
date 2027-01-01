@@ -798,6 +798,15 @@ export const TaskChecks = obj('TaskChecks', {
 })
 export type TaskChecks = Infer<typeof TaskChecks>
 
+// The extensions of the app that a plan can use, which of them each task works with, and the files of theirs that the goal
+// names and no commit has, which the run commits as it starts (scripts/forge_extensions.py view). tools: how many.
+export const RunExtensions = obj('extensions of a plan', {
+  extensions: arr(obj('extension of a plan', { id: str, name: str, about: str, skill: nullable(str), tools: int })),
+  tasks: rec(arr(str)), // by the task's path; one that works with none is not there
+  first: arr(obj('files that go first', { repo: str, path: str, files: int })),
+})
+export type RunExtensions = Infer<typeof RunExtensions>
+
 // Controls: a plan's live controls, its tasks' overrides and its change log, as `forge control show
 // --json` prints them (GET /api/runs/<key>/controls). Values are null where nothing was set.
 const ControlChange = obj('control change', {
@@ -874,6 +883,7 @@ export const Controls = obj('Controls', {
   models: rec(str), // spec -> "model on harness", for every spec the answer names
   registry: optional(rec(arr(arr(str)))), // alias -> [[harness, model], ...], the first its default
   agents: optional(nullable(AgentsView)), // null for a plan that names no agent or skill
+  extensions: optional(nullable(RunExtensions)), // null where the app had none on as it was planned
 })
 export type Controls = Infer<typeof Controls>
 

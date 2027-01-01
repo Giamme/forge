@@ -1,6 +1,6 @@
 ---
 name: forge-design-board
-description: Draw and change screens, components and the design system on a Forge design board, a folder of HTML pages in design/boards that the person sees on a canvas in the Forge dashboard app. Set up the look from the project's own code, work through Design's tools while the app is open, or on the files without it; check the board, look at each frame as a picture, and act on the notes the person pins. Use when asked to design, mock up or prototype a screen or a flow, to set up a design system, to put an existing interface on a board, or to work through a board's notes.
+description: Draw and change screens, components and the design system on a Forge design board, a folder of HTML pages in design/boards that the person sees on a canvas in the Forge dashboard app. Set up the look from the project's own code, work through Design's tools while the app is open, or on the files without it; check the board, look at each frame as a picture, and act on the notes the person pins. Use when asked to design, mock up or prototype a screen or a flow, before a run builds screens that nobody has drawn yet, to set up a design system, to put an existing interface on a board, or to work through a board's notes.
 allowed-tools: [Read, Write, Edit, "Bash(forge dash board *)", "Bash(forge dash ext tools*)", "Bash(forge dash ext call design__*)"]
 ---
 

@@ -1165,10 +1165,14 @@ PY
   # commit. That is the likeliest way to get a confusingly wrong result, so it is
   # stated loudly rather than left for the user to deduce from an odd diff.
   # What a commit hook checks goes unchecked, so it is said while there is still time to add it to the checks.
-  local hooks="" repo_path
+  local hooks="" repo_path first_files=() first_file
   for one_repo in $(repos_each "$PLAN"); do
     repo_path="$(cat "$(repos_home "$PLAN" "$one_repo")/repo")"
-    if [ ! -s "$PLAN/after" ] && [ -z "${CHAIN_PREV:-}" ] && [ -n "$(user_tree_changes "$repo_path")" ]; then
+    # Not the files that the run commits itself as it starts: the table says so.
+    first_files=()
+    [ ! -f "$PLAN/extensions.json" ] || while IFS= read -r first_file; do first_files+=(":(exclude,literal)$first_file"); done < <(
+      python3 "$SKILL_DIR/scripts/forge_extensions.py" first "$PLAN" "$one_repo" 2>/dev/null)
+    if [ ! -s "$PLAN/after" ] && [ -z "${CHAIN_PREV:-}" ] && [ -n "$(user_tree_changes "$repo_path" ${first_files[@]+"${first_files[@]}"})" ]; then
       note "WARNING: '$repo_path' has uncommitted changes. Task worktrees branch from HEAD,"
       note "         so those edits will NOT be visible to any dwarf. Commit or stash first"
       note "         if the tasks depend on them."
@@ -1454,6 +1458,12 @@ EOF
   # An agent or a blocked skill a planned harness cannot honour refuses the plan here, before any
   # model is paid for (#238). Nothing runs for a plan without agents.json.
   local agents_refused=0
+  # A task that names an extension which the app does not have on, likewise.
+  for seen_id in $(all_ids "$T"); do
+    [ -f "$PLAN/tasks/$seen_id/extensions" ] || continue
+    python3 "$SKILL_DIR/scripts/forge_extensions.py" settle "$PLAN" || agents_refused=1
+    break
+  done
   if [ -f "$PLAN/agents.json" ]; then
     python3 "$SKILL_DIR/scripts/forge-skillset.py" check "$PLAN" || agents_refused=1
   fi
@@ -1580,15 +1590,22 @@ PY
 
 # forge_agent_spec <plan> <task> <role> <tdir>: the --agent-spec option of a task's dispatch, in
 # AGENT_SPEC_ARGS (#238, #234): the agent the plan names for the role and tier or the task, and the
-# skills the task forces or blocks. Empty, and nothing started, for a plan without agents.json and a
-# task without an agent or skills file. Fails (with the reason on stderr) when the spec cannot be made.
+# skills the task forces or blocks, and what it gets of the app's extensions. Empty, and nothing started, for a plan
+# without agents.json and a task without an agent, skills or extensions file. Fails (with the reason on stderr) when the spec cannot be made.
 forge_agent_spec() {
   AGENT_SPEC_ARGS=()
-  [ -f "$1/agents.json" ] || [ -f "$1/tasks/$2/agent" ] || [ -f "$1/tasks/$2/skills" ] || return 0
+  [ -f "$1/agents.json" ] || [ -f "$1/tasks/$2/agent" ] || [ -f "$1/tasks/$2/skills" ] || [ -f "$1/tasks/$2/extensions" ] || return 0
   local out
   out="$(python3 "$SKILL_DIR/scripts/forge-skillset.py" spec "$1" "$2" "$3" "$4/$3.agent.json")" || return 3
   [ -z "$out" ] || AGENT_SPEC_ARGS=(--agent-spec "$out")
   return 0
+}
+
+# forge_extension_words <plan> <task> <role>: what the attempt's implementer or reviewer is told of the app's extensions
+# that the task works with (forge_extensions.py). Nothing for a task without any.
+forge_extension_words() {
+  [ -f "$1/tasks/$2/extensions" ] || return 0
+  python3 "$SKILL_DIR/scripts/forge_extensions.py" words "$1" "$2" "$3" || true
 }
 
 render_table() {
@@ -1686,6 +1703,8 @@ EOF
   ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
+  # The app's extensions that tasks work with, and the files of theirs that are committed first.
+  [ ! -f "$PLAN/extensions.json" ] || python3 "$SKILL_DIR/scripts/forge_extensions.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
     local profile_line; profile_line="$(forge_profile_py line "$PLAN/profile.json" 2>/dev/null)"
     [ -z "$profile_line" ] || echo "$profile_line"
@@ -2680,6 +2699,7 @@ do_task_body() (
         $([ -z "$(verify_source_for "$rhome" "$REPO" "$(cat "$rhome/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
         $whole
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
+      [ ! -f "$tdir/extensions" ] || { echo; forge_extension_words "$PLAN" "$id" dwarf; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
       forge_retro_prompt "$PLAN" dwarf
@@ -3102,6 +3122,7 @@ for r in json.load(sys.stdin):
       echo
     fi
     if [ -s "$tdir/qa-screens.txt" ]; then cat "$tdir/qa-screens.txt"; echo; fi
+    [ ! -f "$tdir/extensions" ] || { forge_extension_words "$PLAN" "$id" qa; echo; }
     local qa_test_mins="" qa_test_mins_flag=()
     for _tmf in "$tdir/qa_test_minutes" "$PLAN/qa_test_minutes"; do
       if [ -f "$_tmf" ]; then
@@ -4632,6 +4653,12 @@ do_run() {
   # Who looks for them looks beside the project first.
   [ -e "$int_wt" ] || [ "$wt_root/.." -ef "$(cd "$REPO/.." && pwd)/.forge-worktrees" ] ||
     note "no folder can be made beside $REPO: this run's worktrees are in $wt_root"
+  # What the goal names of an extension's files and no commit has goes into the person's branch now: the run starts from there.
+  if [ "$begun" = 0 ] && [ "$is_sub" = 0 ] && [ -f "$PLAN/extensions.json" ]; then
+    local first_said
+    first_said="$(python3 "$SKILL_DIR/scripts/forge_extensions.py" commit "$PLAN" 2>&1)" || die "${first_said#forge: }" 3
+    [ -z "$first_said" ] || while IFS= read -r first_said; do note "$first_said"; done <<<"$first_said"
+  fi
   run_repos_ready "$PLAN" "$run_id"
   local id failed=0
   # Also before any model is paid for: what this plan is likely to cost, and which tasks
@@ -4902,9 +4929,9 @@ do_run() {
 # out forge's own project memory (#156): .forge/memory.md and .forge/ledger.tsv are written into the
 # repository by forge and never committed by it, so they must not block forge's own integrate, nor be
 # what a person is told to commit or stash.
-user_tree_changes() { # user_tree_changes <repo>
+user_tree_changes() { # user_tree_changes <repo> [<pathspec that leaves out more>...]
   # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
-  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' "${@:2}" 2>/dev/null
 }
 
 # What keeps <commit> from going into the user's checkout, as `git status --porcelain` lines: the changes they have not
@@ -5484,6 +5511,9 @@ do_auto() {
   else STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"}); fi
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
+
+  # Which extensions of the app the plan can use, and which files of theirs the request names and no commit has.
+  python3 "$SKILL_DIR/scripts/forge_extensions.py" ask "$PLAN" ${CHAIN_PREV:+--follows} "${REPOS[@]}" || note "auto: what the app's extensions have for this plan could not be kept; it goes on without them"
 
   # 1. The gate.
   local decision

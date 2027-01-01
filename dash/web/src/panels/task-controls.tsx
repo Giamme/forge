@@ -82,6 +82,7 @@ import { Looked, RunLookTiles } from './looks'
 import { NobodyLooked } from './nobody-looked'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
+import { ExtensionSigns, TaskExtensions } from './task-extensions'
 import { TaskLine } from './task-line'
 import { TaskWays } from './task-ways'
 
@@ -287,7 +288,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
           )}
           <div className="flex flex-col gap-1">
             <Fold name="task-asked" title="What it was asked to do" first={!tries.length}>
-              <Asked task={task} />
+              <Asked task={task} worksWith={controls?.extensions?.tasks[home.task]?.length ? <ExtensionSigns all={controls.extensions} task={home.task} className="font-sans text-[13px] text-ink-2" /> : null} />
             </Fold>
             {controls?.tasks[home.task] && !removed && !done && (
               <Fold name="task-runs" title="How forge runs it">
@@ -472,7 +473,7 @@ function Reply({ task, of }: { task: string; of: Answered }) {
 }
 
 // Asked is what the plan gave the task: its goal and how to tell that it is met, its files and what it comes after.
-function Asked({ task }: { task: Task }) {
+function Asked({ task, worksWith }: { task: Task; worksWith: ReactNode }) {
   const { goal, criteria } = task.header
   return (
     <div className="flex flex-col gap-2.5">
@@ -499,6 +500,7 @@ function Asked({ task }: { task: Task }) {
             <span className="mono-code wrap-anywhere text-ink-2">{task.deps.map(ownName).join(', ')}</span>
           </KeyValue>
         )}
+        {worksWith && <KeyValue name="Works with">{worksWith}</KeyValue>}
         {task.difficulty && <KeyValue name="Difficulty">{begun(task.difficulty)}</KeyValue>}
         {task.branch && (
           <KeyValue name="Branch">
@@ -533,6 +535,7 @@ function Settings({ again, ...of }: Omit<PartProps, 'change'> & { again: () => v
       <Budget {...props} />
       <Agents {...props} />
       <Skills {...props} />
+      <Extensions {...props} again={again} />
     </div>
   )
 }
@@ -726,6 +729,16 @@ const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
   { value: 'dwarf', text: 'The dwarf' },
   { value: 'qa', text: 'The reviewer' },
 ]
+
+function Extensions({ controls, run, task, at, again }: PartProps & { again: () => void }) {
+  if (!controls.extensions) return null
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="label-small text-muted-foreground">Its extensions</span>
+      <TaskExtensions all={controls.extensions} run={run.key} task={task.id} at={at} onChanged={again} />
+    </div>
+  )
+}
 
 function Skills({ controls, run, task, at, change }: PartProps) {
   const lines = skillLines(controls, at)

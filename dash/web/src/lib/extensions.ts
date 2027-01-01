@@ -125,6 +125,8 @@ export interface ManifestChat {
   agent: string
   tools?: string[]
   hello?: string
+  start?: string // what one would pick it for on Home: Draw a screen
+  hint?: string // what the empty composer asks for then
   starters?: string[]
 }
 

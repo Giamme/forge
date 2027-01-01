@@ -14,12 +14,14 @@ import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@
 import { toast } from '@/components/ui/toast'
 import { windowCommand } from '@/lib/desktop'
 import { guardDroppedFiles } from '@/lib/dropped-files'
+import { changeDesk, deskAt, NEW_RUN } from '@/lib/chat-desk'
 import { checkHarnesses } from '@/lib/harnesses'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isFrame } from '@/lib/elements'
 import { isListed, manifestScope } from '@/lib/extensions'
+import { planHref } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
 import { SECTIONS, showSection, showSetting, UPDATES_ADDRESS, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
@@ -29,6 +31,7 @@ import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo
 import { whyOf } from '@/lib/words'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
+import { HOME_OPEN, isOpenList } from './home-cards'
 import { narrowWindow } from './narrow'
 import { neighbour } from './next-that-way'
 import { History } from './history'
@@ -160,6 +163,7 @@ const PER_PROJECT = 'layouts.per-project'
 const PLACES = 'layouts.places' // page key → panel → where it was when it closed, so it comes back there
 const BAR_APPS = 'bar.apps' // the extensions' apps in the order the user gave their tiles
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
+const SIDEBAR_ASIDE = 'sidebar.chats' // shown on a page that asks for the whole width
 const NAV_LAST = 'nav.last' // the last address, and the last of each area
 const PICKED_PROJECT = 'projects.picked'
 const WORKSPACE_PICKS = 'workspaces.picked' // workspace → the run and project it shows
@@ -304,7 +308,7 @@ export class WorkbenchStore {
   // The plans that are over: started, as the run list says, or started here, which the list calls planned until
   // their first task runs, or discarded or replaced here.
   private startedRuns = new Set<string>()
-  private overHere = new Set<string>()
+  private overHere = new Set<string>() // plans and chats
   private before = new Map<string, Place>()
   private closing: Record<string, Place> = {} // the panels the user closes now, and where they were
   private resizing = false
@@ -537,15 +541,15 @@ export class WorkbenchStore {
     this.go(last && appAt(last)?.extension === extension ? last : appAddress(app))
   }
 
-  // isOver says that what an address showed is over: a plan that has started is a run now, a discarded one is gone,
-  // and New run a new goal; a run or a project may be gone since.
+  // isOver says that what an address showed is over: a plan that has started is a run now, and a discarded one is gone;
+  // a run or a project may be gone since.
   private isOver(address: string): boolean {
     const a = parse(address)
     const r = a && resolve(a)
     if (!r) return false
-    const { run, project } = r.params
-    const { plan } = a.query
-    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.overHere.has(plan))
+    const { run, project, plan, chat } = r.params
+    if (r.page.id === 'runs/plan') return this.startedRuns.has(plan) || this.overHere.has(plan)
+    if (chat) return this.overHere.has(chat)
     if (r.page.id === 'runs/run') return !!this.knownRuns?.size && !this.knownRuns.has(run)
     if (r.page.id === 'projects/project') return !!project && !this.knowsProject(project)
     if (r.page.id === 'workspaces') return this.workspaceGone(r.params.workspace)
@@ -873,7 +877,7 @@ export class WorkbenchStore {
   // applyParams puts what the address names in the selection: the run and task, the project, the plan
   // or chat, the settings section or the one setting.
   private applyParams(r: Resolved, a: Address) {
-    const { run, project, section } = r.params
+    const { run, project, section, chat, plan } = r.params
     if (run) this.selection.pickTask(a.query.task ?? null, run)
     if (project && this.knowsProject(project)) this.pickProject(project)
     if (r.page.id === 'workspaces' && r.params.workspace) {
@@ -882,11 +886,8 @@ export class WorkbenchStore {
       if (in_) this.pickProject(in_)
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
-    if (r.page.id === 'new') {
-      // New run's address names its plan at every step: one that names none is about a new goal.
-      this.selection.pickPlan(a.query.plan ?? null)
-      if ('chat' in a.query || r.tab?.id === 'chat') this.selection.pickChat(a.query.chat ?? null)
-    }
+    if (chat) this.selection.pickChat(chat)
+    if (plan) this.selection.pickPlan(plan)
     if (r.page.id !== 'settings') return
     const { setting } = a.query
     if (setting) queueMicrotask(() => showSetting(setting))
@@ -904,13 +905,12 @@ export class WorkbenchStore {
     if (JSON.stringify(next) !== JSON.stringify(last)) void this.prefs.set(NAV_LAST, next)
   }
 
-  // tabAddress is the address of a tab of the page shown: of the same run and task, the same plan or
-  // chat, the same run filter.
+  // tabAddress is the address of a tab of the page shown: of the same run and task, the same run filter.
   tabAddress(tabId: string): Address | null {
     const r = this.resolved
     if (!r) return null
-    const { task, plan, chat, show, model } = this.address().query
-    const kept = r.page.id === 'runs/run' ? { task } : r.page.id === 'new' ? { plan, chat } : r.page.id === 'runs/all' ? { show, model } : {}
+    const { task, show, model } = this.address().query
+    const kept = r.page.id === 'runs/run' ? { task } : r.page.id === 'runs/all' ? { show, model } : {}
     return pageAddress(r.page, r.params, tabId, kept)
   }
 
@@ -1136,13 +1136,6 @@ export class WorkbenchStore {
     return this.tabWord(id) ?? nameOfPanel({ id, title: this.api?.getPanel(id)?.title ?? title ?? registry.get(id)?.title })
   }
 
-  // addedTabs are the panels among the page's tabs that are none of its own: the user added them. New
-  // run's header draws them after its steps.
-  addedTabs(): IDockviewPanel[] {
-    const own = new Set(this.resolved?.tabs.map((t) => t.panel))
-    return this.tabPanels().filter((panel) => !own.has(panel.id))
-  }
-
   // shows: a panel in front of its group, with its region open.
   shows(id: string): boolean {
     const panel = this.api?.getPanel(id)
@@ -1167,8 +1160,14 @@ export class WorkbenchStore {
   // ---- regions
 
   regionShown(region: Region | 'sidebar'): boolean {
-    // A narrow window's sidebar lays over the page, open only when asked for (Z28).
-    if (region === 'sidebar') return this.resolved?.page.sidebar !== false && (narrowWindow.sidebarOver() ? narrowWindow.isSidebarOpen() : this.prefs.get(SIDEBAR_HIDDEN) !== true)
+    // A narrow window's sidebar lays over the page, open only when asked for (Z28). A page that asks for the whole width has
+    // its own word on it.
+    if (region === 'sidebar') {
+      const page = this.resolved?.page
+      if (page?.sidebar === false) return false
+      if (narrowWindow.sidebarOver()) return narrowWindow.isSidebarOpen()
+      return page?.aside ? this.prefs.get(SIDEBAR_ASIDE) === true : this.prefs.get(SIDEBAR_HIDDEN) !== true
+    }
     return this.dockVisible(REGION_SIDE[region])
   }
 
@@ -1193,6 +1192,7 @@ export class WorkbenchStore {
     if (region === 'sidebar') {
       if (!this.hasSidebar()) return
       if (narrowWindow.sidebarOver()) narrowWindow.setSidebarOpen(!narrowWindow.isSidebarOpen())
+      else if (this.resolved?.page.aside) void this.prefs.set(SIDEBAR_ASIDE, !this.regionShown('sidebar'))
       else void this.prefs.set(SIDEBAR_HIDDEN, this.regionShown('sidebar'))
       this.changed()
       return
@@ -2982,30 +2982,55 @@ export class WorkbenchStore {
     showSection(section)
   }
 
-  // openPlan shows a plan in New run: one being planned or waiting for approval; null, a new goal.
-  openPlan(key: string | null, options: { replace?: boolean } = {}) {
-    this.go(key ? `#/new/plan?plan=${encodeURIComponent(key)}` : '#/new/describe', options)
+  // begin goes to where a chat and a run begin: Home, whose composer takes the keys (lib/chat-desk.ts).
+  begin(options: { replace?: boolean } = {}) {
+    this.go('#/home', options)
+    changeDesk(NEW_RUN, { focus: deskAt(NEW_RUN).focus + 1 })
   }
 
-  // showPlan shows a plan (null: none) from a panel about plans: on New run at its address, as openPlan
+  // openOnHome shows one of Home's widgets open.
+  openOnHome(widget: string) {
+    const open = this.prefs.get(HOME_OPEN)
+    const list = isOpenList(open) ? open : []
+    if (!list.includes(widget)) void this.prefs.set(HOME_OPEN, [...list, widget])
+    this.go('#/home')
+  }
+
+  // openPlan shows a plan on its page: one being planned or waiting for approval; null, a new goal on Home.
+  openPlan(key: string | null, options: { replace?: boolean } = {}) {
+    if (key) return this.go(planHref(key), options)
+    this.selection.pickPlan(null)
+    this.begin(options)
+  }
+
+  // showPlan shows a plan (null: none) from a panel about plans: on its own page at its address, as openPlan
   // does; on any other page that holds the panel (a workspace), in place.
   showPlan(key: string | null, options: { replace?: boolean } = {}) {
-    if (this.resolved?.page.id === 'new') this.openPlan(key, options)
+    if (this.resolved?.page.id === 'runs/plan') this.openPlan(key, options)
     else this.selection.pickPlan(key)
   }
 
-  // leavePlan says that a plan was discarded here: nothing leads back to it, and New run leaves it if it shows it, for
-  // a new goal. It answers whether it did.
+  // leavePlan says that a plan was discarded here: nothing leads back to it, and its page gives way to Home, where a new
+  // goal is written. It answers whether it did.
   leavePlan(key: string): boolean {
     this.planOver(key)
     if (this.selection.getPlan() !== key) return false
+    const shown = this.resolved?.page.id === 'runs/plan'
     this.showPlan(null, { replace: true })
-    return this.resolved?.page.id === 'new'
+    return shown
   }
 
-  // openChat shows a planning chat in New run; null, a new one.
+  // chatOver says that a chat was removed here: nothing leads back to it, and its page gives way to Home.
+  chatOver(key: string) {
+    this.overHere.add(key)
+    if (this.resolved?.params.chat === key) this.begin({ replace: true })
+    if (this.selection.getChat() === key) this.selection.pickChat(null)
+  }
+
+  // openChat shows a chat on its page; null, a new one on Home.
   openChat(key: string | null) {
-    this.go(key ? chatHref(key) : '#/new/chat')
+    if (key) this.go(chatHref(key))
+    else this.begin()
   }
 
   // openProject shows a project's page.
@@ -3437,7 +3462,7 @@ export class WorkbenchStore {
       }
       case 'region':
         return this.toggleRegion(command.region)
-      case 'new-run':
+      case 'new-chat':
         return this.openPlan(null)
       case 'open-folder':
         return this.setOpeningFolder(true)

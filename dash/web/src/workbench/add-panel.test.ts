@@ -34,7 +34,7 @@ describe('the panels Add panel offers', () => {
 
   it('puts the part of the page first, then what the extensions bring, then the others as on the bar', () => {
     const all = [...own, deploys]
-    expect(headings(panelGroups(all, 'projects')).slice(0, 4)).toEqual(['Projects', 'From extensions', 'New run', 'Home'])
+    expect(headings(panelGroups(all, 'projects')).slice(0, 4)).toEqual(['Projects', 'From extensions', 'Chats', 'Home'])
     expect(headings(panelGroups(all, 'workspaces')).slice(0, 2)).toEqual(['Runs', 'From extensions'])
     const at = (address: string) => partShown(resolve(parse(address)!))
     expect(at('#/projects/p1/findings')).toBe('projects')

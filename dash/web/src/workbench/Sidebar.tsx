@@ -26,7 +26,8 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useChats, chatTitle } from '@/lib/chats'
+import { whoIn } from '@/lib/chat-who'
+import { chatRepos, chatTitle, useChats } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
 import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, usePickedRoot, type Extension } from '@/lib/extensions'
 import { reposText, type RunSummary } from '@/lib/forge'
@@ -36,7 +37,7 @@ import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
 import { stoppedOnYou, useAside } from '@/lib/needs'
 import { findTask } from '@/lib/parts'
-import { placesText, PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
+import { placesText, PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
@@ -57,7 +58,8 @@ import { carry } from './drag-picture'
 import { intoFront } from './go-into'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
-import { AREA_BY_ID, PAGE_BY_ID, pageAddress, projectHref, runHref, type AreaId } from './pages'
+import { useChatWays } from './chat-ways'
+import { AREA_BY_ID, chatHref, PAGE_BY_ID, pageAddress, projectHref, runHref, type AreaId } from './pages'
 import type { Scope } from './panels'
 import { PointMenu } from './PieceMenu'
 import { isExtensionPanel, useApps, usePanels } from './registry'
@@ -405,8 +407,8 @@ function AreaList({ area, store, filter }: { area: AreaId; store: WorkbenchStore
   switch (area) {
     case 'runs':
       return <RunsList store={store} filter={filter} />
-    case 'new':
-      return <NewList store={store} filter={filter} />
+    case 'chats':
+      return <ChatsList store={store} filter={filter} />
     case 'projects':
       return <ProjectsList store={store} filter={filter} />
     case 'terminals':
@@ -443,6 +445,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
   const making = useUnlistedPlans().filter((plan) => plan.state === 'planning' && planMatches(plan, filter))
   const r = store.resolved
   const current = r?.page.id === 'runs/run' ? r.params.run : undefined
+  const planned = r?.page.id === 'runs/plan' ? r.params.plan : undefined
   const tab = r?.page.id === 'runs/run' ? (r.tab?.id ?? 'tasks') : 'tasks'
   const page = PAGE_BY_ID['runs/run']
   const shown = useMemo(() => (all ?? []).filter((run) => matches(filter, runTitle(run), reposText(run), run.key)), [all, filter])
@@ -465,12 +468,12 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
           return (
             <SideGroup key={group.id} id={group.id} title={group.title} count={rows.length + plans.length}>
               {plans.map((plan) => (
-                <PlanRow key={plan.key} plan={plan} store={store} />
+                <PlanRow key={plan.key} plan={plan} store={store} current={plan.key === planned} />
               ))}
               {rows.map((run) =>
-                // A run being planned is New run's: its plan, where it is approved.
+                // A run being planned is its plan, where it is approved.
                 group.id === 'runs.planned' ? (
-                  <RunRow key={run.key} run={run} href={planHref(run.key)} current={false} onOpen={() => store.openPlan(run.key)} />
+                  <RunRow key={run.key} run={run} href={planHref(run.key)} current={run.key === planned} onOpen={() => store.openPlan(run.key)} />
                 ) : (
                   <RunRow key={run.key} run={run} href={format(pageAddress(page, { run: run.key }, tab))} current={run.key === current} />
                 ),
@@ -499,41 +502,29 @@ function PlanRow({ plan, store, current = false }: { plan: Plan; store: Workbenc
   return <SideRow href={planHref(plan.key)} label={planTitle(plan)} lamp={lamp} meta={word} current={current} onOpen={() => store.openPlan(plan.key)} />
 }
 
-function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
-  const runs = useRuns()
-  const unlisted = useUnlistedPlans().filter((plan) => planMatches(plan, filter))
-  const plans = usePlans()
+// ChatsList is every chat, whoever answers in it, the newest first.
+function ChatsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const chats = useChats()
-  const settled = useSettled(!runs.loading && !plans.loading && !chats.loading)
+  const ways = useChatWays()
+  const extensions = useInstalledExtensions()?.extensions
+  const settled = useSettled(!chats.loading)
   const r = store.resolved
-  const a = store.address()
-  const planned = (runs.value?.runs ?? []).filter((run) => runState(run) === 'planned' && matches(filter, runTitle(run)))
-  const talks = (chats.value ?? []).filter((c) => matches(filter, chatTitle(c)))
+  const talks = (chats.value ?? []).filter((c) => matches(filter, chatTitle(c), chatRepos(c), whoIn(c, extensions).name))
   return (
     <>
-      <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
-      <SideRow href="#/new/chat" label="Talk it over first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
-      {settled && planned.length + unlisted.length > 0 && (
-        <SideGroup id="new.plans" title="Plans" count={planned.length + unlisted.length}>
-          {unlisted.map((plan) => (
-            <PlanRow key={plan.key} plan={plan} store={store} current={a.query.plan === plan.key} />
-          ))}
-          {planned.map((run) => (
-            <RunRow key={run.key} run={run} href={planHref(run.key)} current={a.query.plan === run.key} onOpen={() => store.openPlan(run.key)} />
-          ))}
-        </SideGroup>
-      )}
+      <SideRow href="#/home" label="New chat" icon="plus" onOpen={() => store.begin()} />
+      <SideRow href="#/chats" label="All chats" icon="list" current={r?.page.id === 'chats'} meta={chats.value ? String(chats.value.length) : undefined} />
       {settled && talks.length > 0 && (
-        <SideGroup id="new.chats" title="Chats" count={talks.length}>
+        <SideGroup id="chats.all" title="Chats" count={talks.length}>
           {talks.map((c) => (
             <SideRow
               key={c.key}
-              href={`#/new/chat?chat=${encodeURIComponent(c.key)}`}
+              href={chatHref(c.key)}
               label={chatTitle(c)}
-              icon="chat"
+              icon={whoIn(c, extensions).icon}
               {...(c.state !== 'idle' && { lamp: 'amber', lampLabel: 'The model is answering' })}
-              current={a.query.chat === c.key}
-              onOpen={() => store.openChat(c.key)}
+              current={r?.params.chat === c.key}
+              onOpen={() => ways.open(c)}
             />
           ))}
         </SideGroup>

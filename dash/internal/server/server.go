@@ -143,6 +143,7 @@ type Server struct {
 	words    enterWords   // those that a page gets the token for (enter.go)
 	probes   atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
 	tools    toolAsks     // tools' changes waiting for the user (tools.go)
+	places   placeLists   // files of the projects that a message points into (places.go)
 	prefsOut sync.Mutex   // held while the settings are read and sent, so the last event is how they are
 }
 
@@ -167,6 +168,7 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /app/status", s.json(opts.Status))
 	s.mux.HandleFunc("POST /app/shutdown", s.shutdown)
 	s.mux.HandleFunc("GET /app/folders", s.listFolders)
+	s.mux.HandleFunc("GET /app/places", s.findPlaces)
 	if opts.OpenURL != nil {
 		s.mux.HandleFunc("POST /app/open-url", s.openURL)
 	}
@@ -291,6 +293,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
 		s.mux.HandleFunc("POST /app/chats/{key}/retry", s.chatAction("retry"))
+		s.mux.HandleFunc("POST /app/chats/{key}/hand", s.chatAction("hand"))
 		s.mux.HandleFunc("POST /app/chats/{key}/stop", s.chatAction("stop"))
 		s.mux.HandleFunc("DELETE /app/chats/{key}", s.chatAction("rm"))
 	}

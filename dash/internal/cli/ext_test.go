@@ -119,6 +119,11 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &list) != nil {
 		t.Fatalf("list: %d %.400q", code, out)
 	}
+	// Whoever plans hears of the app's own, and nothing that a stranger wrote before somebody read it.
+	code, out, _ = runCLI("ext", "list", "--for-planning", "--project", t.TempDir())
+	if code != 0 || !strings.Contains(out, "- Design (`design`, skill `forge-design-board`, not turned on): ") || strings.Contains(out, list.Extensions[0].ID+"`") && list.Extensions[0].Source != extensions.SourceBuiltIn {
+		t.Errorf("for planning: %d %q", code, out)
+	}
 	// The one added, and those that come with the app: each waits for its card.
 	var added, builtIn int
 	for _, e := range list.Extensions {

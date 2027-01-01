@@ -32,16 +32,19 @@ export interface Picture {
   url: string // a data: address, which is what the app's page may show
 }
 
-// Doing is what a chat's keys ask for beside a message: another try, a draft of the goal, or no answer any more.
-export type Doing = 'again' | 'goal' | 'stop'
+// Doing is what a chat's keys ask for beside a message: another try, a draft of the goal, no answer any more, or that
+// another one answers from now on.
+export type Doing = 'again' | 'goal' | 'stop' | 'hand'
 
 export interface Desk {
   text: string
+  goal: boolean // the words are a goal that an extension's page wrote: what comes next is to plan it
   attached: readonly ContextItem[] // picked from extensions, for the next message
   pictures: readonly Picture[]
   // chat is the chat shown: undefined for the latest of this project's, null for a new one.
   chat: string | null | undefined
   model: string | null // picked for the next message, where the chat has another
+  who: { key: string; chat: string } | null // the agent of an extension that a new chat begins with; null: forge
   also: readonly string[] | null // likewise the repositories it is about beside its first; null: those that the chat has
   send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
   behind: boolean // whether the panel stays where it is for them, unless they cannot go out
@@ -52,7 +55,7 @@ export interface Desk {
   problem: string | null
 }
 
-const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, also: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
+const CLEAR: Desk = { text: '', goal: false, attached: [], pictures: [], chat: undefined, model: null, who: null, also: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
 // What was being written in a chat when its desk was turned to another: it is there again once the desk comes back.
@@ -110,6 +113,15 @@ export function showChat(place: string, chat: string | null) {
   const own = drafts.get(key) ?? { text: '', attached: [], pictures: [] }
   drafts.delete(key)
   changeDesk(place, { chat, model: null, also: null, problem: null, ...own })
+}
+
+// carryOver has a chat go on at another desk, with what is being written for it: somebody else answers there.
+export function carryOver(from: string, to: string, chat: string, answered: Chat | null) {
+  const { text, attached, pictures } = deskAt(from)
+  const some = !!text.trim() || attached.length > 0 || pictures.length > 0
+  if (from !== to && some) changeDesk(from, { text: '', attached: [], pictures: [] })
+  showChat(to, chat)
+  changeDesk(to, { ...(answered ? { answered } : {}), problem: null, focus: deskAt(to).focus + 1, ...(some ? { text, attached, pictures } : {}) })
 }
 
 function keepDraft(place: string, chat: string | null | undefined, draft: Draft) {
@@ -175,13 +187,15 @@ export interface Outgoing {
   model: string
   project: string
   also?: readonly string[] // further repositories it is about, where that is new to the chat
+  reads?: readonly { name: string; path: string }[] // folders outside of them that the words point at (lib/pointing.ts)
   extension?: { key: string; chat: string }
+  declined?: readonly string[] // the extensions that Forge is not to suggest in this chat again (lib/suggested.ts)
 }
 
 // sendFrom sends a message with what is on the desk; one that does not go out is back on it, or waits for the desk to come
 // back to its chat where that was turned to another meanwhile. It answers the chat, or null.
-export async function sendFrom(place: string, { text, items = [], to, model, project, also, extension }: Outgoing): Promise<Chat | null> {
-  const { pictures, attached, chat: shown } = deskAt(place)
+export async function sendFrom(place: string, { text, items = [], to, model, project, also, reads, extension, declined }: Outgoing): Promise<Chat | null> {
+  const { goal, pictures, attached, chat: shown } = deskAt(place)
   const about = [...items, ...attached].slice(0, MAX_ITEMS)
   const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
   // Each says first which of the pictures shows it, by the name that forge gives them.
@@ -191,20 +205,20 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
   })
   const all = within(told, MAX_CONTEXT)
   const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
-  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url), to: to?.key ?? null } })
+  changeDesk(place, { text: '', goal: false, attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url), reads, to: to?.key ?? null } })
   const sent = await actIn(
     place,
     async () => {
       const images = [...pictures, ...(await Promise.all(looks.map(({ item, image }) => pictureFrom(image, item.title))))].map((p) => ({ data: bytesOf(p.url) }))
-      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(also ? { also } : {}), ...(extension ? { extension } : {}) }
+      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(also ? { also } : {}), ...(reads?.length ? { reads } : {}), ...(extension ? { extension } : declined?.length ? { declined } : {}) }
       if (!to) return chatApi.create(project, model, text, more)
-      return chatApi.say(to.key, text, model === to.model ? undefined : model, extension || also ? { ...more, repo: project } : more)
+      return chatApi.say(to.key, text, model === to.model ? undefined : model, { ...more, repo: project })
     },
     to || extension ? 'The message was not sent' : 'The chat could not start',
   )
   const isHere = deskAt(place).chat === shown
   if (!sent && !isHere) keepDraft(place, shown, { text, attached, pictures })
-  changeDesk(place, sent || !isHere ? { sending: null } : { sending: null, text, attached, pictures })
+  changeDesk(place, sent || !isHere ? { sending: null } : { sending: null, text, goal, attached, pictures })
   return sent
 }
 

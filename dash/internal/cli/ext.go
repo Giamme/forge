@@ -52,7 +52,10 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch verb {
 	case "new":
 		takes["in"], takes["template"] = true, true
-	case "list", "enable", "disable":
+	case "list":
+		takes["project"] = true
+		booleans["for-planning"], booleans["for-tasks"] = true, true
+	case "enable", "disable":
 		takes["project"] = true
 	case "add":
 		booleans["replace"] = true
@@ -147,6 +150,12 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "list":
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
+		}
+		if flags["for-planning"] == "true" {
+			return c.forPlanning(flags["project"])
+		}
+		if flags["for-tasks"] == "true" {
+			return c.forTasks(flags["project"])
 		}
 		return c.list(flags["project"])
 	case "enable", "disable":
@@ -873,6 +882,62 @@ func (c *extCmd) list(project string) int {
 		if e.Origin != nil {
 			fmt.Fprintf(c.stdout, "  %-9s %-20s from %s at %s\n", "", "", e.Origin.Repo, extensions.Short(e.Origin.Commit))
 		}
+	}
+	return launcher.ExitOK
+}
+
+// forPlanning says what each extension is for, to an agent that plans work and to forge's planner. It reads the files, so it
+// answers the same whether the app is running or not.
+func (c *extCmd) forPlanning(project string) int {
+	project, err := projectOf(project)
+	if err != nil {
+		return c.fail(launcher.ExitUsage, "%v", err)
+	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	list := m.Useful(project)
+	if c.json {
+		if list == nil {
+			list = []extensions.Useful{}
+		}
+		// told is what the app tells forge in a chat of its own (tests/try_suggestions.py tries it with a real model).
+		c.emit(map[string]any{"extensions": list, "told": extensions.ChatKnows(list, nil)})
+		return launcher.ExitOK
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(c.stdout, "No extension helps with planning here.")
+		return launcher.ExitOK
+	}
+	fmt.Fprint(c.stdout, extensions.UsefulText(list, true))
+	return launcher.ExitOK
+}
+
+// forTasks says what a task of a run gets of each extension that is on, to forge's core as it plans (scripts/forge_extensions.py).
+func (c *extCmd) forTasks(project string) int {
+	project, err := projectOf(project)
+	if err != nil {
+		return c.fail(launcher.ExitUsage, "%v", err)
+	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	list := m.ForTasks(project)
+	if c.json {
+		c.emit(map[string]any{"extensions": list})
+		return launcher.ExitOK
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(c.stdout, "No extension is on that a task of a run can use.")
+	}
+	for _, e := range list {
+		skill := "no skill"
+		if e.Skill != nil {
+			skill = "the skill " + e.Skill.Name
+		}
+		fmt.Fprintf(c.stdout, "%s: %s and %d tools\n", e.ID, skill, len(e.Tools))
 	}
 	return launcher.ExitOK
 }

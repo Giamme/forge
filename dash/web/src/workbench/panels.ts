@@ -265,7 +265,7 @@ export const PANELS = [
   }),
   panel({
     id: 'start-run',
-    title: 'Start a run',
+    title: 'A new goal',
     icon: 'plus',
     role: 'main',
     summary: 'What the next run should do: a goal to plan or to talk over first, what happens after, and earlier goals to start from.',
@@ -277,7 +277,7 @@ export const PANELS = [
     title: 'Chat',
     icon: 'sparkle',
     role: 'main',
-    summary: 'Talk a new run over with a model you pick, then have it draft the goal and plan it.',
+    summary: 'A talk with a model you pick, or with an extension. Forge drafts a goal from it when you are ready, and plans it.',
     load: () => import('@/panels/chat'),
   }),
   panel({
@@ -285,7 +285,7 @@ export const PANELS = [
     title: 'Chats',
     icon: 'list',
     role: 'main',
-    summary: 'The planning chats forge keeps, newest first: open one to go on with it.',
+    summary: 'Every chat forge keeps, newest first, those with extensions too: open one to go on with it.',
     load: () => import('@/panels/chats'),
   }),
   panel({

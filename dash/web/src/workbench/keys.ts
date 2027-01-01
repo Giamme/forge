@@ -38,7 +38,7 @@ export type Command =
   | { kind: 'split'; to: 'right' | 'below' }
   | { kind: 'undo' }
   | { kind: 'redo' }
-  | { kind: 'new-run' }
+  | { kind: 'new-chat' }
   | { kind: 'open-folder' }
   | { kind: 'palette' }
   | { kind: 'keys' }
@@ -98,7 +98,7 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'KeyZ', alt: true, shift: true }, { kind: 'undo' }],
   [{ code: 'KeyZ', letter: 'z', ctrl: true, shift: true }, { kind: 'redo' }],
   [{ code: 'KeyY', alt: true, shift: true }, { kind: 'redo' }],
-  [{ code: 'KeyN', alt: true, shift: true }, { kind: 'new-run' }],
+  [{ code: 'KeyN', alt: true, shift: true }, { kind: 'new-chat' }],
   [{ code: 'KeyA', alt: true, shift: true }, { kind: 'waiting' }],
   [{ code: 'KeyK', ctrl: true }, { kind: 'palette' }],
   [{ code: 'KeyK', alt: true, shift: true }, { kind: 'palette' }],
@@ -131,7 +131,7 @@ export const findKeys = (desktop: boolean, mac: boolean): [Chord, Command][] =>
 export const macKeys = (desktop: boolean): [Chord, Command][] =>
   desktop
     ? [
-        [{ code: 'KeyN', ctrl: true }, { kind: 'new-run' }],
+        [{ code: 'KeyN', ctrl: true }, { kind: 'new-chat' }],
         [{ code: 'KeyT', ctrl: true }, { kind: 'terminal' }],
         OPEN,
         [{ code: 'KeyD', ctrl: true }, { kind: 'split', to: 'right' }],
@@ -224,8 +224,8 @@ export function words(command: Command): string {
       return 'Undo the last change to the page'
     case 'redo':
       return 'Redo what was undone'
-    case 'new-run':
-      return 'Start a new run'
+    case 'new-chat':
+      return 'Start a new chat'
     case 'open-folder':
       return 'Open a folder as a project'
     case 'palette':
@@ -254,7 +254,7 @@ export const IN_TERMINAL = 'In a terminal'
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'find', 'find-next', 'find-previous', 'new-run', 'terminal', 'open-folder', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'find', 'find-next', 'find-previous', 'new-chat', 'terminal', 'open-folder', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },

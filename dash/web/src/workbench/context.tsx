@@ -42,7 +42,7 @@ export function usePickToDraw(): [Picked, Selection] {
   return [useSteady(picked, picked.run), selection]
 }
 
-// usePickedPlan is the plan New run shows (null: a new goal), and the selection to change it with.
+// usePickedPlan is the plan its page shows (null: none), and the selection to change it with.
 export function usePickedPlan(): [string | null, Selection] {
   const selection = useStore().selection
   return [useSyncExternalStore(selection.subscribe, selection.getPlan), selection]

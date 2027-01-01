@@ -11,23 +11,29 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
 import { alsoIn, lastGoal, modelBefore, partsOf, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import { handedIn, type Answerer, type Who } from '@/lib/chat-who'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
+import { useInstalledExtensions } from '@/lib/extensions'
 import { useFollowEnd } from '@/lib/follow-end'
+import { useGrows } from '@/lib/grows'
+import { useKept } from '@/lib/kept'
 import { useAppStatus, useRuns } from '@/lib/live'
 import { useOpensAt } from '@/lib/opens-at'
 import { useDraft, type Of } from '@/lib/plans'
-import { usePrefsStore } from '@/lib/prefs'
 import { plannedFrom } from '@/lib/run-chat'
+import { apart, suggestedIn, written } from '@/lib/suggested'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
-import { useCommands } from '@/workbench/context'
 import { Failed, Stopped } from './chat-ended'
 import { ContextKey } from './context-key'
+import { MentionText } from './mention-text'
+import { PlanKey } from './plan-key'
 import { RunsOfGoal } from './run-marks'
-import { takeGoal } from './take-goal'
+import { SuggestedCard } from './suggested'
 import { usePlanIt } from './use-next-run'
+import { WhoSign } from './who-chip'
 
 // Talk is the box that a talk is in. In a narrow pane (an extension's chat beside its page) it is set closer.
 export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivElement | null>; name: string; children: ReactNode; onScroll?: () => void; 'data-follows'?: string }) {
@@ -38,6 +44,8 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
       aria-label="The chat"
       tabIndex={0}
       data-scroll-key={name}
+      data-moves="aside"
+      style={{ '--moves-as': 'talk' } as React.CSSProperties}
       {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
@@ -46,9 +54,18 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
   )
 }
 
+// Suggests is what comes of an extension that Forge suggests in the talk (lib/suggested.ts).
+export interface Suggests {
+  declined: readonly string[]
+  disabled: boolean
+  onTake: (to: Answerer, ask: string) => void
+  onLeave: (extension: string) => void
+}
+
 // Messages is the talk, scrolled along with the answer while the reader is at its end. onRetry asks the model once more for
 // what failed last; doing is what a key asked for that forge does not have yet, which shows as if it had. run is the one
 // whose page the talk is on, planned from the goal with that number: there the talk opens. end stands below all that was said.
+// Without suggests, what Forge suggested is only told.
 export function Messages({
   chat,
   sending = null,
@@ -56,13 +73,15 @@ export function Messages({
   onRetry,
   run,
   end,
+  suggests,
 }: {
-  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'messages' | 'turn'>
+  chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'about' | 'messages' | 'turn'>
   sending?: Sending | null
   doing?: Doing | null
   onRetry?: () => void
   run?: { key: string; goal?: number }
   end?: ReactNode
+  suggests?: Suggests
 }) {
   const box = useRef<HTMLDivElement>(null)
   const last = chat.messages[chat.messages.length - 1]
@@ -77,11 +96,17 @@ export function Messages({
   // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
   const further = alsoIn(chat).join('\n')
   const also = useMemo(() => further.split('\n').filter(Boolean), [further])
+  const extensions = useInstalledExtensions()?.extensions
+  const places = handedIn(chat, extensions)
+  const declined = suggests?.declined
+  const suggested = useMemo(() => suggestedIn({ messages: chat.messages, about: chat.about }, declined ?? []), [chat.messages, chat.about, declined])
+  const handed = (before: number | null) => places.flatMap((place) => (place.before === before ? [<HandedOver key={`handed ${before}`} who={place.who} />] : []))
   return (
     <Talk box={box} name={chat.key} {...log}>
       {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
       {[
-        ...messages.map((message, i) => (
+        ...messages.flatMap((message, i) => [
+          ...handed(message.n),
           <Message
             key={message.n}
             message={message}
@@ -92,9 +117,13 @@ export function Messages({
             newModel={message.model !== modelBefore(messages, i)}
             onRetry={message === last && !working ? onRetry : undefined}
             run={run?.key}
-          />
-        )),
-        sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} />,
+          />,
+          ...suggested.flatMap((one) =>
+            one.after === message.n ? [<SuggestedCard key={`suggested ${one.after}`} suggested={one} disabled={suggests?.disabled || working} onTake={suggests?.onTake} onLeave={suggests?.onLeave} />] : [],
+          ),
+        ]),
+        ...handed(null),
+        sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} reads={sending.reads} />,
         // It has the number that it will have once it is there, and so stays the same part of the page.
         working && (
           <Message
@@ -109,6 +138,18 @@ export function Messages({
       ]}
       {!working && end}
     </Talk>
+  )
+}
+
+// HandedOver is the line in a talk from where somebody else answers.
+function HandedOver({ who }: { who: Who }) {
+  return (
+    <p data-slot="handed" className="m-0 flex items-center gap-2 text-[12.5px] text-muted-foreground before:flex-1 before:border-t before:border-rule after:flex-1 after:border-t after:border-rule">
+      <WhoSign who={who} />
+      <span>
+        <span className="text-ink-2">{who.name}</span> answers from here, and has read all of the above
+      </span>
+    </p>
   )
 }
 
@@ -139,7 +180,7 @@ interface Mark {
 // one holds hundreds of them.
 export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, marks, run }: MessageProps) {
   if (!message) {
-    const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
+    const text = (drafts ? unfenced : written)(turn?.text ?? '').trim()
     return (
       <Reply n={n} working writing={!!text} steps={turn?.steps} marks={marks}>
         {drafts && GOAL.test(text) ? (
@@ -151,7 +192,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
     )
   }
   if (message.role === 'user') {
-    return <Said n={message.n} text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
+    return <Said n={message.n} text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} reads={message.reads} />
   }
   return (
     <Reply
@@ -162,18 +203,18 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
       foot={message.kind === 'goal' && <RunsOfGoal chat={chat} goal={message.n} here={run} />}
     >
       {message.kind === 'goal' ? (
-        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} of={{ key: chat, goal: message.n }} repo={repo ?? ''} also={also} latest={latestGoal} />} />
+        <GoalCard goal={message.text} model={message.model} own={{ of: { key: chat, goal: message.n }, repo: repo ?? '', also, latest: latestGoal }} />
       ) : message.kind === 'error' ? (
         <Failed message={message} name={chat} onRetry={onRetry} />
       ) : message.kind === 'stopped' ? (
         <WroteUntil message={message} onRetry={onRetry} />
       ) : (
         <Answer
-          text={message.text}
+          text={apart(message.text).text}
           foot={
             <>
               {message.model && newModel && <Spec spec={message.model} />}
-              <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
+              <Copy text={apart(message.text).text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
             </>
           }
         />
@@ -217,7 +258,7 @@ function Reply({ n, steps, seconds, working = false, writing = false, marks = []
           {did ? (
             <Steps steps={did} took={i === last && seconds ? `${duration(seconds)}${times > 1 ? ' in all' : ''}` : null} now={working && !writing && i === parts.length - 1} />
           ) : (
-            <Words text={said} className={ANSWER} />
+            <Words text={apart(said).text} className={ANSWER} />
           )}
         </Fragment>
       ))}
@@ -251,8 +292,28 @@ function Answer({ text, foot, working }: { text: string; foot: ReactNode; workin
   )
 }
 
-// GoalCard is the goal that the model drafts for forge's planner.
-function GoalCard({ goal, model, foot, working }: { goal: string; model?: string | null; foot: ReactNode; working?: boolean }) {
+// OwnGoal is where a goal that is there stands: in which chat, and for which repositories.
+interface OwnGoal {
+  of: Of
+  repo: string
+  also?: readonly string[]
+  latest: boolean
+}
+
+interface GoalEdit {
+  open: boolean
+  setOpen: (open: boolean) => void
+  changed: boolean
+  undo: () => void
+}
+
+// GoalCard is the goal that the model drafts for forge's planner. Once it is there (own) it is changed where it stands: what
+// was changed stays while the app is open, and one key puts back what the model wrote.
+function GoalCard({ goal, model, foot, working, own }: { goal: string; model?: string | null; foot?: ReactNode; working?: boolean; own?: OwnGoal }) {
+  const [changed, setChanged] = useKept<{ from: string; text: string } | null>(own ? `goal:${own.of.key} ${own.of.goal}` : 'goal', null)
+  const [open, setOpen] = useState(false)
+  const text = own && changed?.from === goal ? changed.text : goal
+  const edit: GoalEdit = { open, setOpen, changed: text !== goal, undo: () => setChanged(null) }
   return (
     <div data-slot="goal" className="flex flex-col overflow-hidden rounded-panel border border-rule-2 bg-module">
       <div className="flex items-center gap-2 border-b border-rule px-3 py-1.5">
@@ -261,9 +322,27 @@ function GoalCard({ goal, model, foot, working }: { goal: string; model?: string
         <span className="flex-1" />
         {model && <Spec spec={model} />}
       </div>
-      <Words text={goal} working={working} className="px-3.5 py-3 text-[13.5px] leading-[1.55]" />
-      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">{foot}</div>
+      {own && open ? (
+        <GoalText text={text} onChange={(text) => setChanged(text === goal ? null : { from: goal, text })} onDone={() => setOpen(false)} />
+      ) : (
+        <Words text={text} working={working} className="px-3.5 py-3 text-[13.5px] leading-[1.55]" />
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">{own ? <GoalKeys goal={text} edit={edit} own={own} /> : foot}</div>
     </div>
+  )
+}
+
+function GoalText({ text, onChange, onDone }: { text: string; onChange: (text: string) => void; onDone: () => void }) {
+  return (
+    <textarea
+      ref={useGrows(text)}
+      autoFocus
+      aria-label="The goal"
+      value={text}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => event.key === 'Escape' && onDone()}
+      className="max-h-[60vh] min-h-24 w-full resize-none border-0 bg-field px-3.5 py-3 text-[13.5px] leading-[1.55] text-ink outline-none focus-visible:ring-2 focus-visible:ring-route/30 focus-visible:ring-inset"
+    />
   )
 }
 
@@ -311,7 +390,7 @@ function Copy({ text, what, className }: { text: string; what: string; className
 }
 
 // Said is what the user said, over what it is about and its pictures.
-function Said({ n, text, context = [], pictures = [] }: { n?: number; text: string; context?: ChatItem[]; pictures?: string[] }) {
+function Said({ n, text, context = [], pictures = [], reads = [] }: { n?: number; text: string; context?: ChatItem[]; pictures?: string[]; reads?: readonly { name: string; path: string }[] }) {
   return (
     <div data-slot="said" data-n={n} className="flex flex-col items-end gap-1.5">
       {(context.length > 0 || pictures.length > 0) && (
@@ -330,7 +409,9 @@ function Said({ n, text, context = [], pictures = [] }: { n?: number; text: stri
           ))}
         </div>
       )}
-      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">{text}</div>
+      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">
+        <MentionText text={text} names={reads.map(({ name }) => name)} />
+      </div>
     </div>
   )
 }
@@ -420,29 +501,29 @@ function Steps({ steps, took, now }: { steps: ChatStep[]; took: string | null; n
 
 // ---- the goal
 
-// GoalKeys is what one does with a goal: plan it, or edit it first on Describe. The run knows the chat that it comes from.
-function GoalKeys({ goal, of, repo, also: further = [], latest }: { goal: string; of: Of; repo: string; also?: readonly string[]; latest: boolean }) {
-  const store = useCommands()
+// GoalKeys is what one does with a goal: plan it, or change it first. The run knows the chat that it comes from.
+function GoalKeys({ goal, edit, own: { of, repo, also = [], latest } }: { goal: string; edit: GoalEdit; own: OwnGoal }) {
   const [draft] = useDraft()
-  const prefs = usePrefsStore()
   const planIt = usePlanIt()
-  const status = useAppStatus()
+  const readOnly = useAppStatus()?.read_only ?? false
   const planned = plannedFrom(useRuns().value?.runs, of.key, of.goal).length > 0 // it can be planned again: that is not what comes next
-  const also = [...further]
-  const plan = () => planIt({ ...draft, goal, repo, also, after: null, chat: of })
-  const edit = () => {
-    takeGoal(prefs, { goal, repo, also, chat: of })
-    store.openPlan(null)
-  }
   return (
     <>
-      <Button size="sm" variant={planned ? 'outline' : 'default'} onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
-        Plan it
-        <Icon name="arrow" size={12} />
+      <PlanKey
+        onPlan={() => planIt({ ...draft, goal, repo, also: [...also], after: null, chat: of })}
+        disabled={readOnly || !repo || !goal.trim()}
+        also={also}
+        look={planned ? 'outline' : 'default'}
+        goesOn
+      />
+      <Button size="sm" variant="outline" aria-pressed={edit.open} onClick={() => edit.setOpen(!edit.open)}>
+        {edit.open ? 'Done' : 'Edit the goal'}
       </Button>
-      <Button size="sm" variant="outline" onClick={edit}>
-        Edit the goal
-      </Button>
+      {edit.changed && (
+        <Button size="sm" variant="ghost" onClick={edit.undo}>
+          As it was drafted
+        </Button>
+      )}
       <span className="flex-1" />
       {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
       <Copy text={goal} what="the goal" />

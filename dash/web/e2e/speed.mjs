@@ -168,7 +168,7 @@ try {
     '#/home',
     '#/runs/all',
     ...(run ? [`#/runs/${run}/tasks`, `#/runs/${run}/map`, `#/runs/${run}/changes`, `#/runs/${run}/controls`] : []),
-    '#/new/describe',
+    '#/chats',
     ...(project ? [`#/projects/${project}/runs`] : ['#/projects']),
     '#/terminals',
     '#/library/models',

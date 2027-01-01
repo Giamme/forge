@@ -134,15 +134,18 @@ describe('lengths go with the interface size', () => {
   })
 
   // What is taken from the window is not scaled in WebKitGTK 2.52, and what is taken from a container is scaled twice in 2.54. So
-  // that is for a length that may be a little more or less, as these may be: the most a picture takes of the window, the room
-  // over a page of the setup, and a scrim that is wider than any window. The width from which a mark has words is put right by
+  // that is for a length that may be a little more or less, as these may be: the most a picture or a goal takes of the window, the
+  // room over a page of the setup and over Home's composer, and a scrim that is wider than any window. The width from which a mark has words is put right by
   // hand (--fd-cqi). The room for a popup is measured (--available-width, --available-height), and a part of a row is in %.
   it('none that must be right is taken from the window or from a container', () => {
     expect(offenders(named('(?:min-|max-)?(?:w|h|size)-(?:screen|[dsl]v[wh])'), tested)).toEqual([])
     expect(offenders(said('cq(?:[whib]|min|max)|[dsl]?v(?:[whib]|min|max)'), tested).sort()).toEqual([
       'src/lib/container-rules.ts: 100cqi', // which asks what the browser makes of it
+      'src/panels/chat-messages.tsx: 60vh',
       'src/panels/chat-messages.tsx: 80vh',
       'src/panels/chat-messages.tsx: 80vh',
+      'src/panels/home.tsx: 21vh',
+      'src/panels/home.tsx: 9vh',
       'src/workbench/Pieces.tsx: 100cqi',
       'src/workbench/Pieces.tsx: 100cqi',
       'src/workbench/Setup.tsx: 9vh',

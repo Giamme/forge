@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt } from './chat-desk'
-import { aboutAt, answeringIn, carried, chatPlace, pageClosed, pageUsed, setAbout, setAnswering, takeOff, writeFor } from './extension-chats'
+import { aboutAt, answeringIn, bring, broughtTo, carried, chatPlace, pageClosed, pageUsed, setAbout, setAnswering, takeOff, writeFor } from './extension-chats'
 
 const [PAGE, KETTLE, LAMP] = ['ext.model.studio', 'ext.model.studio:00000000000000aa', 'ext.model.studio:00000000000000bb']
 const item = (id: string) => ({ id, title: id, text: `The model ${id}` })
@@ -96,6 +96,26 @@ describe('the talk that belongs to what a page shows', () => {
     expect(deskAt(place).chat).toBe('c3')
     pageUsed('ext.design.design') // another extension's
     expect(deskAt(place).chat).toBe('c3')
+  })
+
+  it('gives way to one that was brought there, until the page names another than it does now', () => {
+    shows(KETTLE, 'c1')
+    bring('model', 'maker', place, 'mine')
+    expect([deskAt(place).chat, broughtTo(place)]).toEqual(['mine', 'mine'])
+    shows(KETTLE, 'c1') // it says the same once more
+    pageUsed(LAMP)
+    pageUsed(KETTLE)
+    expect(deskAt(place).chat).toBe('mine')
+    shows(KETTLE, 'c2') // another was picked in it
+    expect(deskAt(place).chat).toBe('c2')
+  })
+
+  it('and where the page only opens then, what it names first does not take its place', () => {
+    bring('model', 'maker', place, 'mine')
+    shows(LAMP, null)
+    expect(deskAt(place).chat).toBe('mine')
+    shows(LAMP, 'c4')
+    expect(deskAt(place).chat).toBe('c4')
   })
 })
 

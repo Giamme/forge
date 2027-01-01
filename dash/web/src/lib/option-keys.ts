@@ -3,12 +3,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 
 // useOptionKeys gives what the field, the list and each option of it take. count is how many options there are now;
-// first has the first one ready for Enter before a key moved.
-export function useOptionKeys({ count, first = false, onPick }: { count: number; first?: boolean; onPick: (at: number) => void }) {
+// first has the first one ready for Enter before a key moved, or the one with that number.
+export function useOptionKeys({ count, first = false, onPick }: { count: number; first?: boolean | number; onPick: (at: number) => void }) {
   const base = useId()
   const list = useRef<HTMLElement | null>(null)
   const [moved, setMoved] = useState<number | null>(null)
-  const at = count === 0 ? -1 : moved === null ? (first ? 0 : -1) : Math.min(moved, count - 1)
+  const at = count === 0 ? -1 : moved === null ? (first === false ? -1 : Math.min(Number(first === true ? 0 : first), count - 1)) : Math.min(moved, count - 1)
   useEffect(() => {
     if (moved !== null) list.current?.querySelector('[role=option][aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' })
   }, [moved])

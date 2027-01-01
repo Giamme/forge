@@ -37,7 +37,7 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	var read map[string]string
 	m, fake, _ := newFake(func(args []string) (string, string, int) {
 		read = map[string]string{}
-		for _, name := range []string{"--setup", "--context-file", "--image"} {
+		for _, name := range []string{"--setup", "--knows", "--context-file", "--image"} {
 			for _, file := range flag(args, name) {
 				data, err := os.ReadFile(file)
 				if err != nil {
@@ -52,13 +52,17 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 		}
 		return chatJSON("replying"), "", 0
 	})
-	message := Message{Text: "Make this blue.", Model: "opus:high", Context: context_, Pictures: pictures, Setup: setup, Timeout: time.Hour}
+	other := t.TempDir()
+	message := Message{Text: "Make this blue.", Model: "opus:high", Context: context_, Pictures: pictures, Setup: setup, Timeout: time.Hour, Reads: []Read{{Name: "web-dashboard", Path: other}}}
 	if _, err := m.Say(context.Background(), Key(dir), message); err != nil {
 		t.Fatal(err)
 	}
 	last := fake.calls[len(fake.calls)-1]
 	if got := flag(last, "--timeout"); !reflect.DeepEqual(got, []string{"3600"}) {
 		t.Errorf("--timeout %q", got)
+	}
+	if got := flag(last, "--read"); !reflect.DeepEqual(got, []string{"web-dashboard=" + other}) {
+		t.Errorf("--read %q", got)
 	}
 	if got := flag(last, "--model"); !reflect.DeepEqual(got, []string{"opus:high"}) {
 		t.Errorf("--model %q", got)
@@ -85,6 +89,22 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(read["file"])); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the handed files stay behind: %v", err)
+	}
+
+	// What forge is told besides its brief goes along too, with its server for this chat.
+	knows := &Knows{Text: "Design draws.", Servers: []Server{{Name: "forge", Command: []string{"forge-dash", "{chat}"}}}}
+	for _, send := range []func() (json.RawMessage, error){
+		func() (json.RawMessage, error) {
+			return m.Say(context.Background(), Key(dir), Message{Text: "Hi", Knows: knows})
+		},
+		func() (json.RawMessage, error) { return m.Retry(context.Background(), Key(dir), Message{Knows: knows}) },
+	} {
+		if _, err := send(); err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"text":"Design draws.","servers":[{"name":"forge","command":["forge-dash","` + Key(dir) + `"]}]}|`; read["--knows"] != want || read["--setup"] != "" {
+			t.Errorf("forge is told %q, and that %q answers", read["--knows"], read["--setup"])
+		}
 	}
 
 	// A new chat with no words yet still says who answers it; with words, its first message does.

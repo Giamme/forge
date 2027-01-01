@@ -26,7 +26,7 @@ export const FORGE_UPDATES = 'Updates of Forge'
 
 // SECTIONS are the sections of the app's own settings, with the settings in each.
 export const SECTIONS = [
-  { id: 'appearance', title: 'Appearance', settings: [named('Light or dark', 'theme mode night'), named('Interface size', 'zoom scale larger smaller'), named('Motion', 'animation reduced')] },
+  { id: 'appearance', title: 'Appearance', settings: [named('Light or dark', 'theme mode night'), named('Interface size', 'zoom scale larger smaller'), named('Motion', 'animation reduced'), named('Background effects', 'flame molten metal snow season animated home wallpaper')] },
   { id: 'themes', title: 'Themes', settings: [named('Customise a theme', 'palette colours colors accent tint ground corners room font faces surprise import export ai')] },
   { id: 'permissions', title: 'Permissions', settings: [named('What the app may do', 'read-only ask first')] },
   {

@@ -6,15 +6,14 @@ import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { attachTo, clearDesk, deskAt } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, useDesk } from '@/lib/chat-desk'
 import { piecesOf, type SlotContext } from '@/lib/extension-pieces'
 import { useExtensionPanels, type Extension, type ManifestPiece } from '@/lib/extensions'
-import { Carried } from '@/panels/chat-composer'
+import { ChatComposer } from '@/panels/chat-composer'
 import { FakeWebSocket } from '@/test/fakes'
 import { pressIn } from '@/test/frames'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { backgroundPage, harbor } from '@/test/pieces'
-import { AttachFrom } from './AttachFrom'
 import { PieceKeys, PieceMarks, RowKeys, RowPieces } from './Pieces'
 import { PieceSections } from './PieceSections'
 import { registry } from './registry'
@@ -609,19 +608,21 @@ describe('sections with a state', () => {
 describe('what a composer attaches from an extension', () => {
   const ATTACH: ManifestPiece = { id: 'attach', slot: 'composer', kind: 'provider', title: 'From a deploy', icon: 'ship', open: 'pick' }
 
-  const Compose = () => (
-    <>
-      <AttachFrom project="/src/api" onPick={(items) => attachTo('here', items)} />
-      <Carried place="here" />
-    </>
-  )
+  function Compose({ disabled }: { disabled?: boolean }) {
+    const { text } = useDesk('here')
+    return <ChatComposer place="here" project="/src/api" label="Your message" placeholder="" value={text} onChange={(text) => changeDesk('here', { text })} onSend={() => {}} disabled={disabled} />
+  }
+  const sign = () => screen.getByRole('button', { name: /^Point at / })
+  const box = () => screen.getByRole('textbox', { name: 'Your message' })
 
   it('is picked in the extension’s own page, and comes as chips that can be taken off', async () => {
     await draw(<Compose />, [ATTACH])
-    expect(screen.queryByRole('button', { name: 'Attach from an extension' })).toBeNull() // one is a key by itself
-    const from = screen.getByRole('button', { name: 'From a deploy' })
-    await userEvent.click(from)
-    expect(from).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.type(box(), 'Why did ')
+    await userEvent.click(sign())
+    expect(box()).toHaveValue('Why did @')
+    await userEvent.click(await screen.findByRole('option', { name: 'From a deployHarbor' }))
+    // The sign was for the list alone.
+    expect(box()).toHaveValue('Why did ')
     const dialog = await screen.findByRole('dialog', { name: 'From a deploy' })
     const frame = within(dialog).getByTitle('From a deploy, Harbor') as HTMLIFrameElement
     expect(frame.getAttribute('src')).toBe('/ext/harbor/KEY/pick.html')
@@ -644,35 +645,28 @@ describe('what a composer attaches from an extension', () => {
     expect(deskAt('here').attached).toEqual([])
   })
 
-  it('is behind one key of a narrow composer, where there are several', async () => {
-    await draw(<Compose />, [ATTACH, { ...ATTACH, id: 'look', title: 'From a look' }])
-    // Both forms are in the page: the composer's width says which one shows.
-    expect(screen.getByRole('button', { name: 'From a look' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Attach from an extension' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'From a look' }))
-    expect(await screen.findByRole('dialog', { name: 'From a look' })).toBeInTheDocument()
-  })
-
-  it('is one key with a menu where there are more than three, each beside its extension’s name', async () => {
+  it('is found by what it is called, or its extension, each beside its extension’s name', async () => {
     const of = (name: string) => harbor([{ ...ATTACH, title: `From the ${name.toLowerCase()}` }], { key: `user:${name}`, id: name.toLowerCase(), name })
-    await draw(<Compose />, [ATTACH], {}, [of('Maps'), of('Boards'), of('Tests')])
-    const all = await screen.findByRole('button', { name: 'Attach from an extension' })
-    expect(screen.queryByRole('button', { name: 'From the maps' })).toBeNull()
-    await userEvent.click(all)
-    const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((one) => one.textContent)).toEqual(['From a deployHarbor', 'From the mapsMaps', 'From the boardsBoards', 'From the testsTests', 'What extensions add…'])
-    await userEvent.click(within(menu).getByRole('menuitem', { name: /^From the boards/ }))
+    await draw(<Compose />, [ATTACH], {}, [of('Maps'), of('Boards')])
+    await userEvent.type(box(), '@')
+    const offered = () => screen.getAllByRole('option').map((one) => one.textContent)
+    await waitFor(() => expect(offered()).toEqual(['web', 'From a deployHarbor', 'From the mapsMaps', 'From the boardsBoards']))
+    await userEvent.type(box(), 'board')
+    await waitFor(() => expect(offered()).toEqual(['From the boardsBoards']))
+    await userEvent.keyboard('{Enter}')
     expect(await screen.findByRole('dialog', { name: 'From the boards' })).toBeInTheDocument()
+    expect(box()).toHaveValue('')
   })
 
-  it('has a key like any other: hidden from its own menu, and off while the composer is', async () => {
-    const { saved } = await draw(<AttachFrom project="/src/api" disabled onPick={() => {}} />, [ATTACH])
-    const from = screen.getByRole('button', { name: 'From a deploy' })
-    expect(from).toBeDisabled()
-    fireEvent.contextMenu(from)
+  it('is a piece like any other: hidden from its own menu, and off while the composer is', async () => {
+    const { saved } = await draw(<Compose />, [ATTACH])
+    await userEvent.click(sign())
+    fireEvent.contextMenu(await screen.findByRole('option', { name: 'From a deployHarbor' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Hide this key' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'From a deploy' })).toBeNull())
-    expect(saved.get('extensions.hidden')).toEqual({ harbor: ['piece:attach'] })
+    await waitFor(() => expect(saved.get('extensions.hidden')).toEqual({ harbor: ['piece:attach'] }))
+    cleanup()
+    await draw(<Compose disabled />, [ATTACH])
+    expect(sign()).toBeDisabled()
   })
 })
 

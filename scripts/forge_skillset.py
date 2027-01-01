@@ -95,6 +95,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
+import forge_extensions  # noqa: E402
 import forge_locations  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_repos  # noqa: E402
@@ -531,7 +532,9 @@ def spec(plan, task: str, role: str) -> dict | None:
     data = load_plan(plan)
     name, where = agent_for(plan, task, role, data)
     forced, blocked = skill_changes(read_task_skills(plan, task), role)
-    if not name and not forced and not blocked:
+    # The extensions of the app that the task works with: the implementer gets their skills and tools.
+    brought = forge_extensions.given(plan, task) if role == 'dwarf' else None
+    if not name and not forced and not blocked and not brought:
         return None
     own = forge_repos.own(plan, task)
     agent = kept(data, 'agents', name, own) if name else None
@@ -540,7 +543,8 @@ def spec(plan, task: str, role: str) -> dict | None:
     skills = {r: kept(data, 'skills', r, own) for r in forced}
     return {'version': VERSION, 'task': task, 'role': role, 'agent': agent, 'agent_from': where,
             'force': [dict(skill, asked=r) for r, skill in skills.items() if skill],
-            'force_missing': [r for r, skill in skills.items() if not skill], 'block': blocked}
+            'force_missing': [r for r, skill in skills.items() if not skill], 'block': blocked,
+            **({'brought': brought['skills'], 'servers': brought['servers'], 'without_servers': True, 'notes': brought['notes']} if brought else {})}
 
 
 def has_skillsets(plan) -> bool:
@@ -656,6 +660,10 @@ def wanted_skills(spec_data: dict) -> tuple:
         if skill['id'] not in seen:
             seen.add(skill['id'])
             skills.append(dict(skill, why='forced'))
+    for skill in spec_data.get('brought') or []:        # an extension's, unless the agent has one of that name
+        if skill['id'] not in seen and not any(_staged_name(skill) == _staged_name(one) for one in skills):
+            seen.add(skill['id'])
+            skills.append(dict(skill, why='extension'))
     blocked = list(spec_data.get('block') or [])
     keep = [s for s in skills if not ({s['name'], s['id'], s.get('asked')} & set(blocked))]
     mode = (agent or {}).get('mode') or 'additive'
@@ -684,6 +692,11 @@ def server_problem(server) -> str | None:
                                               and re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', t['name']) for t in tools):
         return f'{server["name"]}: `tools` is a list of {{name, title, description, input}}'
     return None
+
+
+def takes_servers(harness: str, reads=False) -> bool:
+    """Whether an agent on this harness can have tools of a server at all."""
+    return SERVERS.get(harness) is not None and not (reads and harness == 'kimi')
 
 
 def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict, reads=False) -> tuple:
@@ -928,6 +941,11 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     agent = spec_data.get('agent')
     servers = spec_data.get('servers') or []
     reads = spec_data.get('commands') == 'read'
+    # A run's servers work in the worktree of the attempt, which the plan does not know.
+    here = forge_posix.host_path(str(repo or run_dir))
+    servers = [dict(server, **{key: [here if word == forge_extensions.PROJECT else word for word in server[key]]
+                               for key in ('command', 'call') if isinstance(server.get(key), list)}) if isinstance(server, dict) else server
+               for server in servers]
     skills, blocked, asked_mode, fallback = wanted_skills(spec_data)
     mode, note = decide(harness, asked_mode, fallback, blocked=bool(blocked))
     for skill in skills:
@@ -942,11 +960,15 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     stage.mkdir(parents=True, exist_ok=True)
     host_stage = forge_posix.host_path(str(stage))
     native = native_view(harness, repo, env)
+    # An extension that is turned on can put its skill into the harness's own folders as well: then that one is the skill.
+    own = {_staged_name(dict(name=name)): entry for entry, name in native}
+    skills = [dict(skill, path=own[_staged_name(skill)]['paths'][0], id=own[_staged_name(skill)]['id'])
+              if skill['why'] == 'extension' and _staged_name(skill) in own else skill for skill in skills]
     by_path = {}
     for entry, name in native:
         for path in entry['paths']:
             by_path[os.path.normcase(os.path.realpath(path))] = (entry, name)
-    args, env_out, notes, hidden, record_skills = [], {}, [note] if note else [], [], []
+    args, env_out, notes, hidden, record_skills = [], {}, ([note] if note else []) + list(spec_data.get('notes') or []), [], []
     if reads and harness == 'grok' and WINDOWS:
         reads = False
         notes.append('grok on Windows is not held to commands that only read')
@@ -990,6 +1012,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
                       f'and {harness} hides skills by name')
     run_config = {}
+    if spec_data.get('without_servers') and servers and not takes_servers(harness, reads):
+        servers = []
+        notes.append(f'{harness} takes no tools server for one run, so {"this answer" if role == "side" else "the task"} has none')
     server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage,
                                             run_config, reads)
     if harness in ('claude', 'openclaude'):

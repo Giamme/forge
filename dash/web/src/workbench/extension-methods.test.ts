@@ -1,40 +1,47 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { clearDesk, deskAt, talkPlace } from '@/lib/chat-desk'
+import { chatPlace, talksBeside } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
 import { ForgeData } from '@/lib/forgedata'
 import { draftNow, writeGoal } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
 import type { Socket } from '@/lib/socket'
+import { withAgent } from '@/test/agents'
+import { stubFetch } from '@/test/fakes'
 import { inTwo, runDetail, runSummary } from '@/test/runs'
+import { parse } from './address'
 import { frameMethods, type FrameEnv } from './extension-methods'
+import { registry } from './registry'
 import { Selection } from './selection'
 
 function env(projectRoot: string, prefs = new PrefsStore()) {
-  const openPanel = vi.fn()
+  const begin = vi.fn()
   const value = {
     key: 'built-in:github',
     id: 'github',
     panel: 'detail',
     extension: () => undefined,
     data: {} as FrameEnv['data'],
-    store: { openPanel } as unknown as FrameEnv['store'],
+    store: { begin } as unknown as FrameEnv['store'],
     prefs,
     frame: () => null,
     project: () => null,
     projectRoot: () => projectRoot,
     onProject: () => () => {},
   } satisfies FrameEnv
-  return { value, openPanel, prefs }
+  return { value, begin, prefs }
 }
 
 // The person is at the extension: their last click or key was in a page of it.
 const call = { signal: new AbortController().signal, emit: () => {}, keep: () => {}, here: async () => true } as never
 
 describe('ui.start_run', () => {
-  it('writes the goal in, in the frame’s project, and opens Start a run for the user to send', async () => {
-    const { value, openPanel, prefs } = env('/work/shop')
+  it('writes the goal in, in the frame’s project, and goes to Home for the user to send', async () => {
+    const { value, begin, prefs } = env('/work/shop')
     expect(await frameMethods(value)['ui.start_run']({ goal: 'Checkout fails on Safari (#7)' }, call)).toEqual({ opened: 'start-run' })
     expect(draftNow(prefs)).toMatchObject({ goal: 'Checkout fails on Safari (#7)', repo: '/work/shop' })
-    expect(openPanel).toHaveBeenCalledWith('start-run')
+    expect(begin).toHaveBeenCalledOnce()
   })
 
   it('keeps the repository picked there when the frame has no project', async () => {
@@ -44,9 +51,34 @@ describe('ui.start_run', () => {
     expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
   })
 
+  it('goes back to the chat that stands beside the page and came from Forge, with the goal in its composer', async () => {
+    const about = { extension: 'github', key: 'built-in:github', chat: 'detail', title: 'Maintainer' }
+    const place = chatPlace('github', 'detail', '/work/shop')
+    syncPanels([withAgent('github', 'GitHub', { id: 'detail', title: 'Maintainer', agent: 'Maintainer' }, 'Reads issues')])
+    onTestFinished(() => registry.clear())
+    onTestFinished(talksBeside('ext.github.detail', { key: 'c1', repo: '/work/shop', about, place }))
+    onTestFinished(() => clearDesk(talkPlace('c1')))
+    const sent: unknown[] = []
+    stubFetch({
+      'POST /app/chats/c1/hand': (body: unknown) => {
+        sent.push(body)
+        return { key: 'c1', chat_dir: '/d/c1', id: 'c1', repo: '/work/shop', model: 'opus:high', title: 'x', made: 1, updated: 1, state: 'idle', about: null, messages: [], turn: null }
+      },
+    })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const { value, begin, prefs } = env('/work/shop')
+    const openChat = vi.fn()
+    const store = { begin, openChat, address: () => parse('#/home'), api: { getPanel: () => ({ api: { isVisible: true } }) } }
+    await frameMethods({ ...value, store: store as never })['ui.start_run']({ goal: 'Mend the login' }, call)
+    await vi.waitFor(() => expect(openChat).toHaveBeenCalledWith('c1'))
+    expect(sent).toEqual([{ repo: '/work/shop' }])
+    expect(deskAt(talkPlace('c1'))).toMatchObject({ text: 'Mend the login', goal: true })
+    expect([begin.mock.calls.length, draftNow(prefs).goal]).toEqual([0, ''])
+  })
+
   // startOn asks for a goal that is about a run or a branch, where forge has one run as given.
   function startOn(about: Record<string, unknown>, over = {}) {
-    const { value, openPanel, prefs } = env('/work/shop')
+    const { value, begin, prefs } = env('/work/shop')
     const asks: string[] = []
     const run = { key: 'k7', run_id: 'r7', goal: 'Refunds', repo: '/work/shop/api', repo_root: '/work/shop', task_count: 2, counts: { MERGED: 2 }, ...over }
     const socket = {
@@ -58,7 +90,7 @@ describe('ui.start_run', () => {
       },
     } as unknown as Socket
     const start = frameMethods({ ...value, data: new ForgeData(socket) })['ui.start_run']
-    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel, asks }
+    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), begin, asks }
   }
 
   it('goes on from the work of a run that is done, which its branch stands for too', async () => {
@@ -104,9 +136,9 @@ describe('ui.start_run', () => {
   })
 
   it('says that a run is not done instead of leaving its work out', async () => {
-    const { asked, draft, openPanel } = startOn({ after: 'k7' }, { counts: { MERGED: 1, RUNNING: 1 } })
+    const { asked, draft, begin } = startOn({ after: 'k7' }, { counts: { MERGED: 1, RUNNING: 1 } })
     await expect(asked()).rejects.toMatchObject({ kind: 'unavailable', message: 'That run is not done. A new one can go on from its work once every task is in' })
-    expect([draft().goal, openPanel.mock.calls]).toEqual(['', []])
+    expect([draft().goal, begin.mock.calls]).toEqual(['', []])
   })
 
   it('tells of any other branch that the goal is about, and takes nothing that is none', async () => {
@@ -124,14 +156,14 @@ describe('a page that the person is not at', () => {
   it('only offers a goal, and what they were writing comes back with Undo', async () => {
     const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
     const press = () => (told.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }).actionProps.onClick()
-    const { value, openPanel, prefs } = env('/work/shop')
+    const { value, begin, prefs } = env('/work/shop')
     writeGoal(prefs, 'Make the checkout faster', '/work/api')
     expect(await frameMethods(value)['ui.start_run']({ goal: 'Mend the login' }, away)).toEqual({ offered: 'start-run' })
     expect(told.mock.calls[0][0]).toMatchObject({ title: 'A goal for a new run is ready', actionProps: { children: 'Show' } })
     expect(draftNow(prefs)).toMatchObject({ goal: 'Make the checkout faster', repo: '/work/api' })
-    expect(openPanel).not.toHaveBeenCalled()
+    expect(begin).not.toHaveBeenCalled()
     press()
-    expect(openPanel).toHaveBeenCalledWith('start-run')
+    expect(begin).toHaveBeenCalledOnce()
     expect(draftNow(prefs)).toMatchObject({ goal: 'Mend the login', repo: '/work/shop' })
     expect(told.mock.calls.at(-1)![0]).toMatchObject({ actionProps: { children: 'Undo' } })
     press()

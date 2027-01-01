@@ -280,7 +280,7 @@ try {
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
   const pages = {
     home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${newest}/tasks`, 'a run’s map': `#/runs/${newest}/map`, 'a run’s changes': `#/runs/${newest}/changes`,
-    'new run': '#/new/describe', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
+    chats: '#/chats', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
     agents: '#/library/agents', harnesses: '#/library/harnesses', extensions: '#/extensions/manage', workspaces: '#/workspaces', settings: '#/settings',
   }
   for (const [name, address] of Object.entries(pages)) {
@@ -491,7 +491,7 @@ try {
   // --- On Linux the engine says nothing of a picture that is pasted (kit/pastes.js). It comes into the chat all the same. The
   // page itself puts one on the clipboard, by the press that goes into the message. ---
   if (!mac) {
-    await go('#/new/chat')
+    await go('#/home')
     await webkit.script(`const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 })
       canvas.getContext('2d').fillRect(5, 5, 20, 20)
       const picture = new Promise((made) => canvas.toBlob(made, 'image/png'))
@@ -568,7 +568,7 @@ try {
 
     // The mouse there is a program's and no web page's (lib/own-mouse.ts). Whether the engine may show its menu is asked last of
     // all, and none opens here: it would hold the driver.
-    await go('#/new/describe')
+    await go('#/extensions/manage?get=new')
     await webkit.script(`addEventListener('contextmenu', (e) => { window.mayShow = !e.defaultPrevented; e.preventDefault() })`)
     const menuAt = async (...spot) => {
       await webkit.script('window.mayShow = null')
@@ -579,13 +579,13 @@ try {
       await webkit.pull(...way)
       return webkit.script('return String(getSelection())')
     }
-    // The heading over the message, the sentence under it and the message's field: where their words begin and end.
+    // The heading of a form, the sentence under it (its first line) and a field to write in: where their words begin and end.
     const [heading, sentence, field] = await webkit.script(`const field = [...document.querySelectorAll('textarea')].find((e) => e.checkVisibility({ visibilityProperty: true }))
       const over = (tag) => [...document.querySelectorAll(tag)].filter((e) => e.compareDocumentPosition(field) & 4).at(-1)
       return [over('h2'), over('p'), field].map((e) => {
         const words = document.createRange()
         words.selectNodeContents(e)
-        const { left, right, top, height } = (e === field ? e : words).getBoundingClientRect()
+        const { left, right, top, height } = e === field ? e.getBoundingClientRect() : words.getClientRects()[0]
         return { left, right, y: top + height / 2 }
       })`)
     const wrongly = []

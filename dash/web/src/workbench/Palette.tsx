@@ -113,17 +113,17 @@ function PaletteList({ store, items, data }: { store: WorkbenchStore; items: Pal
   const address = typed && found.total === 0 ? addressIn(query) : null
   const name = address && nameOf(address, data)
   const there: PaletteItem | null = name ? { id: 'typed:address', group: 'Go to', title: name, icon: 'arrow', address, act: () => store.go(address) } : null
-  // What was typed may be a goal: the last result writes it in New run, where it is read before it is planned.
+  // What was typed may be a goal: the last result writes it in Home's composer, where it is read before it is sent.
   const goal: PaletteItem | null = isGoal(query)
     ? {
         id: 'new:goal',
-        group: 'New run',
-        title: `Start a run: ${query.trim()}`,
+        group: 'New chat',
+        title: `Start with: ${query.trim()}`,
         meta: data.project && `in ${data.project.name}`,
         icon: 'plus',
         act: () => {
           takeGoal(prefs, { goal: query.trim(), repo: root })
-          store.go('#/new/describe')
+          store.begin()
         },
       }
     : null
@@ -546,8 +546,8 @@ function asItStands(command: Command, store: WorkbenchStore, waiting: number): P
       return waiting ? { offer: OFFER.waiting, note: { text: `${waiting} waiting`, alert: true } } : { note: { text: 'nothing waits' } }
     case 'split':
       return isTile(store.activePanel()?.id ?? '') ? {} : { note: { text: 'in a tile of Terminals' } }
-    case 'new-run':
-      return { offer: OFFER.run, address: '#/new' }
+    case 'new-chat':
+      return { offer: OFFER.run }
     case 'terminal':
       return { offer: OFFER.terminal }
     default:
@@ -585,7 +585,7 @@ function commandIcon(command: Command): PaletteItem['icon'] {
       return 'popout'
     case 'close':
       return 'close'
-    case 'new-run':
+    case 'new-chat':
       return 'plus'
     case 'waiting':
       return 'bell'

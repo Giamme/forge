@@ -20,8 +20,8 @@ import { HARNESSES, helpText, lastWord, liftsAt, providerOf, signInTo, stopText,
 import { counted, joined, listed, quoted } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
-// another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run (of another run
-// when it names one). fix and follow-up open New run on a goal that goes on from the run: written for what failed, or
+// another try; see shows one of the run page's tabs, task one of its tasks, plan the plan on its page (of another run
+// when it names one). fix and follow-up open Home on a goal that goes on from the run: written for what failed, or
 // yours to write. A fix is of the run's checks, of those of the user's branch and the run together, or of its final review.
 export type Act =
   | { do: 'plan'; label: string; run?: string }
@@ -659,7 +659,7 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (run.removed || run.parent || !countTasks(run).total) return null
   if (run.kind === 'solo') return nextOfSolo(run, now, landing, notes)
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
-  if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
+  if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'The plan’s page has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
   const cut = run.at_work && SPLITS.has(run.at_work.command) ? splits(run) : null
   const doing = run.at_work && !cut && DOING[run.at_work.command]
   if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: STOPPABLE.has(run.at_work!.command) ? [{ do: 'stop-work' }] : [] }

@@ -1,12 +1,12 @@
 // What Home's feed is made of: a block with its heading, and a link that goes to an address of the app.
-import type { MouseEvent, ReactNode } from 'react'
+import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 
 // Section is one block of the feed, with its heading, a count and a key on the right.
-export function Section({ title, count, action, className, children }: { title: string; count?: number; action?: ReactNode; className?: string; children: ReactNode }) {
+export function Section({ title, count, action, className, children, ...props }: Omit<ComponentProps<'section'>, 'title'> & { title: string; count?: number; action?: ReactNode; 'data-moves'?: string }) {
   return (
-    <section aria-label={title} className={cn('@container/section flex-none overflow-hidden rounded-panel border border-rule bg-module', className)}>
+    <section aria-label={title} {...props} className={cn('@container/section flex-none overflow-hidden rounded-panel border border-rule bg-module', className)}>
       <header className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 pr-2.5 pb-0.5 pl-3.5">
         <h2 className="m-0 text-panel text-ink-strong">{title}</h2>
         {count !== undefined && <span className="mono-meta text-muted-foreground">{count}</span>}
@@ -29,9 +29,10 @@ export function More({ href, children }: { href: string; children: ReactNode }) 
 
 // AddressLink is a link to an address of the app: a plain click goes there, a modified one is the
 // browser's (a new tab).
-export function AddressLink({ href, onOpen, className, children, ...props }: { href: string; onOpen?: () => void; className?: string; children: ReactNode; title?: string; 'data-opens'?: boolean }) {
+export function AddressLink({ href, onOpen, className, children, onClick, ...props }: ComponentProps<'a'> & { href: string; onOpen?: () => void; 'data-opens'?: boolean }) {
   const store = useCommands()
   const click = (event: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event)
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (onOpen) onOpen()

@@ -48,11 +48,11 @@ OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_se
                 'pre_review_tests', 'pre_review_parallel', 'review_fixes', 'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd',
                 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa', 'shadow_qa', 'shadow_rate', 'escalate_after', 'retry_per_model', 'fail_first', 'profile.json',
                 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
-                'groups.tsv', 'groups.frozen', 'group_max_tasks', 'group_max_diff_kb', 'after', 'agents.json')
+                'groups.tsv', 'groups.frozen', 'group_max_tasks', 'group_max_diff_kb', 'after', 'agents.json', 'extensions.json')
 # The feature files are rewritten from the source's effective settings (copy_plan), not only copied.
 FEATURE_FILES = ('retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model')
 PLAN_FILES = ('repo.identity', 'goal.txt', 'request.md')
-TASK_FILES = ('prompt.md', 'approach.md', 'agent', 'skills', forge_repos.TASK_FILE)
+TASK_FILES = ('prompt.md', 'approach.md', 'agent', 'skills', 'extensions', forge_repos.TASK_FILE)
 # What the plan has of its own for each repository beside the first (forge_repos.py): what a person chose there.
 HOME_FILES = ('repo.identity', 'setup_cmd', 'verify_cmd', 'no_memory')
 NAME = re.compile(r'[^A-Za-z0-9._-]+')

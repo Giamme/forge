@@ -1,38 +1,42 @@
-// Home's cards (contract 8): what the feed shows beside the runs, from a registry. In this milestone
-// only the app's own code adds to it (the harness updates); milestone W's Y21 connects an extension's
-// manifest to it as the home.feed slot, each card then a sandboxed frame.
+// Home's widgets (contract 8), from a registry: what waits, what works, and whatever else has something to say there. Only
+// the app's own code adds to it.
 import { useSyncExternalStore, type ComponentType } from 'react'
 
-export interface HomeCard {
+export interface HomeWidget {
   id: string
-  // order places the card among the others, lowest first.
+  // order places the widget among the others, lowest first.
   order: number
-  // Card draws the card, or nothing when it has nothing to say now.
-  Card: ComponentType
+  // Widget draws it, as a tile or open, or nothing when it has nothing to say now.
+  Widget: ComponentType<{ open: boolean }>
 }
 
-const cards = new Map<string, HomeCard>()
+// HOME_OPEN is the setting that has which of them are open, by their ids.
+export const HOME_OPEN = 'home.open'
+
+export const isOpenList = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((id) => typeof id === 'string')
+
+const widgets = new Map<string, HomeWidget>()
 const listeners = new Set<() => void>()
-let list: readonly HomeCard[] = []
+let list: readonly HomeWidget[] = []
 
 function changed() {
-  list = [...cards.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+  list = [...widgets.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
   for (const listener of [...listeners]) listener()
 }
 
-// registerHomeCard adds a card, or replaces the card with the same id. It returns the remover.
-export function registerHomeCard(card: HomeCard): () => void {
-  cards.set(card.id, card)
+// registerHomeWidget adds a widget, or replaces the one with the same id. It returns the remover.
+export function registerHomeWidget(widget: HomeWidget): () => void {
+  widgets.set(widget.id, widget)
   changed()
   return () => {
-    if (cards.get(card.id) !== card) return
-    cards.delete(card.id)
+    if (widgets.get(widget.id) !== widget) return
+    widgets.delete(widget.id)
     changed()
   }
 }
 
-// homeCards is the cards in their order.
-export function homeCards(): readonly HomeCard[] {
+// homeWidgets is the widgets in their order.
+export function homeWidgets(): readonly HomeWidget[] {
   return list
 }
 
@@ -43,7 +47,7 @@ function subscribe(listener: () => void) {
   }
 }
 
-// useHomeCards is homeCards, kept current.
-export function useHomeCards(): readonly HomeCard[] {
-  return useSyncExternalStore(subscribe, homeCards)
+// useHomeWidgets is homeWidgets, kept current.
+export function useHomeWidgets(): readonly HomeWidget[] {
+  return useSyncExternalStore(subscribe, homeWidgets)
 }

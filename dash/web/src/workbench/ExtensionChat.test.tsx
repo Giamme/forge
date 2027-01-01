@@ -7,8 +7,8 @@ import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { Chat, ChatSummary } from '@/lib/chats'
-import { changeDesk, showChat } from '@/lib/chat-desk'
-import { answeringIn, chatPlace, pageClosed, setAbout } from '@/lib/extension-chats'
+import { changeDesk, clearDesk, deskAt, showChat, talkPlace } from '@/lib/chat-desk'
+import { answeringIn, besideNow, chatPlace, pageClosed, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { FakeWebSocket } from '@/test/fakes'
 import { noDock, renderPanel } from '@/test/panel'
@@ -17,6 +17,7 @@ import { ExtensionPanel } from './ExtensionPanel'
 import { joined } from './extension-frames'
 import { AtWork } from './HeaderKeys'
 import { registry } from './registry'
+import { focusPanel } from './panel-focus'
 import { keepLast } from './section-last'
 
 const NOW = Math.floor(Date.now() / 1000)
@@ -69,6 +70,7 @@ function chat(over: Partial<Chat> = {}): Chat {
         at: NOW - 30,
         model: 'opus:high',
         seconds: 34,
+        by: about,
         steps: [
           { kind: 'tool', title: 'Add a frame', text: 'name: Login', tool: 'design__add' },
           { kind: 'command', title: 'Ran', text: 'git log', error: true },
@@ -89,11 +91,12 @@ afterEach(() => {
   setAbout('design', 'designer', [])
   pageClosed('p')
   changeDesk(PLACE, { text: '', pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, answered: null, problem: null })
+  clearDesk(talkPlace('c1'))
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
 
-const api = { id: 'ext.design.designer' } as unknown as IDockviewPanelProps['api']
+const api = { id: 'ext.design.designer', location: { type: 'edge', position: 'right' }, onDidLocationChange: () => ({ dispose() {} }) } as unknown as IDockviewPanelProps['api']
 
 const SHOP = { id: 'aaaaaaaa', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }
 
@@ -129,7 +132,11 @@ async function open({ chats = [], one = chat(), projects = [SHOP], design = DESI
         },
         'POST /app/chats/c1/goal': (body: Record<string, unknown>) => {
           sent.push({ path: 'goal', body })
-          return chat({ state: 'drafting' })
+          return chat({ about: null, state: 'drafting' })
+        },
+        'POST /app/chats/c1/hand': (body: Record<string, unknown>) => {
+          sent.push({ path: 'hand', body })
+          return chat({ about: null })
         },
       },
     },
@@ -255,8 +262,9 @@ describe("an extension's chat", () => {
     expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeInTheDocument()
   })
 
-  it('goes back to an earlier talk, starts a new one, and drafts a run from the talk', async () => {
-    const { sent } = await open({ chats: [summary()] })
+  it('goes back to an earlier talk, starts a new one, and plans a run from the talk on its own page', async () => {
+    const { h, sent } = await open({ chats: [summary()] })
+    const goes = vi.spyOn(h.store, 'openChat').mockImplementation(() => {})
     await userEvent.click(await screen.findByRole('button', { name: 'New chat' }))
     expect(screen.getByRole('heading', { name: 'Designer' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /New chat/, expanded: false }))
@@ -264,15 +272,48 @@ describe("an extension's chat", () => {
     await userEvent.click(within(earlier).getByRole('button', { name: /^Draw a login page/ }))
     expect(await screen.findByText('form')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'More' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Draft a run from this talk' }))
-    await waitFor(() => expect(sent).toEqual([{ path: 'goal', body: {} }]))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Plan a run from this talk' }))
+    await waitFor(() => expect(sent).toEqual([{ path: 'hand', body: { repo: '/src/shop' } }, { path: 'goal', body: {} }]))
+    expect(goes).toHaveBeenCalledWith('c1')
+  })
+
+  it('gives the talk back to Forge with one key, and what was being written goes along', async () => {
+    const { h, sent } = await open({ chats: [summary()] })
+    const goes = vi.spyOn(h.store, 'openChat').mockImplementation(() => {})
+    await screen.findByText('form')
+    await userEvent.type(box(), 'And now build it')
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Forge' }))
+    await waitFor(() => expect(goes).toHaveBeenCalledWith('c1'))
+    expect(sent).toEqual([{ path: 'hand', body: { repo: '/src/shop' } }])
+    expect(deskAt(talkPlace('c1')).text).toBe('And now build it')
+    expect(box()).toHaveValue('')
+  })
+
+  it('says where the agent took the talk over, and goes back to it only where it came from Forge', async () => {
+    const { say } = await open({ chats: [summary()], one: chat({ began: about }) })
+    await screen.findByText('form')
+    expect(screen.queryByText(/answers from here/)).toBeNull()
+    expect(besideNow('ext.design.designer')).toBeUndefined()
+    say({ one: chat({ began: null, messages: [...chat().messages.slice(0, 1), { n: 2, role: 'assistant', kind: 'message', text: 'Three steps.', at: NOW }] }) })
+    expect(await screen.findByText(/answers from here/)).toHaveTextContent('Design answers from here, and has read all of the above')
+    expect(besideNow('ext.design.designer')).toMatchObject({ key: 'c1', repo: '/src/shop', place: PLACE })
+  })
+
+  it('has the keys in its box when its panel is gone to, and is drawn over the page in a narrow window', async () => {
+    await open({ chats: [summary()] })
+    await screen.findByText('form')
+    act(() => void focusPanel('ext.design.designer'))
+    expect(box()).toHaveFocus()
+    expect(box().closest('[data-dock="right"]')).not.toBe(null) // dock.css
   })
 
   it('sends the words the page sends for the user, or keeps them in the box while the agent answers', async () => {
     const { sent, say } = await open({ chats: [summary()] })
     await screen.findByText('form')
-    act(() => changeDesk(PLACE, { send: 'Align these' }))
+    act(() => changeDesk(PLACE, { send: 'Align these', text: 'Half a thought' }))
     await waitFor(() => expect(sent.map((s) => s.body.text)).toEqual(['Align these']))
+    await waitFor(() => expect(box()).toHaveValue('Half a thought'))
+    act(() => changeDesk(PLACE, { text: '' }))
     say({ one: chat({ state: 'replying', messages: [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Align these', at: NOW }] }) })
     await screen.findByRole('button', { name: 'Stop the answer' })
     act(() => changeDesk(PLACE, { send: 'And centre them' }))

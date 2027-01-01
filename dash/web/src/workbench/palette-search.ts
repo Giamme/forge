@@ -9,7 +9,7 @@ import type { IconName } from '@/components/icons'
 import type { LampState } from '@/components/forge/states'
 import { format, parse } from './address'
 
-export type PaletteGroup = 'On this page' | 'Recent' | 'Go to' | 'Do' | 'Settings' | 'Terminals' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Agents' | 'Models' | 'Harnesses' | 'New run'
+export type PaletteGroup = 'On this page' | 'Recent' | 'Go to' | 'Do' | 'Settings' | 'Terminals' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Agents' | 'Models' | 'Harnesses' | 'New chat'
 
 // The groups in the order they show where none has a better match: what an extension's open panel offers now, then
 // places, then commands, then items.
@@ -95,7 +95,7 @@ export function rank(item: Found, query: string): number | null {
     if (parts.some((part) => part.startsWith(q))) return 1
     return words.every((word) => matches(title, word)) ? 2 : 3
   }
-  // The first letters of its name: "nr" is New run.
+  // The first letters of its name: "nt" is New terminal.
   return q.length > 1 && parts.map((part) => part[0]).join('') === q ? 2 : null
 }
 

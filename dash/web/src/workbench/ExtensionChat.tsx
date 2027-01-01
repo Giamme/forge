@@ -1,27 +1,31 @@
 // An extension's chat (Contract 8): a panel of the app's own beside the extension's page, where the agent
 // the extension brings answers and works in the extension with its tools. The page says what the chat is
 // about now (what is selected in it): chips on the composer that go with the next message. It may also say which
-// talk belongs to what it shows, and what its agent asks, with answers to press. Forge keeps the talk, as it keeps
-// Start a run's.
+// talk belongs to what it shows, and what its agent asks, with answers to press. Forge keeps the talk, as it keeps all
+// others: one that began with Forge may come here (chat-ways.ts), and a key gives any back to it, to go on or to plan a run.
 import { useEffect, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Mark } from '@/components/forge/mark'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { actIn, changeDesk, sendFrom, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
-import { chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
-import { carried, chatPlace, takeOff, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
+import { actIn, changeDesk, deskAt, sendFrom, talkPlace, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
+import { alsoIn, chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
+import { broughtTo, carried, chatPlace, takeOff, talksBeside, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
 import { useAppStatus } from '@/lib/live'
+import { usePointing } from '@/lib/pointing'
 import { usePickedRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
+import { useKeysInField } from '@/panels/keys-in-field'
 import { ModelChip } from '@/panels/chat-parts'
 import { Questions } from '@/panels/chat-questions'
+import { useChatWays } from './chat-ways'
 import { useCommands } from './context'
 import type { ExtensionPanelDef, PanelChat } from './registry'
 import { useLast } from './use-last'
@@ -31,6 +35,7 @@ type ChatDef = ExtensionPanelDef & { chat: PanelChat }
 export function ExtensionChat({ def }: { def: ChatDef }) {
   const { agent } = def.chat
   const commands = useCommands()
+  const ways = useChatWays()
   const picked = usePickedRow()
   const project = picked?.exists ? picked.root : ''
   const readOnly = useAppStatus()?.read_only ?? false
@@ -42,10 +47,12 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const last = useLast(def.id, project, { shown: said })
   const chats = useExtensionChats(def.extension, def.panel, project)
   const named = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
-  const { live, chat } = useDeskChat(desk, named)
+  const { live, chat: read } = useDeskChat(desk, named)
   // One that somebody removed since: the page that names it cannot know.
-  const gone = !!named && !chat && !!live.error && !!chats.value && !chats.value.some((c) => c.key === named)
-  const key = gone ? null : named
+  const gone = !!named && !read && !!live.error && !!chats.value && !chats.value.some((c) => c.key === named)
+  const left = !!read && !(read.about?.extension === def.extension && read.about.chat === def.panel) // another one answers it now
+  const chat = left ? null : read
+  const key = gone || left ? null : named
   const sending = (desk.sending?.to ?? null) === key ? desk.sending : null
   const asks = key ? (about.asks?.filter((ask) => ask.talk === key) ?? []) : []
   const { models, model: chosen, reading, choose } = useChatModels(def.extension)
@@ -65,21 +72,33 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   }, [differ, again])
 
   const extension = { key: def.extensionKey ?? '', chat: def.panel }
-  const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension })
+  const { readsOf } = usePointing([project, ...(chat ? alsoIn(chat) : [])])
+  // A chat that came here from Forge goes back to it when the page starts a run (ui.start_run).
+  const came = !!key && (chat?.began === null || broughtTo(place) === key)
+  const { id, extension: of, extensionKey, panel } = def
+  useEffect(() => (came && key ? talksBeside(id, { key, repo: project, about: { extension: of, key: extensionKey, chat: panel }, place }) : undefined), [came, key, id, of, extensionKey, panel, project, place])
+
+  const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, reads: readsOf(text), extension })
   const retry = () => void actIn(place, () => chatApi.retry(key!, changedModel, { extension, repo: project }), 'It could not be tried again', 'again')
 
   // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers, where the user
   // has to see them. Just after the app was opened it does not know its models yet: then they go out once it does.
   const out = known && (model || !reading) ? desk.send : null
   useEffect(() => {
-    if (out === null) return
+    if (out === null || deskAt(place).send !== out) return // it went out already
     changeDesk(place, { send: null, behind: false })
-    if (!busy && able) return send(out)
+    if (!busy && able) {
+      const { text } = deskAt(place)
+      send(out)
+      if (text.trim() && text !== out) changeDesk(place, { text }) // what the person is writing meanwhile stays
+      return
+    }
     writeFor(place, out)
     if (desk.behind) commands.openPanel(def.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given
   }, [out])
 
+  const field = useKeysInField(id, able)
   const open = (next: string | null) => changeDesk(place, { chat: next, model: null, problem: null, focus: desk.focus + 1 })
   const shown = key !== null || sending !== null
   const placeholder = !project
@@ -94,7 +113,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           ? 'Reply…'
           : `Ask ${agent}…`
   return (
-    <div data-slot="extension-chat" className="flex h-full min-h-0 flex-col">
+    <div ref={field} data-slot="extension-chat" className="flex h-full min-h-0 flex-col">
       {(shown || (chats.value?.length ?? 0) > 0) && (
         <Bar
           agent={agent}
@@ -105,7 +124,12 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           busy={busy}
           readOnly={readOnly}
           onOpen={open}
-          onGoal={() => void actIn(place, () => chatApi.goal(key!, changedModel), 'No goal was drafted', 'goal')}
+          onBack={() => void ways.back(chat!, place)}
+          onRun={() =>
+            void ways.back(chat!, place).then((back) => {
+              if (back) return actIn(talkPlace(back.key), () => chatApi.goal(back.key), 'No goal was drafted', 'goal')
+            })
+          }
         />
       )}
       {shown ? (
@@ -121,34 +145,37 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
       )}
       <div className="flex w-full flex-col gap-1.5 px-2.5 pt-1 pb-2.5">
         <Problem small className="px-1" text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}` : null)} />
-        <ChatComposer
-          place={place}
-          project={project}
-          items={items}
-          room={last?.shown && !said}
-          frame={def.frame}
-          onItem={(item) => takeOff(def.extension, def.panel, item.id)}
-          label={`Your message to ${agent}`}
-          placeholder={placeholder}
-          value={desk.text}
-          onChange={(text) => changeDesk(place, { text })}
-          onSend={() => send(desk.text)}
-          onStop={() => void actIn(place, () => chatApi.stop(key!), 'It could not be stopped', 'stop')}
-          stops={!!chat?.turn && !desk.doing}
-          busy={busy}
-          disabled={!able}
-          chips={
-            <ModelChip
-              model={model}
-              models={models}
-              disabled={busy}
-              onPick={(spec) => {
-                changeDesk(place, { model: specWithEffort(spec) })
-                choose(spec)
-              }}
-            />
-          }
-        />
+        <div data-moves="aside" style={{ '--moves-as': 'composer' } as React.CSSProperties}>
+          <ChatComposer
+            place={place}
+            project={project}
+            also={chat ? alsoIn(chat) : undefined}
+            items={items}
+            room={last?.shown && !said}
+            frame={def.frame}
+            onItem={(item) => takeOff(def.extension, def.panel, item.id)}
+            label={`Your message to ${agent}`}
+            placeholder={placeholder}
+            value={desk.text}
+            onChange={(text) => changeDesk(place, { text })}
+            onSend={() => send(desk.text)}
+            onStop={() => void actIn(place, () => chatApi.stop(key!), 'It could not be stopped', 'stop')}
+            stops={!!chat?.turn && !desk.doing}
+            busy={busy}
+            disabled={!able}
+            chips={
+              <ModelChip
+                model={model}
+                models={models}
+                disabled={busy}
+                onPick={(spec) => {
+                  changeDesk(place, { model: specWithEffort(spec) })
+                  choose(spec)
+                }}
+              />
+            }
+          />
+        </div>
       </div>
     </div>
   )
@@ -207,7 +234,8 @@ function Bar({
   busy,
   readOnly,
   onOpen,
-  onGoal,
+  onBack,
+  onRun,
 }: {
   agent: string
   chat: Chat | null
@@ -217,7 +245,8 @@ function Bar({
   busy: boolean
   readOnly: boolean
   onOpen: (key: string | null) => void
-  onGoal: () => void
+  onBack: () => void // Forge answers from now on
+  onRun: () => void // and writes the goal of a run
 }) {
   const [listed, setListed] = useState(false)
   const now = useNow(60_000)
@@ -249,6 +278,12 @@ function Bar({
         </PopoverContent>
       </Popover>
       <span className="flex-1" />
+      {current && (
+        <Button size="sm" variant="ghost" disabled={busy || readOnly} onClick={onBack} title="Forge answers from here, and has read all of it">
+          <Mark size={13} />
+          Back to Forge
+        </Button>
+      )}
       <Tip label="New chat">
         <Button size="icon-sm" variant="ghost" aria-label="New chat" disabled={current === null} onClick={() => onOpen(null)}>
           <Icon name="kit:square-pen" size={14} />
@@ -259,9 +294,9 @@ function Bar({
           <Icon name="more" size={14} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem disabled={!spoke || busy || readOnly} onClick={onGoal}>
+          <DropdownMenuItem disabled={!spoke || busy || readOnly} onClick={onRun}>
             <Icon name="target" size={14} />
-            Draft a run from this talk
+            Plan a run from this talk
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

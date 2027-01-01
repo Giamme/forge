@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 2,
+  "forge_dash_extension": 3,
   "id": "ci",
   "name": "CI",
   "about": "The picked project's GitHub Actions: which branches pass, why a run failed and since when, the logs of its jobs, and the workflows to start, through the gh you signed in to. The app holds no GitHub token.",
@@ -68,6 +68,8 @@
     }
   },
   "permissions": { "runs": "read", "programs": ["gh", "git"], "notify": true, "terminal": true },
+  "planning": ["overview", "runs", "why"],
+  "tasks": ["overview", "runs", "run", "why", "log", "workflows", "workflow"],
   "skills": ["skills/forge-ci"],
   "agents": {
     "mechanic": {
@@ -84,6 +86,8 @@
       "icon": "bot",
       "agent": "mechanic",
       "hello": "Ask why something failed, or whether trying again would help. What it finds out it can leave on the failed job, with the goal of a run that mends it.",
+      "start": "Why did CI fail?",
+      "hint": "Ask why something failed, and since when",
       "starters": ["What is broken right now, and what should I look at first?", "Why did this fail, and what would mend it?", "Does this come and go, or is it our code?", "What changed since it last passed?", "What makes this workflow slow?", "Read the workflow file with me and say what is wrong in it"]
     }
   ],

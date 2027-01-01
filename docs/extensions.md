@@ -140,7 +140,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
 | `2` | 0.50.1 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
-| `3` | the one after 0.50.1 | the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool |
+| `3` | the one after 0.50.1 | the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool; `start` and `hint` of a chat, `planning` and `tasks` |
 
 ### With TypeScript or React
 
@@ -359,6 +359,7 @@ what they are at stays before them.
 },
 "chats": [
   { "id": "writer", "title": "Write with AI", "agent": "writer", "tools": ["list", "read", "write"],
+    "start": "Write a note", "hint": "Say what to write down",
     "starters": ["Write a note on how this project is tested"] }
 ]
 ```
@@ -430,7 +431,7 @@ as an issue" on a finding, a Checks section on a run's page.
 | `menu` | an entry of the row's right-click menu, doing the same |
 | `mark` | a lamp, up to 24 characters, or both |
 | `section` | a small page of the extension, up to 320 pixels high, with a heading that folds it |
-| `provider` | a key of a text box (New run, a chat), or an entry of its one key for them where there are more than three: it opens a panel to pick something in, which goes with the message |
+| `provider` | an entry of what **@** offers in a text box (on Home, in a chat): it opens a panel to pick something in, which goes with the message |
 
 [The slots](#the-slots) lists the twelve places, the kinds each takes, and what each tells the extension.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
@@ -1068,6 +1069,59 @@ skills have one name do not take each other's place either. Read-only mode chang
 `ext check` warns of an extension that has tools and no skill, and of a skill that names a tool or a field that its extension
 does not have. Keep in the skill's `allowed-tools` to its own tools, such as `"Bash(forge dash ext call my-notes__*)"`: the
 person reads that line on the card.
+
+### What forge knows of it
+
+Before a run is planned, forge knows which extensions there are and can suggest one: a drawing of a checkout costs less to
+change than a run that built it. What it knows is what your extension says of itself, so there is nothing to write twice:
+
+- `description` says what it is for, and the `description` of its skill when to use it. Say there what a person would be
+  talking about when your extension helps: "before a run builds screens that nobody has drawn yet".
+- **With a chat of its own** (`chats`) it can take over the conversation in the app, so forge can offer it: a card at the end of
+  an answer, with one key. The key hands the conversation to your agent, with what it should do first; without one, or with
+  **Not now**, forge goes on by itself and leaves your extension alone for the rest of that chat. Forge never hands over by
+  itself. An extension that is not turned on can be suggested too, and its key asks for your card first.
+- **With `planning`** in its manifest, forge itself uses some of its tools while you talk a run over, to answer a small question
+  without asking you: what a change would reach, whether an issue is there already.
+
+```json
+"planning": ["overview", "why"]
+```
+
+Name a few that answer in short, and only tools that read: `ext check` refuses one that changes something. They need the
+extension on, and an AI whose harness takes tools.
+
+An agent in a terminal asks for the same list with `forge dash ext list --for-planning`, with the app open or closed. `/forge`
+does before it plans new screens, icons, or a change whose reach it cannot tell.
+
+### In a run
+
+A task of a run can work with your extension too. The planner hears what it is for, in the same words, and names it for a task
+that cannot do well without it: one that draws an icon, or builds a screen from a board. A goal that stays one task gets your
+extension when it names a file in one of your `folders`. The plan shows it, and the person takes it away or gives it to another
+task before they approve ([a plan](dashboard.md#a-plan)).
+
+The task's agent then has:
+
+- **your skill**, as it was when the plan was made. It has to say how to do the work from the files alone, for the app may be closed.
+- **your tools, while the app is open**, in the harnesses that take them. They work in the task's own copy of the project, so
+  what they write is part of the task, reviewed and merged with it. Nobody sits in front of a run: an agent gets only tools that
+  need nobody's yes. Those are the ones that your page answers, and never one that runs an action.
+
+Its reviewer is told where your files are, to compare what was built with the board or the map that the task names.
+
+`tasks` names the tools that are of use there. Without it a task gets all that your page answers, but for `ask`, `show`, `tell`
+and `selection`, which are for a person who looks at the page:
+
+```json
+"tasks": ["board", "read", "add_frame", "check"]
+```
+
+A run starts from the last commit. When the goal names a file of yours that no commit has, the run commits it as it starts, and
+nothing else. That is for folders with a name of their own, such as `design/boards`; of one that may be anything in a
+project, such as `models`, the person commits what they want in the run.
+
+An extension that the project itself carries takes no part: it was allowed for that folder, and a task works in another one.
 
 ## The kit
 
@@ -1761,7 +1815,7 @@ that was built of it. It goes by the route and the nearest size, and you can pic
 against each other side by side, one over the other with an edge to pull, or as what is another in them, and larger in
 Design. The reviewer of a task that builds a board [gets the frames as well](reviews.md).
 
-**Attach from** in a message takes a frame, or a whole board, with its picture.
+**@** in a message takes a frame, or a whole board, with its picture.
 
 ### In a terminal and in CI
 
@@ -1995,7 +2049,7 @@ changed whether it still holds. To write such proposals, build them and archive 
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
 extension's settings): a press on it opens that run on the map. A task's menu shows what that task alone did, a key over
 a diff finds the file on the map, and a finding leads to its place. A project's page shows its map and what is worth
-mending. **Attach from** in a message takes a part, with what it is for, what it uses and what uses it.
+mending. **@** in a message takes a part, with what it is for, what it uses and what uses it.
 
 **With an AI.** The Architect, in the chat beside the map, has 31 tools. It reads the parts, their functions and their
 links, follows a way through the code, asks who would feel a change, how the project grew and what two versions differ
@@ -2034,7 +2088,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
-| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
+| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `list --for-planning` says in a line what each is for and when to use it ([what forge knows of it](#what-forge-knows-of-it)). `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
 | `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
@@ -2161,8 +2215,10 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `chats[]` | object |  |  |  |
 | `chats[].agent` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | One of its agents. |
 | `chats[].hello` | string |  | at most 300 characters | What an empty chat says it is for. |
+| `chats[].hint` | string |  | not empty; at most 120 characters | What the empty composer asks for once it is picked: Say what to draw: a screen, a flow. |
 | `chats[].icon` | string |  | `^[a-z0-9-]{1,24}$` | A name from the app's icon set. |
 | `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
+| `chats[].start` | string |  | not empty; at most 32 characters | What one would pick it for on Home, in a few words: Draw a screen. Its title when left out. |
 | `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
 | `chats[].title` | string | yes | not empty; at most 40 characters |  |
 | `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 96 | The tools the chat's AI may call; all of them when left out. |
@@ -2181,6 +2237,8 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `on[].title` | string | yes | not empty; at most 80 characters | What the bell says when it offers the action. |
 | `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
 | `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
+| `planning` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 8 | Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them. |
+| `tasks` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 64 | Tools that the agent of a run's task gets, when the plan has the task use this extension: ones that the background page answers, which need nobody's yes. Left out, it gets all of those but `show`, `selection`, `ask` and `tell`. |
 | `models` | list |  | at most 8 | Models it runs on the user's computer, in its own frame: the files are data, fetched by the app after a click or shipped in the folder, checked against their hash and served to this extension only. |
 | `models[]` | object |  |  |  |
 | `models[].about` | string |  | at most 300 characters | What it does, in a sentence. |
@@ -2262,7 +2320,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Home with the goal of a run written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. Where the chat beside the page came from Forge, it goes back to that chat instead, with the goal in its composer, unless the goal says after or branch. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |

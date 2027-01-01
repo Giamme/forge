@@ -22,25 +22,11 @@ import { staysOut } from './out-of-sight'
 import { onFindAsked } from './panel-find'
 import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
+import { sideOf, typeOf, useLocation } from './use-location'
 import { WithoutProject } from './WithoutProject'
 
 // The frames open now, per extension: its status item goes when the last one closes.
 const openFrames = new Map<string, number>()
-
-type Location = DockviewPanelApi['location']
-
-function useLocation<T>(api: DockviewPanelApi, read: (at: Location) => T): T {
-  return useSyncExternalStore(
-    (changed) => {
-      const subscription = api.onDidLocationChange(changed)
-      return () => subscription.dispose()
-    },
-    () => read(api.location),
-  )
-}
-const typeOf = ({ type }: Location) => type
-// sideOf is the side of the window where a dock has it: the detail pane's is right.
-const sideOf = (at: Location) => (at.type === 'edge' ? at.position : undefined)
 
 // useDocumentTitle is what the tab of a document is called, which its page may change; other panels go by their own name.
 function useDocumentTitle({ instances }: ExtensionPanelDef, api: DockviewPanelApi): string | undefined {

@@ -152,6 +152,28 @@ class ChatTests(FrontCase):
         self.chat('say', chat, '--text-file', '-', stdin='Good.')
         self.assertEqual((chat / 'turns/3/prompt.txt').read_text(), 'Good.\n')
 
+    def test_a_message_points_at_a_folder_elsewhere_which_stays_open_to_read(self):
+        self.answers('It has one.', 'Fine.', '# A limit')
+        chat = Path(self.chat('new', '--repo', self.web, '--model', 'opus')['chat_dir'])
+        api = self.folder(self.api)
+        shown = self.chat('say', chat, '--text-file', '-', '--read', f'api={self.api}', stdin='Is there a limit in @api/server.js?')
+        self.assertEqual((shown['repos'], shown['messages'][0]['reads']), ([], [{'name': 'api', 'path': api}]))
+        self.assertIn(f'@api/server.js?\n\nFolders that this message points at, for you to read:\n- `api` is {api}', (chat / 'turns/1/prompt.txt').read_text())
+        self.chat('say', chat, '--text-file', '-', stdin='Good.')
+        self.assertEqual((chat / 'turns/2/prompt.txt').read_text(), 'Good.\n')      # the same session, which was told
+        self.chat('goal', chat)
+        self.assertIn(f'points at folders outside of where the run works: `api` at {api}.', (chat / 'turns/3/prompt.txt').read_text())
+        for turn in '123':
+            asked = (chat / 'turns' / turn / 'side.cmd').read_text().split()
+            self.assertEqual(asked[asked.index('--add-dir') + 2], api)
+        with self.subTest('what is none, and one that keeps its text to itself'):
+            self.chat('say', chat, '--text-file', '-', '--read', str(self.api), stdin='x', code=2)
+            self.chat('say', chat, '--text-file', '-', '--read', f'gone={self.api}/gone', stdin='x', code=2)
+            (self.api / '.forge').mkdir()
+            (self.api / '.forge/decide.json').write_text('{"privacy": "never-send"}')
+            shown = self.chat('say', chat, '--text-file', '-', '--read', f'api={self.api}', stdin='x', code=3)
+            self.assertIn("api's .forge/decide.json says never-send", shown['error'])
+
     def test_one_that_keeps_its_text_to_itself_keeps_the_talk(self):
         (self.api / '.forge').mkdir()
         (self.api / '.forge/decide.json').write_text('{"privacy": "never-send"}')

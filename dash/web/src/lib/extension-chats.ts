@@ -5,7 +5,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt, showChat, type ContextItem } from './chat-desk'
-import { useAllChats, type ChatSummary } from './chats'
+import { useChats, type ChatAbout, type ChatSummary } from './chats'
 import { sameFolder } from './projects'
 
 // chatPlace names a chat panel's desk in a project: what is written there stays there.
@@ -96,12 +96,33 @@ export function setAbout(extension: string, chat: string, items: readonly Contex
   if (page === PRESSED) pageUsed(page)
   else said?.delete(PRESSED)
   change(extension, chat, page, { ...more, items, off: off.filter((id) => items.some((i) => i.id === id)) })
-  if (more.talk !== talk && pageOf(extension, chat) === page) turnTo(more)
+  if (more.talk !== talk && pageOf(extension, chat) === page) turnTo(more, page)
 }
 
-function turnTo({ talk, place }: Talk) {
-  if (talk !== undefined && place) showChat(place, talk)
+// kept are the chats that somebody brought to a place themselves, each with the talk that every page named for it by then. It
+// stays there until a page names another than that: what a page says as it opens is not what they came for.
+const kept = new Map<string, { named: Map<string, string | null> }>()
+const brought = new Map<string, string>()
+
+function turnTo({ talk, place }: Talk, page: string) {
+  if (talk === undefined || !place) return
+  const named = kept.get(place)?.named
+  if (named && (!named.has(page) || named.get(page) === talk)) return void named.set(page, talk)
+  kept.delete(place)
+  showChat(place, talk)
 }
+
+// bring has the chats of an extension at a place show this one of them, which somebody opened elsewhere or gave to it.
+export function bring(extension: string, chat: string, place: string, key: string) {
+  const named = new Map<string, string | null>()
+  for (const [page, { talk, place: at }] of abouts.get(aboutKey(extension, chat)) ?? []) if (talk !== undefined && at === place) named.set(page, talk)
+  kept.set(place, { named })
+  brought.set(place, key)
+  showChat(place, key)
+}
+
+// broughtTo is the chat that was brought to a place last.
+export const broughtTo = (place: string): string | undefined => brought.get(place)
 
 export function takeOff(extension: string, chat: string, id: string) {
   const page = pageOf(extension, chat)
@@ -118,7 +139,7 @@ export function aboutAt(extension: string, chat: string): About {
 export function pageUsed(page: string) {
   if (used.at(-1) === page) return
   used = [...used.filter((one) => one !== page), page]
-  for (const said of abouts.values()) turnTo(said.get(page) ?? NOTHING)
+  for (const said of abouts.values()) turnTo(said.get(page) ?? NOTHING, page)
   tell()
 }
 
@@ -144,11 +165,31 @@ export function carried(about: About): ContextItem[] {
   return about.items.filter((i) => !about.off.includes(i.id))
 }
 
+// Beside is a chat that came from Forge, where it stands beside a page of the extension that has it now.
+export interface Beside {
+  key: string
+  repo: string
+  about: ChatAbout
+  place: string
+}
+
+const besides = new Map<string, Beside>()
+
+// talksBeside notes it for the panel it is in, for as long as it is there.
+export function talksBeside(panel: string, chat: Beside): () => void {
+  besides.set(panel, chat)
+  return () => {
+    if (besides.get(panel) === chat) besides.delete(panel)
+  }
+}
+
+export const besideNow = (panel: string): Beside | undefined => besides.get(panel)
+
 // ---- which chats there are
 
 // useExtensionChats are the chats of one of an extension's panels in a project, newest first.
 export function useExtensionChats(extension: string, chat: string, project: string) {
-  const all = useAllChats()
+  const all = useChats()
   const value = useMemo(
     () => all.value?.filter((c) => c.about?.extension === extension && c.about.chat === chat && sameFolder(c.repo, project)),
     [all.value, extension, chat, project],

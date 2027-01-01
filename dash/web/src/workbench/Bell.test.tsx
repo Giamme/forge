@@ -363,8 +363,8 @@ describe('the bell', () => {
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ ids: ['n40'] }]))
     expect(titles()).toEqual([expect.stringContaining('Finished: Prices')])
 
-    // The plan that New run shows is one of them, and an extension's own note about the run is not.
-    act(() => h.store.go('#/new/plan?plan=k3'))
+    // The plan that is shown is one of them, and an extension's own note about the run is not.
+    act(() => h.store.go('#/plans/k3'))
     const plan = note('n42', { kind: 'plan-ready', title: 'No plan: Refunds', lamp: 'red', at: NOW, run: 'k3' })
     h.event('notifications', listOf([plan], ['n42']))
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n42'] }))
@@ -379,8 +379,8 @@ describe('the bell', () => {
     // That of another chat leads to it.
     const toast = (await screen.findByText('Answer ready: c2')).closest<HTMLElement>('[data-slot=toast]')!
     fireEvent.click(within(toast).getByRole('button', { name: 'Show' }))
-    expect(window.location.hash).toBe('#/new/chat?chat=c2')
-    act(() => h.store.go('#/new/plan?plan=k3'))
+    expect(window.location.hash).toBe('#/chats/c2')
+    act(() => h.store.go('#/plans/k3'))
 
     // In another window's shade the page tells it as any other does, and reads it once the person is back.
     looks.mockReturnValue(false)

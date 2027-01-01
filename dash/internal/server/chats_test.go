@@ -121,7 +121,9 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 				"panels": [{"id": "main", "title": "Main", "page": "index.html"}],
 				"tools": {
 					"add": {"handler": "page", "title": "Add a frame", "description": "Adds a frame.", "changes": "document", "input": {"type": "object", "properties": {"name": {"type": "string"}}}},
-					"wipe": {"handler": "page", "description": "Removes everything.", "changes": "document"}},
+					"wipe": {"handler": "page", "description": "Removes everything.", "changes": "document"},
+					"look": {"handler": "page", "description": "Looks."}},
+				"planning": ["look"],
 				"agents": {"designer": {"title": "Designer", "file": "agents/designer.md", "skills": ["skills/canvas"]}},
 				"chats": [{"id": "designer", "title": "Design with AI", "agent": "designer", "tools": ["add"]}]}`)},
 			"design/index.html":             {Data: []byte("<!doctype html>")},
@@ -139,12 +141,22 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	}
 	chatDir, _ := json.Marshal(dir)
 	var said []string
+	var handed [][]string
 	var setup chats.Setup
+	var knows chats.Knows
 	var items []chats.Item
 	var picture string
 	chatsOf := chats.New(chats.Options{Forge: func(_ context.Context, _ time.Duration, _ string, args ...string) (string, string, int, error) {
 		if args[2] == "list" {
 			return `{"chats":[{"chat_dir":` + string(chatDir) + `}]}`, "", 0, nil
+		}
+		if args[2] == "hand" {
+			handed = append(handed, args)
+			if len(args) > 5 {
+				data, _ := os.ReadFile(args[5])
+				setup = chats.Setup{}
+				_ = json.Unmarshal(data, &setup)
+			}
 		}
 		if args[2] == "say" {
 			said = args
@@ -153,6 +165,8 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 				switch arg {
 				case "--setup":
 					_ = json.Unmarshal(data, &setup)
+				case "--knows":
+					_ = json.Unmarshal(data, &knows)
 				case "--context-file":
 					_ = json.Unmarshal(data, &items)
 				case "--image":
@@ -194,7 +208,7 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	if setup.Commands != chats.CommandsRead {
 		t.Errorf("the extension's agent may run %q", setup.Commands)
 	}
-	if setup.About["extension"] != "design" || setup.About["chat"] != "designer" || setup.About["title"] != "Design with AI" {
+	if setup.About["extension"] != "design" || setup.About["chat"] != "designer" || setup.About["title"] != "Design with AI" || setup.About["name"] != "Design" {
 		t.Errorf("what the chat is about: %v", setup.About)
 	}
 	if len(setup.Servers) != 1 {
@@ -216,6 +230,17 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 		t.Errorf("the answer's time: %q", said)
 	}
 
+	// A message that forge answers itself says nothing of who answers, and what forge knows of the extensions, with the tools
+	// that read for it.
+	own, _ := json.Marshal(map[string]any{"repo": project, "text": "Hello", "declined": []string{"design"}})
+	if status := f.do(t, "POST", "/app/chats/"+chats.Key(dir)+"/say", headers, string(own)).StatusCode; status != 200 || slices.Contains(said, "--setup") {
+		t.Errorf("forge's own message: %d, %q", status, said)
+	}
+	command = []string{"/opt/forge dash/forge-dash", "mcp", "--tools", "design__look", "--project", project, "--by", "Forge", "--talk", chats.Key(dir)}
+	if !strings.Contains(knows.Text, "- Design (`design`)") || !strings.Contains(knows.Text, `"Not now" to Design`) || len(knows.Servers) != 1 || !slices.Equal(knows.Servers[0].Command, command) || len(knows.Servers[0].Tools) != 1 {
+		t.Errorf("forge knows %+v", knows)
+	}
+
 	response := f.do(t, "GET", "/app/chats/"+chats.Key(dir)+"/picture?name="+url.QueryEscape("turns/1/picture-1.png"), headers, "")
 	data, _ := io.ReadAll(response.Body)
 	if response.StatusCode != 200 || string(data) != "a picture" || response.Header.Get("Content-Type") != "image/png" {
@@ -223,5 +248,21 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	}
 	if response := f.do(t, "GET", "/app/chats/"+chats.Key(dir)+"/picture?name="+url.QueryEscape("../../extensions.json"), headers, ""); response.StatusCode != 404 {
 		t.Errorf("a file that is no picture: %d", response.StatusCode)
+	}
+
+	// A chat is handed to the extension with nothing said, and back to forge.
+	hand := func(body string) int {
+		return f.do(t, "POST", "/app/chats/"+chats.Key(dir)+"/hand", headers, body).StatusCode
+	}
+	setup = chats.Setup{}
+	to, _ := json.Marshal(map[string]any{"repo": project, "extension": map[string]string{"key": design.Key, "chat": "designer"}})
+	if hand(string(to)) != 200 || setup.Agent == nil || setup.Agent.Name != "Designer" || setup.Servers[0].Command[len(setup.Servers[0].Command)-1] != chats.Key(dir) {
+		t.Errorf("handed to the extension: %q, %+v", handed, setup)
+	}
+	if hand("{}") != 200 || len(handed) != 2 || !slices.Equal(handed[1], []string{"run", "chat", "hand", dir}) {
+		t.Errorf("handed back: %q", handed)
+	}
+	if status := hand(`{"repo":"/","extension":{"key":"built-in:nothing","chat":"designer"}}`); status != 400 || len(handed) != 2 {
+		t.Errorf("handed to an extension that is not there: %d", status)
 	}
 }

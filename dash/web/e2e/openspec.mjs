@@ -1,6 +1,6 @@
 // OpenSpec's part of the extensions' end-to-end pass (extensions.mjs runs it): the extension as the index has it, added to
 // the running app, over a made-up shop whose changes stand at every step of their way (fixtures/openspec). A stand-in
-// answers for openspec itself, and nothing calls a model. A person reads a change, has its goal written into New run, sees
+// answers for openspec itself, and nothing calls a model. A person reads a change, has its goal written on Home, sees
 // what a run did of another one, and archives a third after the app asked; an agent writes a change as files and asks what no
 // file says. The Writer makes a change of a person's words, played by the stand-in for their AI (fakeharness), who then says
 // what should be different in it and changes a requirement by hand (openspec-review.mjs). Then the extension in the app's own
@@ -77,7 +77,7 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   if (!list) fail(`the changes: ${await frame.locator('#rows').innerText()}`)
   else step('OpenSpec’s page has the changes of a project by what waits for whom, from its files, forge’s runs and git')
 
-  // ---- A change, found by a scenario in it: what is new, how it will read, and its goal in New run, unsent.
+  // ---- A change, found by a scenario in it: what is new, how it will read, and its goal on Home, unsent.
   const find = frame.getByRole('searchbox', { name: 'Find a change or a requirement' })
   await find.fill('order with a code')
   await shown(frame.locator('#rows'), /^Ready to build 1 Add discount codes Order total: Order with a code/)
@@ -91,14 +91,14 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   await frame.locator('fd-segmented').getByRole('radio', { name: 'What changes' }).click()
   await find.fill('')
   await frame.getByRole('button', { name: 'Build it', exact: true }).click()
-  const goalBox = page.getByRole('group', { name: 'Start a run' }).getByRole('textbox', { name: 'What should this run do?', exact: true })
+  const goalBox = page.locator('[data-slot=home]').getByRole('textbox', { name: 'Your message', exact: true })
   const goal = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.startsWith('Add discount codes') && text, () => null))
   await picture('build')
   if (!came || !/less the percentage/.test(marked.join(' ')) || !plain || !/openspec\/changes\/add-discount-codes/.test(goal) || !/scenario’s name/.test(goal)) fail(`a change: found ${came}, new in it ${marked}, as it will read ${!!plain}, its goal ${goal}`)
-  else step('a change is found by a scenario, shows what is new in it and how it will read, and its goal stands in New run, unsent')
+  else step('a change is found by a scenario, shows what is new in it and how it will read, and its goal stands on Home, unsent')
 
   // ---- On the way to a run, something more goes with the message.
-  const newRun = page.getByRole('group', { name: 'Start a run' })
+  const newRun = page.locator('[data-slot=home]')
   const picker = await attachFrom(newRun, 'openspec/attach')
   await picker.getByRole('searchbox').fill('cancelling')
   await pressOn(page, picker.getByRole('button', { name: /^Cancelling an order/ }).first()) // which closes the list

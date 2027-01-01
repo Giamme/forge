@@ -1,6 +1,6 @@
 // A goal for several repositories: picked beside the first in the composer, planned as one run or talked over, and the plan
 // that waits, which says where each of its tasks works and what is not committed yet in each.
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -86,12 +86,12 @@ describe('A goal for several repositories', () => {
     await userEvent.click(plus())
     const popup = within(await list('Another repository to change'))
     expect(popup.getByText('One run can change several: they are planned, reviewed and taken in together.')).toBeInTheDocument()
-    expect(popup.getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['api', 'docs'])
-    await userEvent.click(popup.getByRole('button', { name: 'api' }))
+    expect(popup.getAllByRole('option').map((b) => b.textContent)).toEqual(['api', 'docs'])
+    await userEvent.click(popup.getByRole('option', { name: 'api' }))
     await waitFor(() => expect(also()).toEqual(['/src/api']))
     // What is in the run already is offered to nobody again, as another one or as the first.
     await userEvent.click(plus())
-    expect(within(await list('Another repository to change')).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['docs'])
+    expect(within(await list('Another repository to change')).getAllByRole('option').map((b) => b.textContent)).toEqual(['docs'])
     await userEvent.keyboard('{Escape}')
     await userEvent.type(screen.getByRole('textbox', { name: 'What should this run do?' }), GOAL)
     await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
@@ -115,7 +115,7 @@ describe('A goal for several repositories', () => {
     expect(also()).toEqual(['/src/api'])
     await userEvent.click(plus())
     // Of a folder inside it too.
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another folder' }), '/src/api/tests{Enter}')
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Find a repository' }), '/src/api/tests{Enter}')
     expect(await screen.findByText('The run changes api already.')).toBeInTheDocument()
     expect(also()).toEqual(['/src/api'])
   })
@@ -194,14 +194,6 @@ describe('The plan of a run in several repositories', () => {
     // The settings of the next one are about the goal that is being written.
     await panel(<PlanSettingsPanel />, { values: { 'newrun.draft': { goal: GOAL, repo: '/src/web' } } })
     expect(await screen.findByRole('combobox', { name: 'Make a plan' })).toBeEnabled()
-    cleanup()
-    // Beside a talk they are about the goal that comes of it, whatever goal is being written.
-    const talk = { key: 'c1', app: true, repo: '/src/web', repos: repos.map(({ name, path }) => ({ name, path })), title: 'Gift cards', state: 'idle', updated: NOW, messages: [] }
-    const { h } = await panel(<PlanSettingsPanel />, { values: { 'newrun.draft': { goal: GOAL, repo: '/src/web' } }, routes: { '/app/chats/c1?events=40': talk } })
-    act(() => h.store.openChat('c1'))
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Make a plan' })).toBeDisabled())
-    act(() => h.store.go('#/new/describe'))
-    expect(screen.getByRole('combobox', { name: 'Make a plan' })).toBeEnabled()
   })
 
   it('that did not come has the one put right that stood in the way, and is planned again in all of them', async () => {

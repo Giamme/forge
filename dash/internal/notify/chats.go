@@ -71,9 +71,14 @@ var marks = regexp.MustCompile(`^(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)+`)
 
 // plainLine is the first line of a Markdown text that has words, without its marks.
 func plainLine(text string) string {
+	fenced := false // in a block: code, or what forge suggests (extensions.SuggestFence)
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "```") || !strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+			continue
+		}
+		if fenced || !strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
 			continue
 		}
 		return strings.NewReplacer("**", "", "`", "").Replace(marks.ReplaceAllString(line, ""))

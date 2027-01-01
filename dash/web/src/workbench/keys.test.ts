@@ -235,7 +235,7 @@ describe('a terminal on a Mac', () => {
 
   it('has the keys of a Mac’s programs in the app’s own window, where the browser keeps none of them', () => {
     expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
-      ['⌘N', { kind: 'new-run' }],
+      ['⌘N', { kind: 'new-chat' }],
       ['⌘T', { kind: 'terminal' }],
       ['⌘O', { kind: 'open-folder' }],
       ['⌘D', { kind: 'split', to: 'right' }],
@@ -259,7 +259,7 @@ describe('the keys that the app’s own window shows', () => {
     for (const [name, value] of Object.entries(webview)) vi.stubGlobal(name, value)
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
     const { shortcut: shown } = await import('./keys')
-    return [{ kind: 'area', index: 1 }, { kind: 'region', region: 'drawer' }, { kind: 'new-run' }, { kind: 'terminal' }, { kind: 'open-folder' }].map((command) => shown(command as Command))
+    return [{ kind: 'area', index: 1 }, { kind: 'region', region: 'drawer' }, { kind: 'new-chat' }, { kind: 'terminal' }, { kind: 'open-folder' }].map((command) => shown(command as Command))
   }
   afterEach(() => {
     vi.unstubAllGlobals()

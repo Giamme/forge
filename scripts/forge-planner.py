@@ -48,6 +48,10 @@ A plan that works in several repositories (repos.tsv, see forge_repos.py): the p
 goal is divided over them, every task of the reply names the one it changes in `repo` (P/tasks/<id>/repo.name), its
 `files` start at the top of that one, the gate always says `plan`, and one-task refuses: a task changes one repository.
 
+A plan that can use extensions of the dashboard app (extensions.json, see forge_extensions.py): the prompt says what each is for,
+and a task may name in `extensions` the ones it works with (P/tasks/<id>/extensions). One that is not there is left out, with a
+word on stderr: it costs no plan. one-task gives the task those whose files the request names.
+
 prompt, parse, gate and one-task refuse (exit 2) a plan dir that already has tasks.tsv, so nothing
 is overwritten. Exit codes: 0 done, 2 usage or input problem, 4 reply refused.
 """
@@ -65,6 +69,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_decompose  # noqa: E402
+import forge_extensions  # noqa: E402
 import forge_groups  # noqa: E402
 import forge_look  # noqa: E402
 import forge_posix  # noqa: E402
@@ -90,6 +95,8 @@ TASK_KEYS = ('id', 'deps', 'difficulty', 'files', 'title', 'approach', 'prompt')
 # #153: `subtasks` (the task's own small plan) and `reason` (one line: why it is split, or why it is
 # kept whole). Both optional; a present one is checked strictly.
 OPTIONAL_KEYS = ('risk', 'subtasks', 'reason')
+# The extensions of the dashboard app that the task works with, where the plan has some (forge_extensions.py): a list of their ids.
+EXTENSIONS_KEY = 'extensions'
 MAX_SUBTASKS = 20
 MAX_REASON = 500
 # The repository that a task changes, in a plan that works in several: a required key there, and an unknown one elsewhere.
@@ -147,6 +154,10 @@ LEVEL_GUIDANCE = {
     'high': ('high: the finest split in which each task is still independently reviewable and '
              'independently correct; typically 7-12 tasks.'),
 }
+
+EXTENSIONS_SAID = """
+- `extensions`: optional. A list of the names in backticks above of the extensions that the task works with. Omit it
+  for a task that needs none."""
 
 ROLE = """\
 You are the planner of a software change. You are read-only: inspect the repository as much
@@ -293,7 +304,7 @@ SEVERAL = ('**One task changes one repository**, the one that its `repo` names, 
            'repository has to go on working with the state that another one had before, unless the request says so.')
 
 
-def build_prompt(request: str, level: str | None, repo=None, at=None, repos=()) -> str:
+def build_prompt(request: str, level: str | None, repo=None, at=None, repos=(), extensions: str = '') -> str:
     rules = []
     starts = [(one.name, one.path, one.at) for one in repos] or [('', repo, at)]
     new = [name for name, path, start in starts if new_program(path, request, start)]
@@ -352,6 +363,7 @@ def build_prompt(request: str, level: str | None, repo=None, at=None, repos=()) 
         'every task that touches it, so both sides build the same thing.'
         + (' An endpoint, a message, a type or a version that one repository provides and another one uses is such a seam: write '
            'its exact form in both, for neither implementer sees the other one\'s prompt.' if several else ''),
+        *([extensions] if extensions else []),
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
         'stated acceptance criteria passes its first review far more often.',
         f'At most {MAX_TASKS} tasks.',
@@ -417,7 +429,7 @@ JSON object with the key `tasks` and, optionally, `groups` and `later`. `tasks` 
   entry inside this task's `files`, `deps` naming sibling subtasks only. Omit it for a task that
   is one piece;
 - `reason`: optional. One line, at most {MAX_REASON} characters: why the task is split, or why it
-  is kept whole.
+  is kept whole.{EXTENSIONS_SAID if extensions else ''}
 
 `later`, when present, is a list of at most {MAX_LATER} objects with exactly the keys `title` (one
 short line) and `goal` (what that stage must reach, in full, since it becomes that plan's request).
@@ -477,7 +489,8 @@ def cmd_prompt(args) -> int:
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
     repos = places(plan, args.at, args.reads)
-    text = build_prompt(request, args.level, args.repo, None if repos else (args.at or [None])[-1], repos)
+    text = build_prompt(request, args.level, args.repo, None if repos else (args.at or [None])[-1], repos,
+                        forge_extensions.planner_rule(plan))
     if args.refused_reply:
         text += refused_section(plan, args.refused_reply)
     write_atomic(out, text)
@@ -595,9 +608,22 @@ def check_from_top(path: str, repo: Place, where: str):
                       f'{first}/ but {top!r}: write {rest!r}')
 
 
-def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '', repos=()) -> dict:
+def check_extensions(task: dict, where: str, offered) -> list:
+    """The extensions that a task names, of those that the plan can use."""
+    said = task.get(EXTENSIONS_KEY)
+    if said is None:
+        return []
+    if not isinstance(said, list) or not all(isinstance(one, str) for one in said):
+        raise Refusal(f'{where}: `{EXTENSIONS_KEY}` is not a list of names')
+    gone = [one for one in said if one not in offered]
+    if gone:
+        print(f'forge-planner: {where} names {", ".join(repr(one[:40]) for one in gone)}, which is no extension of this plan: left out', file=sys.stderr)
+    return [one for at, one in enumerate(said) if one in offered and one not in said[:at]][:forge_extensions.MOST]
+
+
+def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '', repos=(), offered=()) -> dict:
     where = f'{prefix}task {index + 1}' if not prefix else f'{prefix}{index + 1}'
-    check_keys(task, TASK_KEYS, where, OPTIONAL_KEYS + ((REPO_KEY,) if repos else ()))
+    check_keys(task, TASK_KEYS, where, OPTIONAL_KEYS + ((REPO_KEY,) if repos else ()) + ((EXTENSIONS_KEY,) if offered else ()))
     tid = task['id']
     if not isinstance(tid, str) or not ID_RE.fullmatch(tid):
         raise Refusal(f'{where}: id {tid!r} does not match ^[a-z0-9][a-z0-9-]{{0,39}}$')
@@ -654,12 +680,14 @@ def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '', re
     checked['reason'] = (reason or '').strip() or None
     if repos:
         checked[REPO_KEY] = repos[0].name
+    if offered:
+        checked[EXTENSIONS_KEY] = check_extensions(task, where, offered)
     if 'subtasks' in task:
-        checked['subtasks'] = check_subtasks(task['subtasks'], tid, files, depth + 1, repos=repos)
+        checked['subtasks'] = check_subtasks(task['subtasks'], tid, files, depth + 1, repos=repos, offered=offered)
     return checked
 
 
-def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: int = 2, repos=()) -> list:
+def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: int = 2, repos=(), offered=()) -> list:
     """A task's `subtasks`: `low` to MAX_SUBTASKS tasks under the same rules, ids unique among the
     siblings, deps naming siblings only and forming no cycle, and every file inside the parent's."""
     where = f'task {parent}'
@@ -672,7 +700,7 @@ def check_subtasks(raw, parent: str, parent_files: list, depth: int = 1, low: in
     seen: set = set()
     checked = []
     for index, item in enumerate(raw):
-        child = check_task(item, index, seen, depth, f'{where}: subtask ', repos)
+        child = check_task(item, index, seen, depth, f'{where}: subtask ', repos, offered)
         for path in child['files']:
             if not forge_decompose.inside(path, parent_files):
                 raise Refusal(f'{where}: subtask {child["id"]}: file {path!r} is outside its parent\'s files '
@@ -690,6 +718,8 @@ def proposal_of(task: dict) -> dict:
     def plain(item):
         out = {key: item[key] for key in TASK_KEYS}
         out['risk'] = item.get('risk')
+        if item.get(EXTENSIONS_KEY):
+            out[EXTENSIONS_KEY] = item[EXTENSIONS_KEY]
         if item.get('subtasks'):
             out['split'] = proposal_of(item)
         return out
@@ -841,9 +871,10 @@ def load_block(body: str):
     return data
 
 
-def parse_plan(reply: str, repos=()):
+def parse_plan(reply: str, repos=(), offered=()):
     """(tasks, groups, later). groups is None when the reply has no groups key, else a list (maybe
-    empty); later is None when it has no later key. `repos`: those of a plan that works in several (places)."""
+    empty); later is None when it has no later key. `repos`: those of a plan that works in several (places);
+    `offered`: the extensions that it can use."""
     data = load_block(extract_block(reply))
     check_keys(data, ('tasks',), 'the forge-plan body', ('groups', 'later'))
     tasks = data['tasks']
@@ -851,7 +882,7 @@ def parse_plan(reply: str, repos=()):
         count = f' ({len(tasks)})' if isinstance(tasks, list) else ''
         raise Refusal(f'tasks must be a list of 1 to {MAX_TASKS} objects{count}')
     seen: set = set()
-    checked = [check_task(t, i, seen, repos=repos) for i, t in enumerate(tasks)]
+    checked = [check_task(t, i, seen, repos=repos, offered=offered) for i, t in enumerate(tasks)]
     check_graph(checked)
     groups = check_groups(data['groups'], seen) if 'groups' in data else None
     later = check_later(data['later']) if 'later' in data else None
@@ -872,7 +903,7 @@ def cmd_parse(args) -> int:
     request = read_text(request_path, 'request')
     reply = read_text(args.reply, 'reply')
     try:
-        tasks, groups, later = parse_plan(reply, places(plan))
+        tasks, groups, later = parse_plan(reply, places(plan), forge_extensions.offered(plan))
     except Refusal as err:
         # A key or path may hold a lone surrogate; escape it so the reason can be written and printed.
         reason = str(err).encode('utf-8', 'backslashreplace').decode('utf-8')
@@ -894,6 +925,8 @@ def cmd_parse(args) -> int:
         outputs.append((folder / 'approach.md', t['approach'].encode('utf-8') if t['approach'].strip() else None))
         outputs.append((folder / 'risk', (t['risk'] + '\n').encode('utf-8') if t['risk'] else None))
         outputs.append((folder / forge_repos.TASK_FILE, (t[REPO_KEY] + '\n').encode('utf-8') if t.get(REPO_KEY) else None))
+        used = ''.join(f'{one}\n' for one in t.get(EXTENSIONS_KEY) or ())
+        outputs.append((folder / forge_extensions.TASK_FILE, used.encode('utf-8') if used else None))
         # #153: what the planner decided about splitting this task. `plan` applies a proposal within
         # the run's limits (forge_decompose.py settle) and records the reason of a task kept whole.
         split = json.dumps(proposal_of(t)).encode('utf-8') if t.get('subtasks') else None
@@ -991,6 +1024,7 @@ def cmd_one_task(args) -> int:
     if not title:
         die(f'goal file {args.goal_file} is empty')
     write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
+    forge_extensions.set_task(plan, 'task', forge_extensions.named(plan, request))
     tier = args.difficulty or request_difficulty(request, new_program(args.repo, request, (args.at or [None])[-1]))
     row = '\t'.join(['task', '-', tier, '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
