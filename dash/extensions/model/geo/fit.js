@@ -16,6 +16,7 @@ const PASSES = 24
 const BIT = 48 // edges that are cut before it stops for a moment
 const FLAT = 0.05 // of both: how large each of two faces is at the least, on the ground, once the edge between them is turned
 const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
+const NARROW = 6 // times as long as the wider one of its faces is wide: an edge between two splinters
 const OFF = 0.1 // of its edges: how far a new point may be from where it is seen in the mirror
 
 // fit works round some points until each edge is about as long as want(a, b) says: 0 leaves an edge as it is, and least is
@@ -48,11 +49,12 @@ export function* fitting(surface, seeds, want, { least = 0, coarser = null, plac
     yield
     const touched = new Set()
     let n = 0
-    for (const { a, b } of long) {
+    for (const { a, b, much } of long) {
       if (surface.whole > most) return { points: all, full: true }
       // A splinter that is halved along each of its sides is four that are as narrow for their length, and so on for as long as it goes. Where
-      // its long sides have their points the edge between them goes across instead, from the one to the other.
-      if (!work.turned(a, b, touched)) work.split(a, b, touched)
+      // its long sides have their points the edge between them goes across instead, from the one to the other. Of wider ones that would save
+      // little, and their points would stand in rows no longer: then the light on a rounded edge is uneven.
+      if (!(work.narrow(a, b) > NARROW && work.turned(a, b, touched, want(a, b, much)))) work.split(a, b, touched)
       if (++n % BIT === 0) yield
     }
     yield* work.evening(touched)
@@ -391,15 +393,24 @@ export class Work {
     }
   }
 
-  // turned has an edge go the other way where that is better, and answers whether it did.
-  turned(a, b, touched) {
-    if (!(this.bad(a, b) > 0) || this.images(a, b).some((one) => one && !(this.bad(...one) > 0))) return false
-    this.together(a, b, (p, q) => (this.bad(p, q) > 0 ? this.turn(p, q, touched) : -1))
+  // narrow is how many times as long an edge is as the wider one of its two faces is wide.
+  narrow(a, b) {
+    const { on } = this
+    const ends = [on.edgeAt(a, b), on.edgeAt(b, a)]
+    if (ends.some((c) => c < 0)) return 0
+    return between2(on.points, a, b) / Math.max(...ends.map((c) => on.wideAt(a, on.corners[on.before(c)], b)), 1e-30)
+  }
+
+  // turned has an edge go the other way where that is better, and answers whether it did. It may move the surface by no more than one that
+  // is `most` long might.
+  turned(a, b, touched, most = Infinity) {
+    if (!(this.bad(a, b, most) > 0) || this.images(a, b).some((one) => one && !(this.bad(...one, most) > 0))) return false
+    this.together(a, b, (p, q) => (this.bad(p, q, most) > 0 ? this.turn(p, q, touched) : -1))
     return true
   }
 
   // bad is above 0 for an edge that is better turned: when the two corners across from it are wider than half a round.
-  bad(a, b) {
+  bad(a, b, most = Infinity) {
     const { on, axes } = this
     const { corners, owner, sides, points: p } = on
     const [c, d] = [on.edgeAt(a, b), on.edgeAt(b, a)]
@@ -412,7 +423,7 @@ export class Work {
     turnedTo(p, a, b, y, ONE)
     turnedTo(p, b, a, z, TWO)
     if (dot(ONE, TWO) < SHARP) return 0
-    if (!this.stays(p, a, b, y, z)) return 0
+    if (!this.stays(p, a, b, y, z, most)) return 0
     turnedTo(p, a, z, y, THREE)
     turnedTo(p, z, b, y, FOUR)
     if (dot(THREE, FOUR) < SHARP || alike() < 0.3) return 0
@@ -423,12 +434,12 @@ export class Work {
 
   // stays says whether the surface stays where it is when an edge is turned. A turn cuts across what is round there: where the mesh is
   // as fine as it gets that is nothing, and a long edge is turned only where it is flat. ONE and TWO are how its two faces look.
-  stays(p, a, b, y, z) {
+  stays(p, a, b, y, z, most) {
     const far = Math.sqrt(between2(p, a, b))
     if (far <= this.short) return true
     let off = 0
     for (let k = 0; k < 3; k++) off += (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * (ONE[k] + TWO[k])
-    return Math.abs(off) / 4 <= STAYS * far
+    return Math.abs(off) / 4 <= STAYS * Math.min(far, most)
   }
 
   // isWhole says whether the two faces at an edge from a to b would lie side by side on the ground too, were it turned to go from y to z.
