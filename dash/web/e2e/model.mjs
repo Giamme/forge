@@ -402,7 +402,7 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
   if (!sized) fail(`sized by its cube: ${read(mine)}`)
   // A material from the pane, a second thing, the two as a group with a name, and a ready movement for it.
   const left = frame.locator('#left')
-  await left.getByRole('radio', { name: 'Materials', exact: true }).or(left.getByRole('button', { name: 'Materials', exact: true })).first().click()
+  await left.getByRole('radio', { name: 'Shelf', exact: true }).or(left.getByRole('button', { name: 'Shelf', exact: true })).first().click()
   await frame.locator('#materials').getByRole('button', { name: 'brass', exact: true }).click()
   const brass = await settled((got) => got.objects[0].material === 'brass' && got.materials?.brass)
   await picture('model-materials')
@@ -1188,6 +1188,64 @@ async function inPieces({ page, step, fail, picture, at, read, write, frame, stu
   remove(...[own, 'models/parcel', 'assets/painted-crate', 'assets/box'].map((path) => at(path)))
 }
 
+// ofReadyThings has what is ready made go into a model by hand: a part off the shelf onto a face, a head of a person that gets a smile, and a
+// sheet of all sides as a picture in the project.
+async function ofReadyThings({ page, step, fail, picture, at, read, write, frame, studio, view, corner }) {
+  const mine = 'models/case/scene.json'
+  write(mine, scene('Case', [{ name: 'Shell', shape: 'box', size: [0.6, 0.4, 0.4], bevel: 0.02, position: [0, 0.2, 0] }]))
+  await until(() => studio(() => !!window.model.studio.library.model('models/case')), 20)
+  await studio(() => window.model.studio.open('models/case'))
+  await drawn(frame)
+  const objects = () => JSON.parse(read(mine)).objects
+  const add = async (name) => {
+    await frame.getByRole('button', { name: /^Add/ }).first().click()
+    await frame.locator('fd-popover.add .line', { hasText: name }).first().click()
+  }
+  await add('Ready part')
+  const latch = frame.locator('#materials .look', { hasText: 'Toggle latch' }).first()
+  await latch.scrollIntoViewIfNeeded()
+  const from = await latch.boundingBox()
+  const [x, y] = await corner()
+  const [u, v] = await view.evaluate((el) => {
+    const { left, top } = el.getBoundingClientRect()
+    const [a, b] = window.model.stage.spot([0.05, 0.2, 0.2])
+    return [left + a, top + b]
+  })
+  await page.mouse.move(from.x + from.width / 2, from.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + 25, { steps: 3 })
+  await page.mouse.move(x + u, y + v, { steps: 8 })
+  await frame.waitForTimeout(300)
+  await page.mouse.up()
+  const part = await until(() => objects().flatMap((one) => [one, ...(one.children ?? [])]).find((one) => one.shape === 'part'), 20)
+  await drawn(frame)
+  await picture('model-part')
+  if (part?.part !== 'toggle latch' || Math.abs(part.position?.[2] - 0.2) > 0.03) fail(`a part off the shelf, onto the front of a box: ${JSON.stringify(objects())}`)
+  else step('a latch comes off the shelf of parts onto the face under the hand, and stands on it')
+
+  await add('Head')
+  const head = () => objects().find((one) => one.shape === 'person')
+  const there = await until(head, 30)
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await frame.getByRole('button', { name: 'Add to face' }).click()
+  const smile = { name: 'Smile', exact: true }
+  await page.getByRole('menuitem', smile).or(frame.getByRole('menuitem', smile)).first().click()
+  const smiles = await until(() => head()?.face?.smile > 0, 20)
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await picture('model-person')
+  if (!there || !smiles) fail(`a head of a person that smiles: ${JSON.stringify(objects())}`)
+  else step('a head of a person is put in, and smiles')
+
+  await page.getByRole('button', { name: /^Export/ }).first().click()
+  await page.getByRole('menuitem', { name: /^Sheet of several views/ }).click()
+  await frame.waitForFunction(() => document.querySelector('.showing figure')?.getAttribute('aria-busy') === 'false', null, { timeout: 90_000, polling: 100 })
+  await frame.locator('.showing').getByRole('button', { name: 'Into the project' }).click()
+  const sheet = await until(() => existsSync(at('models/case/case-sheet.png')) && readFileSync(at('models/case/case-sheet.png')).length > 50_000, 60)
+  await page.keyboard.press('Escape')
+  if (!sheet) fail('the sheet of several views did not come into the project')
+  else step('all its sides come as one picture into the project')
+}
+
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
 async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) {
   const crane = () => window.model.studio.open('models/crane')
@@ -1396,7 +1454,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 
-const PARTS = { byKeys, byHand, onOneBody, onItsTexture, intoAGame, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
+const PARTS = { byKeys, byHand, onOneBody, onItsTexture, intoAGame, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, ofReadyThings, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 

@@ -81,3 +81,5 @@ f91a1aeeb	fix(model): the skills say what three agents had to find out for thems
 5a848f1cd	fix(model): a wide grab no longer tears the rim of a plate that carries fine detail
 1a6083518	fix(model): a picture that comes into the project while the page is open can be chosen to stamp with
 99fd3fe51	fix(model): the menus of pictures to stamp with and of tips know one that has just been made
+1302bd90e	fix(model): what two agents ran into while they made a crate and a satchel
+2073a6026	fix(model): shadows, light, folds, skin and edges as a judge who did not build it asked
