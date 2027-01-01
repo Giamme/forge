@@ -5,6 +5,7 @@ import {
   aboutPictures,
   notesInWords,
   notesOf,
+  pageName,
   pagesBy,
   pictured,
   placesOf,
@@ -351,6 +352,60 @@ describe('the pages of a run', () => {
     expect(looks(screensOfRun(run, new Map([[at('solo'), taskDetail({ review_screens: reviewed({ before: [start], after: [start] }) })]])))).toEqual([
       ['The start page', 'Before: As it was before the run.', 'Now: In its review.'],
     ])
+  })
+})
+
+describe('the pages of several repositories', () => {
+  const home = (repo: string) => shot(`${repo}/1-start.png`, { title: 'The start page', repo })
+  const looks = (screens: ReturnType<typeof screensOfRun>) => screens.map(({ name, repo, looks }) => [name, repo, ...looks.map(({ address }) => address)])
+
+  it('say in a review of all whose they are, and stay apart where they are called the same', () => {
+    const { screens } = screensOfReview('k1', 'final-review-1-7', { review_screens: reviewed({ before: [home('web')], after: [home('web'), home('api')] }) })
+    expect(looks(screens)).toEqual([
+      ['The start page', 'web', '/api/runs/k1/final-reviews/final-review-1-7/qa-screens/before/web/1-start.png?v=1765900320', '/api/runs/k1/final-reviews/final-review-1-7/qa-screens/after/web/1-start.png?v=1765900320'],
+      ['The start page', 'api', '/api/runs/k1/final-reviews/final-review-1-7/qa-screens/after/api/1-start.png?v=1765900320'],
+    ])
+    expect(screens.map(pageName)).toEqual(['The start page of web', 'The start page of api'])
+    // One without a title is called by its own file.
+    expect(screensOfReview('k1', 'r', { review_screens: reviewed({ after: [shot('web/2-cart.png', { repo: 'web' })] }) }).screens[0].name).not.toContain('web')
+  })
+
+  it('of the whole run are those of its tasks and of its last review, each once', () => {
+    const run = runDetail({
+      tasks: [task({ id: 'page', merged_at: 1, screens: there, repo: 'web' }), task({ id: 'admin', merged_at: 2, screens: there, repo: 'api' })],
+      final_reviews: [finalReview({ screens: { ...there, at: 9 } })],
+    })
+    const [path] = pictured(run).filter(({ is }) => is === 'run').map(({ path }) => path)
+    const details = new Map<string, Pictures>([
+      ['/api/runs/k1/tasks/page', taskDetail({ screenshots: merged([start]) })],
+      ['/api/runs/k1/tasks/admin', taskDetail({ screenshots: merged([start]) })],
+      [path, { review_screens: reviewed({ after: [home('web')] }) }],
+    ])
+    expect(screensOfRun(run, details).map(({ name, repo, looks }) => [name, repo, looks.at(-1)!.about])).toEqual([
+      ['The start page', 'api', 'With admin merged.'],
+      ['The start page', 'web', 'In the review of the whole run.'],
+    ])
+  })
+
+  it('that did not come are said with their repository, and so is where to read more', () => {
+    const failed = { ...shots(), status: 'failed', reason: 'the hook exited 2', repo: 'api' }
+    const said = (after: Shot[]) => aboutPictures({ review_screens: reviewed({}, { after: { ...failed, images: after } }) }, placesOfReview(finalReview()))
+    const more = ".forge/screenshots exited 2. What it printed is in final-review-1765900500-7/repos/api/screens/after.log in the run's folder."
+    expect(said([])).toEqual([`No picture of api came for its review: ${more}`])
+    expect(said([home('web')])).toEqual([`No picture of api came for its review: ${more}`])
+    expect(said([home('api')])).toEqual([`Not all pictures of api came for its review: ${more}`])
+    const missing_references = [{ path: 'docs/design.png', reason: 'no such file', repo: 'web' }]
+    expect(aboutPictures({ review_screens: reviewed({}, { missing_references }) }, placesOfReview(finalReview()))).toEqual(['Its brief names docs/design.png of web, which cannot be shown: no such file.'])
+  })
+
+  it('that nobody saw are told for each, which says for itself how its pages are seen', () => {
+    const why = { reason: 'its pages need a server', offer: 'npm run dev' }
+    const blind = (id: string, repo: string) => task({ id, repo, status: 'MERGED', merged_at: 1, screens: { images: 0, taking: null, at: 1, unseen: why } })
+    expect(unseenIn(runDetail({ tasks: [blind('page', 'web'), blind('admin', 'api'), blind('cart', 'web')] }))).toEqual([
+      { ...why, repo: 'web', tasks: ['page', 'cart'] },
+      { ...why, repo: 'api', tasks: ['admin'] },
+    ])
+    expect(unseenOf({ review_screens: { ...reviewed({})!, status: 'unseen', ...why, repo: 'api' } })).toEqual({ ...why, repo: 'api' })
   })
 })
 

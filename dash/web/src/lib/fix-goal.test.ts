@@ -1,6 +1,6 @@
 // The goal a fix is planned from: what failed in the run, in words a planner can work with.
 import { describe, expect, it } from 'vitest'
-import { finding, runDetail } from '@/test/runs'
+import { finding, inTwo, runDetail } from '@/test/runs'
 import { atOf, checksGoal, reviewGoal, reviewToFix } from './fix-goal'
 import type { RunDetail } from './forge'
 
@@ -64,6 +64,28 @@ describe('the goal of a fix for failed checks', () => {
     const older = { ...tried, commit: null, branch: null }
     expect(checksGoal(run(null), older)).toContain('though this plan starts from that work alone: first merge what is new in the branch it goes into.')
     expect([atOf(older), atOf(null)]).toEqual([{}, {}])
+  })
+
+  it('says what fails in which repository, where a run works in several', () => {
+    const { repos } = inTwo()
+    const failing = [{ name: 'test_codes', suite: null, file: 'tests/test_codes.py', message: null, excerpt: null, known: false, log_line: null, lane: 'unit' }]
+    const each = repos.map((repo) => ({ ...repo, verification: repo.name === 'api' ? checks({ command: 'pytest', failing }) : checks({ status: 'PASS' }) }))
+    const goal = checksGoal(run(checks({ command: null, log_tail: 'not told' }), { repos: each })).split('\n\n')
+    expect(goal.slice(2)).toEqual(['What ran in api:', '```\npytest\n```', 'What fails in api:', '- `test_codes` in `tests/test_codes.py`'])
+  })
+
+  it('starts from what a try made in each of them, and has the paths of the one that failed', () => {
+    const at = (name: string, state: string, over = {}) => ({ name, state, branch: 'main', commit: `${name} merge`, conflicts: [], ...over })
+    const log_tail = '/src/.forge-worktrees/shop-1/_repo-api/_candidate-4211/tests/test_codes.py:9: 1900 != 1899'
+    const tried = { name: 'integrate-9-1', at: 9, ended: 9, state: 'checks', branch: 'main', commit: null, conflicts: [], repo: 'api', repos: [at('web', 'held'), at('api', 'checks', { checks: checks({ command: 'pytest', log_tail }) })] }
+    const goal = checksGoal(run(checks({ status: 'PASS' })), tried).split('\n\n')
+    expect(goal[0]).toBe('Make the checks pass with "Carts that remember" in main of api')
+    expect(goal[1]).toMatch(/^The checks fail on main of api and the work of that run together, which this plan starts from\./)
+    expect(goal.slice(2)).toEqual(['What ran in api:', '```\npytest\n```', 'How it ended in api:', '```\ntests/test_codes.py:9: 1900 != 1899\n```'])
+    expect(atOf(tried)).toEqual({ at: ['web=web merge', 'api=api merge'] })
+    expect(atOf({ ...tried, repos: [at('web', 'held', { commit: null }), at('api', 'conflict', { commit: null })] })).toEqual({})
+    // A fix of that one is counted as any other.
+    expect(checksGoal(run(null, { goal: goal[0] }), tried).split('\n\n')[0]).toBe('Make the checks pass with "Carts that remember" in main of api (2)')
   })
 
   it('of a fix that did not do it is about the same run, counted, and says so', () => {

@@ -1,7 +1,7 @@
 // What waits for the person now (the bell's "Needs you"): the same tasks and plans as Home counts, and the terminals,
 // whether a note told of them or not.
 import { describe, expect, it } from 'vitest'
-import { partsIn, runSummary } from '@/test/runs'
+import { inTwo, partsIn, runSummary } from '@/test/runs'
 import type { RunSummary } from './forge'
 import { inAll, needsOf } from './needs'
 import type { Note } from './notifications'
@@ -116,6 +116,27 @@ describe('what waits now', () => {
       'hollow-amber | Not taken into main: Goal of k1 | shop · the final review did not take place',
       'hollow-amber | Not taken into main: Goal of k1 | shop · main moved on while the checks ran',
     ])
+  })
+
+  it('names the repositories of a run in several, that of a task alone, and the one that stood in the way', () => {
+    const two = inTwo()
+    const both = (key: string, over: Partial<RunSummary>) => run(key, { ...two, ...over })
+    const asks = both('k1', { task_statuses: [{ ...status('codes', 'NEEDS_INPUT'), repo: 'api' }] })
+    const kept = (state: string, branches: Record<string, string>) => both(`k-${state}`, { task_statuses: [status('T1', 'MERGED')], not_taken: { branch: 'main', state, at: 1, repo: 'api', branches } })
+    const all = { notes: [], terminals: [], now: NOW }
+    expect(lines(waitingNow({ ...all, runs: [asks] }))[0]).toBe('codes has a question | api · Do codes')
+    expect(lines(waitingNow({ ...all, runs: [both('k2', { approval: 'waiting', task_statuses: [status('T1', 'PENDING')] })] }))[0]).toMatch(/\| 1 task · web \+ api$/)
+    const said = (state: string, branches: Record<string, string>) => lines(waitingNow({ ...all, runs: [kept(state, branches)] }))[0]
+    const [same, other] = [{ web: 'main', api: 'main' }, { web: 'develop', api: 'main' }]
+    expect(['conflict', 'refused', 'checks', 'moved'].map((state) => said(state, same))).toEqual([
+      'Not taken into main: Goal of k-conflict | web + api · main of api and this run changed the same lines',
+      'Not taken into main: Goal of k-refused | web + api · git could not merge it in api',
+      'Not taken into main: Goal of k-checks | web + api · the checks of api fail on both together',
+      'Not taken into main: Goal of k-moved | web + api · main of api moved on while the checks ran',
+    ])
+    expect(said('conflict', other)).toMatch(/^Not taken into your branches: /)
+    const repos = [{ name: 'web', path: '/src/web' }, { name: 'api', path: '/src/api' }]
+    expect(lines(waitingNow({ ...all, runs: [], failed: [plan('p1', { repos, made: NOW / 1000 - 60 })] }))[0]).toBe('No plan: Goal of p1 | web + api')
   })
 
   it('has the terminals that wait for the person, and not one they were in since', () => {

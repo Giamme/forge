@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import forge_infra
+import forge_posix
 
 LOG_LINES, LOG_TEXT = 12, 2000      # of a log: lines and characters kept
 WORDS = 400                         # characters of the line that says why
@@ -140,14 +141,14 @@ def of_planning(plan: Path, code: int, log: str) -> dict:
         return _told('No planner is set.', cause='no_planner', **known)
     folder = re.search(r"forge: '(.+)' is not a git repository", log or '')
     if folder:
-        return _told(f'{Path(folder.group(1)).name} is not a git repository.', cause='not_git', **known)
+        return _told(f'{Path(folder.group(1)).name} is not a git repository.', cause='not_git', repo=forge_posix.host_path(folder.group(1)), **known)
     folder = re.search(r"forge: '(.+)' belongs to another user of this computer.*?(git config .+)", log or '')
     if folder:
         return _told(f'{Path(folder.group(1)).name} belongs to another user of this computer, so git leaves it alone.',
-                     cause='not_yours', words=folder.group(2).strip(), **known)
+                     cause='not_yours', words=folder.group(2).strip(), repo=forge_posix.host_path(folder.group(1)), **known)
     folder = re.search(r"forge: '(.+)' has no commit yet", log or '')
     if folder:
-        return _told(f'{Path(folder.group(1)).name} has no commit yet.', cause='no_commit', **known)
+        return _told(f'{Path(folder.group(1)).name} has no commit yet.', cause='no_commit', repo=forge_posix.host_path(folder.group(1)), **known)
     return _told('forge could not start the planning.', words=forge_said(lines), **known)
 
 

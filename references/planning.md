@@ -52,7 +52,8 @@ turn a free-form reply into `tasks.tsv` by hand. A later `forge-parallel.sh auto
 `node-parse` are about one task of a plan that exists.
 
 ```bash
-python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high] [--repo DIR [--at COMMIT]]
+python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high] [--repo DIR [--at [NAME=]COMMIT]...]
+                                                       [--reads NAME=DIR]...
 python3 <skill_dir>/scripts/forge-planner.py parse  --plan "$PLAN" --reply reply.txt
 python3 <skill_dir>/scripts/forge-planner.py gate     --plan "$PLAN" --goal-file goal.md
 python3 <skill_dir>/scripts/forge-planner.py one-task --plan "$PLAN" --goal-file goal.md [--difficulty medium] [--repo DIR [--at COMMIT]]
@@ -108,10 +109,22 @@ most 4000 characters).
  "later": [{"title": "Serve the limits", "goal": "The API returns the limits the config holds. …"}]}
 ```
 
+**Several repositories.** In a plan with a `repos.tsv` ([several repositories](decompose-repos.md)) the prompt lists them, with
+where the planner reads each (`--reads`, for one that is not read in its checkout), and says how a goal is divided over them.
+Every task of the reply then has one key more, `repo`: the name of the repository that it changes. Its `files` begin at the
+top of that one, and so do those of its subtasks, which change the same one and need no `repo`. `parse` refuses a task
+without it, or with a name that is not in the list, and writes the name to `tasks/<id>/repo.name`. `gate` always prints
+`plan` there, and `one-task` refuses (exit 2): a task changes one repository.
+
+```
+{"tasks": [{"id": "redeem", "repo": "shop-api", "deps": [], "difficulty": "medium", "files": ["src/redeem.py"], …},
+           {"id": "voucher-field", "repo": "shop-web", "deps": ["redeem"], "difficulty": "low", "files": ["src/voucher.js"], …}]}
+```
+
 **`parse`** is strict and never guesses or repairs. It refuses a reply unless: there is exactly
 one `forge-plan` block whose body is an object with the key `tasks` and no keys other than the
 optional `groups` and `later`; `tasks` is 1 to 20 objects with exactly the keys `id, deps, difficulty, files,
-title, approach, prompt`; each `id` matches `^[a-z0-9][a-z0-9-]{0,39}$` and is unique; `deps` are
+title, approach, prompt` (and `repo` with several repositories); each `id` matches `^[a-z0-9][a-z0-9-]{0,39}$` and is unique; `deps` are
 known ids with no cycle; `difficulty` is `low`, `medium` or `high`; `files` is a non-empty list of
 repo-relative paths (no absolute path, no `..`, no tab, comma or newline); `title` is one
 non-empty line without a tab; `approach` is a string (it may be empty); `prompt` is non-empty and

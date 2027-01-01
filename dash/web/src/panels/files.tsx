@@ -12,6 +12,7 @@ import { FilesAnswer, heatOf, level, RunFindings, sortHeat, useFilesView, type F
 import type { RunDetail } from '@/lib/forge'
 import { useForgeData, useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { ownPath } from '@/lib/run-repos'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw, useSelection } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
@@ -63,7 +64,7 @@ function RunFiles({ run }: { run: RunDetail }) {
     const task = touched[touched.length - 1]
     const url = holds ? whole : task ? diffURL.task(run.key, task) : whole
     if (!url) return
-    selection.pickDiff({ run: run.key, url, file: path })
+    selection.pickDiff({ run: run.key, url, file: url === whole ? path : ownPath(run.repos, path) })
     commands.openPanel('diff')
   }
 

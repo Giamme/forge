@@ -6,7 +6,8 @@ what git and the run dirs say now. Three kinds of record:
   events      every `worktree_created` and `worktree_removed` event: when forge added or removed a
               worktree, with its repository, run, task, path, branch and kind
   attempts    each (repository, run id, task) a parallel attempt was recorded for: a task worktree
-              existed at the derived path, before the events were recorded (no dates)
+              existed at the derived path, before the events were recorded (no dates). Not of a run in several
+              repositories (forge_repos.py): each worktree of it has its event, and not every one that path
   integrated  each (repository, run id) whose integrate moved the user's branch (`integrate_advanced`)
 
 `since` is the time of the first worktree event: the list of removed worktrees is complete only from
@@ -19,6 +20,7 @@ import json
 import time
 
 from . import connect, dataset_dir, enabled
+from .history import in_several
 
 _NAMES = ('worktree_created', 'worktree_removed')
 _FIELDS = ('path', 'branch', 'kind', 'repo_path', 'by')
@@ -63,9 +65,10 @@ def load() -> dict:
         out['since'] = out['events'][0]['ts'] if out['events'] else None
         out['integrated'] = [dict(repo_path=p, run_id=r) for p, r in sorted(integrated)]
         seen = set()
-        for repo, run_id, task in db.execute("SELECT DISTINCT repo, run_id, task FROM events WHERE kind = 'attempt' "
-                                             "AND mode = 'parallel' AND task IS NOT NULL AND run_id IS NOT NULL"):
-            if paths.get(repo) and (paths[repo], run_id, task) not in seen:
+        several = in_several(db)
+        for repo, run, run_id, task in db.execute("SELECT DISTINCT repo, run, run_id, task FROM events WHERE kind = 'attempt' "
+                                                  "AND mode = 'parallel' AND task IS NOT NULL AND run_id IS NOT NULL"):
+            if paths.get(repo) and run not in several and (paths[repo], run_id, task) not in seen:
                 seen.add((paths[repo], run_id, task))
         out['attempts'] = [dict(repo_path=p, run_id=r, task=t) for p, r, t in sorted(seen)]
         return out

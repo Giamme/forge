@@ -40,7 +40,7 @@ export function useRunHere(store: Pick<WorkbenchStore, 'go'>) {
   const makeReady = useReadyForRuns()
   return ({ root, git }: Pick<ProjectRow, 'root' | 'git'>) => {
     const goOn = () => {
-      change({ repo: root })
+      change({ repo: root, also: [] })
       store.go('#/new/describe')
     }
     if (git === false) makeReady(root, { goOn })

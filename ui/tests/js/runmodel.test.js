@@ -596,6 +596,19 @@ test('the attribution line names the culprit, the failing base, or the inconclus
   assert.equal(RM.attributionLine(null), null);
 });
 
+test('a run in several repositories names each of them, and is found by each', () => {
+  const both = run({ goal: 'Both sides', repo: '/shop/web', repo_root: '/shop/web', repo_branch: 'main', repo_worktree: null, repos: [
+    { name: 'web', path: '/shop/web', root: '/shop/web' }, { name: 'api', path: '/tmp/api-wt', root: '/shop/api' }] });
+  assert.deepEqual(RM.repoLabel(both), { name: 'web, api', worktree: null });
+  for (const [repo, found] of [['/shop/web', true], ['/shop/api', true], ['/tmp/api-wt', true], ['/shop/docs', false]]) assert.equal(RM.matchRun(both, { repo }, T0), found, repo);
+  assert.equal(RM.matchRun(both, { text: 'api-wt' }, T0), true);
+  assert.deepEqual(RM.filterOptions([both]).repos.map(r => r.name), ['web', 'api']);
+  const index = RM.searchIndex([both]);
+  assert.match(index[0].sub, /^web, api · r1/);
+  assert.equal(RM.searchRank(index.filter(e => e.kind === 'run'), 'api').length, 1);
+  assert.equal(RM.repoNames(run({ repo: '/w/one' })), 'one');
+});
+
 test('repoLabel: a known branch, an unknown branch, the main checkout, and a summary without the three fields', () => {
   const known = { repo: '/dev/forge-c2', repo_root: '/dev/forge', repo_worktree: '/dev/forge-c2', repo_branch: 'fix/milestone-c2' };
   assert.deepEqual(RM.repoLabel(known), { name: 'forge', worktree: 'forge-c2 (fix/milestone-c2)' });

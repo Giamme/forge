@@ -4,7 +4,7 @@ import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme, Terminal } from '@xterm/xterm'
 import { useMemo } from 'react'
 import { toast } from '@/components/ui/toast'
-import { repoOf } from '@/lib/forge'
+import { rootsOf, type InRepos } from '@/lib/forge'
 import { useLaunchDir } from '@/lib/launch'
 import { useRuns } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
@@ -235,12 +235,10 @@ export function loadShown(): string | null {
 }
 
 // projectFolders are the repositories forge's runs worked in, the most recent first.
-export function projectFolders(runs: { repo_root?: string | null; repo: string | null; updated: number | null }[] | undefined): string[] {
+export function projectFolders(runs: (InRepos & { updated: number | null })[] | undefined): string[] {
   const latest = new Map<string, number>()
   for (const run of runs ?? []) {
-    const repo = repoOf(run)
-    if (!repo) continue
-    latest.set(repo, Math.max(latest.get(repo) ?? 0, run.updated ?? 0))
+    for (const repo of rootsOf(run)) latest.set(repo, Math.max(latest.get(repo) ?? 0, run.updated ?? 0))
   }
   return [...latest.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([repo]) => repo)
 }

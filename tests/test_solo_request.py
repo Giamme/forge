@@ -102,6 +102,7 @@ class RequestTests(SoloRequestCase):
                                  (b'caf\xe9', ('--request', '-'), '--request - could not be read'),
                                  (b'', ('--request', self.root / 'nowhere.md'), 'could not be read'),
                                  (b'Add a page', ('--request', '-', '--nonsense'), "unknown option '--nonsense'"),
+                                 (b'Add a page', ('--request', '-', '--repo', self.root), 'one implementer works in one repository'),
                                  (b'', ('--request',), '--request needs a file, or - for stdin'),
                                  (b'', (), 'usage: forge-solo.sh <run-dir>')):
             with self.subTest(why=why):

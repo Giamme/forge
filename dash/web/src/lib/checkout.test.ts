@@ -55,6 +55,8 @@ describe('the line that goes to a branch', () => {
     // Two that parted: git would ask how, and a rebase would write the runs in it anew.
     expect(pullLine('main', { ahead: 2 })).toBe('git pull --no-rebase --no-edit')
     expect([pullLine('main', null), pullLine('fix/50%-off')]).toEqual(['git pull origin main', 'git pull origin fix/50%-off'])
+    // Another repository than the terminal is in.
+    expect([pullLine('main', { ahead: 0 }, '/src/api'), pullLine('main', { ahead: 2 }, '/my src/api')]).toEqual(['git -C /src/api pull', 'git -C "/my src/api" pull --no-rebase --no-edit'])
   })
 })
 

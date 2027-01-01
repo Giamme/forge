@@ -99,6 +99,7 @@ import forge_proc  # noqa: E402
 import forge_brief
 import forge_brief.answers as answers
 import forge_groups
+import forge_repos
 import forge_side
 
 CHANGE_FIELDS = ('prompt', 'approach', 'files')
@@ -275,8 +276,7 @@ def build_prompt(plan, group, asking: str, question: dict, answer: dict, repo: s
     done = [member for member in group.members if started(plan, member)]
     parts = [
         'You are revising the tasks of ONE group in a multi-task coding run, because a person '
-        'answered an open question that affects several of them.\n'
-        'The repository is at %s: you may read it and you must not write to it.\n' % repo,
+        'answered an open question that affects several of them.\n' + forge_brief.where(plan, repo, group.members[0]),
         '## The question (asked for task %s)\n\n%s\n\nwhy: %s\noptions: %s\ndefault: %s\n' % (
             asking, question.get('text', ''), question.get('why', ''),
             ' | '.join(question.get('options') or []) or '(none)', question.get('default', '')),
@@ -1002,7 +1002,7 @@ def _normalize_plan(changes: dict) -> dict:
         out['deps'].append(entry)
     for item in changes['add']:
         entry = dict(item)
-        for field in ('id', 'difficulty', 'group'):
+        for field in ('id', 'difficulty', 'group', 'repo'):
             if isinstance(entry.get(field), str):
                 entry[field] = entry[field].strip()
         if isinstance(entry.get('title'), str):
@@ -1026,9 +1026,12 @@ def _check_added(plan, entry, taken, group_ids, reasons):
     name = entry.get('id')
     label = 'add %s' % (name if isinstance(name, str) and name else '(no id)')
     before = len(reasons)
-    extra = sorted(key for key in entry if key not in ADD_KEYS)
+    repos = [one.name for one in forge_repos.all_of(plan)] if forge_repos.several(plan) else []
+    extra = sorted(key for key in entry if key not in ADD_KEYS and not (repos and key == 'repo'))
     if extra:
         reasons.append('%s: unknown field(s) %s' % (label, ', '.join(extra)))
+    if repos and entry.get('repo') not in repos:
+        reasons.append('%s: "repo" must name the repository it changes: %s' % (label, ', '.join(repos)))
     problem = _id_problem(name)
     if problem:
         reasons.append('%s: %s' % (label, problem))
@@ -1275,6 +1278,8 @@ def _plan_diff(plan, built: dict) -> tuple:
         diffs.append(_udiff(_rel(task, field), None if current is None else _text(current), new))
         targets.append((_rel(task, field), current))
     for entry in built['add']:
+        if entry.get('repo'):
+            diffs.append(_udiff('tasks/%s/%s' % (entry['id'], forge_repos.TASK_FILE), None, entry['repo'] + '\n'))
         diffs.append(_udiff(_rel(entry['id'], 'prompt'), None, entry['prompt']))
         if entry.get('approach'):
             diffs.append(_udiff(_rel(entry['id'], 'approach'), None, entry['approach']))
@@ -1288,10 +1293,10 @@ def build_plan_prompt(plan, asking: str, question: dict, answer: dict, repo: str
     plan = Path(plan)
     rows = forge_brief.read_tasks(plan)
     groups = forge_groups.load(plan) if (plan / 'groups.tsv').is_file() else []
+    names = [one.name for one in forge_repos.all_of(plan)] if forge_repos.several(plan) else []
     parts = [
         'You are revising the PLAN of a multi-task coding run (its tasks and their dependencies), because a '
-        'person answered an open question that affects the plan as a whole.\n'
-        'The repository is at %s: you may read it and you must not write to it.\n' % repo,
+        'person answered an open question that affects the plan as a whole.\n' + forge_brief.where(plan, repo),
         '## The question (asked for task %s)\n\n%s\n\nwhy: %s\noptions: %s\ndefault: %s\n' % (
             asking, question.get('text', ''), question.get('why', ''),
             ' | '.join(question.get('options') or []) or '(none)', question.get('default', '')),
@@ -1299,8 +1304,8 @@ def build_plan_prompt(plan, asking: str, question: dict, answer: dict, repo: str
         '## Every task (tasks.tsv: id, deps, difficulty, files, dwarf, qa, title) and its status\n',
     ]
     for item in rows:
-        parts.append('%s   [%s]' % (item['row'].rstrip('\n'), 'STARTED: you may not change it'
-                                    if started(plan, item['id']) else 'unstarted'))
+        parts.append('%s   [%s%s]' % (item['row'].rstrip('\n'), 'in %s, ' % forge_repos.task_name(plan, item['id']) if names else '',
+                                      'STARTED: you may not change it' if started(plan, item['id']) else 'unstarted'))
     parts.append('\n## groups.tsv (id, review, qa, members, title, goal)\n\n%s\n' % (
         _text(_read_bytes(plan / 'groups.tsv')).strip() if groups else '(no groups)'))
     parts.append('## The unstarted tasks (each file capped at 6 KB)\n')
@@ -1318,13 +1323,16 @@ def build_plan_prompt(plan, asking: str, question: dict, answer: dict, repo: str
         'existing group id. Every added prompt must end with an "## Acceptance criteria" section of '
         'observable checks. Give the FULL new text of any file you change, never a patch. Leave a field '
         'null when it stays as it is. If the answer changes nothing, reply with empty lists.\n\n'
+        + ('An added task changes one repository: say which in "repo" (%s). Its files are relative to that one, and a change '
+           'that both sides of an interface need is a task in each.\n\n' % ', '.join(names) if names else '') +
         '## Reply format\n\n'
         'Reply with JSON only, no prose and no code fence:\n\n'
         '{"summary": "...", "changes": {\n'
         '  "edits": [{"task": "id", "prompt": "<full new prompt.md>"|null, "approach": "<full new approach.md>"|null, '
         '"files": "<new files column>"|null}],\n'
         '  "add": [{"id": "new-id", "deps": ["id"], "difficulty": "low|medium|high", "files": ["path"], '
-        '"title": "...", "prompt": "<full prompt.md>", "approach": "<full approach.md>"|null, "group": "group id"|null}],\n'
+        '"title": "...", "prompt": "<full prompt.md>", "approach": "<full approach.md>"|null, "group": "group id"|null'
+        + (', "repo": "%s"' % '|'.join(names) if names else '') + '}],\n'
         '  "remove": ["id"],\n'
         '  "deps": [{"task": "id", "deps": ["id"]}]}}\n')
     return '\n'.join(parts)
@@ -1416,6 +1424,13 @@ def _undo_files(undo: list) -> None:
             pass
 
 
+def _write_added(tdir: Path, entry: dict) -> None:
+    forge_brief.atomic_write(tdir / 'prompt.md', entry['prompt'])
+    forge_brief.atomic_write(tdir / 'approach.md', entry.get('approach') or '')
+    if entry.get('repo'):
+        forge_brief.atomic_write(tdir / forge_repos.TASK_FILE, entry['repo'] + '\n')
+
+
 def _apply_plan_offline(plan, pid, built: dict) -> list:
     """Write the new plan files, create the new task dirs, move the removed ones. Rolled back whole on a failure."""
     import shutil
@@ -1425,8 +1440,7 @@ def _apply_plan_offline(plan, pid, built: dict) -> list:
             tdir = plan / 'tasks' / entry['id']
             tdir.mkdir(parents=True)
             created.append(tdir)
-            forge_brief.atomic_write(tdir / 'prompt.md', entry['prompt'])
-            forge_brief.atomic_write(tdir / 'approach.md', entry.get('approach') or '')
+            _write_added(tdir, entry)
         for name in built['remove']:
             source = plan / 'tasks' / name
             if source.is_dir():
@@ -1501,8 +1515,7 @@ def _apply_plan_live(plan, pid, built: dict, control, actor, rows) -> tuple:
         try:
             with control.control_lock(os.path.realpath(str(plan))):
                 tdir.mkdir(parents=True)
-                forge_brief.atomic_write(tdir / 'prompt.md', entry['prompt'])
-                forge_brief.atomic_write(tdir / 'approach.md', entry.get('approach') or '')
+                _write_added(tdir, entry)
                 old = _text(_read_bytes(plan / 'tasks.tsv'))
                 if old and not old.endswith('\n'):
                     old += '\n'

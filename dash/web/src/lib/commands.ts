@@ -59,6 +59,7 @@ export type CommandRequest =
   | {
       kind: 'run.plan'
       repo: string
+      also?: string[] // further repositories: one run in all of them
       goal: string
       planner?: string
       profile?: string
@@ -68,7 +69,7 @@ export type CommandRequest =
       timeout?: number
       replaces?: string // the plan it takes the place of, one that failed
       after?: string // the run whose work it goes on from, taken in or not
-      at?: string // with after: the merge of that work with the user's branch to start from
+      at?: string | string[] // with after: the merge of that work with the user's branch to start from; name=commit of each of several
       chat?: string // the planning chat that the goal comes from, by its key
       chat_goal?: number // with chat: the number of the goal's message in it
     }

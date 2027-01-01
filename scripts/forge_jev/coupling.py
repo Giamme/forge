@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import forge_repos
+
 from . import threshold
 from .client import ask, noul
 from .questions import forward_dependency
@@ -68,7 +70,7 @@ def parse_tasks(plan: Path) -> dict[str, dict]:
                 prompt = prompt_file.read_text(errors='replace')[:PROMPT_CHARS]
         except OSError:
             prompt = ''
-        tasks[task_id] = dict(id=task_id, title=title, files=files, deps=deps,
+        tasks[task_id] = dict(id=task_id, title=title, files=forge_repos.files(plan, task_id, files), deps=deps,
                               difficulty=difficulty, prompt=prompt)
     return tasks
 

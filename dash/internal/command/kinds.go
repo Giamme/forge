@@ -94,6 +94,7 @@ var (
 	spaces   = regexp.MustCompile(`\s+`)
 
 	wholeCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	repoWord    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$`) // forge_repos.NAME: a repository of a run in several
 )
 
 var (

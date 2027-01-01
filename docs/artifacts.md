@@ -71,6 +71,7 @@ A decomposed run adds:
   tasks.tsv
   waves.tsv, deferrals.txt
   tasks/<id>/{capsule.md,prompt.md,dwarf.*,qa.*,changes.diff,status}
+  repos.tsv, tasks/<id>/repo.name, repos/<name>/   a run in several repositories only: which they are, which one a task changes, and what each has of its own ([below](#a-run-in-several-repositories))
   tasks/<id>/run                       executable a dwarf cell of `script` runs
   tasks/<id>/script.log                stdout and stderr of that command
   tasks/<id>/attempts/script-<hex>/    one script run (16 hex digits): script.log, the run file, metrics.json
@@ -196,6 +197,7 @@ forge/<run-id>-integration                       integration branch
 <repo>/../.forge-worktrees/<run-id>--<task-id>/<subtask-id>   a subtask's worktree (its run id is <run-id>--<task-id>)
 forge/<run-id>--<task-id>/<subtask-id>           a subtask's branch
 forge/<run-id>--<task-id>-integration            the subtasks' integration branch, merged into forge/<run-id>/<task-id>
+<repo>/../.forge-worktrees/<run-id>/_repo-<name>/<task-id>   a task's worktree in another repository of a run in several, beside those of the first
 ```
 
 Where you cannot make a folder beside the project, `.forge-worktrees` stands in forge's own data folder instead, one for each project:
@@ -225,6 +227,18 @@ next start). See [live controls](decomposed-runs.md#changing-a-run-while-it-work
 
 The worktree root is a **sibling of the repo, never `TMPDIR`**. Isolated worktrees are never
 pushed, so a temp root that gets cleaned takes the only copy of that work with it.
+
+## A run in several repositories
+
+`repos.tsv` has a line `name<TAB>path` for each repository of [such a run](decomposed-runs.md#a-run-in-several-repositories),
+the first being the plan's `repo`; a plan without the file works in one. `tasks/<id>/repo.name` says which one a task changes. The files
+above are those of the first repository, and those of each other one are in `repos/<name>/`: `repo`, `repo.identity`, `wt_root`,
+`integration.base`, `accepted.integration`, `setup_cmd`, `verify_cmd`, `verify.d/` and `tasks/_integration/`. What the checks said and how a
+branch took the work in is in `repos/<name>/` for every one of them, the first too (`verification.*`, `integrated`); at the top the same
+names say it of all together. An `integrate-<epoch>-<pid>/` has `repos/<name>/integrate.result` in the same way.
+
+Every repository has the run's branches, under the same names, and the worktrees of all of them are in one folder, beside the
+first.
 
 ## The chat that started a run
 

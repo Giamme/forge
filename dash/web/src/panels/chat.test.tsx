@@ -215,6 +215,41 @@ describe('Chat', () => {
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
   })
 
+  it('has another repository join it from the next message on, and the goal planned in all of them', async () => {
+    const both = ['shop', 'api'].map((name) => ({ name, path: `/src/${name}` }))
+    const talk = [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'The API too.', at: NOW } as const]
+    let now = chat()
+    const { h, posts, commands } = await panel(<ChatPanel />, {
+      routes: {
+        [`GET ${PATH}`]: () => now,
+        'POST /app/chats/c1/say': (body: unknown) => {
+          posts.push({ path: 'say', body })
+          return (now = chat({ repos: both, state: 'replying', updated: NOW, messages: talk, turn: { n: 2, kind: 'reply', model: 'opus:high', started: NOW, events: [] } }))
+        },
+      },
+    })
+    h.send('runs', { runs: [runSummary({ key: 'k1', repo: '/src/api', repo_root: '/src/api' })] })
+    // The one that it began in stays: it has no key.
+    expect(await screen.findByRole('button', { name: 'Another repository' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Repository/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Another repository' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'api' }))
+    expect(await screen.findByRole('button', { name: 'Leave out api' })).toBeInTheDocument()
+    expect(posts).toEqual([])
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'The API too.{Enter}')
+    await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'The API too.', repo: '/src/shop', also: ['/src/api'] } }]))
+    expect(await screen.findByText('shop + api')).toBeInTheDocument()
+    // The next message is about the same ones, and need not say so.
+    now = chat({ repos: both, updated: NOW + 1, messages: [...talk, { n: 4, role: 'assistant', kind: 'goal', text: 'Cursors in both.', at: NOW + 1, model: 'opus:high' }] })
+    h.event('chats', { at: NOW + 1, key: 'c1' })
+    const card = (await screen.findByText('The goal for the planner')).closest('[data-slot="goal"]') as HTMLElement
+    await userEvent.click(within(card).getByRole('button', { name: /Plan it/ }))
+    await waitFor(() => expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', also: ['/src/api'], goal: 'Cursors in both.', chat: 'c1', chat_goal: 4, gate: 'always' }]))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Good.{Enter}')
+    await waitFor(() => expect(posts[1]).toEqual({ path: 'say', body: { text: 'Good.' } }))
+  })
+
   // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.
   it('has the keys on Plan it once the goal is there, unless one went to write meanwhile', async () => {
     let time = NOW - 100
@@ -483,7 +518,7 @@ describe('Chats', () => {
     const { h } = await panel(<ChatsPanel />, {
       values: { 'newrun.chat': null },
       routes: {
-        '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: null, state: 'replying', count: 1 }] },
+        '/app/chats': { chats: [summary, { ...summary, key: 'c2', title: null, state: 'replying', count: 1, repos: ['shop', 'api'].map((name) => ({ name, path: `/src/${name}` })) }] },
         'DELETE /app/chats/c2': () => {
           removed.push('c2')
           return { removed: true }
@@ -492,6 +527,7 @@ describe('Chats', () => {
     })
     expect(await screen.findByText('2 chats')).toBeInTheDocument()
     expect(screen.getByText('A new chat')).toBeInTheDocument()
+    expect(screen.getByText(/^shop \+ api · 1 message/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Answering' })).toBeInTheDocument()
     await userEvent.click(screen.getByText('Paginate the search'))
     expect(h.store.selection.getChat()).toBe('c1')

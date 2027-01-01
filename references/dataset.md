@@ -202,7 +202,7 @@ forge still running keeps writing.
 ./forge dataset blob <sha>              # print one stored blob
 ./forge dataset import <dir|archive|legacy-dir>... [--registry] [--fractal] [--ledger REPO] [--dry-run]
 ./forge dataset export [--slice S]... [--limit N] [--seed N] [--out DIR]   # labeled decision cases
-./forge dataset outcomes [--horizon-days 14] [--repo PATH] [--dry-run] [--deadline S] [--quiet]   # what integrated work became
+./forge dataset outcomes [--horizon-days 14] [--repo PATH]... [--dry-run] [--deadline S] [--quiet]   # what integrated work became
 ./forge dataset routing [--repo PATH] [--since DAYS] [--json]   # pass rate and runtime per tier and model
 # export, routing, reviewers and pairs leave a task out from its first steered attempt (forge control steer, #134); --include-steered keeps it
 ./forge dataset reviewers [--horizon-days 14] [--repo PATH] [--json]   # how each reviewer's PASSed work held up

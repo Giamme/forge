@@ -25,6 +25,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 
 SKILL = Path(__file__).resolve().parents[2]
 TYPES = ('environment', 'sandbox', 'tooling', 'prompt', 'forge-bug', 'other')
@@ -329,7 +330,11 @@ def _derived_inbox(plan: Path, task) -> Path | None:
     if not name or not repo or not run_id:
         return None
     from forge_worktrees import wt_root
-    return Path(wt_root(repo, run_id)) / name / '.forge' / 'retro-inbox.jsonl'
+    root = wt_root(repo, run_id)
+    if forge_repos.several(plan):
+        home = forge_repos.of_task(plan, name).home
+        root = forge_repos.tree(root, forge_repos.task_name(plan, name), first=home == plan)
+    return Path(root) / name / '.forge' / 'retro-inbox.jsonl'
 
 
 def _load_inbox(path: Path | None):

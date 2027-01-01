@@ -15,6 +15,9 @@
 # tip, verdict, approved (0|1), spec, the review's directory name, reason. There is no task row: nothing here
 # was a model's implementation, and a final review reads the whole range anyway.
 #
+# In a run of several repositories the range is in one of them: the one that --repo names, else the only one that has these commits,
+# or whose integration branch has moved. Its name is the ninth field of the row, and `repo` in the submission record.
+#
 # Resubmissions (#155). Each review records its submission in adopt-*/submission (base, tip, source = the
 # last commit of the range as given, lineage = the first submission's directory, n). A range whose source
 # extends the source of a refused submission (or one named with --resubmit <adopt dir>) is the next
@@ -32,7 +35,7 @@ adopt_submission_value() { sed -n "s/^$2=//p" "$1/submission" 2>/dev/null | head
 # submission of the same work: of the refused submissions whose source is an ancestor of <source> (and not
 # <source> itself), the one furthest along its lineage (highest n), then the newest. Prints its directory.
 adopt_previous() {
-  local plan="$1" wt="$2" source="$3" d src n best="" best_n=0
+  local plan="$1" wt="$2" source="$3" d src n best="" best_n=0      # another repository's commits are no ancestor of these
   # Newest first by the directory's epoch, then pid: a tie on n goes to the first one seen.
   while IFS= read -r d; do
     [ "$(adopt_submission_value "$d" refused)" = 1 ] || continue
@@ -56,13 +59,33 @@ adopt_cap() {
   printf '%s\n' "$cap"
 }
 
-# adopt_decision_text <plan> <range or --head> <n>: the NEEDS_DECISION block of a lineage at its limit.
+# The repository that a range is in, by its name: see above. `.` in an ordinary plan.
+adopt_repo_of() { # adopt_repo_of <plan> <range, or nothing for --head> <what --repo said>
+  local plan="$1" name home found="" one end
+  if ! repos_several "$plan"; then
+    [ -z "$3" ] || [ "$3" = "$(basename "$(cat "$plan/repo" 2>/dev/null)")" ] || die "adopt: --repo is for a run in several repositories, and this one works in $(cat "$plan/repo" 2>/dev/null)"
+    echo .; return 0
+  fi
+  for name in $(repos_each "$plan"); do
+    if [ -n "$3" ]; then [ "$3" != "$name" ] || { echo "$name"; return 0; }; continue; fi
+    home="$(repos_home "$plan" "$name")"; one="$(cat "$home/repo")"
+    if [ -n "$2" ]; then end="${2##*..}"; git -C "$one" rev-parse --verify --quiet "$end^{commit}" >/dev/null 2>&1 || continue
+    else [ "$(git -C "$(repos_int_wt "$home")" rev-parse HEAD 2>/dev/null)" != "$(cat "$home/accepted.integration" 2>/dev/null)" ] || continue; fi
+    found="$found $name"
+  done
+  # shellcheck disable=SC2086  # names, which hold no space
+  set -- $found
+  [ $# != 1 ] || { echo "$1"; return 0; }
+  die "adopt: say in which of the run's repositories with --repo NAME: $(repos_each "$plan" | tr '\n' ' ' | sed 's/ $//')"
+}
+
+# adopt_decision_text <plan> <range or --head> <n> [<the command>]: the NEEDS_DECISION block of a lineage at its limit.
 adopt_decision_text() {
-  local plan="$1" what="$2" n="$3"
+  local plan="$1" what="$2" n="$3" again="${4:-adopt $1}"
   echo "NEEDS_DECISION: this work has now been refused $n time(s) (escalate-after $(adopt_cap "$plan")). Choose one:"
-  echo "  resubmit once more:  forge-parallel.sh adopt $plan $what --reason \"...\" --decide resubmit"
-  echo "  accept it as it is:  forge-parallel.sh adopt $plan $what --reason \"<why it is acceptable>\" --approved"
-  echo "  split it:            adopt the parts one at a time (forge-parallel.sh adopt $plan <a..b> --reason \"...\"); each part starts afresh"
+  echo "  resubmit once more:  forge-parallel.sh $again $what --reason \"...\" --decide resubmit"
+  echo "  accept it as it is:  forge-parallel.sh $again $what --reason \"<why it is acceptable>\" --approved"
+  echo "  split it:            adopt the parts one at a time (forge-parallel.sh $again <a..b> --reason \"...\"); each part starts afresh"
 }
 
 # adopt_carry <previous dir> <prev source> <source> <checkout> <out>: what the previous review said, and the
@@ -127,18 +150,19 @@ PY
 adopt_rows() { # adopt_rows <plan>: the adopted ranges, as lines for a prompt
   [ -s "$1/adoptions.tsv" ] || return 0
   echo "Commits adopted from outside this run, each reviewed alone (they are in the diff below):"
-  awk -F'\t' '{ printf "  - %s..%s (%s%s): %s\n", substr($2, 1, 12), substr($3, 1, 12), $4, ($5 == 1 ? ", approved over it" : ""), $8 }' "$1/adoptions.tsv"
+  awk -F'\t' '{ printf "  - %s%s..%s (%s%s): %s\n", ($9 == "" ? "" : "in " $9 "/: "), substr($2, 1, 12), substr($3, 1, 12), $4, ($5 == 1 ? ", approved over it" : ""), $8 }' "$1/adoptions.tsv"
   echo
 }
 
 do_adopt() {
   local PLAN="${1:?adopt needs a plan dir}"; shift
-  local target="" head=0 reason="" approved=0 spec="" yolo_given="" resubmit="" decide=""
+  local target="" head=0 reason="" approved=0 spec="" yolo_given="" resubmit="" decide="" which=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --head) head=1; shift ;;
       --reason) [ $# -ge 2 ] || die "adopt: --reason needs a text"; reason="$2"; shift 2 ;;
       --qa) [ $# -ge 2 ] || die "adopt: --qa needs a spec"; spec="$2"; shift 2 ;;
+      --repo) [ $# -ge 2 ] || die "adopt: --repo needs the name of one of the run's repositories"; which="$2"; shift 2 ;;
       --yolo-qa) yolo_given=1; shift ;;
       --approved) approved=1; shift ;;
       --resubmit) [ $# -ge 2 ] || die "adopt: --resubmit needs an adopt directory"; resubmit="$2"; shift 2 ;;
@@ -149,19 +173,22 @@ do_adopt() {
     esac
   done
   { [ -n "$target" ] && [ "$head" = 0 ]; } || { [ -z "$target" ] && [ "$head" = 1 ]; } \
-    || die "usage: forge-parallel.sh adopt <plan-dir> <commit|a..b> | --head  --reason \"<why>\" [--qa <spec>] [--yolo-qa] [--approved] [--resubmit <adopt dir>] [--decide resubmit]"
+    || die "usage: forge-parallel.sh adopt <plan-dir> <commit|a..b> | --head  --reason \"<why>\" [--repo NAME] [--qa <spec>] [--yolo-qa] [--approved] [--resubmit <adopt dir>] [--decide resubmit]"
   reason="$(printf '%s' "$reason" | tr '\n\r\t' '   ' | sed 's/^ *//; s/ *$//')"
   [ -n "$reason" ] || die "adopt needs --reason \"<why this commit belongs in the run>\": the reviewer judges against it, and it is recorded"
 
-  local T="$PLAN/tasks.tsv" int_wt base now tip commits=() n
+  local T="$PLAN/tasks.tsv" int_wt base now tip commits=() n name home again
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'" 3
-  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] && [ -s "$PLAN/accepted.integration" ] \
+  name="$(adopt_repo_of "$PLAN" "$target" "$which")" || exit $?
+  home="$(repos_home "$PLAN" "$name")"
+  again="adopt $PLAN$([ "$name" = . ] || echo " --repo $name")"      # the command, for what tells how to go on
+  [ -s "$home/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$home/repo" ] && [ -s "$home/accepted.integration" ] \
     || die "this plan has never been run, so it has no integration branch to adopt into" 3
-  int_wt="$(cat "$PLAN/wt_root")/_integration"
+  int_wt="$(repos_int_wt "$home")"
   [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing" 3
   [ -z "$(git -C "$int_wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ] \
     || die "the integration worktree $int_wt has uncommitted changes; commit them, or clean it, first" 3
-  base="$(cat "$PLAN/accepted.integration")"
+  base="$(cat "$home/accepted.integration")"
   now="$(git -C "$int_wt" rev-parse HEAD)" || die "cannot read the integration worktree $int_wt" 3
 
   if [ "$head" = 1 ]; then
@@ -209,7 +236,7 @@ do_adopt() {
     sub_n=$((prev_n + 1))
     cap="$(adopt_cap "$PLAN")"
     if [ "$cap" -gt 0 ] && [ "$prev_n" -ge "$cap" ] && [ "$decide" != resubmit ] && [ "$approved" = 0 ]; then
-      adopt_decision_text "$PLAN" "$what" "$prev_n" >&2
+      adopt_decision_text "$PLAN" "$what" "$prev_n" "$again" >&2
       die "adopt: this is a resubmission of $(basename "$prev"), and the work waits for your decision; nothing was reviewed" 3
     fi
   fi
@@ -224,6 +251,7 @@ do_adopt() {
   [ -n "$lineage" ] || lineage="$(basename "$out")"
   printf 'base=%s\nsource=%s\nlineage=%s\nn=%s\nprevious=%s\n' "$base" "$source" "$lineage" "$sub_n" \
     "$([ -n "$prev" ] && basename "$prev")" > "$out/submission"
+  [ "$name" = . ] || echo "repo=$name" >> "$out/submission"
   ft="$(forge_fast_tier "$PLAN" review)"
   yolo="$(review_yolo_flag "$PLAN" "$yolo_given")"
   [ -s "$PLAN/timeout" ] && tflag="--timeout $(cat "$PLAN/timeout")"
@@ -240,9 +268,9 @@ do_adopt() {
     if [ -n "$source_fp" ] && [ "$(forge_fingerprint "$int_wt" 2>/dev/null)" != "$source_fp" ]; then
       echo "the integration worktree changed during the review, so forge left it as it is. Nothing was adopted: accepted.integration is still $(printf '%.12s' "$base")."
       if [ -n "$(git -C "$int_wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]; then
-        echo "keep what it holds: commit the edits in $int_wt, then: forge-parallel.sh adopt $PLAN --head --reason \"...\""
+        echo "keep what it holds: commit the edits in $int_wt, then: forge-parallel.sh $again --head --reason \"...\""
       else
-        echo "keep what it holds with: forge-parallel.sh adopt $PLAN --head --reason \"...\""
+        echo "keep what it holds with: forge-parallel.sh $again --head --reason \"...\""
       fi
       echo "or put it back with: git -C $int_wt reset --hard $base"
       return 0
@@ -279,6 +307,7 @@ do_adopt() {
   FORGE_REVIEW_SNAPSHOT="$review"          # the EXIT trap of forge-parallel.sh removes it on every exit (#139)
   forge_review_snapshot "$int_wt" "$base" "$tip" "$review" > "$out/snapshot.log" 2>&1 \
     || { adopt_rollback; die "adopt: cannot build the review snapshot (see $out/snapshot.log)" 3; }
+  repos_links_beside "$PLAN" "$name" "$review"
   forge_review_deps "$int_wt" "$review" "$out/review.deps"
   forge_review_submodules "$int_wt" "$review" "$out/review.deps"
   source_fp="$(forge_fingerprint "$int_wt")" && review_fp="$(forge_fingerprint "$review" --tracked)" \
@@ -290,13 +319,14 @@ do_adopt() {
   {
     if [ -s "$PLAN/goal.txt" ]; then echo "## The run's goal"; echo; cat "$PLAN/goal.txt"; echo; fi
     echo "## Why this is being adopted"; echo; printf '%s\n' "$reason"; echo
+    [ "$name" = . ] || { echo "## The repository"; echo; echo "This run works in several repositories. These commits, and your working directory, are of '$name' ($(cat "$home/repo"))."; echo; }
     echo "## The commits"; echo; git -C "$int_wt" log --format='%h %an: %s' "$base..$tip"; echo
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind adopt
     echo
     cat "$out/review.deps"
     echo "Forge ran no tests of its own on this range, so nothing here stands in for yours."
     # The run's verification, named and not run: it runs after this review, on the whole branch (#131).
-    vcmd="$(verify_command_for "$PLAN" "$(cat "$PLAN/repo")" "$int_wt" | head -c 4000)"
+    vcmd="$(verify_command_for "$home" "$(cat "$home/repo")" "$int_wt" | head -c 4000)"
     if [ -n "$vcmd" ]; then
       echo "The run verifies its integration branch with the command below, after this review. Run the parts of it that touch this range:"
       echo '```sh'; printf '%s\n' "$vcmd"; echo '```'
@@ -384,7 +414,7 @@ do_adopt() {
       cap="$(adopt_cap "$PLAN")"
       if [ "$cap" -gt 0 ] && [ "$sub_n" -ge "$cap" ]; then
         echo
-        adopt_decision_text "$PLAN" "$what" "$sub_n" | tee "$out/needs_decision"
+        adopt_decision_text "$PLAN" "$what" "$sub_n" "$again" | tee "$out/needs_decision"
       else
         echo "fix the findings on top of this range and adopt it again: the next review is told what this one found."
       fi
@@ -397,11 +427,11 @@ do_adopt() {
   fi
 
   trap - HUP INT TERM
-  printf '%s\n' "$tip" > "$PLAN/.accepted.integration.tmp" && mv "$PLAN/.accepted.integration.tmp" "$PLAN/accepted.integration" \
+  printf '%s\n' "$tip" > "$home/.accepted.integration.tmp" && mv "$home/.accepted.integration.tmp" "$home/accepted.integration" \
     || { adopt_rollback; die "adopt: could not record the accepted revision" 1; }
-  mark_verification_stale "$PLAN" "$tip"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$base" "$tip" "$verdict" "$kept" "$spec" "$(basename "$out")" "$reason" \
-    >> "$PLAN/adoptions.tsv"
+  repos_mark_stale "$PLAN" "$name" "$tip"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n' "$(date +%s)" "$base" "$tip" "$verdict" "$kept" "$spec" "$(basename "$out")" "$reason" \
+    "$([ "$name" = . ] || printf '\t%s' "$name")" >> "$PLAN/adoptions.tsv"
   python3 - "$PLAN/control.log" "$base" "$tip" "$verdict" "$kept" "$spec" "$reason" "${USER:-${LOGNAME:-unknown}}" <<'PY' \
     || note "adopt: could not add this to control.log"
 import json, sys, time
@@ -414,7 +444,7 @@ PY
     --set approved="$kept" --set adopted=1 --set spec="$spec" --set reason="$reason" \
     --set lineage="$lineage" --set submission="$sub_n" \
     --set authors="$(git -C "$int_wt" log --format='%an' "$base..$tip" | sort -u | awk 'NR > 1 { printf "," } { printf "%s", $0 }')"
-  echo "adopted $(printf '%.12s' "$base")..$(printf '%.12s' "$tip") ($verdict) into the integration branch"
+  echo "adopted $(printf '%.12s' "$base")..$(printf '%.12s' "$tip") ($verdict) into the integration branch$([ "$name" = . ] || echo " of $name")"
 
   # As a retry does: the verification follows the merge, and never undoes it.
   local left="" lid
@@ -425,7 +455,8 @@ PY
   if [ -n "$left" ]; then
     note "verification deferred: tasks still to run ($left); the next run, or integrate, verifies the integration branch"
   else
-    verify_result "$PLAN" "$int_wt" "$PLAN" || { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
+    if repos_several "$PLAN"; then ( verify_repos "$PLAN" changed ); else verify_result "$PLAN" "$int_wt" "$PLAN"; fi ||
+      { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
   fi
   write_results "$PLAN"
   return 0

@@ -45,7 +45,6 @@ import {
   beyondGoal,
   filesText,
   GroupDetail,
-  repoOf,
   SkillNames,
   TaskDetail,
   type Answered,
@@ -61,6 +60,7 @@ import { aboutPictures, groupPath, pictured, placesOf, placesOfGroup, screensOf,
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said, sureWord } from '@/lib/results'
+import { projectIn, projectOf } from '@/lib/run-repos'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
@@ -162,8 +162,8 @@ function RunLooks({ run }: { run: RunDetail }) {
   return (
     <Part title="How it looks">
       {seen && <RunLookTiles run={run} />}
-      {unseen.map(({ tasks, reason, offer }) => (
-        <NobodyLooked key={`${reason} ${offer}`} folder={repoOf(run)} tasks={tasks} reason={reason} />
+      {unseen.map(({ repo, tasks, reason, offer }) => (
+        <NobodyLooked key={`${repo} ${reason} ${offer}`} folder={projectIn(run, repo)} tasks={tasks} reason={reason} />
       ))}
     </Part>
   )
@@ -190,7 +190,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const now = useNow(busy || task.splitting ? 1000 : 3_600_000) / 1000
   const commands = useCommands()
   const [, selection] = useSelection()
-  const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
+  const placed = usePlaced('task.actions', aboutTask(projectOf(run, task.id), run.key, task))
   const home = homeOf(run, task)
   const [read] = useRead(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, TaskDetail, task)
   const detail = read.value
@@ -322,7 +322,7 @@ function Looks({ run, task, home, detail, group }: LooksProps) {
   return (
     <Part title="How it looks">
       {shared && screens.length > 0 && <p className="m-0 text-body text-ink-2">{`One review looked at the work of ${listed(shared.members ?? [])} together.`}</p>}
-      <Looked folder={repoOf(run)} screens={[...screens, ...wanted]} unseen={unseen} tasks={shared?.members ?? undefined} about={about} />
+      <Looked folder={projectOf(run, task.id)} screens={[...screens, ...wanted]} unseen={unseen} tasks={shared?.members ?? undefined} about={about} />
     </Part>
   )
 }
@@ -484,9 +484,14 @@ function Asked({ task }: { task: Task }) {
         </div>
       )}
       <div>
+        {task.repo && (
+          <KeyValue name="Repository">
+            <span className="mono-code wrap-anywhere text-ink-2">{task.repo}</span>
+          </KeyValue>
+        )}
         {task.files.length > 0 && (
           <KeyValue name="Files">
-            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.files.join(', ')} /></span>}
+            {filesText(task.files, task.repo) ?? <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.files.join(', ')} /></span>}
           </KeyValue>
         )}
         {task.deps.length > 0 && (

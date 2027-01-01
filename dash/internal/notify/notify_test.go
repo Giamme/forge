@@ -40,6 +40,8 @@ type run struct {
 	tasks            []task
 	parts            []task // of those that were split, by their paths
 	split            map[string]any
+	repos            []map[string]any  // of a run that works in several
+	in               map[string]string // where each of its tasks works then
 }
 
 func list(runs ...run) []byte {
@@ -49,7 +51,11 @@ func list(runs ...run) []byte {
 		var statuses []map[string]any
 		for _, t := range r.tasks {
 			counts[t.status]++
-			statuses = append(statuses, map[string]any{"id": t.id, "status": t.status, "title": t.title, "difficulty": nil, "accepted": false})
+			status := map[string]any{"id": t.id, "status": t.status, "title": t.title, "difficulty": nil, "accepted": false}
+			if r.repos != nil {
+				status["repo"] = r.in[t.id]
+			}
+			statuses = append(statuses, status)
 		}
 		item := map[string]any{"key": r.key, "kind": "plan", "goal": r.goal, "repo": r.repo, "repo_root": r.repo, "run_id": "r-" + r.key,
 			"counts": counts, "task_count": len(r.tasks), "task_statuses": statuses, "verification_status": nil, "final_review": nil,
@@ -80,6 +86,9 @@ func list(runs ...run) []byte {
 		}
 		if r.split != nil {
 			item["split"] = r.split
+		}
+		if r.repos != nil {
+			item["repos"] = r.repos
 		}
 		if !r.updated.IsZero() {
 			item["updated"] = float64(r.updated.UnixMilli()) / 1000

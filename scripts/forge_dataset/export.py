@@ -33,6 +33,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import forge_git
+import forge_repos
 
 from . import SKILL, connect, data_home, is_side_role, read_blob
 from .harvest import review_completeness
@@ -331,15 +332,17 @@ def _spec(spec) -> dict:
     return out
 
 
-def _file_excerpts(store: Store, plan, files) -> dict:
+def _file_excerpts(store: Store, plan, files, repo=None) -> dict:
+    """What the declared files held when the plan was made. `repo` is the name of the task's repository in a run of several."""
     try:
         snapshot = json.loads(store.text((plan['d'].get('blobs') or {}).get('snapshot')) or '{}')
     except ValueError:
         snapshot = {}
     out = {}
     for rel in _words(files)[:MAX_EXCERPT_FILES]:
-        if rel in snapshot and snapshot[rel] is not None:
-            out[rel] = str(snapshot[rel])[:FILE_EXCERPT_CHARS]
+        key = forge_repos.spelled(repo, rel)
+        if key in snapshot and snapshot[key] is not None:
+            out[rel] = str(snapshot[key])[:FILE_EXCERPT_CHARS]
         elif snapshot:
             out[rel] = '(does not exist yet)'
     return out
@@ -451,7 +454,7 @@ def _task_state(runs: Runs, run, task, attempt):
         goal=store.text((plan['d'].get('blobs') or {}).get('goal')) or plan['d'].get('goal') or '',
         task_id=task, title=row.get('title', ''), files=row.get('files', ''), deps=row.get('deps', ''),
         prompt=prompt, approach=store.text(row.get('approach')), plan_tasks=_siblings(plan, task),
-        file_excerpts=_file_excerpts(store, plan, row.get('files')),
+        file_excerpts=_file_excerpts(store, plan, row.get('files'), row.get('repo')),
         memory=store.text((plan['d'].get('blobs') or {}).get('memory')),
         dwarf=dwarf, reviewer=reviewer,
         size=task_size(prompt=prompt, declared_files=row.get('files'),
@@ -842,10 +845,12 @@ def _candidate(name: str) -> bool:
                 or name.rsplit('/', 1)[-1] in _SKIP_NAMES)
 
 
-def _tracked(store: Store, plan, repo, base) -> list[str]:
+def _tracked(store: Store, plan, repo, base, name=None) -> list[str]:
+    """The files of the task's repository, whose name it is in a run of several."""
     listing = store.text((plan['d'].get('blobs') or {}).get('inventory')) if plan else ''
     if listing.strip():
-        return [line for line in listing.splitlines() if line.strip()]
+        lines, own = [line for line in listing.splitlines() if line.strip()], f'{name}/' if name else ''
+        return [line[len(own):] for line in lines if line.startswith(own)]
     path = store.repo_paths.get(repo)
     if not path or not base or not Path(path).is_dir():
         return []
@@ -916,7 +921,8 @@ def drift_cases(runs: Runs, rng_seed: int):
         if not changed:
             continue
         plan = runs.plan_for(run, task, d.get('wall_started') or final['ts'])
-        tracked = [f for f in _tracked(store, plan, final['repo'], d.get('base_ref')) if _candidate(f)]
+        row = ((plan['d'].get('tasks') or {}).get(task) or {}) if plan else {}
+        tracked = [f for f in _tracked(store, plan, final['repo'], d.get('base_ref'), row.get('repo')) if _candidate(f)]
         if len(tracked) < 20:
             continue
         rng = random.Random(_sha(rng_seed, run, task))
@@ -936,7 +942,6 @@ def drift_cases(runs: Runs, rng_seed: int):
         negatives += far[:want - len(negatives)]
         files = positives + negatives
         rng.shuffle(files)
-        row = ((plan['d'].get('tasks') or {}).get(task) or {}) if plan else {}
         prompt = store.text(row.get('prompt')) or runs.prompt(run, task)
         if not prompt.strip():
             continue

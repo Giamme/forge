@@ -19,7 +19,7 @@ import (
 
 func needsNote(run summary, task taskState, d *detail, at int64) Note {
 	n := Note{Kind: NeedsYou, Lamp: "hollow-red", At: at, Run: run.Key, Task: task.ID, Waiting: true}
-	own := d.task(task.ID)
+	own, repo := d.task(task.ID), repoOf(run, task.ID)
 	title := task.Title // unless it is no more than the id, which the note has
 	if title == task.ID {
 		title = ""
@@ -28,19 +28,19 @@ func needsNote(run summary, task taskState, d *detail, at int64) Note {
 	case "NEEDS_INPUT":
 		question := questionOf(own)
 		if question != "" {
-			n.Title, n.Meta = question, join(repoName(run), firstNonEmpty(title, task.ID))
+			n.Title, n.Meta = question, join(repo, firstNonEmpty(title, task.ID))
 			break
 		}
-		n.Title, n.Meta = asksOf(own), join(repoName(run), title)
+		n.Title, n.Meta = asksOf(own), join(repo, title)
 	case "NEEDS_DECISION":
 		why := whyStopped(own)
 		if why != "" {
-			n.Title, n.Meta = why, join(repoName(run), title, "needs your decision")
+			n.Title, n.Meta = why, join(repo, title, "needs your decision")
 			break
 		}
-		n.Title, n.Meta = task.ID+" waits for your decision", join(repoName(run), title)
+		n.Title, n.Meta = task.ID+" waits for your decision", join(repo, title)
 	default: // EXTERNAL
-		n.Title, n.Meta = firstNonEmpty(title, task.ID)+" waits on a person", join(repoName(run), goalOf(run))
+		n.Title, n.Meta = firstNonEmpty(title, task.ID)+" waits on a person", join(repo, goalOf(run))
 	}
 	return n
 }
@@ -182,7 +182,7 @@ func splitNote(run summary, at int64) *Note {
 	if run.Split.Ended > 0 {
 		at = int64(run.Split.Ended * 1000)
 	}
-	n := &Note{Kind: NeedsYou, Title: title, Meta: join(repoName(run), strings.TrimSuffix(why, ".")), Lamp: "hollow-red", At: at, Run: run.Key, Task: run.Split.Task}
+	n := &Note{Kind: NeedsYou, Title: title, Meta: join(repoOf(run, run.Split.Task), strings.TrimSuffix(why, ".")), Lamp: "hollow-red", At: at, Run: run.Key, Task: run.Split.Task}
 	for _, task := range slices.Concat(run.Tasks, run.parts()) {
 		n.Waiting = n.Waiting || task.ID == n.Task && waitingStatus[task.Status]
 	}
@@ -245,7 +245,7 @@ func (c *Center) endNote(run summary, state string, own *launch, read func() *de
 		n.Title, n.Lamp = "Finished: "+goal, "green"
 		n.Meta = join(repo, plural(total, "task"), wellWords(run))
 		if run.Landed != nil {
-			n.Meta = join(n.Meta, "in "+branchOf(run.Landed.Branch))
+			n.Meta = join(n.Meta, "in "+run.landedIn())
 		}
 	case state == stateFailed && done == total && run.Verification == "FAIL":
 		n.Kind, n.Title = or(Verification), "The checks fail: "+goal
@@ -560,13 +560,13 @@ func unclearWhy(run summary) string {
 func landNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: RunEnded, Lamp: "red", At: at, Run: run.Key}
 	try := d.lastTry(own)
-	branch := try.Branch
+	into := try.into()
 	landed := run.Landed != nil && !run.Landed.Remote
-	if landed {
-		branch = firstNonEmpty(run.Landed.Branch, branch)
+	if landed && (run.Landed.Branch != "" || into == "") {
+		into = run.landedIn()
 	}
 	if landed || try.State == "merged" {
-		n.Title, n.Lamp = "Taken into "+branchOf(branch)+": "+goalOf(run), "green"
+		n.Title, n.Lamp = "Taken into "+branchOf(into)+": "+goalOf(run), "green"
 		n.Meta = join(repoName(run), plural(run.total(), "task"))
 		return n
 	}
@@ -574,16 +574,20 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 		return nil
 	}
 	why := lastWord(own.Said)
+	in, of := "", "" // the one of several repositories that stood in the way
+	if try.Repo != "" {
+		in, of = " in "+try.Repo, " of "+try.Repo
+	}
 	switch try.State {
 	case "conflict":
-		why = branchOf(branch) + " and this run changed the same lines"
+		why = branchOf(try.Branch) + of + " and this run changed the same lines"
 	case "refused":
-		why = "git could not merge it"
+		why = "git could not merge it" + in
 		if try.Said != "" {
 			why += ": " + try.Said
 		}
 	case "checks":
-		why = "the checks fail on both together"
+		why = "the checks" + of + " fail on both together"
 	case "review":
 		switch infra, review := d.unreviewed(own), judgedBy(run.FinalReview); {
 		case infra != nil:
@@ -596,18 +600,64 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 			n.Lamp, why = "hollow-amber", "the final review did not take place"
 		}
 	case "moved":
-		n.Lamp, why = "hollow-amber", branchOf(branch)+" moved on while the checks ran"
+		n.Lamp, why = "hollow-amber", branchOf(try.Branch)+of+" moved on while the checks ran"
 	default:
 		if own.cut() {
 			n.Lamp, why = "hollow-amber", "it was stopped"
 		}
 	}
-	n.Title = "Not taken into " + branchOf(firstNonEmpty(branch, run.RepoBranch)) + ": " + goalOf(run)
+	n.Title = "Not taken into " + branchOf(firstNonEmpty(into, run.startedFrom())) + ": " + goalOf(run)
 	n.Meta = join(repoName(run), why)
 	return n
 }
 
 func branchOf(name string) string { return firstNonEmpty(name, "your branch") }
+
+// theirs is the branch that several repositories share.
+func theirs(branches []string) string {
+	if len(branches) == 0 || branches[0] == "" || slices.ContainsFunc(branches, func(one string) bool { return one != branches[0] }) {
+		return "your branches"
+	}
+	return branches[0]
+}
+
+// into is the branch that a try was to take the run into: in several repositories one of each.
+func (l landing) into() string {
+	if len(l.Repos) == 0 {
+		return l.Branch
+	}
+	branches := make([]string, len(l.Repos))
+	for i, repo := range l.Repos {
+		branches[i] = repo.Branch
+	}
+	return theirs(branches)
+}
+
+// landedIn is the branch that has the run's work: in several repositories one of each that it changed.
+func (s summary) landedIn() string {
+	var branches []string
+	for _, repo := range s.Repos {
+		if repo.Changed && repo.Landed != nil {
+			branches = append(branches, repo.Landed.Branch)
+		}
+	}
+	if len(branches) == 0 {
+		return branchOf(s.Landed.Branch)
+	}
+	return theirs(branches)
+}
+
+// startedFrom is the branch that the run started from: in several repositories one of each.
+func (s summary) startedFrom() string {
+	if len(s.Repos) == 0 {
+		return s.RepoBranch
+	}
+	branches := make([]string, len(s.Repos))
+	for i, repo := range s.Repos {
+		branches[i] = repo.Branch
+	}
+	return theirs(branches)
+}
 
 // ---- words
 
@@ -621,8 +671,25 @@ func firstLine(text string) string {
 	return strings.TrimSpace(line)
 }
 
-// repoName is the last part of the run's repository path.
-func repoName(run summary) string { return folderName(firstNonEmpty(run.RepoRoot, run.Repo)) }
+// repoName is where a run works: the last part of its repository's path, or the names of several.
+func repoName(run summary) string {
+	if len(run.Repos) == 0 {
+		return folderName(firstNonEmpty(run.RepoRoot, run.Repo))
+	}
+	names := make([]string, len(run.Repos))
+	for i, repo := range run.Repos {
+		names[i] = repo.Name
+	}
+	return strings.Join(names, " + ")
+}
+
+// repoOf is where one of its tasks works.
+func repoOf(run summary, task string) string {
+	if repo := run.in(task); repo != nil {
+		return repo.Name
+	}
+	return repoName(run)
+}
 
 func folderName(path string) string {
 	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })

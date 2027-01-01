@@ -499,6 +499,13 @@ exec ''' + shlex.quote(sys.executable) + ' "$@"')
         with self.subTest('forge started elsewhere, with the project or with a plan of it'):
             self.assertEqual(self.says('plan', '--repo', missing, start=self.root, folder=missing), 'another')
             self.assertEqual(self.says('run', plan, '--max-parallel', 2, start=self.root, folder=missing), 'another')
+        with self.subTest('a plan in several repositories, of which it is the second'):
+            self.wrapper.unlink()
+            several = self.root / 'several'
+            (several / 'repos' / 'missing').mkdir(parents=True)
+            (several / 'repo').write_text(str(pinned) + '\n')
+            (several / 'repos' / 'missing' / 'repo').write_text(str(missing) + '\n')
+            self.assertEqual(self.says('run', several, start=self.root, folder=missing), 'another')
         with self.subTest('the app was started there, and has other projects open too'):
             self.assertEqual(self.says(start=missing, folder=pinned), 'pinned')
             self.assertEqual(self.says(start=missing, folder=self.root), 'everywhere')

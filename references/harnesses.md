@@ -150,7 +150,7 @@ reviewers write through Bash anyway, and the variable is what they need.
 ## claude / openclaude
 
 ```
-<harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
+<harness> -p --model <model> --add-dir <run-dir> [<other-repo>…] --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
   --output-format stream-json --verbose --effort <effort> \
   (--permission-mode acceptEdits --allowedTools Bash Read | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
@@ -248,7 +248,7 @@ hide a problem they need to fix.
 ## antigravity (agy)
 
 ```
-agy --model <model> --print-timeout <t> [--effort <e>] --add-dir <repo> --add-dir <run-dir> \
+agy --model <model> --print-timeout <t> [--effort <e>] --add-dir <repo> --add-dir <run-dir> [--add-dir <other-repo>]… \
   (--mode accept-edits | --mode plan | --dangerously-skip-permissions) --print='<prompt>'
 ```
 
@@ -531,8 +531,8 @@ Note codex reports line numbers relative to the frontmatter body, i.e. excluding
 2. Add its effort ladder to `ladder_for()` in `scripts/forge-dispatch.sh`, or leave it
    empty for verbatim forwarding.
 3. Add a `case` branch building its argv, covering: non-interactive flag, model, effort,
-   working directory, the non-yolo containment for each role, the yolo bypass, and how the
-   prompt is delivered.
+   working directory, the other repositories it is to read (`D_ALSO`) where it keeps to that directory,
+   the non-yolo containment for each role, the yolo bypass, and how the prompt is delivered.
 4. Add it to `known_harness()` and to `doctor()`.
 5. Teach `forge_origin.py` how a command in its shell knows its session, and `ui/forge_ui/origins.py` to read that
    session.

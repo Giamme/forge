@@ -852,6 +852,57 @@ the same command. `forge run next "$PLAN"` does the same from outside a session.
 table: each plan of a chain is approved on its own, then run. `integrate --approved` on the
 last plan brings the whole chain.
 
+## A run in several repositories
+
+A change to a service often needs one in the page that calls it, and a change to a library one in the programs
+that use it. One run can do both: it is planned as one, reviewed as one, and its work goes into every repository
+or into none. Name each repository with a `--repo` of its own:
+
+```bash
+forge run plan --repo ~/dev/shop-api --repo ~/dev/shop-web --goal-file goal.md
+```
+
+In [the dashboard app](dashboard.md#new-run), press **+** beside the repository, in New run or in a planning chat. In
+your agent's session, name them in the request: `/forge "gift cards, in ~/dev/shop-api and ~/dev/shop-web" --decompose-level medium`.
+
+The planner reads all of them and divides the goal into tasks. **A task changes one repository**, and the table says which:
+
+```
+run forge/gift-cards   2 repositories
+  shop-api  /home/me/dev/shop-api  (2 tasks)
+  shop-web  /home/me/dev/shop-web  (1 task)
+…
+wave 1 (2 parallel)
+  id             repo     diff    dwarf       qa          files
+  issue-codes    shop-api medium  sol:high    opus:high   src/codes.py,tests/test_codes.py
+  redeem         shop-api medium  sol:high    opus:high   src/redeem.py,tests/test_redeem.py
+
+wave 2 (1 parallel)
+  id             repo     diff    dwarf       qa          files
+  voucher-field  shop-web low     luna:high   opus:high   src/checkout/voucher.js
+```
+
+What the page needs from the service is a dependency like any other: `voucher-field` starts once `redeem` has merged, and
+its implementer reads and tests against the service as the run has made it by then. A repository without a task is there to be
+read, and nothing in it changes.
+
+While the run works, and after it, everything is as in one repository, once for each of them: worktrees, a branch
+`forge/<run>-integration`, and checks (`.forge/verify`, or `--verify 'shop-api=make test'`). The run passes when the checks of
+every repository that it changed do. A review of the whole run (`forge run review`, `integrate --final-review`) reads all of
+the changes together, and is asked whether both sides of what passes between them agree.
+
+`integrate --approved` looks at every repository first. It then merges and checks the work in a candidate of each, and only
+when all of them pass does it move your branches. When one collides or fails its checks, the others stay as they were, the message says which one
+it was, and the same command lands them all once that is put right. `forge pr` writes a pull request's text for each, for a
+team that merges that way.
+
+Things that stay within one repository: a run of one task (`/forge` without `--decompose-level`, `forge-solo.sh`), a
+group that shares one review, and `split` and `combine`. A run keeps the repositories that it started with, 12 at most; a later one can go on
+from its work in others with `--after`, as long as they share one.
+
+All of it, for the agent that drives a run and for writing `tasks.tsv` yourself, is in
+[several repositories](../references/decompose-repos.md).
+
 ## Splitting and combining plans
 
 `run --retry-failed N` removes most of the reason to split a plan (a failed task no longer holds
@@ -928,7 +979,9 @@ docs	-	low	README.md	-	-	Document the auth flow
 | `dwarf` / `qa` | `-` to resolve from the routing rules; an explicit spec always wins. `script` in `dwarf` runs `tasks/<id>/run`; `external` is a step done outside forge |
 | `title` | one line, shown in the approval table and the capsule |
 
-Each task also needs `tasks/<id>/prompt.md`, written the same way a single-task forge goal is.
+Each task also needs `tasks/<id>/prompt.md`, written the same way a single-task forge goal is. In a
+[run in several repositories](#a-run-in-several-repositories), `tasks/<id>/repo.name` names the one that the task changes, and
+its `files` begin at the top of that one.
 
 `files` is a **promise, not a prediction**: it's what the wave planner trusts when deciding
 what may run concurrently, and what the capsule tells other dwarves not to touch. An

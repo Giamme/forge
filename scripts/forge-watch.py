@@ -10,7 +10,8 @@ shown (notify-send on Linux, osascript on macOS; on a headless machine or in CI 
 notifier and the events only print), and runs the optional hooks:
 
   --exec CMD         run through the shell on every event
-  .forge/on-finish   an executable file of the run's repo, run when a run finishes or fails
+  .forge/on-finish   an executable file of the run's repo, run when a run finishes or fails; of a run in
+                     several repositories each one's, where it is and with FORGE_WATCH_REPO naming it
 
 Both get the event in the environment: FORGE_WATCH_EVENT (run-done, run-failed, task-failed or
 review), FORGE_WATCH_RUN_ID, FORGE_WATCH_RUN_DIR, FORGE_WATCH_REPO, FORGE_WATCH_GOAL,
@@ -85,7 +86,14 @@ def goal_of(summary: dict) -> str:
 
 def base_of(summary: dict) -> dict:
     return dict(run_id=summary.get('run_id') or summary['key'], path=summary['path'], repo=summary.get('repo') or '',
-                goal=goal_of(summary), task='', status='', verdict='')
+                repos=[one['path'] for one in summary.get('repos') or []], goal=goal_of(summary), task='', status='', verdict='')
+
+
+def repo_of_task(summary: dict, task: str) -> str:
+    """The repository that a task works in: the run's or, where that has several, the one of them that the task changes."""
+    top = task.split('/')[0]        # a subtask works where the task it is a part of does
+    name = next((item.get('repo') for item in summary.get('task_statuses') or [] if item['id'] == top), None)
+    return next((one['path'] for one in summary.get('repos') or [] if one['name'] == name), summary.get('repo') or '')
 
 
 def stale(summary: dict, now: float) -> bool:
@@ -101,7 +109,7 @@ def events(prev: dict, summary: dict, now: float) -> list:
     old = statuses(prev)
     for task, status in statuses(summary).items():
         if status in FAILING and task in old and old[task] != status:
-            out.append(dict(base_of(summary), kind='task-failed', task=task, status=status, verdict=status))
+            out.append(dict(base_of(summary), kind='task-failed', task=task, status=status, verdict=status, repo=repo_of_task(summary, task)))
     verdict = summary.get('final_review')
     if verdict in ('PASS', 'FAIL') and prev.get('final_review') != verdict:
         out.append(dict(base_of(summary), kind='review', verdict=verdict))
@@ -188,16 +196,15 @@ def tracked(path: Path, repo: Path) -> bool:
         return True   # cannot tell: do not run it
 
 
-def repo_hook(event: dict, warned: set):
-    """The repo's .forge/on-finish when it is safe to run, else None (said once on stderr).
+def repo_hook(event: dict, repo, warned: set):
+    """The .forge/on-finish of a repo of the run when it is safe to run, else None (said once on stderr).
 
     `.forge/` is often committed, so a cloned repository could ship a hook that runs on the first
     `forge watch`: only a hook git does not track, owned by this user and not writable by others runs.
     """
-    if event['kind'] not in ('run-done', 'run-failed') or not event['repo']:
+    if event['kind'] not in ('run-done', 'run-failed') or not repo:
         return None
-    repo = Path(event['repo'])
-    path = repo / '.forge' / 'on-finish'
+    path = Path(repo) / '.forge' / 'on-finish'
     try:
         info = path.stat()
     except OSError:
@@ -267,9 +274,10 @@ def watch(targets: Targets, interval: float, settle: float, until_done: bool, si
             notify(build, event)
         if hook:
             run_hook(hook, event, None, True, '--exec')
-        script = repo_hook(event, warned)
-        if script is not None:
-            run_hook([str(script)], event, str(script.parent.parent), False, str(script))
+        for repo in event['repos'] or [event['repo']]:
+            script = repo_hook(event, repo, warned)
+            if script is not None:
+                run_hook([str(script)], dict(event, repo=repo), str(script.parent.parent), False, str(script))
 
     while True:
         now = time.time()

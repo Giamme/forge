@@ -40,6 +40,9 @@ type Changed struct {
 // MaxText is the most characters one message may hold (forge_chat.MAX_TEXT).
 const MaxText = 32000
 
+// MaxRepos is the most repositories that one run works in (forge_repos.MOST).
+const MaxRepos = 12
+
 // Fresh is how long one answer of `forge run chat list` serves.
 const Fresh = time.Second
 
@@ -248,9 +251,13 @@ func (m *Manager) Show(ctx context.Context, key string, events int) (json.RawMes
 	return withKey(out, key), nil
 }
 
-// New makes a chat in repo with model and, when the message has words, sends it as the first one.
-func (m *Manager) New(ctx context.Context, repo, model string, first Message) (json.RawMessage, error) {
-	if err := checkRepo(repo); err != nil {
+// New makes a chat about repos with model and, when the message has words, sends it as the first one. The model is
+// started in the first of them and reads them all: more than one is a talk about a run that changes several.
+func (m *Manager) New(ctx context.Context, repos []string, model string, first Message) (json.RawMessage, error) {
+	if len(repos) == 0 {
+		repos = []string{""}
+	}
+	if err := checkRepos(repos); err != nil {
 		return nil, err
 	}
 	if err := checkModel(model, true); err != nil {
@@ -261,7 +268,7 @@ func (m *Manager) New(ctx context.Context, repo, model string, first Message) (j
 			return nil, err
 		}
 	}
-	args := []string{"new", "--repo", repo, "--model", model}
+	args := append(append([]string{"new"}, Message{Repos: repos}.flags()...), "--model", model)
 	if first.Text == "" && first.Setup != nil {
 		files, err := Message{Setup: first.Setup}.files()
 		if err != nil {
@@ -306,18 +313,19 @@ func (m *Manager) Say(ctx context.Context, key string, message Message) (json.Ra
 	return m.act(ctx, key, message.Text, "say", append(flags, message.flags()...)...)
 }
 
-// Goal has the model draft the run's goal from the talk, in the background.
-func (m *Manager) Goal(ctx context.Context, key, model string) (json.RawMessage, error) {
-	if err := checkModel(model, false); err != nil {
+// Goal has the model draft the run's goal from the talk, in the background. Of on, only the model and the repositories
+// count.
+func (m *Manager) Goal(ctx context.Context, key string, on Message) (json.RawMessage, error) {
+	if err := checkOn(on); err != nil {
 		return nil, err
 	}
-	return m.act(ctx, key, "", "goal", append([]string{"--detach"}, Message{Model: model}.flags()...)...)
+	return m.act(ctx, key, "", "goal", append([]string{"--detach"}, Message{Model: on.Model, Repos: on.Repos}.flags()...)...)
 }
 
 // Retry has the model do the last thing again, after it failed or was stopped: answer the user's last
-// message, or draft the goal. Of again, only the model, the setup and the time it may take count.
+// message, or draft the goal. Of again, only the model, the repositories, the setup and the time it may take count.
 func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.RawMessage, error) {
-	if err := checkModel(again.Model, false); err != nil {
+	if err := checkOn(again); err != nil {
 		return nil, err
 	}
 	files, err := Message{Setup: again.Setup}.files()
@@ -408,12 +416,25 @@ func (m *Manager) changed(key string) {
 	m.opts.Publish(Topic, Changed{At: m.opts.Now().UnixMilli(), Key: key})
 }
 
-func checkRepo(repo string) error {
-	switch {
-	case strings.TrimSpace(repo) == "":
-		return &Invalid{Detail: "repo must not be empty: the folder of the repository to talk about"}
-	case !filepath.IsAbs(repo) || strings.ContainsRune(repo, 0) || utf8.RuneCountInString(repo) > 4096:
-		return &Invalid{Detail: "repo must be an absolute path"}
+// checkOn checks what a talk goes on with where nothing is said in it: the model and the repositories.
+func checkOn(m Message) error {
+	if err := checkModel(m.Model, false); err != nil {
+		return err
+	}
+	return checkRepos(m.Repos)
+}
+
+func checkRepos(repos []string) error {
+	if len(repos) > MaxRepos {
+		return &Invalid{Detail: fmt.Sprintf("a run works in at most %d repositories", MaxRepos)}
+	}
+	for _, repo := range repos {
+		switch {
+		case strings.TrimSpace(repo) == "":
+			return &Invalid{Detail: "repo must not be empty: the folder of the repository to talk about"}
+		case !filepath.IsAbs(repo) || strings.ContainsRune(repo, 0) || utf8.RuneCountInString(repo) > 4096:
+			return &Invalid{Detail: "repo must be an absolute path"}
+		}
 	}
 	return nil
 }

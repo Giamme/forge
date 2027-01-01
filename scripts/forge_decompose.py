@@ -54,6 +54,7 @@ import forge_legacy  # noqa: E402
 import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 
 FILE = 'decomposition.json'
 SUB = 'sub'                 # <plan>/tasks/<id>/sub: the task's sub-plan
@@ -606,8 +607,9 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
         (work / 'request.md').write_text(parent_prompt, encoding='utf-8')
         (work / 'goal.txt').write_text(row['title'] + '\n', encoding='utf-8')
         (work / 'orchestrator').write_text('split\n', encoding='utf-8')
+        where = forge_repos.of_task(plan, task).home        # the subtasks work in the one repository of the task
         for name in ('repo',) + OPTION_FILES:
-            source = plan / name
+            source = (where if name in ('repo', *forge_repos.OWN) else plan) / name
             if source.is_file():
                 shutil.copy2(source, work / name)
         (work / PARENT).write_text(json.dumps(dict(

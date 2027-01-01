@@ -119,8 +119,12 @@
       endStep: !running && v.mode !== 'lanes' && v.state ? openStep(v.log_tail) : null,
     };
   }
-  // the run's own verification, or the one of a try to take it in (`within`, an integrate's name)
-  const runsBase = (key, within) => `/api/runs/${encodeURIComponent(key)}${within ? '/integrations/' + encodeURIComponent(within) : ''}/verification`;
+  // the run's own verification, or the one of a try to take it in: `within` is an integrate's name, or { try, repo } for one
+  // repository of a run in several
+  const runsBase = (key, within) => {
+    const at = within && typeof within === 'object' ? within : { try: within };
+    return `/api/runs/${encodeURIComponent(key)}${at.try ? '/integrations/' + encodeURIComponent(at.try) : ''}${at.repo ? '/repos/' + encodeURIComponent(at.repo) : ''}/verification`;
+  };
   // the log endpoint of the single command (lane null; RETRY for its rerun's log), a lane, or one run k of a lane
   const RETRY = { retry: true };
   function logPath(key, lane, k, within) {
@@ -178,7 +182,7 @@
     return pre;
   }
   function tail(parent, ctx, lane, fresh, scrollKey) {
-    const entry = load(ctx, logPath(ctx.run.key, lane), fresh);
+    const entry = load(ctx, logPath(ctx.run.key, lane, null, ctx.within), fresh);
     if (!entry.data) {
       const why = !entry.error ? 'Reading the log…' : entry.error.snapshot ? 'This export holds no logs.'
         : entry.error.status === 404 ? 'No log to show yet.' : 'Could not read the log.';
@@ -191,12 +195,12 @@
   function openedLog(parent, ctx, open) {
     const s = section(parent, `Log of ${open.lane} at line ${open.line}`, 'vfy-opened');
     const head = el('div', undefined, 'vfy-section-head');
-    head.append(s.firstChild, button('Close the log', () => { views.get(ctx.run.key).open = null; ctx.rerender(); }, 'vfy-close'));
+    head.append(s.firstChild, button('Close the log', () => { views.get(viewKey(ctx)).open = null; ctx.rerender(); }, 'vfy-close'));
     s.prepend(head);
-    const entry = load(ctx, linesPath(ctx.run.key, open.lane, open.line), 'once');
+    const entry = load(ctx, linesPath(ctx.run.key, open.lane, open.line, ctx.within), 'once');
     if (entry.error) {
       // an export holds no line ranges: the tail, with the line marked when it is in it
-      const back = load(ctx, logPath(ctx.run.key, open.lane), 'once');
+      const back = load(ctx, logPath(ctx.run.key, open.lane, null, ctx.within), 'once');
       if (!back.data) { s.append(el('p', back.error ? 'This log is not available here.' : 'Reading the log…', 'muted')); return; }
       const rows = tailLines(back.data);
       if (!rows.some(r => r.n === open.line)) s.append(el('p', `Line ${open.line} is not in this export; this is the end of the log.`, 'muted vfy-note'));
@@ -284,11 +288,22 @@
     }
     table.append(thead, body); wrap.append(table); s.append(wrap);
   }
+  const viewKey = ctx => ctx.run.key + (ctx.within ? '/' + ctx.within.repo : '');
   function render(host, ctx) {
+    // a run in several repositories has checks in each of them, with output of its own
+    const each = list(ctx.run.repos).filter(one => one && one.verification);
+    if (!each.length) { renderOne(host, ctx); return; }
+    for (const one of each) {
+      const s = section(host, one.name, 'vfy-repo'), status = String(one.verification.status || 'pending');
+      s.append(chip(status, status.toLowerCase()));
+      renderOne(s, { ...ctx, run: { ...ctx.run, verification: one.verification }, within: { repo: one.name } });
+    }
+  }
+  function renderOne(host, ctx) {
     const run = ctx.run, v = run.verification, m = model(v, num(ctx.now) !== null ? ctx.now : Date.now() / 1000);
     if (!m) return;
-    if (!views.has(run.key)) views.set(run.key, { lane: null, open: null });
-    const view = views.get(run.key);
+    if (!views.has(viewKey(ctx))) views.set(viewKey(ctx), { lane: null, open: null });
+    const view = views.get(viewKey(ctx));
     // logs are read again when the run's files moved: every poll while the verification prints
     const fresh = `${run.updated}|${v.live ? v.live.last_output_at : ''}`;
     if (m.running && m.live) liveBlock(host, m);

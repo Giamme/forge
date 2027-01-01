@@ -549,6 +549,7 @@ func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
 
 	// Something ended the third, and nothing says so: forge is asked after a while. Its log says when.
 	is(killed, "stopped", "The planning was stopped.")
+	forge.states[killed] = strings.Replace(forge.states[killed], `"repo":"/src/shop"`, `"repo":"/src/web","repos":[{"name":"web","path":"/src/web"},{"name":"api","path":"/src/api"}]`, 1)
 	done(killed, "plan.log", clock)
 	last := clock
 	pass(askEvery / 3)
@@ -556,7 +557,7 @@ func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
 		t.Fatalf("asked too often: %+v", told)
 	}
 	pass(askEvery)
-	if len(told) != 2 || told[1].Key != Key(killed) || !told[1].At.Equal(last) || m.Planning() != 0 {
+	if len(told) != 2 || told[1].Key != Key(killed) || told[1].Repo != "web + api" || !told[1].At.Equal(last) || m.Planning() != 0 {
 		t.Fatalf("%+v, %d in the making", told, m.Planning())
 	}
 

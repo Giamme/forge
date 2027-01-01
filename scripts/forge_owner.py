@@ -5,7 +5,9 @@
 `files` is a comma list of repo-relative paths or directories; `-` declares
 nothing. A later decision asks this module which task owns a path, and whether
 that path sits outside one task, using the same coverage rule the scheduler
-uses to serialise tasks.
+uses to serialise tasks. In a run of several repositories a path is what the
+task means by it that names it (forge_repos.py locate), so its owner is a task
+of the repository that it is in.
 
     python3 scripts/forge_owner.py <plan> <path>... [--task ID]
 """
@@ -17,6 +19,9 @@ import os
 from pathlib import Path
 import posixpath
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_repos  # noqa: E402
 
 
 def _rows(plan: str | os.PathLike) -> list[tuple[str, str]]:
@@ -80,9 +85,10 @@ def _query(path: str) -> str | None:
     return norm
 
 
-def owners(plan: str | os.PathLike, path: str) -> list[str]:
-    """Every task id whose `files` cover `path`, in tasks.tsv order."""
+def owners(plan: str | os.PathLike, path: str, task: str | None = None) -> list[str]:
+    """Every task id whose `files` cover `path`, in tasks.tsv order. `task`: the one that names it."""
     rows = _rows(plan)
+    where, path = forge_repos.locate(plan, task, path) if task else ('', path)
     query = _query(path)
     if query is None:
         return []
@@ -92,6 +98,8 @@ def owners(plan: str | os.PathLike, path: str) -> list[str]:
         if ident in seen:
             continue
         seen.add(ident)  # the first row is the task's declaration, as declared() reads it
+        if where and forge_repos.own(plan, ident) != where:
+            continue
         if any(covers(entry, query) for entry in _entries(files)):
             found.append(ident)
     return found
@@ -107,8 +115,11 @@ def outside(plan: str | os.PathLike, task: str, path: str) -> bool:
     """True when none of `task`'s declared entries covers `path`.
 
     A task that declares `.` has nothing outside. A task whose `files` is `-`,
-    or an unknown task, has everything outside.
+    or an unknown task, has everything outside. So is another repository.
     """
+    where, path = forge_repos.locate(plan, task, path)
+    if where and where != forge_repos.own(plan, task):
+        return True
     return not any(covers(entry, path) for entry in declared(plan, task))
 
 
@@ -118,7 +129,7 @@ def _report(plan: str, paths: list[str], task: str | None) -> dict:
         raise LookupError(task)
     items = []
     for path in paths:
-        found = owners(plan, path)
+        found = owners(plan, path, task)
         items.append({
             'path': path,
             'owner': found[0] if found else None,

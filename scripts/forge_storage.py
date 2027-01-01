@@ -44,6 +44,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_worktrees  # noqa: E402
 
 DEP_DIRS = frozenset('node_modules bower_components .venv venv vendor .bundle Pods deps _build .dart_tool elm-stuff .build'.split())
@@ -420,7 +421,8 @@ def _matches(entry, repo_real) -> bool:
 
 def run_dirs(repo=None) -> list[tuple[str, str | None]]:
     """[(run dir, repo the run names)] for `repo` (a path) or, None, for every repo: what the run registry lists,
-    then the run dirs forge's location list (forge_locations.py) knows and the registry does not."""
+    then the run dirs forge's location list (forge_locations.py) knows and the registry does not. A run in several
+    repositories is one of each one's runs. Over all of them it counts once, for its first."""
     _scripts()
     import forge_locations
     import forge_registry
@@ -439,7 +441,8 @@ def run_dirs(repo=None) -> list[tuple[str, str | None]]:
             if real in seen:
                 continue
             seen.add(real)
-            named = _first_line(os.path.join(real, 'repo'))
+            own = forge_repos.of_path(real, repo) if repo is not None else None
+            named = own.path if own else _first_line(os.path.join(real, 'repo'))
             found.append((real, os.path.realpath(named) if named and os.path.isabs(named) else None))
     repo_real = os.path.realpath(repo) if repo is not None else None
     for entry in forge_locations.entries('run'):
@@ -500,7 +503,7 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
     """What forge takes on disk, for one repository (a path) or, None, every one (`forge du`, forge-ui's Disk screen).
 
     {repo, computed, complete, runs: [{path, run_id, repo, updated, total, snapshots, snapshot_count, logs, gz,
-     compressible, strays, other, reclaimable, held, complete}],
+     compressible, strays, other, reclaimable, held, complete, repos?: [path] of a run in several repositories}],
      strays: [{path, bytes, kind, run}], worktrees: [{repo, run_id, path, bytes, complete}],
      data_home: {path, bytes, parts} | None, totals: {runs, worktrees, data_home, reclaimable, later, snapshots, logs},
      removed: [{name, path, bytes, since, complete}]}
@@ -536,9 +539,13 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
                          compressible=scanned['logs']['compressible_bytes'],
                          strays=sum(s['bytes'] for s in scanned['strays']), other=scanned['other'],
                          reclaimable=reclaimable(scanned), held=held(path), complete=scanned['complete']))
+        if forge_repos.several(path):
+            runs[-1]['repos'] = [one.path for one in forge_repos.all_of(path)]
         strays.extend(dict(s, run=path) for s in scanned['strays'])
         if named and forge_worktrees.RUN_ID.fullmatch(run_id):
-            root = forge_worktrees.wt_root(named, run_id)
+            root, own = forge_worktrees.wt_root(named, run_id), forge_repos.of_path(path, named)
+            if own and own.name and own.home != Path(path):       # another one of its repositories: its part of the run's folder
+                root = forge_repos.tree(forge_worktrees.wt_root(forge_repos.all_of(path)[0].path, run_id), own.name)
             if root not in seen_roots and os.path.isdir(root) and not os.path.islink(root):
                 seen_roots.add(root)
                 size, done = tree_usage(root, deadline=deadline)
@@ -547,8 +554,11 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
     # worktree folders the location list knows that no registered run led to (a run dir deleted, a checkout gone)
     repo_real = os.path.realpath(repo) if repo is not None else None
     for entry in forge_locations.entries('worktree'):
-        root = os.path.dirname(entry['path'])
-        if os.path.basename(os.path.dirname(root)) != '.forge-worktrees' or root in seen_roots or not os.path.isdir(root) \
+        root = top = os.path.dirname(entry['path'])
+        if os.path.basename(root).startswith(forge_repos.TREE):     # one repository's part of the folder of a run in several
+            top = os.path.dirname(root)
+            root = root if repo_real else top
+        if os.path.basename(os.path.dirname(top)) != '.forge-worktrees' or {root, top} & seen_roots or not os.path.isdir(root) \
                 or os.path.islink(root) or (repo_real and not _matches(entry, repo_real)):
             continue
         seen_roots.add(root)

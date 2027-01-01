@@ -105,9 +105,9 @@ export interface Forge {
   /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Output that is no text, a picture for one, comes with base64: true: data then holds it in base64, 16 MB of it at most, and stdout is empty. In the kit that is act(name, fields, { base64: true }), for a read only. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>, options?: CallOptions & { base64?: boolean }): Promise<any>
   runs: {
-    /** Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. Needs the permission runs. */
+    /** Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. One that works in several repositories names them in repos and is told as the page's project has it: repo_root, repo, repo_branch and landed are then of its repository there. Needs the permission runs. */
     list(params?: Params, options?: CallOptions): Promise<any>
-    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. Needs the permission runs. */
+    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. One in several repositories is told as in runs.list, integration too; repo of a task is the name of the one that it works in. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
     /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
     follow(params?: Params, options?: CallOptions): Promise<any>

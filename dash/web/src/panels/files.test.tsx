@@ -142,6 +142,15 @@ describe('files helpers', () => {
     })
   })
 
+  it('counts those of a run in several repositories by the names that its files have there', () => {
+    const { tasks, final_reviews, ...rest } = runFindings()
+    const both: RunFindings = { ...rest, final_reviews, tasks: tasks.map((one) => ({ ...one, repo: 'api' })) }
+    const ofRun = final_reviews.flatMap(({ findings }) => findings.map(({ location }) => pathOfLocation(location)))
+    const counted = [...findingsByFile(both).keys()]
+    expect(counted).toContain('api/auth/tokens.py')
+    expect(counted.filter((path) => !path.startsWith('api/')).every((path) => ofRun.includes(path))).toBe(true)
+  })
+
   it('steps a value out of four against the largest', () => {
     expect([0, 1, 2, 3, 4, 8].map((n) => level(n, 8))).toEqual([0, 1, 1, 2, 2, 4])
     expect(level(3, 0)).toBe(0)

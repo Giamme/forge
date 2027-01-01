@@ -40,6 +40,9 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **Parallel when you want it.** `--decompose-level` splits the goal into tasks, routes each to a
   model by difficulty, and runs them concurrently in isolated git worktrees.
   → [Decomposed runs](docs/decomposed-runs.md)
+- **One run, several repositories.** Name a service and the page that calls it, each with a `--repo`. Each task
+  changes one of them and finds the others beside it, one last review reads both sides together, and the work goes
+  into every branch or into none. → [A run in several repositories](docs/decomposed-runs.md#a-run-in-several-repositories)
 - **Only reviewed work merges.** Every task is reviewed on its own diff. A failed task keeps its
   branch for a retry with the reviewer's findings, and only passing tasks merge.
   → [Reviews](docs/reviews.md)

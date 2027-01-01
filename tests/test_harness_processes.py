@@ -37,7 +37,7 @@ time.sleep(100)
 ''' % str(SCRIPTS)
 # What the stand-in does is in $STAND_IN: {told: the folder it names processes in, sleep: seconds until its answer,
 # stay: seconds it stays open after it, leaves: a program that it runs first, says: its answer, works: the files that it
-# writes as an implementer, and a reviewer finds nothing wrong}.
+# writes as an implementer, and a reviewer finds nothing wrong, plans: its answer as a planner}.
 CLAUDE = r'''
 import json, os, subprocess, sys, time
 sys.path.insert(0, %r)
@@ -61,7 +61,9 @@ if do.get('leaves'):
     tell('left', int(subprocess.run([sys.executable, '-c', do['leaves']], stdout=subprocess.PIPE).stdout))
 time.sleep(do.get('sleep', 0))
 answer = do.get('says', 'Done.')
-if do.get('works') and 'FORGE_VERDICT' in asked:
+if do.get('plans') and '```forge-plan' in asked:
+    answer = do['plans']
+elif do.get('works') and 'FORGE_VERDICT' in asked:
     answer = 'Nothing is wrong with it.\n\nFORGE_VERDICT: PASS'
 else:
     for name in do.get('works', ()):
@@ -333,8 +335,8 @@ class HarnessTests(HarnessCase):
 
 
 class WholeRunTests(HarnessCase):
-    def git(self, *args):
-        return subprocess.run(['git', *args], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+    def git(self, *args, repo=None):
+        return subprocess.run(['git', *args], cwd=repo or self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
 
     def after(self, plan, verb, *flags, code=0):
         """What is done with a run that ended: started as the app does it, and waited for."""
@@ -398,6 +400,40 @@ class WholeRunTests(HarnessCase):
         self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge'), '')
         self.assertEqual((shared / 'kept.txt').read_text(), 'mine')
         self.assertFalse(worktrees.exists(), list(worktrees.rglob('*')))
+
+    def test_a_run_over_two_repositories_goes_into_both_and_is_deleted(self):
+        """The page's task waits for the service's, the page's check finds the service beside it, and one review reads both."""
+        page, service = self.repo, self.root / 'service'
+        service.mkdir()
+        self.git('init', '-q', repo=service)
+        (service / 'base.txt').write_text('base\n')
+        (page / '.forge').mkdir()
+        (page / '.forge' / 'verify').write_bytes(b'#!/bin/sh\ntest -f added.txt && test -f ../service/added.txt\n')
+        for repo in (page, service):
+            self.git('add', '.', repo=repo)
+            self.git('commit', '-qm', 'a check', repo=repo)
+        criteria = '\n\n## Acceptance criteria\n- [ ] the file is there'
+        tasks = [dict(id=task, repo=repo, deps=deps, difficulty='low', files=['added.txt'], title=f'The {task}', approach='', prompt='Add it.' + criteria)
+                 for task, repo, deps in (('answer', 'service', []), ('show', 'repo', ['answer']))]
+        self.does(works=['added.txt'], plans='The plan.\n```forge-plan\n%s\n```\n' % json.dumps(dict(tasks=tasks)))
+        (self.root / 'goal.md').write_text('Add a file to the service and show it on the page.\n')
+        plan = Path(self.front('plan', '--repo', page, '--repo', service, '--goal-file', self.root / 'goal.md', '--planner', 'sonnet:low:claude',
+                               '--dwarf', 'sonnet:low:claude', '--qa', 'opus:low:claude', '--explore', '0')['plan_dir'])
+        self.assertEqual(self.front('start', plan)['state'], 'started')
+        self.assertEqual(self.over(plan), '0', self.log())
+        self.after(plan, 'review')
+        self.assertEqual((plan / 'final-review' / 'verdict').read_text().strip(), 'PASS', self.log())
+        self.assertFalse(any((repo / 'added.txt').exists() for repo in (page, service)))
+        self.after(plan, 'integrate', '--approved')
+        for repo in (page, service):
+            self.assertEqual(((repo / 'added.txt').read_text(), self.git('status', '--porcelain', repo=repo)), ('here\n', ''))
+        worktrees = Path((plan / 'wt_root').read_text().strip())
+        self.forge('forge-runs-rm.py', plan, '--yes', '--worktrees', '--branches')
+        self.assertFalse(plan.exists())
+        self.assertFalse(worktrees.exists(), list(worktrees.rglob('*')))
+        for repo in (page, service):
+            self.assertEqual(self.git('worktree', 'list', '--porcelain', repo=repo).count('worktree '), 1)
+            self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge', repo=repo), '')
 
 
 @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only there forge has to make a python3')

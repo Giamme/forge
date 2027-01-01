@@ -88,6 +88,10 @@ test('log paths and tail numbering', () => {
   // those of a try to take the run in
   assert.equal(V.logPath('abc', V.RETRY, null, 'integrate-9-1'), '/api/runs/abc/integrations/integrate-9-1/verification/retry/log');
   assert.equal(V.linesPath('abc', 'e2e', 40, 'integrate-9-1'), '/api/runs/abc/integrations/integrate-9-1/verification/lanes/e2e/log/lines/30');
+  // those of one repository of a run in several, of the run and of a try
+  assert.equal(V.logPath('abc', 'e2e', 2, { repo: 'api' }), '/api/runs/abc/repos/api/verification/lanes/e2e/runs/2/log');
+  assert.equal(V.logPath('abc', null, null, { try: 'integrate-9-1', repo: 'api' }), '/api/runs/abc/integrations/integrate-9-1/repos/api/verification/log');
+  assert.equal(V.logPath('abc', null, null, { try: 'integrate-9-1' }), V.logPath('abc', null, null, 'integrate-9-1'));
   assert.deepEqual(V.tailLines({ tail: 'a\nb\n', tail_first_line: 7 }), [{ n: 7, text: 'a' }, { n: 8, text: 'b' }]);
   assert.deepEqual(V.tailLines({ tail: 'a', tail_first_line: null }), [{ n: null, text: 'a' }]);
   assert.deepEqual(V.tailLines({ tail: '' }), []);
