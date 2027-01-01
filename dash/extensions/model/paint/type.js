@@ -8,7 +8,7 @@ export const FONTS = {
   round: { about: 'even lines with round ends, as somebody engraves or plots them' },
   block: { about: 'plain and sturdy: machines, crates, signs', thin: 0.045, bold: 0.04 },
   narrow: { about: 'the same, condensed: data plates, much in little room', thin: 0.04, bold: 0.03 },
-  wide: { about: 'wide and thin: instruments, space ships', thin: 0.025, bold: 0.055 },
+  wide: { about: 'wide and thin, each letter about 1.3 times as wide as it is high: instruments, space ships', thin: 0.025, bold: 0.055 },
   mono: { about: 'each letter as wide as the next: serial numbers, displays', thin: 0.03, bold: 0.04 },
   stencil: { about: 'heavy, cut as a spray stencil is', thin: 0.02, bold: 0.012 },
   'old stencil': { about: 'a stencil with serifs: old army and tea crates', thin: 0.006, bold: 0.015 },

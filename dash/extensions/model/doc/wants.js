@@ -77,8 +77,10 @@ export function wantsOf(scene, builder, { dotsOf = null } = {}) {
   const long = Math.max(...boxSize(whole))
   smallest(seen, all, { long, level }, say)
   even(seen, all, say)
+  // What a light version was made of has no texture that anybody comes near: the light one has.
+  const shown = withoutGround(bodies(scene, builder))
   knives(all, long, say)
-  if (dotsOf) dots(all, { long, level, dotsOf }, say)
+  if (dotsOf) dots(shown, { long, level, dotsOf }, say)
   weight(scene, builder, { lights, level }, say)
   return out
 }
@@ -203,7 +205,7 @@ function knives(all, long, say) {
   const found = new Map()
   for (const { name, object, made, box } of all) {
     const size = Math.max(...boxSize(box))
-    if (found.has(name) || size < long / 30 || (object.shape === 'file' && !object.modifiers) || object.shape === 'plane') continue
+    if (found.has(name) || size < long / 30 || (object.shape === 'file' && !object.modifiers) || object.shape === 'plane' || object.shape === 'part') continue
     if (!sharp.has(made.mesh)) sharp.set(made.mesh, sharpOf(made))
     if (sharp.get(made.mesh) > 0.2) found.set(name, size)
   }

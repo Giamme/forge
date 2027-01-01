@@ -30,7 +30,7 @@ export const MASKS = {
     about: 'where paint, varnish or a skin has come off: in flakes with hard, torn borders, along edges in some stretches and not in others, seldom on open faces. With invert it is where the paint still is',
     fields: {
       amount: part(0.4, 'how much has come off: 0 nothing, 1 nearly all'),
-      width: width('how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body'),
+      width: width('how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body, and less on what is narrow, as a strap'),
       size: scale(0.012, 'how large a flake is'),
       patchy: part(0.6, '0 wears all edges alike, 1 some stretches of them badly and others not at all'),
       open: part(0.3, 'how much of it is on open faces, away from the edges'),

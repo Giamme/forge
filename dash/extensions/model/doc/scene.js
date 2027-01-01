@@ -78,7 +78,7 @@ export const REPEAT = {
   grow: { kind: 'factor', of: 1, min: 0.01, max: 100, about: 'how large each is against the one before' },
   around: { kind: 'choice', of: null, from: AXES, about: 'the axis of the group they stand around, in a ring' },
   angle: { kind: 'angle', of: 360, min: -3600, max: 3600, about: 'how far round the ring goes' },
-  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool attach sets many on a surface and writes them' },
+  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself, along its own axes as it is turned; the tool attach sets many on a surface and writes them' },
 }
 
 export const WORLD = {
@@ -225,7 +225,8 @@ const ALIKE = {
 
 const plainly = (raw) => {
   const said = typeof raw.shape === 'string' && !SHAPES[raw.shape] && raw.shape.toLowerCase()
-  const other = said && (ALIKE[said] ?? (Object.hasOwn(PARTS, said) ? { shape: 'part', part: said } : null))
+  const part = said && Object.keys(PARTS).find((name) => name.toLowerCase() === said) // D ring and T handle have a capital
+  const other = said && (ALIKE[said] ?? (part ? { shape: 'part', part } : null))
   return other ? { ...other, ...raw, shape: other.shape } : raw
 }
 

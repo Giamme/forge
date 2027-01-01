@@ -106,6 +106,13 @@ describe('texture', () => {
     expect(JSON.stringify(scene())).toBe(before)
   })
 
+  it('tells of a layer that shows nowhere once it was changed along with others that do', async () => {
+    const { call } = desk()
+    await call('texture', { material: 'Mine', layers: ['wood', { kind: 'fill', color: '#ff0000' }], set: { size: 256 }, objects: ['Ball'] })
+    await expect(call('texture', { material: 'Mine', change: [{ at: 2, set: { mask: { by: 'edges' } } }] })).rejects.toThrow('layer 2 (fill) would show nowhere on Ball')
+    expect(await call('texture', { material: 'Mine', change: [{ at: 1, set: { opacity: 0.5 } }, { at: 2, set: { mask: { by: 'edges' } } }] })).toContain('Layer 2 (fill) shows nowhere on Ball: its mask by edges finds none')
+  })
+
   it('says of patterns that are too large or too fine for the body', async () => {
     const { call } = desk()
     expect(await call('texture', { material: 'cobblestones', set: { size: 256 }, objects: ['Peg'] })).not.toContain('larger than')

@@ -202,6 +202,37 @@ function alongOutline(outline, { pattern, inset, across, spacing }) {
   })
 }
 
+// settled is a spot for what is so wide and high there, { wide, high, off }. Where the surface under it is flat for the most part it stands
+// as the spot does, and at a rounded edge as the flat face beside that does, of which it has most; on folds and bumps it takes the mean way that
+// all of it under that looks, and comes up as far as that stands out.
+export function settled(reach, spot, { wide, high, off = [0, 0] }) {
+  if (!spot.at || !(wide > 0) || !(high > 0)) return spot
+  const seat = seatOn(spot.at, spot.looks, spot.up)
+  const [right, up, out] = [seat.slice(0, 3), seat.slice(4, 7), seat.slice(8, 11)]
+  const far = Math.max(wide, high)
+  const turn = (spot.turn ?? 0) * RAD
+  const under = (steps) =>
+    steps.flatMap((u) => steps.map((v) => {
+      const [x, y] = [off[0] + u * wide * 0.42, off[1] + v * high * 0.42]
+      const from = add(spot.at, add(mul(right, x * Math.cos(turn) - y * Math.sin(turn)), add(mul(up, x * Math.sin(turn) + y * Math.cos(turn)), mul(out, far))))
+      const found = reach.meet(from, mul(out, -1))
+      return found && Math.abs(found.far - far) < far * 0.5 && dot(found.looks, out) > 0.4 ? found : null
+    })).filter(Boolean) // prettier-ignore
+  const met = under([-1, 0, 1])
+  const isAlike = (way) => ({ looks }) => dot(looks, way) > Math.cos(3 * RAD)
+  const alike = met.filter(isAlike(out)).length
+  if (met.length < 5 || alike * 2 > met.length) return spot
+  // A flat face has many places in one plane, where what is bent has a line of them at the most.
+  const close = under([-1, -0.5, 0, 0.5, 1])
+  const own = close.filter(isAlike(out)).length
+  const flat = close.map((one) => ({ one, many: close.filter((other) => isAlike(one.looks)(other) && Math.abs(dot(sub(other.at, one.at), one.looks)) < far * 0.01).length, near: dot(one.looks, out) }))
+  const [best] = flat.sort((a, b) => b.many - a.many || b.near - a.near)
+  if (best.many >= 8 && best.many >= own * 1.5) return { ...spot, looks: best.one.looks, at: add(spot.at, mul(best.one.looks, dot(sub(best.one.at, spot.at), best.one.looks))) }
+  const looks = unit(met.reduce((sum, one) => add(sum, one.looks), [0, 0, 0]))
+  const rise = met.reduce((sum, one) => sum + dot(sub(one.at, spot.at), looks), 0) / met.length
+  return { ...spot, looks, at: add(spot.at, mul(looks, Math.max(0, rise))) }
+}
+
 // landed is where a spot of a board is on the surface: { at, looks }, or null where there is nothing. reach meets what is there (Reach); a
 // surface that looks nearly as the board does is taken to look so.
 export function landed(reach, board, at) {

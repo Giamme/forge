@@ -626,7 +626,7 @@ export function maskOf(masks, room) {
     if (tile && one.needs && one.needs !== 'anchor') throw new Error(`a mask by ${mask.by} is about the form of a body, and a texture with tile lies on none: leave out tile, or the mask`)
     const more = { ...room, ground }
     if (one.needs === 'bends' || one.needs === 'both') more.bend = spots.bend(one.needs === 'both' ? undefined : (mask.width ?? undefined))
-    if (one.needs === 'turns') more.turns = [1, 0.25].map((part) => spots.bend((mask.width ?? ground.long / 30) * part))
+    if (one.needs === 'turns') more.turns = [1, 0.25].map((part) => spots.bend((mask.width ?? Math.min(ground.long / 30, ground.narrow / 14)) * part))
     if (one.needs === 'both') more.shade = spots.shade(mask.width ?? undefined)
     if (one.needs === 'anchor') more.anchor = room.anchors?.get(mask.of) ?? null
     const at = mask.by === 'pattern' ? stencilled(patternOf(mask.pattern, room)) : one.make(mask, more)

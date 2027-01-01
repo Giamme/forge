@@ -6,7 +6,7 @@ import { readStrictly } from '../doc/fields.js'
 import { find, walk } from '../doc/scene.js'
 import { pointOf } from '../geo/body.js'
 import { placed } from '../geo/build.js'
-import { FACING, ONTO, boardOf, landed, offBoard, onBoard, seatOn, sideOf, spotsOf } from '../geo/onto.js'
+import { FACING, ONTO, boardOf, landed, offBoard, onBoard, seatOn, settled, sideOf, spotsOf } from '../geo/onto.js'
 import { PARTS, sizeOf } from '../geo/parts.js'
 import { Reach, surfaceOf } from '../geo/reach.js'
 import { facesOf } from '../geo/select.js'
@@ -194,13 +194,13 @@ const crossed = (points) => {
 
 // spotsFor are the places on one board: each { at, looks, up, turn } in the scene, at being null where there is nothing.
 function spotsFor(board, reach, how, { names, stands }) {
-  const on = (at, turn = 0) => ({ ...(landed(reach, board, at) ?? { at: null }), up: board.up, turn })
+  const on = (at, turn = 0, i = 0) => settled(reach, { ...(landed(reach, board, at) ?? { at: null }), up: board.up, turn }, stands[names.length > 1 ? i : 0] ?? stands[0])
   if (how.at) {
-    return how.at.map((one) => {
-      if (one.length === 2) return on(one)
-      if (board) return on(onBoard(board, one).slice(0, 2))
+    return how.at.map((one, i) => {
+      if (one.length === 2) return on(one, 0, i)
+      if (board) return on(onBoard(board, one).slice(0, 2), 0, i)
       const found = reach.nearest(one)
-      return { at: found.at, looks: found.looks, up: [0, 1, 0], turn: 0 }
+      return settled(reach, { at: found.at, looks: found.looks, up: [0, 1, 0], turn: 0 }, stands[names.length > 1 ? i : 0] ?? stands[0])
     })
   }
   if (!how.pattern) return [on([0, 0])]
@@ -215,7 +215,7 @@ function spotsFor(board, reach, how, { names, stands }) {
   // What caps a corner or an edge of the body itself stands at that, and not on the side.
   const caps = (kind === 'corner' && how.pattern === 'corners') || (kind === 'edge' && how.pattern === 'edges')
   const turns = how.outward ?? kind !== null
-  return spots.map(({ at, turn }) => (caps ? { at: offBoard(board, [...at, board.deep / 2]), looks: board.way, up: board.up, turn } : on(at, turns ? turn : 0)))
+  return spots.map(({ at, turn }, i) => (caps ? { at: offBoard(board, [...at, board.deep / 2]), looks: board.way, up: board.up, turn } : on(at, turns ? turn : 0, i)))
 }
 
 // hangs says whether something that stands on a seat reaches over an edge of what is under it, or over a step.

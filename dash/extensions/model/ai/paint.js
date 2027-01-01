@@ -133,16 +133,20 @@ export function paintKit({ seen, taken, blind, tell }) {
 
   // ---- what of it does not come out
 
-  // finds fails where one of some layers, by their paths, is on nothing at all. bodies are those that have them, each
-  // { name, covers }, whose covers are in the order of rowsOf from below.
-  function finds(paths, layers, bodies, why) {
+  // finds fails where one of some layers, by their paths, is on nothing at all. With some it does so only where none of them
+  // shows, and gives a line for each that does not: of a ready material changed in six places, its rust may well find nowhere to sit.
+  // bodies are those that have them, each { name, covers }, whose covers are in the order of rowsOf from below.
+  function finds(paths, layers, bodies, why, { some = false } = {}) {
     const rows = rowsOf(layers, { up: true })
-    for (const path of paths) {
+    const lost = paths.flatMap((path) => {
       const i = rows.findIndex((row) => row.said === saidOf(path))
       const { said, layer, hidden } = rows[i]
       const all = bodies.map(({ covers }) => covers?.[i]).filter((one) => one !== undefined)
-      if (!hidden && all.length && all.every((one) => one < NOTHING)) throw new Error(`layer ${said} (${layer.name ?? layer.kind}) would show nowhere on ${listed(bodies.map((one) => one.name), 4)}: ${why(layer)}`)
-    }
+      if (hidden || !all.length || all.some((one) => one >= NOTHING)) return []
+      return [[`ayer ${said} (${layer.name ?? layer.kind})`, `nowhere on ${listed(bodies.map((one) => one.name), 4)}: ${why(layer)}`]]
+    })
+    if (lost.length && (!some || lost.length === paths.length)) throw new Error(`l${lost[0][0]} would show ${lost[0][1]}`)
+    return lost.map(([which, where]) => `L${which} shows ${where}.`)
   }
   const whereNot = ({ mask }) => {
     const masks = [mask ?? []].flat()
@@ -287,6 +291,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const users = known(doc.scene, objects)
         const adds = [add].flat()
         const lost = []
+        let none = []
         let own = null
         const done = await bench.change(doc, users.length ? `Texture ${material} on ${called(users)}` : `Texture ${material}`, async (scene) => {
           own = Object.keys(scene.materials).find((one) => one.toLowerCase() === material.trim().toLowerCase()) ?? null
@@ -309,7 +314,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if (users.length) next = edit.paint(next, users, own)
           const bodies = wearing(bench, await seenIn(bench, next, own, users), own)
           must(bench, bodies.map((one) => one.name))
-          finds(fresh, next.materials[own].layers ?? [], bodies, whereNot)
+          none = finds(fresh, next.materials[own].layers ?? [], bodies, whereNot, { some: !whole && !adds.length })
           return next
         }, { names: () => users }) // prettier-ignore
         if (!done && !look) return nothing
@@ -322,11 +327,12 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           `Material ${lookSay(scene, own)}`,
           ...(its.layers?.length ? ['Its layers, from the lowest up:', ...layersSay(its.layers, bodies.length ? covers : null)] : ['It has no layers.']),
           ...lost,
+          ...none,
           ...adriftIn(scene).filter((one) => one.material === own).map((one) => one.say),
           ...sizesSay(its, its.layers ?? [], bodies),
           ...(bodies.length ? [] : ['Nothing is made of it yet: objects puts it on some.']),
         ]
-        if (bodies.length || !look || !bench.painter) return tellNear(bench, doc, done, { head, look, maps, name: (bodies.find((one) => users.includes(one.name)) ?? bodies.reduce((a, b) => (a && a.long >= b.long ? a : b), null))?.name })
+        if (bodies.length || !look || !bench.painter) return tellNear(bench, doc, done, { head, look, maps, name: largest(bodies.some((one) => users.includes(one.name)) ? bodies.filter((one) => users.includes(one.name)) : bodies)?.name })
         const other = sample(scene.materials, own)
         await bench.seen(other)
         const answer = await tellNear(bench, doc, done, { head, look, maps, name: 'Sample', scene: other })
@@ -556,10 +562,11 @@ function overrun({ made, size: scale }, layers) {
     const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
     const [across, along] = [right.map((k, i) => k * cos + above[i] * sin), above.map((k, i) => k * cos - right[i] * sin)]
     const deep = layer.depth ?? Math.max(wide, high) / 2
-    const isOff = (u, v) => {
+    // from is how far out one begins: on a thin plate what is nearest may be its other side, and then one comes from in front of it.
+    const isOffFrom = (u, v, from) => {
       const p = middle.at.map((one, k) => one + across[k] * u * wide + along[k] * v * high)
       // On what is round the nearest place lies to the side: it goes on from there until it is on the line that it is pressed along.
-      let [there, out] = [null, 0]
+      let [there, out] = [null, from]
       for (let n = 0; n < 8; n++) {
         there = nearest(p.map((one, k) => one + look[k] * out))
         out = dot(sub(there.at, p), look)
@@ -567,6 +574,7 @@ function overrun({ made, size: scale }, layers) {
       const off = sub(there.at, p)
       return Math.abs(out) > deep || dot(there.look, look) < 0.1 || Math.hypot(...off.map((one, k) => one - look[k] * out)) > Math.max(wide, high) * 0.03
     }
+    const isOff = (u, v) => isOffFrom(u, v, 0) && isOffFrom(u, v, deep)
     const [a, b] = letters?.inner ?? [1, 1]
     const [x, y] = [a * 0.485, b * 0.485]
     const ends = Object.entries({ left: [[-x, 0]], right: [[x, 0]], top: [[-x / 2, y], [0, y], [x / 2, y]], bottom: [[-x / 2, -y], [0, -y], [x / 2, -y]] }).filter(([, places]) => places.some(([u, v]) => isOff(u, v))).map(([word]) => word)
@@ -574,6 +582,8 @@ function overrun({ made, size: scale }, layers) {
     return [`Layer ${n}, ${layer.kind === 'text' ? `the words ${JSON.stringify(clip(layer.text, 30))}` : layer.kind === 'label' ? 'the label' : layer.file}, is ${plain(wide * a * scale)} m wide and ${plain(high * b * scale)} m high, more than fits there: its ${ends.join(' and ')} ${ends.length > 1 ? 'run' : 'runs'} off the side of the body that it is on. A smaller size, or another place for its middle, mends that.`]
   })
 }
+
+const largest = (bodies) => bodies.reduce((a, b) => (a && a.long >= b.long ? a : b), null)
 
 // pointBefore is the place of some bodies that is first met on the way from an eye to a place in them.
 function pointBefore(parts, eye, middle) {

@@ -88,7 +88,7 @@ export function take(scene, { objects, materials = {}, clips = {} }, { where = {
       }
     }
     // Of a ready part whose pieces nobody spoke of they are of what such pieces are made of: with strict, somebody puts it there anew.
-    const part = raw.shape === 'part' ? PARTS[raw.part] : PARTS[String(raw.shape).toLowerCase()]
+    const part = raw.shape === 'part' ? PARTS[raw.part] : PARTS[Object.keys(PARTS).find((one) => one.toLowerCase() === String(raw.shape).toLowerCase())]
     if (strict && part?.wears && raw.pieces === undefined) next.pieces = { ...part.wears }
     if (Array.isArray(raw.children)) next.children = raw.children.map(dressed)
     return next

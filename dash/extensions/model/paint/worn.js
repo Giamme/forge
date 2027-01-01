@@ -259,14 +259,14 @@ export const WORN = {
       Creases: { about: 'how creased it is', sets: 'Creases/opacity' },
       Scratches: SCRATCHES, Dirt: DIRT,
     }, layers: [
-      fill('Leather', { color: '#553822', roughness: 0.5, metalness: 0 }),
-      { kind: 'leather', name: 'Grain', scale: 0.0028, folds: 0.35, color: '#ffffff', color2: '#4d4d4d', blend: 'overlay', opacity: 0.35, roughness: 0.46, roughness2: 0.66, height: 0.0003 },
-      uneven('Uneven', { scale: 0.16, opacity: 0.6, color: '#fbf4ea', color2: '#5d5048', roughness: 0.42, roughness2: 0.64 }),
+      fill('Leather', { color: '#553822', roughness: 0.6, metalness: 0 }),
+      { kind: 'leather', name: 'Grain', scale: 0.0016, folds: 0.35, color: '#ffffff', color2: '#4d4d4d', blend: 'overlay', opacity: 0.26, roughness: 0.56, roughness2: 0.74, height: 0.00015 },
+      uneven('Uneven', { scale: 0.16, opacity: 0.6, color: '#fbf4ea', color2: '#5d5048', roughness: 0.52, roughness2: 0.72 }),
       noise('Creases', { style: 'ridged', scale: 0.022, stretch: [3.2, 1, 1], detail: 5, warp: 1.6, color: '#1d1109', height: -0.0008, opacity: 0.55, mask: [{ by: 'noise', scale: 0.022, style: 'ridged', stretch: [3.2, 1, 1], detail: 5, from: 0.6, to: 0.85 }, { by: 'noise', scale: 0.12, detail: 4, from: 0.4, to: 0.66, seed: 4 }] }),
       grime(0.7, { color: '#170d07', color2: '#2f2015' }),
       { kind: 'adjust', name: 'Rubbed', only: ['color'], lightness: 0.16, saturation: 0.9, opacity: 0.5, mask: { by: 'edges', from: 0.05, to: 0.8, ragged: 0.7 } },
       noise('Raw', { scale: 0.004, detail: 4, contrast: 0.2, color: '#94704c', color2: '#6f5036', roughness: 0.92, roughness2: 0.8, height: -0.0001, opacity: 0.85, mask: [{ by: 'wear', amount: 0.5, size: 0.006, open: 0.2, patchy: 0.8 }] }),
-      ...scratched('#a97c52', { amount: 0.7, width: 0.0007, roughness: 0.75 }),
+      ...scratched('#a97c52', { amount: 0.7, width: 0.0005, roughness: 0.75 }),
     ] },
   },
   'worn canvas': {

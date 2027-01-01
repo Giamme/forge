@@ -145,7 +145,9 @@ export function check(scene, builder, missing = [], sign = undefined) {
   walk(scene, (object) => {
     const made = object.hidden ? null : builder.of(object, scene)
     const words = made?.error ?? made?.note
-    if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
+    // One that has a body all the same stands there without the change that could not be made, and without those after it.
+    const halted = made?.error && made.mesh.index.length ? ' It is there as it was before that change, without what comes after it: give that another number, or take it away.' : ''
+    if (words) say('broken', [object.name], `${words.startsWith(object.name) ? words : `${object.name}: ${words}`}${halted && !/[.!?]$/.test(words) ? '.' : ''}${halted}`)
     for (const { say: lack } of lacksOf(object, made)) say('broken', [object.name], `${object.name}: ${lack}. Give them another picture with change of sculpt or mesh, take them away with drop, or bring the file back.`)
     if (['group', 'join'].includes(kindOf(object)) && !object.children?.length && !marks.has(object.name)) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join

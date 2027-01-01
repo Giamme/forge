@@ -543,7 +543,7 @@ export const SHAPES = {
     fields: {
       path: { kind: 'path', of: 'M-0.5 -0.5H0.5V0.5H-0.5Z', about: 'its outline as SVG path data in metres, with y going up, holes as outlines within and outlines that cross as one body, or a list of points [x, y]' },
       depth: { kind: 'length', of: 0.2, some: true, about: 'its thickness, front to back' },
-      bevel: bevel(),
+      bevel: { ...bevel(), about: 'how far the rims of its front and its back are rounded; the corners of the outline are as round as the outline has them' },
       bevelSteps,
       twist: { kind: 'angle', of: 0, min: -3600, max: 3600, about: 'how far its front is turned against its back' },
       taper: { kind: 'factor', of: 1, max: 100, about: 'how large its front is against its back' },
@@ -605,7 +605,7 @@ export const SHAPES = {
         kind: 'list', least: 2, most: 200, of: [{ at: [0, -0.5, 0], size: [0.4, 0.4] }, { at: [0, 0, 0], size: [0.7, 0.5] }, { at: [0, 0.5, 0], size: [0.3, 0.3] }], about: 'its sections from one end to the other', // prettier-ignore
         item: {
           at: { kind: 'point', needed: true, about: 'where its middle is, [x, y, z]' },
-          size: { kind: 'pair', needed: true, min: 0, max: 10_000, about: 'how wide and how high it is; 0 makes a tip' },
+          size: { kind: 'pair', needed: true, min: 0, max: 10_000, about: 'how wide it is across, and how high towards up; 0 makes a tip' },
           turn: { kind: 'angle', of: 0, about: 'how far it is turned about the way on' },
           outline: { kind: 'section', from: Object.keys(OUTLINES), of: null, about: 'its own outline' },
           round: { kind: 'part', of: null, about: 'of a box: how round its corners are' },

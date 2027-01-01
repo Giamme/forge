@@ -31,6 +31,8 @@ export class Ground {
     this.list = Array.from(this.runOf.keys()).filter((t) => wanted[this.runOf[t] - 1])
     this.sizes = new Map()
     this.lay()
+    // How wide it is across, about: of a strap, a rod or a plank that is far less than it is long.
+    this.narrow = this.list.reduce((sum, t) => sum + this.shell.areas[t], 0) / (2 * this.long) || this.long
   }
 
   // lay finds places for all that gets a texture: those that the body brings, where no two of its faces share one, or new
