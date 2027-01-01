@@ -344,7 +344,7 @@ export const EVENTS: EventDef[] = [
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
   { name: 'sound.over', permission: '', about: 'A sound of sound.play has ended, or was stopped: {id}' },
-  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, talk, running, project}; talk is the key of the talk, project the root of the project it works in" },
+  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
   { name: 'task.status', permission: 'runs', about: "The status of a task changed, or of a part of one: data {run, project, task, status, before}" },

@@ -163,6 +163,7 @@ export interface Answering {
   extension: string // the extension's id
   chat: string // the chat's id in its manifest
   project: string
+  at: number // when that began, in ms
 }
 
 let answering: readonly Answering[] = []
@@ -170,7 +171,7 @@ let answering: readonly Answering[] = []
 // setAnswering says which chats of extensions are answered now, from the list of all chats (ChatsAtWork).
 export function setAnswering(chats: readonly ChatSummary[] | undefined): readonly Answering[] {
   answering = (chats ?? []).flatMap((c) =>
-    c.state !== 'idle' && c.about?.extension && c.about.chat ? [{ key: c.key, extension: c.about.extension, chat: c.about.chat, project: c.repo ?? '' }] : [],
+    c.state !== 'idle' && c.about?.extension && c.about.chat ? [{ key: c.key, extension: c.about.extension, chat: c.about.chat, project: c.repo ?? '', at: (c.updated ?? 0) * 1000 }] : [],
   )
   return answering
 }

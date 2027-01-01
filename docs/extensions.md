@@ -401,7 +401,8 @@ await forge.chat.context({
 })
 ```
 
-Take a question away once the agent of its talk starts again (`chat.changed` with `running`): it was answered by then.
+Take a question away once the agent of its talk starts again, which `chat.changed` tells with `running` and `at`: it was
+answered by then. What the user was writing in one talk stays there while the chat shows another.
 
 Claude Code, OpenClaude, Codex and OpenCode are given the tools directly, and Grok calls them from its
 shell. Antigravity has no way to take them for one chat: the chat says so instead of answering. The talk
@@ -2335,7 +2336,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
 | `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
-| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, talk, running, project}; talk is the key of the talk, project the root of the project it works in |
+| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
 | `task.status` | runs | The status of a task changed, or of a part of one: data {run, project, task, status, before} |
 | `task.needs_you` | runs | A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which} |

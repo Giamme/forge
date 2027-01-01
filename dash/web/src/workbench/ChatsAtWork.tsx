@@ -23,12 +23,12 @@ export function ChatsAtWork() {
     const mine = going.current
     // A page knows its project by the root in the list, and on Windows a chat's folder is written another way.
     const rootOf = (folder: string) => projects?.find((project) => sameFolder(project.root, folder))?.root ?? folder
-    const tell = (a: Going, running: boolean) => tellHere(a.owner, 'chat.changed', { chat: a.chat, talk: a.key, running, project: rootOf(a.project) })
+    const tell = (a: Going, running: boolean, at = a.at) => tellHere(a.owner, 'chat.changed', { chat: a.chat, talk: a.key, running, at, project: rootOf(a.project) })
     for (const [key, a] of [...mine]) {
       if (now.some((b) => b.key === key)) continue
       mine.delete(key)
       a.ended('Answered')
-      tell(a, false)
+      tell(a, false, (chats?.find((c) => c.key === key)?.updated ?? 0) * 1000 || a.at)
     }
     for (const a of now) {
       const owner = mine.has(a.key) ? undefined : extensions?.find((e) => e.id === a.extension && e.state === 'on')

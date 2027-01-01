@@ -50,6 +50,10 @@ export interface Desk {
 const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
+// What was being written in a chat when its desk was turned to another: it is there again once the desk comes back.
+type Draft = Pick<Desk, 'text' | 'attached' | 'pictures'>
+const drafts = new Map<string, Draft>()
+const draftKey = (place: string, chat: string | null | undefined) => `${place}\n${chat ?? ''}`
 const listeners = new Set<() => void>()
 
 function changed() {
@@ -91,9 +95,22 @@ export function useDeskChat(desk: Desk, key: string | null) {
 
 export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-// showChat turns a desk to another of its chats, or with null to a new one.
+// showChat turns a desk to another of its chats, or with null to a new one. What was being written there stays with the one
+// that it was for.
 export function showChat(place: string, chat: string | null) {
-  if (deskAt(place).chat !== chat) changeDesk(place, { chat, model: null, problem: null })
+  const { chat: was, text, attached, pictures } = deskAt(place)
+  if (was === chat) return
+  keepDraft(place, was, { text, attached, pictures })
+  const key = draftKey(place, chat)
+  const own = drafts.get(key) ?? { text: '', attached: [], pictures: [] }
+  drafts.delete(key)
+  changeDesk(place, { chat, model: null, problem: null, ...own })
+}
+
+function keepDraft(place: string, chat: string | null | undefined, draft: Draft) {
+  const key = draftKey(place, chat)
+  if (draft.text.trim() || draft.attached.length || draft.pictures.length) drafts.set(key, draft)
+  else drafts.delete(key)
 }
 
 // actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it. The chat
@@ -155,10 +172,10 @@ export interface Outgoing {
   extension?: { key: string; chat: string }
 }
 
-// sendFrom sends a message with what is on the desk; one that does not go out is back on it. It answers the
-// chat, or null.
+// sendFrom sends a message with what is on the desk; one that does not go out is back on it, or waits for the desk to come
+// back to its chat where that was turned to another meanwhile. It answers the chat, or null.
 export async function sendFrom(place: string, { text, items = [], to, model, project, extension }: Outgoing): Promise<Chat | null> {
-  const { pictures, attached } = deskAt(place)
+  const { pictures, attached, chat: shown } = deskAt(place)
   const about = [...items, ...attached].slice(0, MAX_ITEMS)
   const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
   // Each says first which of the pictures shows it, by the name that forge gives them.
@@ -179,7 +196,9 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
     },
     to || extension ? 'The message was not sent' : 'The chat could not start',
   )
-  changeDesk(place, sent ? { sending: null } : { sending: null, text, attached, pictures })
+  const isHere = deskAt(place).chat === shown
+  if (!sent && !isHere) keepDraft(place, shown, { text, attached, pictures })
+  changeDesk(place, sent || !isHere ? { sending: null } : { sending: null, text, attached, pictures })
   return sent
 }
 

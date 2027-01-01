@@ -606,7 +606,7 @@
     {
       "name": "chat.changed",
       "permission": "",
-      "about": "The agent of one of the extension's chats started or ended: {chat, talk, running, project}; talk is the key of the talk, project the root of the project it works in"
+      "about": "The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too"
     },
     {
       "name": "plan.ready",
