@@ -709,6 +709,26 @@ describe('the file itself, beside the page', () => {
     close()
   })
 
+  it('keeps what one writes in sight as the panel opens to its width, until somebody moves in it', async () => {
+    await opens()
+    const { el, close } = await besides(FileBeside)
+    await until(() => expect(words($('.path', el))).toBe('specs/discounts/spec.md'))
+    const seen = []
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function () {
+      if (this.matches('.l')) seen.push(words(this.nextElementSibling.nextElementSibling))
+    })
+    const wider = () => (seen.splice(0), dispatchEvent(new Event('resize')), [...seen])
+    expect(wider()).toEqual([])
+    await begins('Valid codes')
+    await until(() => expect(seen).toEqual(['### Requirement: Valid codes']))
+    expect([wider(), wider()]).toEqual([['### Requirement: Valid codes'], ['### Requirement: Valid codes']])
+    el.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+    expect(wider()).toEqual([])
+    into.mockRestore()
+    await ends('Cancel')
+    close()
+  })
+
   it('comes to the front with the key in the form', async () => {
     await opens()
     await begins('Valid codes')

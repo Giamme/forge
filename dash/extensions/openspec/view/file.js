@@ -12,6 +12,9 @@ export class FileBeside extends WithPage {
   constructor({ forge, draw }) {
     super({ forge, topic: 'file', draw })
     this.rows = []
+    this.holds = null // brings the line into sight again that somebody is to see
+    addEventListener('resize', () => this.holds?.())
+    for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, () => (this.holds = null), { capture: true, passive: true })
   }
 
   hears(data) {
@@ -26,14 +29,19 @@ export class FileBeside extends WithPage {
   follow({ own }, was, before) {
     const file = document.getElementById('file')
     if (!file) return
-    const to = (i, block) => file.children[Math.max(0, i)]?.scrollIntoView({ block })
-    if (!before) file.scrollTop = 0
-    if (own && (!before || !was?.own)) {
-      to(this.rows.findIndex(({ n }) => n === own[0]) - ABOVE, 'start')
-      return
+    if (!before) {
+      file.scrollTop = 0
+      this.holds = null
     }
+    if (own && (!before || !was?.own)) return this.show(this.rows.findIndex(({ n }) => n === own[0]) - ABOVE, 'start')
     const at = before ? this.rows.findIndex(({ text, was: old }, i) => text !== before[i]?.text || old !== before[i]?.was) : -1
-    if (at >= 0) to(at, 'nearest')
+    if (at >= 0) this.show(at, 'nearest')
+  }
+  // show brings a line into sight. It stays there until somebody moves in the file: the panel gets another width as it opens,
+  // and the lines break elsewhere then.
+  show(i, block) {
+    this.holds = () => document.getElementById('file')?.children[Math.max(0, i)]?.scrollIntoView({ block })
+    this.holds()
   }
 
   menu({ currentTarget }) {
