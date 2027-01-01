@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 2,
+  "forge_dash_extension": 3,
   "id": "architecture",
   "name": "Architecture",
   "about": "The project's architecture as a map, flat or in 3D, from the whole down to a function and its code. It is read from the repository at any commit, and every change is told as what it does to that architecture, not only to the lines.",

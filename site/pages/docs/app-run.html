@@ -38,6 +38,7 @@ area: runs
   <dt>Changes</dt><dd>What the whole run, one task or one try changed. Each finding stands under the line it is about.</dd>
   <dt>Verification</dt><dd>The project's checks, with the tests that failed first.</dd>
   <dt>Conversation</dt><dd>What an agent or a reviewer said and ran, to search and to filter.</dd>
+  <dt>Chat</dt><dd>The talk or the agent's session that <a href="#chat">started the run</a>.</dd>
   <dt>Controls</dt><dd><strong>Pause</strong>, <strong>Stop after the tasks at work</strong> or <strong>Stop now</strong>; the rules and the models for what is still to come; and the run itself: its report, <strong>Export</strong> as one HTML file, and <strong>Delete</strong>.</dd>
 </dl>
 <figure class="shot module">
@@ -70,6 +71,15 @@ area: runs
 <h2 id="needs-you">What needs you</h2>
 <p><strong>Needs you</strong>, on Home, collects what waits for a person: questions, decisions on a failed task, steps outside forge, plans to approve, and runs that stopped. Each is answered in its own row. <strong>Not now</strong> puts one aside until something changes in it.</p>
 <p>The bell has the same list, and what happened since you last looked. <kbd>Alt Shift A</kbd> goes from one to the next. Your system can show them too, once you turn that on in <a href="app-settings.html#notifications">Settings</a>.</p>
+
+<h2 id="chat">The chat that started it</h2>
+<p>The <strong>Chat</strong> tab shows where a run comes from. The run's header, its row and its plan lead there too.</p>
+<dl class="terms">
+  <dt>A talk in the app</dt><dd>Opens at the goal that the run was planned from, and goes on right there. A goal lists the runs that were planned from it.</dd>
+  <dt>An agent's session</dt><dd>Opens at the message in which the run began. <strong>Open in a terminal</strong> goes on with it, and <strong>Go to its terminal</strong> leads to the one of the app that it is open in. The app reads the sessions of Claude Code, openclaude and Codex.</dd>
+  <dt>No chat</dt><dd>A run that you started yourself, with <strong>Plan it</strong> or a command, has none, and the tab says so. For a run from before 0.50.1 the app looks for its chat.</dd>
+</dl>
+<p>The chat stays yours: it is not in a run that you export, and no extension is told of it.</p>
 
 <h2>A run that your agent starts</h2>
 <p>An agent asks whether to open a live view of a run that it starts. Say yes, and the app comes forward on that run, or starts with it. What you had open stays as it is.</p>

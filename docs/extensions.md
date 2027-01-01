@@ -139,7 +139,8 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool |
+| `2` | 0.50.1 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+| `3` | the one after 0.50.1 | the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool |
 
 ### With TypeScript or React
 
@@ -2053,7 +2054,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 
 | Field | Type | Needed | Rule | What it is |
 |---|---|---|---|---|
-| `forge_dash_extension` | one of the values | yes | `1`, `2` | The version of the contract that it needs: 1, or 2 for what came with it. |
+| `forge_dash_extension` | one of the values | yes | `1`, `2`, `3` | The version of the contract that it needs: 1, or a later one for what came with it. |
 | `id` | string | yes | `^[a-z][a-z0-9-]{1,31}$` | Unique among installed extensions. Panel ids become ext.&lt;id>.&lt;panel>. |
 | `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
 | `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |

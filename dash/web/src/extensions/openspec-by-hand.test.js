@@ -639,8 +639,8 @@ describe('the tasks', () => {
 describe('what goes along, and what the keys and the palette have', () => {
   it('tells the Writer and other agents what is being written', async () => {
     await opens()
+    await until(() => expect(app.chat.map(({ title }) => title)).toEqual(['Add discount codes'])) // told a moment after the page is drawn
     await begins('Valid codes')
-    expect(app.chat.map(({ title }) => title)).toEqual(['Add discount codes'])
     await type(field('What it says'), 'The shop SHALL take it.')
     await until(() => expect(app.chat.map(({ title }) => title)).toEqual(['Add discount codes', 'What you write now']))
     expect(app.chat[1].text).toMatch(/^The person wants to change “Valid codes” by hand, in openspec\/changes\/add-discount-codes\/specs\/discounts\/spec\.md, and has not saved it\.[^]*The shop SHALL take it\./)
