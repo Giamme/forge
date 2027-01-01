@@ -2,8 +2,8 @@
 // it on Windows). The other passes drive Chrome, where none of these showed: the tabs of the detail pane were not drawn, an
 // extension's page filled nine tenths of its panel, and Design stayed an empty page. So this one looks at what a person
 // would miss at once: on every page each panel has something in it, each tab and each key of the header is where a pointer
-// finds it, each built-in extension draws its page up to the far corner of its panel, a hostile one is held in its frame, and
-// a terminal answers. It speaks to the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws
+// finds it, each built-in extension draws its page up to the far corner of its panel, words are marked and written on a page of
+// one (openspec-webkit.mjs), a hostile one is held in its frame, and a terminal answers. It speaks to the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws
 // the window.
 //
 //   npm run e2e:webkit              after `make -C dash`
@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { heldBack, mine } from './asks.mjs'
+import { openspec } from './openspec-webkit.mjs'
 import { ownSkills } from './skill-list.mjs'
 
 const mac = process.platform === 'darwin'
@@ -394,6 +395,9 @@ try {
   const heard = () => inside('design', () => webkit.script('return window.keyWas ?? null'))
   if (await until(async () => (await heard()) === 'q', 2)) step('a press on the tab of a page that was behind gives that page the keys')
   else fail(`a page that was behind heard ${(await heard()) ?? 'nothing'} of a key that was typed after a press on its tab`)
+
+  await openspec({ webkit, app, box, env, config: dirs.config, root, go, look, inside, pointOn, until, step, fail })
+  await app('PUT', '/app/prefs/projects.picked', project)
 
   // --- The hostile extension of the Chrome pass tries its ways out of its frame here too: this engine is another one to hold it
   // there. ---
