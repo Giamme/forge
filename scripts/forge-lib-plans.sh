@@ -332,8 +332,9 @@ plans_chain_early() {
   for i in ${!repos[@]}; do
     [ -d "${repos[$i]}" ] || die "--repo '${repos[$i]}' is not a directory" 2
     homes[$i]="" pnames[$i]=""
-    IFS=$'\t' read -r name repo <<< "$(plans_home_of "$prev" "$(plans_repo_root "${repos[$i]}" "$(repos_home "$plan" "${names[$i]}")")")"
-    [ -z "$repo" ] || { homes[$i]="$repo" pnames[$i]="$name" found=1; }
+    # In two steps: bash 3.2, a Mac's, has the IFS of a `read` in force while the text for it is made, and no list in there is split.
+    m="$(plans_home_of "$prev" "$(plans_repo_root "${repos[$i]}" "$(repos_home "$plan" "${names[$i]}")")")"
+    [ -z "$m" ] || { homes[$i]="${m#*$'\t'}" pnames[$i]="${m%%$'\t'*}" found=1; }
   done
   if [ -z "$found" ]; then
     m=""; for name in $(repos_each "$prev"); do m="${m:+$m, }$(head -1 "$(repos_home "$prev" "$name")/repo")"; done

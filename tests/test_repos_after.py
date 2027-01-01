@@ -183,11 +183,11 @@ class RecordTests(AfterCase):
                           ('_repo-api/a', 'api'), ('_repo-api/_integration', 'api'), ('_repo-api/_candidate-N', 'api')})
 
         # Its folder of worktrees counts once, and the part of the api when that one is asked for.
-        folder = Path(word(plan / 'wt_root'))
+        folder = Path(word(plan / 'wt_root')).resolve()
         for args, where in ((('--all',), [folder]), (('--repo', self.web), [folder]), (('--repo', self.api), [folder / '_repo-api'])):
             told = self.asked('du', *args)
-            self.assertEqual([Path(entry['path']) for entry in told['worktrees']], where)
-            self.assertEqual([Path(run['path']) for run in told['runs']], [plan])
+            self.assertEqual([Path(entry['path']).resolve() for entry in told['worktrees']], where)
+            self.assertEqual([Path(run['path']).resolve() for run in told['runs']], [plan.resolve()])
             self.assertEqual({Path(path).name for path in told['runs'][0]['repos']}, {'api', 'web'})
         # Its worktrees are found again, each with its own repository, where forge's list of places is lost.
         def places(*args):
