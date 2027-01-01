@@ -21,7 +21,7 @@ import { Tray } from '../../../extensions/model/view/tray.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
 import { built, project, sceneOf, serve, worker } from './model-kit.js'
-import { dome, letter, picture, pngOf, ramp, ring } from './model-picture-kit.js'
+import { dome, letter, palettePng, picture, pngOf, ramp, ring } from './model-picture-kit.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
@@ -76,6 +76,11 @@ describe('a picture', () => {
     expect(worst).toBeLessThan(0.51 / 65535 + 1e-7)
     expect([...laced.data]).toEqual([...full.data])
     expect(off).toBeLessThan(0.51 / 255)
+  })
+
+  it('has no height that is no number, also where a dot has a colour that the file does not tell', async () => {
+    const { data } = await heightsOf({ bytes: palettePng(3, 2, [[255, 255, 255], [128, 128, 128]], [0, 1, 7, 255, 1, 0]) })
+    expect([...data].map((n) => Math.round(n * 255))).toEqual([255, 128, 0, 0, 128, 255])
   })
 
   it('has its ground where its rim is, and says what is wrong with it', async () => {

@@ -433,6 +433,13 @@ describe('light', { timeout: 120_000 }, () => {
     expect(await steps()).toEqual(['Make Rock, the light version of Rock high', 'Change Rock', 'Renew Rock, the light version of Rock high', 'Make Rock far, the light version of Rock high'])
   })
 
+  it('says how far it lies from one sculpt also where that stands there several times, in the mirror and in a row', async () => {
+    const off = async (more) => Number(/It lies ([\d.]+) mm from the sculpt in the mean/.exec(await desk([{ ...SMALL, ...more }]).call('light', { object: 'Rock high', triangles: 300, bake: false }))[1])
+    const alone = await off({})
+    expect(alone).toBeGreaterThan(0.5)
+    expect(await off({ position: [1, 0.6, 0], mirror: ['x'], repeat: [{ count: 3, offset: [0, 0, 2] }], scale: 1 })).toBeCloseTo(alone, 1)
+  })
+
   it('takes a group as one, and moves as the sculpt does', async () => {
     const lab = desk([CASE], {})
     await lab.call('light', { object: 'Case high', triangles: 200, size: 256 })
@@ -757,6 +764,13 @@ describe('export', () => {
     await expect(call('export', { for: 'web', objects: ['Rock high'] })).rejects.toThrow('Rock high is high-poly, to bake from and not for the game')
     await expect(call('export', { as: 'png', high: true })).rejects.toThrow('high is about files with bodies in them')
   })
+
+  it('has pictures as wide as they were baked where nobody says it, and says how wide they are', async () => {
+    const { call } = desk([SMALL])
+    await call('light', { object: 'Rock high', triangles: 300, size: 512 })
+    expect(await call('export', { for: 'web' })).toMatch(/512 by 512/)
+    expect(await call('export', { for: 'web', size: 256 })).toMatch(/256 by 256/)
+  }, 60_000)
 
   it('says what to do where all of it is high-poly', async () => {
     const { call } = desk([{ ...SMALL, high: true }])

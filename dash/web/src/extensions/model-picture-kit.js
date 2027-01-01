@@ -26,6 +26,15 @@ export function pngOf(width, height, at, { depth = 16, solid = null, laced = fal
   return joined([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', kind), chunk('IDAT', new Uint8Array(deflateSync(joined(lines)))), chunk('IEND', [])])
 }
 
+// palettePng is a picture of so many colours, three bytes each, and for each of its dots the number of one.
+export const palettePng = (width, height, colours, numbers) => joined([
+  Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  chunk('IHDR', [...long4(width), ...long4(height), 8, 3, 0, 0, 0]),
+  chunk('PLTE', colours.flat()),
+  chunk('IDAT', new Uint8Array(deflateSync(Uint8Array.from(Array.from({ length: height }, (_, y) => [0, ...numbers.slice(y * width, (y + 1) * width)]).flat())))),
+  chunk('IEND', []),
+]) // prettier-ignore
+
 export const picture = (at, { size = 256, high = size, ...how } = {}) => heightsOf({ bytes: pngOf(size, high, at, how) })
 
 // dome is a soft hill in the middle, ring a thin wall round it at so much of its half width, and ramp gets lighter to the right.
