@@ -749,6 +749,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Model](../dash/extensions/model/README.md) is a 3D modeller for you and your AI: shapes, mesh editing, sculpting,
   textures and paint, bones and movement, kept as one readable file per model and written out as `.glb` for browsers,
   game engines and Blender.
+- [OpenSpec](../dash/extensions/openspec/README.md) is for projects that use [OpenSpec](https://openspec.dev): it shows
+  the changes of a project and where each stands, writes one with you, takes your comments on its words, has forge build
+  it, and puts it into the specs once its work is in your branch.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -1984,7 +1987,8 @@ requirements and the change proposals that are open. A requirement is joined wit
 `SHOP-ORD-001`, stands in a test or another file, where a JSON file under `openspec` lists what each requirement is about
 (`{"orders/Place an order": ["src/orders.ts"]}`), or where you or your AI said so on the map. A press on one lights its
 code. A comparison tells which places a proposal names that were changed or not, and asks of each requirement whose code
-changed whether it still holds.
+changed whether it still holds. To write such proposals, build them and archive them there is an extension of its own,
+[OpenSpec](../dash/extensions/openspec/README.md).
 
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the

@@ -456,9 +456,11 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
 .shot-notes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; margin-top: 22px; }
 .shot-notes b, .shot figcaption b { display: block; font: 700 1.05rem/1.15 var(--din); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 4px; }
 .shot-notes span, .shot figcaption span { color: var(--ink-2); font-size: 0.92rem; line-height: 1.45; }
-.shelf { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
-.shelf .shot { grid-column: span 2; }
-.shelf .shot:nth-child(-n + 2) { grid-column: span 3; }
+/* nine of them: two, three and four in a row, and where two fit, the first has a row of its own */
+.shelf { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+.shelf .shot { grid-column: span 3; }
+.shelf .shot:nth-child(-n + 5) { grid-column: span 4; }
+.shelf .shot:nth-child(-n + 2) { grid-column: span 6; }
 .shot figcaption { padding: 13px 15px 15px; border-top: 1px solid var(--rule); }
 
 /* the claim and the diff */
@@ -695,7 +697,7 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
 .needs-list dt { font: 700 1.15rem/1.2 var(--din); letter-spacing: 0.03em; text-transform: uppercase; padding-top: 14px; }
 .needs-list dd { margin: 4px 0 0; padding-bottom: 14px; border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 0.97rem; }
 
-.ext-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.ext-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .band-more a + a { margin-left: 22px; }
 
 /* one page of the app in its four themes: a quarter each, or all of the one that is pressed */
@@ -768,6 +770,7 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
 .doc .shot figcaption b a { color: inherit; }
 .doc .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 26px; }
 .doc .shelf .shot { grid-column: auto; }
+.doc .shelf .shot:first-child { grid-column: 1 / -1; }
 .doc h2 { font: 700 1.85rem/1 var(--din); letter-spacing: 0.02em; text-transform: uppercase; margin: 52px 0 14px; }
 .doc h3 { font: 700 1.3rem/1.1 var(--din); letter-spacing: 0.03em; text-transform: uppercase; margin: 32px 0 10px; }
 .doc ul, .doc ol { padding-left: 1.25em; margin: 0 0 1.1em; }
@@ -853,7 +856,8 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   .app-hero-text { padding: 44px 0 34px; max-width: 620px; }
   .app-hero-shot { padding: 0; margin-right: -24px; height: 520px; }
   .app-hero-shot .shot { width: 1100px; border-radius: 12px 0 0 0; }
-  .shelf .shot, .shelf .shot:nth-child(-n + 2) { grid-column: auto; }
+  .shelf .shot, .shelf .shot:nth-child(-n + 5) { grid-column: auto; }
+  .shelf .shot:first-child, .ext-grid .shot:first-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 900px) {
