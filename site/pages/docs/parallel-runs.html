@@ -112,6 +112,18 @@ bash scripts/forge-parallel.sh integrate "$PLAN" --approved</pre>
 <h2>A goal bigger than one plan</h2>
 <p>When a goal is too large for one plan, the planner plans the first stage and lists the ones that follow. After that plan has merged, <code>forge-parallel.sh next &lt;plan&gt;</code> plans the next stage from the code as it now is, with the same models and settings, and stops at its own approval table. <code>integrate</code> on the last plan brings in the whole chain.</p>
 
+<h2 id="repositories">A run in several repositories</h2>
+<p>A service and the page that calls it, a library and the programs that use it: one run can change them together. Name each repository with a <code>--repo</code> of its own, 12 at most:</p>
+<pre>forge run plan --repo ~/dev/shop-api --repo ~/dev/shop-web --goal-file goal.md</pre>
+<p>In an agent's session, name them in the request. In the <a href="app-new-run.html#repositories">dashboard app</a>, press <strong>+</strong> beside the repository.</p>
+<ul>
+  <li><strong>A task changes one repository,</strong> and the table says which. Tasks wait for each other across them: the page's task starts once the service's has merged, and tests against the service as the run made it.</li>
+  <li><strong>Each has checks of its own,</strong> from its <code>.forge/verify</code> or <code>--verify 'shop-api=make test'</code>. The run passes when those of every repository that it changed do.</li>
+  <li><strong>A review of the whole run</strong> reads all the changes together, and is asked whether both sides agree on what passes between them.</li>
+  <li><strong>All or none.</strong> <code>integrate --approved</code> merges and checks a candidate of each first, and moves your branches only when all of them pass. <code>forge pr</code> writes a pull request for each.</li>
+</ul>
+<p>A run of one task, a group that shares one review, and <code>split</code> and <code>combine</code> stay within one repository. More is in <a href="https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#a-run-in-several-repositories">decomposed-runs.md</a>.</p>
+
 <h2>A plan that starts where another ended</h2>
 <p>A second milestone can build on the first before either reaches your branch. <code>plan &lt;dir&gt; --after &lt;earlier plan&gt;</code> starts from the earlier plan's integration branch, once all its tasks merged. If the earlier plan moves on, <code>run</code> stops and says so, and <code>integrate</code> names the whole chain it brings in.</p>
 
