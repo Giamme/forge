@@ -7,11 +7,20 @@
 //     list             the points that are asked about, which hang together
 //     size             what is smaller than that counts for nothing: so it lies on the form, not on each pore of it
 //     up               a way that is up on the table, as far as the surface has it; flip has right be left, for a side in the mirror
-//   gives { spots, looks, look, right, up }: two numbers for each of the list, NaN for one that was not reached, where the large
-//   form looks at each, and how the table lies in space
+//   gives { spots, torn, looks, look, right, up }: two numbers for each of the list, NaN for one that was not reached, those of the
+//   list where the peel is torn, where the large form looks at each, and how the table lies in space
+//
+// On the far side of a body the peel meets itself: two points side by side there lie far apart on the table (isTorn). What lies
+// between them on the table does not lie between them on the body.
 import { largeOf } from './large.js'
 import { Heap } from './charts.js'
 import { cross, tangent } from './vec.js'
+
+const TORN = 2 // times as far apart on the table as on the body: two points with a tear between them
+
+// isTorn says whether two points that are so far apart on the table, squared, and so far on the body, squared, have a tear between them.
+// What is smaller than `size` counts for nothing here as well: about each bump of a rough surface two ways come to a little less or more.
+export const isTorn = (table, body, size) => table > Math.max(body * TORN * TORN, size * size)
 
 export function unrolled(state, { place, corners, list, size, up, flip = false }) {
   const { at, looks } = largeOf(state, size, list)
@@ -28,19 +37,20 @@ export function unrolled(state, { place, corners, list, size, up, flip = false }
   const slot = state.slot?.length >= state.gone.length ? state.slot : (state.slot = new Int32Array(state.gone.length).fill(-1))
   list.forEach((i, l) => (slot[i] = l))
   try {
-    return laid(state, { place, corners, list, up, flip, at, looks, deep, slot })
+    return laid(state, { place, corners, list, size, up, flip, at, looks, deep, slot })
   } finally {
     for (const i of list) slot[i] = -1
   }
 }
 
-function laid(state, { place, corners, list, up, flip, at, looks, deep, slot }) {
+function laid(state, { place, corners, list, size, up, flip, at, looks, deep, slot }) {
   const { head, next, owner, first, sides, corners: of } = state
   const count = list.length
   const spots = new Float64Array(count * 2).fill(NaN)
   const right = new Float64Array(count * 3) // which way is right at each point that was reached
   const far = new Float64Array(count).fill(Infinity)
   const done = new Uint8Array(count)
+  const torn = []
   const seeds = corners.map((i) => slot[i]).filter((l) => l >= 0)
   const look = [0, 0, 0]
   for (const l of seeds.length ? seeds : [0]) for (let k = 0; k < 3; k++) look[k] += looks[l * 3 + k]
@@ -116,31 +126,47 @@ function laid(state, { place, corners, list, up, flip, at, looks, deep, slot }) 
     }
   }
 
-  // settle says where a point lies from all those about it that lie already: the nearer one is, the more it counts.
+  // settle says where a point lies from those about it that lie already: the nearer one is, the more it counts. Where the peel meets
+  // itself they say two things, and the mean of those would be anywhere on the table, such as in its middle: so only those count that
+  // say what the one does that is the shortest way.
   function settle(m) {
-    let [u, v, x, y, z, all] = [0, 0, 0, 0, 0, 0]
+    SAID.length = 0
+    let best = 0
     for (let c = head[list[m]]; c >= 0; c = next[c]) {
       const f = owner[c]
       for (let d = first[f], end = d + sides[f]; d < end; d++) {
         const l = slot[of[d]]
         if (l < 0 || !done[l]) continue
         between(l, m, OFF)
-        const w = 1 / Math.max(OFF[0] * OFF[0] + OFF[1] * OFF[1] + OFF[2] * OFF[2], 1e-30)
+        const long = OFF[0] * OFF[0] + OFF[1] * OFF[1] + OFF[2] * OFF[2]
         step(looks, l * 3, right, l * 3, looks, m * 3, OFF, flip, turn)
-        u += (spots[l * 2] + STEP[0]) * w
-        v += (spots[l * 2 + 1] + STEP[1]) * w
-        x += turn[0] * w
-        y += turn[1] * w
-        z += turn[2] * w
-        all += w
+        const said = [spots[l * 2] + STEP[0], spots[l * 2 + 1] + STEP[1], turn[0], turn[1], turn[2], long]
+        SAID.push(said)
+        const far = said[0] * said[0] + said[1] * said[1]
+        if (SAID.length === 1 || far < best) [best, SAID[0], SAID[SAID.length - 1]] = [far, said, SAID[0]]
       }
+    }
+    const [nearest] = SAID
+    let [u, v, x, y, z, all] = [0, 0, 0, 0, 0, 0]
+    for (const said of SAID) {
+      if (isTorn((said[0] - nearest[0]) ** 2 + (said[1] - nearest[1]) ** 2, Math.max(said[5], nearest[5]), size)) {
+        if (torn.at(-1) !== m) torn.push(m)
+        continue
+      }
+      const w = 1 / Math.max(said[5], 1e-30)
+      u += said[0] * w
+      v += said[1] * w
+      x += said[2] * w
+      y += said[3] * w
+      z += said[4] * w
+      all += w
     }
     spots[m * 2] = u / all
     spots[m * 2 + 1] = v / all
     right.set(tangent([x, y, z], [looks[m * 3], looks[m * 3 + 1], looks[m * 3 + 2]]), m * 3)
     done[m] = 1
   }
-  return { spots, looks, look, right: east, up: north }
+  return { spots, torn, looks, look, right: east, up: north }
 }
 
 // middleOf is the place itself as the large form has it: as much of each corner of its face as the place is.
@@ -164,6 +190,7 @@ function partsOf(points, corners, p) {
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 const STEP = new Float64Array(2)
+const SAID = [] // what each of those about a point says of where it lies
 const [OFF, WAY] = [new Float64Array(3), new Float64Array(3)]
 const HALF = new Float64Array(3)
 

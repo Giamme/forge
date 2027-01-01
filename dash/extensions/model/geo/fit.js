@@ -575,7 +575,7 @@ export class Work {
     for (const e of own) this.swap(e, b, uvFor(e, 0))
     for (const data of [on.points, on.normals]) for (let k = 0; k < 3; k++) data[b * 3 + k] = data[a * 3 + k] * (1 - to) + data[b * 3 + k] * to
     on.unit(b)
-    for (const { wide, data } of on.layers.values()) for (let k = 0; k < wide; k++) data[b * wide + k] = data[a * wide + k] * (1 - to) + data[b * wide + k] * to
+    on.mixed(b, a, b, to)
     on.rim[b] |= on.rim[a]
     on.gone[a] = 1
     on.grid.drop(a)

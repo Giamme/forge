@@ -7,7 +7,7 @@
 //   faces, first, sides      its faces: where the corners of each begin, and how many they are; 0 for one that is gone
 //   corners, owner, next     the point of a corner, its face, and the next corner at the same point; head[i] is a point's first
 //   uvs                      two numbers a corner, or null
-//   layers                   what else its points hold, by name: { wide, data }. It goes along when an edge is cut
+//   layers                   what else its points hold, by name: { wide, data, mix }. It goes along when an edge is cut
 //   from                     the face of the body `of` that a face came from: what that says of its look and its tags stays true
 import { cut, pointOf } from './body.js'
 
@@ -451,9 +451,17 @@ export class Surface {
     const s = 1 - t
     for (const data of [this.points, this.normals]) for (let k = 0; k < 3; k++) data[i * 3 + k] = data[a * 3 + k] * s + data[b * 3 + k] * t
     this.unit(i)
-    for (const { wide, data } of this.layers.values()) for (let k = 0; k < wide; k++) data[i * wide + k] = data[a * wide + k] * s + data[b * wide + k] * t
+    this.mixed(i, a, b, t)
     this.head[i] = -1
     return i
+  }
+
+  // mixed has a point hold of each layer what lies between two others there, a part t of the way from a to b. A layer may say itself how.
+  mixed(i, a, b, t) {
+    for (const { wide, data, mix } of this.layers.values()) {
+      if (mix) mix(i, a, b, t)
+      else for (let k = 0; k < wide; k++) data[i * wide + k] = data[a * wide + k] * (1 - t) + data[b * wide + k] * t
+    }
   }
 
   // addFace adds a face: its points, two numbers of a uv for each of them, and the face that it came of.

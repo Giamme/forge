@@ -187,6 +187,51 @@ describe('a stamp', () => {
     }
   })
 
+  it('of a long strip stays on its own side of a thin plate, and with a mirror each side has its own', async () => {
+    const [long, wide, deep] = [0.3, 0.05, 0.008]
+    const strip = { 'strip.png': await picture((u, v) => (v > 0.2 && v < 0.8 && (u * 12) % 1 < 0.4 ? 1 : 0), { size: 768, high: 96 }) }
+    const plate = done(make('box', { size: [long, wide, deep] }), 'remesh', { edge: 0.002 })
+    const engraved = (more) => {
+      const state = begin(plate)
+      stroke(state, { brush: 'stamp', file: 'strip.png', at: [0, 0, deep / 2], radius: 0.12, height: -0.0007, ...more }, { pictures: strip })
+      const out = bodyOf(state)
+      sound(out)
+      return placesOf(out)
+    }
+    const one = engraved()
+    const isUnder = ([x, y]) => Math.abs(x) < 0.13 && Math.abs(y) < 0.018
+    expect(Math.min(...one.filter((p) => p[2] > 0 && isUnder(p)).map(([, , z]) => z))).toBeCloseTo(deep / 2 - 0.0007, 5)
+    // The back and the narrow sides are as they were, and no finer.
+    const was = placesOf(plate)
+    for (const isThere of [([, , z]) => z < 0.0005 - deep / 2, ([, y]) => Math.abs(y) > wide / 2 - 0.0005]) expect(one.filter(isThere).map(String).toSorted()).toEqual(was.filter(isThere).map(String).toSorted())
+    const both = engraved({ mirror: ['z'] })
+    const all = new Set(both.map(([x, y, z]) => `${x} ${y} ${z + 0}`))
+    expect(both.filter(([x, y, z]) => !all.has(`${x} ${y} ${-z + 0}`))).toEqual([])
+    const deepest = (list, side) => list.filter((p) => p[2] * side > 0 && isUnder(p) && Math.abs(p[2]) < deep / 2 - 0.00069)
+    for (const side of [1, -1]) expect(Math.abs(deepest(both, side).length / deepest(one, 1).length - 1)).toBeLessThan(0.1)
+  })
+
+  it('that goes all about a rod ends where it meets itself, and has each side there as it is drawn', async () => {
+    const [round, r, high] = [0.01, 0.06, 0.0005]
+    const strip = { 'strip.png': await picture((u, v) => (v > 0.2 && v < 0.8 && (u * 12 + v) % 1 < 0.4 ? 1 : 0), { size: 768, high: 96 }) }
+    const relief = reliefOf(strip['strip.png'])
+    const state = begin(done(make('cylinder', { radius: round, height: 0.04, segments: 64 }), 'remesh', { edge: 0.001 }))
+    stroke(state, { brush: 'stamp', file: 'strip.png', at: [0, 0, round], radius: r, height: high }, { pictures: strip })
+    const out = bodyOf(state)
+    sound(out)
+    let [off, all] = [0, 0]
+    for (const [x, y, z] of placesOf(out)) {
+      const [turn, far] = [Math.atan2(x, z), Math.hypot(x, z) - round]
+      if (Math.abs(y) > 0.006 || Math.abs(turn) < 2 || Math.abs(turn) > Math.PI - 0.06) continue
+      all++
+      // What a wall is between is as good as it gets: a point may be a hair to this or that side of it.
+      const near = [-1, 0, 1].map((k) => relief.at((turn * round + k * 0.0003) / (2 * r) + 0.5, y / (r / 4) + 0.5, 0) * high)
+      if (far < Math.min(...near) - high * 0.1 || far > Math.max(...near) + high * 0.1) off++
+    }
+    expect(all).toBeGreaterThan(300)
+    expect(off / all).toBeLessThan(0.03)
+  })
+
   it('has no steps, from eight bits as from sixteen', () => {
     // A slope of 0.1 over 0.4 has steps of 0.0004 where eight bits are taken as they are.
     const off = (file) => {

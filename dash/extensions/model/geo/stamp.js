@@ -11,8 +11,8 @@
 import { mixed } from './pattern.js'
 import { EACH, FEWEST } from './picture.js'
 import { fade } from './select.js'
-import { unrolled } from './unroll.js'
-import { RAD, cross, dot, tangent, unit } from './vec.js'
+import { isTorn, unrolled } from './unroll.js'
+import { RAD, between2, cross, dot, tangent, unit } from './vec.js'
 import { STEEP } from './walls.js'
 
 const ALONE = 20_000 // triangles of one print at the most,
@@ -20,7 +20,7 @@ const AMONG = 8000 // and of one among others along a path
 const PART = 1 / 8 // of the room that a body has left: what a print alone may take of it,
 const BIT = 1 / 16 // and one among others: a long row gets coarser bit by bit then, and does not end in the middle
 const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is told where the picture lies
-const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
+const SMALL = 0.2 // of half its shorter side: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
 const RIM = 0.03 // of its shorter side: how far from its rim a print is all there
 const OFF = 0.05 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
@@ -32,6 +32,7 @@ const WALL = 3.5 // triangles of a row for each edge that it is long
 const BLUR = 0.25 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
 const FAR = 9 // widths away: a point that no print has reached
+const ROUGH = 2 // times the shortest edge: how wide a tear in a picture that goes all about a body stays
 
 const away = (at) => (x, y, z) => Math.hypot(x - at[0], y - at[1], z - at[2])
 
@@ -57,7 +58,8 @@ export class Stamp {
     this.gap = p.spacing ?? 2 * (p.follow ? h * cos + w * sin : Math.max(w, h))
     const { state, signs } = live
     // Of each point, for each side that it is mirrored to: where it lies on the print, and where the form beneath looks.
-    state.layers.set('spots', { wide: 2 * signs.length, data: new Float64Array(state.gone.length * 2 * signs.length).fill(FAR) })
+    this.now = null // the print that is being pressed in
+    state.layers.set('spots', { wide: 2 * signs.length, data: new Float64Array(state.gone.length * 2 * signs.length).fill(FAR), mix: (...point) => this.mix(...point) })
     state.layers.set('fars', { wide: 1, data: new Float64Array(state.gone.length) }) // how far a print has it go
     state.layers.set('ways', { wide: 3 * signs.length, data: new Float64Array(state.gone.length * 3 * signs.length) })
   }
@@ -164,11 +166,16 @@ export class Stamp {
     }
     yield
     const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
-    const print = { hits, size, reach, up, turn, high, least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5) }
+    const print = (this.now = { hits, size, small: Math.min(...size) * SMALL, reach, up, turn, high, least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5), isTorn: false })
     const under = new Set(this.lay(print))
     yield
     if (least) for (const i of yield* live.refitting([...under], this.wanted(print), null, least)) under.add(i)
     yield
+    // A tear goes from point to point. It is as fine as all else now, and so are the two rims of the picture there.
+    if (least && print.isTorn) {
+      for (const i of this.lay(print)) under.add(i)
+      yield
+    }
     for (const i of under) {
       this.put(print, i)
       live.dirty?.push(i)
@@ -180,6 +187,33 @@ export class Stamp {
       yield
     }
     this.settle(print, under)
+    this.now = null
+  }
+
+  // torn says whether the picture ends between two points, for one of the sides that it is mirrored to: where it goes all about a body its
+  // rims meet, and the one has nothing to do with the other.
+  torn({ wide, tall, small }, a, b, g) {
+    const { state, signs } = this.live
+    const { data } = state.layers.get('spots')
+    const [i, j] = [(a * signs.length + g) * 2, (b * signs.length + g) * 2]
+    const [u, v] = [(data[i] - data[j]) * wide, (data[i + 1] - data[j + 1]) * tall]
+    return isTorn(u * u + v * v, between2(state.ground, a, b), small)
+  }
+
+  // mix has a new point lie between two others on the picture, or where a tear goes through between them where the nearer one does.
+  mix(i, a, b, t) {
+    const { live, now } = this
+    const { data } = live.state.layers.get('spots')
+    const all = live.signs.length
+    for (let g = 0; g < all; g++) {
+      const by = now && this.torn(now, a, b, g) ? Math.round(t) : t
+      for (let k = g * 2; k < g * 2 + 2; k++) data[i * all * 2 + k] = data[a * all * 2 + k] * (1 - by) + data[b * all * 2 + k] * by
+    }
+  }
+
+  // isOn says whether a place of the picture is one of it.
+  isOn(o, data = this.live.state.layers.get('spots').data) {
+    return data[o] > 0 && data[o] < 1 && data[o + 1] > 0 && data[o + 1] < 1
   }
 
   // steep is the print as walls.js asks for it.
@@ -191,13 +225,14 @@ export class Stamp {
     const between = (a, b, t, g) => {
       const { data } = layers.get('spots')
       const [i, j] = [(a * all + g) * 2, (b * all + g) * 2]
+      if (this.torn(print, a, b, g)) t = Math.round(t)
       for (let k = 0; k < 2; k++) SPOT[k] = data[i + k] * (1 - t) + data[j + k] * t
     }
     return {
       isFine: (a, b) => {
         for (let g = 0; g < hits.length; g++) {
           between(a, b, 0.5, g)
-          if (SPOT[0] > 0 && SPOT[0] < 1 && SPOT[1] > 0 && SPOT[1] < 1 && relief.farAt(SPOT[0], SPOT[1], 0) * wide < least * COARSER) return true
+          if (this.isOn(0, SPOT) && !this.torn(print, a, b, g) && relief.farAt(SPOT[0], SPOT[1], 0) * wide < least * COARSER) return true
         }
         return false
       },
@@ -217,7 +252,8 @@ export class Stamp {
 
   // wanted is how long an edge may be: what lies between two points lies between them on the picture as well, and that says how
   // much of it there is to see.
-  wanted({ hits, least, wide, tall }) {
+  wanted(print) {
+    const { hits, least, wide, tall } = print
     const { state, signs } = this.live
     const all = signs.length * 2
     const high = tall / wide // as a part of its width, as all else is told: a seam is a hundred times as wide as it is high
@@ -226,6 +262,10 @@ export class Stamp {
       let out = Infinity
       for (let g = 0; g < hits.length; g++) {
         const [i, j] = [a * all + g * 2, b * all + g * 2]
+        if (this.torn(print, a, b, g)) {
+          if (this.isOn(i) || this.isOn(j)) out = Math.min(out, least * ROUGH)
+          continue
+        }
         const [u, v] = [(data[i] + data[j]) / 2, (data[i + 1] + data[j + 1]) / 2]
         const off = Math.max(-u, u - 1, -v * high, (v - 1) * high, 0)
         out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off) * wide)
@@ -236,7 +276,8 @@ export class Stamp {
 
   // lay says of each point about a print where it lies on it, from 0 to 1 to the right and up, and where the form looks there. It
   // answers which points those are.
-  lay({ hits, size, reach, up, turn }) {
+  lay(print) {
+    const { hits, size, small, reach, up, turn } = print
     const { live } = this
     const { state } = live
     const [spots, ways] = ['spots', 'ways'].map(live.layer)
@@ -246,7 +287,7 @@ export class Stamp {
     hits.forEach((hit, g) => {
       const { at, corners, sign } = hit
       const list = [...new Set([...corners, ...live.around(hit, reach, away(at))])]
-      const laid = unrolled(state, { place: at, corners, list, size: Math.max(...size) * SMALL, up: up.map((n, k) => n * sign[k]), flip: sign[0] * sign[1] * sign[2] < 0 })
+      const laid = unrolled(state, { place: at, corners, list, size: small, up: up.map((n, k) => n * sign[k]), flip: sign[0] * sign[1] * sign[2] < 0 })
       list.forEach((i, l) => {
         out.add(i)
         const [x, y] = [laid.spots[l * 2], laid.spots[l * 2 + 1]]
@@ -256,6 +297,7 @@ export class Stamp {
         spots[o + 1] = known ? (y * cos - x * sin) / (size[1] * 2) + 0.5 : FAR
         for (let k = 0; k < 3; k++) ways[w + k] = laid.looks[l * 3 + k]
       })
+      print.isTorn ||= laid.torn.some((l) => this.isOn((list[l] * many + g) * 2))
     })
     return [...out]
   }

@@ -381,7 +381,8 @@ class Walls extends Work {
 
   drawTo(p, q, t, touched) {
     const { on } = this
-    for (const { wide, data } of [{ wide: 3, data: on.points }, { wide: 3, data: on.normals }, ...on.layers.values()]) for (let k = 0; k < wide; k++) data[p * wide + k] += (data[q * wide + k] - data[p * wide + k]) * t
+    for (const data of [on.points, on.normals]) for (let k = 0; k < 3; k++) data[p * 3 + k] += (data[q * 3 + k] - data[p * 3 + k]) * t
+    on.mixed(p, p, q, t)
     if (on.uvs) {
       const c = [on.edgeAt(p, q), on.edgeAt(q, p)].find((one) => one >= 0)
       const isFrom = on.corners[c] === p
