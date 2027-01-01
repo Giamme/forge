@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/forge/markdown'
 import { clearDesk } from '@/lib/chat-desk'
-import type { Chat } from '@/lib/chats'
+import type { Chat, ChatStep } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
@@ -54,6 +54,11 @@ function chat(over: Partial<Chat> = {}): Chat {
     ...over,
   }
 }
+
+const say = (text: string): ChatStep => ({ kind: 'say', title: '', text })
+
+// standing is what stands in an answer, from top to bottom: in the newest one, where none is named.
+const standing = (answer: Element = screen.getByRole('log').firstElementChild!.lastElementChild!) => [...answer.children].map((part) => part.textContent)
 
 function prepared(body: { kind: string }, more: Partial<CommandState> = {}): CommandState {
   return { id: 'c1', kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120, ...more }
@@ -142,7 +147,7 @@ describe('Chat', () => {
 
   it('draws what was said once, while you write below it and while the next answer grows', async () => {
     let text = 'One'
-    const answering = () => chat({ state: 'replying', turn: { n: 3, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps: [], text } })
+    const answering = () => chat({ state: 'replying', turn: { n: 3, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps: [say('I look first.')], text } })
     const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: answering } })
     await screen.findByText('One')
     const drawn = vi.mocked(Markdown).mockClear()
@@ -162,7 +167,7 @@ describe('Chat', () => {
       events: [],
       steps: [
         { kind: 'read', title: 'Read', text: 'api/search.py' },
-        { kind: 'say', title: '', text: 'It counts the pages.' },
+        say('It counts the pages.'),
       ],
       text: 'Use a **cursor**',
     }
@@ -172,8 +177,36 @@ describe('Chat', () => {
     expect(writing).toHaveTextContent('Use a cursor')
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
-    // What it said before is the newest of what it did.
-    expect(screen.getByRole('button', { name: /^2 steps/ })).toHaveTextContent('2 stepsIt counts the pages.')
+    // What it said before stands above it. It reads nothing now: the line of its steps only says how many there were.
+    expect(standing().slice(0, -1)).toEqual(['1 step', 'It counts the pages.', 'Use a cursor'])
+  })
+
+  it('leaves each thing that the model says where it came, as it goes on to something else', async () => {
+    const [look, run] = [
+      { kind: 'read', title: 'Read', text: 'api/search.py' },
+      { kind: 'command', title: 'Ran', text: 'make test' },
+    ]
+    const ways = 'Two ways:\n\n1. cache the count\n2. use a cursor'
+    const said = [...chat().messages, { n: 3, role: 'user' as const, kind: 'message' as const, text: 'By page', at: NOW - 9 }]
+    const answering = (text: string, ...steps: ChatStep[]) =>
+      chat({ state: 'replying', messages: said, turn: { n: 2, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps, text } })
+    let now = answering('I look first.')
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    await screen.findByText('I look first.')
+    let at = 1
+    const goesOn = async (next: Chat, word: string, ...parts: string[]) => {
+      now = next
+      h.send('chats', { at: ++at, key: 'c1' })
+      await waitFor(() => expect(standing()).toEqual([...parts, expect.stringContaining(word)]))
+    }
+    await goesOn(answering('', say('I look first.'), look), 'Thinking', 'I look first.', '1 stepReadapi/search.py')
+    const first = screen.getByText('I look first.')
+    await goesOn(answering(ways, say('I look first.'), look), 'Writing', 'I look first.', '1 step', 'Two ways:cache the countuse a cursor')
+    const steps = [say('I look first.'), look, say(ways), run]
+    await goesOn(answering('', ...steps), 'Thinking', 'I look first.', '1 step', 'Two ways:cache the countuse a cursor', '1 stepRanmake test')
+    const whole = chat({ messages: [...said, { n: 4, role: 'assistant', kind: 'message', text: 'The second.', at: NOW, model: 'opus:high', steps, seconds: 9 }] })
+    await goesOn(whole, '', 'I look first.', '1 step', 'Two ways:cache the countuse a cursor', '1 step · 9s in all', 'The second.')
+    expect(screen.getByText('I look first.')).toBe(first)
   })
 
   it('leaves an answer where it is as it lands, with the steps that one opened', async () => {
@@ -206,6 +239,25 @@ describe('Chat', () => {
     h.send('chats', { at: 3, key: 'c1' })
     await waitFor(() => expect(within(card).getByRole('button', { name: /Plan it/ })).toBeInTheDocument()) // in the same card
     expect(within(card).queryByRole('status')).toBeNull()
+  })
+
+  it('keeps what the model says beside the goal out of its card, and a goal that you stopped in it', async () => {
+    const drafting = (text: string, ...steps: ChatStep[]) => chat({ state: 'drafting', turn: { n: 2, kind: 'goal', model: 'opus:high', started: NOW - 3, events: [], text, steps } })
+    let now = drafting('I check one name first.')
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    expect(await screen.findByText('I check one name first.')).toBeInTheDocument()
+    expect(screen.queryByText('The goal for the planner')).toBeNull()
+    now = drafting('# Paginate the sea', say('I check one name first.'))
+    h.send('chats', { at: 2, key: 'c1' })
+    const card = (await screen.findByText('The goal for the planner')).closest('[data-slot="goal"]') as HTMLElement
+    expect(card).not.toHaveTextContent('I check one name first.')
+    expect(screen.getByText('I check one name first.')).toBeInTheDocument()
+    const stopped = { n: 3, role: 'assistant' as const, kind: 'stopped' as const, asked: 'goal' as const, text: 'Stopped before it answered.', wrote: '# Paginate the sea', at: NOW, model: 'opus:high' }
+    now = chat({ messages: [...chat().messages, { ...stopped, steps: [say('I check one name first.')] }] })
+    h.send('chats', { at: 3, key: 'c1' })
+    const left = await screen.findByText('You stopped it here.')
+    expect(left.closest('[data-slot="goal"]')).toHaveTextContent(/^The goal for the planner.*Paginate the seaYou stopped it here\.Try again$/)
+    expect(standing()[0]).toBe('I check one name first.')
   })
 
   it('drafts the goal with the model picked for the next message', async () => {
@@ -401,6 +453,19 @@ describe('Chat', () => {
     expect(screen.getByText('You stopped it before it answered.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
     expect(within(screen.getByText('You stopped it here.').parentElement!).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('an answer that failed, or that you stopped as it read, keeps what was said before', async () => {
+    const steps = [say('I look **first**.'), { kind: 'read', title: 'Read', text: 'api/search.py' }]
+    const talk = ended({ steps, seconds: 4 })
+    talk.messages.push(
+      { n: 3, role: 'user', kind: 'message', text: 'Go on', at: NOW - 20 },
+      { n: 4, role: 'assistant', kind: 'stopped', text: 'Stopped before it answered.', steps, seconds: 2, at: NOW - 10 },
+    )
+    await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    const failed = (await screen.findByText('Claude stopped with an error.')).closest<HTMLElement>('[data-n]')!
+    expect(standing(failed)).toEqual(['I look first.', '1 step · 4s', expect.stringContaining('Claude stopped with an error.')])
+    expect(standing()).toEqual(['I look first.', '1 step · 2s', 'You stopped it here.Try again'])
   })
 
   it('reads a failure an older forge wrote, with its log below the sentence', async () => {

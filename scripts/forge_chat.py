@@ -66,10 +66,11 @@ Each command prints one JSON object (list: {chats: [...]}). A chat is
   messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?,
               failure?, wrote?, asked?}],
   turn: null, or {n, kind: reply|goal, model, started, events, steps, text}
-  (text: what the model is writing now, '' before it writes)
-A message's steps are what the model did on the way to it, one line each: {kind, title, text, tool?, error?},
-kind being tool (one of the setup's tools), read, search, command, edit, web, other, or say (what it wrote
-between two of them). Its images are paths in the chat's folder.
+  (text: what the model is writing now, '' while it does something else)
+A message's steps are what the model did and said on the way to it, in that order: {kind, title, text, tool?, error?},
+kind being tool (one of the setup's tools), read, search, command, edit, web or other, one line each, or say: what it
+wrote before it went on, all of it, in text. So nothing that a model said goes from a chat as it says something else. Its
+images are paths in the chat's folder.
 A message's kind is `message`, `goal` (the drafted goal), `error` (the model gave no answer; the text says
 why, in a sentence) or `stopped` (the user stopped it; wrote is what the model had written until then).
 asked is `goal` on an error or a stop of a draft of the goal. An error's failure has what is known of it:
@@ -113,10 +114,11 @@ CHAT = 'chat.json'
 WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
 MAX_TEXT = 32000             # characters in one message the user sends
 MAX_ANSWER = 64000           # characters kept of one answer
+MAX_SAID = 200000            # and of what was said on the way to it: past that, the oldest of it is a line each
 MAX_MESSAGES = 400
 HISTORY = 120000             # characters of conversation a prompt carries at most
 EVENTS = 30
-STEPS = 120                  # steps kept of one answer, the newest
+STEPS = 500                  # steps kept of one answer, the newest
 STEP_TEXT = 200              # characters of one
 MAX_SETUP = 1 << 20          # bytes of a setup
 MAX_CONTEXT, MAX_ITEMS = 8000, 8            # characters and items of context one message carries
@@ -124,6 +126,7 @@ MAX_IMAGES, MAX_IMAGE = 4, 5 << 20          # pictures with one message, bytes o
 SENT_IMAGES = 8              # pictures one prompt names: a new session gets the newest ones of the talk
 IMAGE_KINDS = {b'\x89PNG': '.png', b'\xff\xd8\xff': '.jpg', b'GIF8': '.gif', b'RIFF': '.webp'}
 REPLY_TIMEOUT, GOAL_TIMEOUT = 900, 600
+MEND_S = 2.0                 # how long an older chat's logs are read for what it lost
 DEFAULT_EFFORT = 'medium'
 _SPEC = re.compile(r'[A-Za-z0-9][A-Za-z0-9._@/+:-]{0,199}')
 
@@ -201,8 +204,8 @@ def read_chat(folder: Path) -> dict:
     return value
 
 
-def write_chat(folder: Path, chat: dict) -> None:
-    chat['updated'] = int(time.time())
+def write_chat(folder: Path, chat: dict, updated=None) -> None:
+    chat['updated'] = updated or int(time.time())
     tmp = folder / (CHAT + '.tmp')
     tmp.write_text(json.dumps(chat, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     forge_posix.replace(tmp, folder / CHAT)
@@ -426,6 +429,36 @@ def never_send(repo) -> bool:
 
 # --- the chat as show prints it ------------------------------------------------------------------------
 
+def mended(folder: Path, chat: dict) -> dict:
+    """The chats of an earlier forge (v 1) have only the first line of what a model said on the way to an answer. The logs have
+    all of it, and it comes from there, once: not while a turn is on, which that forge may have begun. Under the lock."""
+    if chat.get('v') != 1 or chat.get('turn'):
+        return chat
+    roots, turns = roots_of(chat.get('repos') or chat.get('repo'), folder), folder / 'turns'
+    newest = sorted((int(p.name) for p in turns.iterdir() if p.name.isdigit()), reverse=True) if turns.is_dir() else []
+    until, said = time.monotonic() + MEND_S, {}
+
+    def said_by(n):
+        if n not in said and time.monotonic() < until:
+            said[n] = [said_in(event) for event in transcript(turns / str(n) / 'side.log') if said_in(event)]
+        return said.get(n, [])
+
+    for message in reversed(chat['messages']):
+        says = [step for step in message.get('steps') or [] if step.get('kind') == 'say']
+        lines = [step['text'] for step in says]
+        for i, n in enumerate(newest if says else ()):
+            texts = said_by(n)
+            at = next((at for at in reversed(range(len(texts))) if [line_of(text, roots) for text in texts[at:at + len(says)]] == lines), None)
+            if at is not None:
+                for step, text in zip(says, texts[at:]):
+                    step['text'] = text
+                newest = newest[i + 1:]
+                break
+    chat['v'] = 2
+    write_chat(folder, chat, chat.get('updated'))
+    return chat
+
+
 def settle(folder: Path, chat: dict) -> dict:
     """A turn whose process is gone with no answer written ends with an error message. Under the lock."""
     turn = chat.get('turn')
@@ -438,7 +471,7 @@ def settle(folder: Path, chat: dict) -> dict:
             return chat
     elif forge_proc.record_runs(turn, group=True):
         return chat
-    steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
+    steps = work_of(all_of(folder / 'turns' / str(turn.get('n')) / 'side.log'), turn, chat, folder)['steps']
     failure = forge_failure.of_gone('The answer was cut off: its process is gone.')
     add_message(chat, 'assistant', 'error', failure.pop('text'), turn.get('model'), steps=steps, failure=failure,
                 asked=asked_of(turn))
@@ -457,22 +490,36 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
         out['state'] = 'drafting' if turn.get('kind') == 'goal' else 'replying'
         log = folder / 'turns' / str(turn.get('n')) / 'side.log'
         seen = transcript(log) if events > 0 else []
-        text = writing(log, seen) if events > 0 else ''
+        text, before = writing(log, seen) if events > 0 else ('', [])
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
                            started=turn.get('started'), events=seen[-events:] if events > 0 else [],
-                           steps=steps_of(seen, setup, chat.get('repos') or chat.get('repo'), folder, text) if events > 0 else [],
-                           text=text)
+                           steps=steps_of(before, setup, chat.get('repos') or chat.get('repo'), folder), text=text)
     return out
 
 
-def writing(log: Path, events: list) -> str:
-    """What the model is writing now: the text block claude or openclaude streams (--stream), else the
-    last thing it said."""
+def writing(log: Path, events: list) -> tuple:
+    """What the model is writing now, and the events before it: the text block claude or openclaude streams (--stream), else
+    the last thing it said, until something comes after it."""
     partial = partial_text(log)
-    if partial is None:
-        partial = next((e.get('text') for e in reversed(events)
-                        if isinstance(e, dict) and e.get('kind') == 'message' and e.get('text')), '')
-    return (partial or '')[:MAX_ANSWER]
+    if partial is not None:
+        return partial[:MAX_ANSWER], events
+    for i in reversed(range(len(events))):
+        if said_in(events[i]):
+            return events[i]['text'][:MAX_ANSWER], events[:i]
+        if events[i].get('kind') != 'result':       # which only says that it ended
+            break
+    return '', events
+
+
+def all_of(log: Path) -> list:
+    """The events of a turn that gave no answer, the words that the model was writing as it ended with them."""
+    events, partial = transcript(log), partial_text(log)
+    return [*events, dict(kind='message', text=partial)] if partial else events
+
+
+def said_in(event: dict) -> str:
+    """What the model said, if that is what the event is."""
+    return (event.get('text') or '').strip() if event.get('kind') == 'message' else ''
 
 
 def partial_text(log: Path, cap=1 << 20):
@@ -512,7 +559,8 @@ def partial_text(log: Path, cap=1 << 20):
 
 
 def transcript(log: Path) -> list:
-    """The turn's events, read by forge-ui's transcript reader when it is there; else none."""
+    """The turn's events, read by forge-ui's transcript reader when it is there; else none. What the harness wrote in the
+    model's place, to say why no answer came, is not among them: the failure says it."""
     if not log.is_file():
         return []
     reader = ROOT / 'ui' / 'forge_ui' / 'transcripts.py'
@@ -520,12 +568,17 @@ def transcript(log: Path) -> list:
         spec = importlib.util.spec_from_file_location('forge_chat_transcripts', reader)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        module.TEXT_CAP = MAX_ANSWER        # what was said on the way is as whole here as an answer
         events = module.transcript(log, harness=None, running=True)
     except Exception:   # noqa: BLE001 -- a view: a log it cannot read shows nothing
         return []
     if isinstance(events, dict):
         events = events.get('events') or []
-    return list(events) if isinstance(events, list) else []
+    events = [event for event in events if isinstance(event, dict)] if isinstance(events, list) else []
+    end = next((event for event in reversed(events) if event.get('kind') == 'result'), {})
+    if end.get('error') and end.get('same'):
+        del events[max(i for i, event in enumerate(events) if event.get('kind') == 'message')]
+    return events
 
 
 _KINDS = {
@@ -538,31 +591,24 @@ _SHELL_CALL = re.compile(r'\bext call ([A-Za-z0-9_.-]+)')
 
 
 def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
-    """What the model did on the way to an answer, one short line each, whatever the harness calls it. What it said
-    last is no step when it is the answer, which stands below them. A path is told from the top of its repository; with
+    """What the model did on the way to an answer, one short line each, whatever the harness calls it, and what it said in
+    between, word for word. The answer itself stands below them. A path is told from the top of its repository; with
     several of them (`repo` is then the chat's repos), after the repository's name."""
     own = {t['name']: t for server in setup.get('servers') or [] for t in server.get('tools') or []}
-    out = []
-    roots = {str(folder): '', **({one['path']: one['name'] + '/' for one in repo} if isinstance(repo, list) else {str(repo or ''): ''})}
+    out, roots = [], roots_of(repo, folder)
 
     def add(kind, title, text='', event=None, **more):
-        line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
-        for root, short in roots.items():
-            for end in {os.sep, '/'} if root else ():       # on Windows an agent may write either
-                line = line.replace(root + end, short)
-        step = dict(kind=kind, title=title, text=line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else ''), **more)
+        step = dict(kind=kind, title=title, text=line_of(text, roots), **more)
         if event and event.get('error'):
             step['error'] = True
         if event and event.get('running'):
             step['running'] = True
         out.append(step)
 
-    says = [e for e in events if e.get('kind') == 'message' and (e.get('text') or '').strip()]
-    last = says[-1] if says and says[-1]['text'].strip()[:MAX_ANSWER] == answer.strip()[:MAX_ANSWER] else None
-    for event in events:
+    for event in on_the_way(events, answer):
         kind, name = event.get('kind'), str(event.get('tool') or '')
-        if kind == 'message' and event is not last and (event.get('text') or '').strip():
-            add('say', '', event['text'], event)
+        if said_in(event):
+            out.append(dict(kind='say', title='', text=said_in(event)))
         elif kind == 'command':
             called = _SHELL_CALL.search(event.get('command') or '')
             if called and called.group(1) in own:
@@ -584,7 +630,53 @@ def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
             add(found, title, event.get('target') or brief_input(event.get('input')), event)
         elif kind == 'error':
             add('other', 'Error', event.get('text'), dict(event, error=True))
-    return out[-STEPS:]
+    return kept_of(out)
+
+
+def roots_of(repo, folder) -> dict:
+    """What a path in a step is told from, and how: the chat's folder, and its repository or repositories."""
+    return {str(folder): '', **({one['path']: one['name'] + '/' for one in repo} if isinstance(repo, list) else {str(repo or ''): ''})}
+
+
+def line_of(text, roots=None) -> str:
+    """The first line of a text, a short one, with the folders in roots told by their names."""
+    line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
+    for root, short in (roots or {}).items():
+        for end in {os.sep, '/'} if root else ():       # on Windows an agent may write either
+            line = line.replace(root + end, short)
+    return line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else '')
+
+
+def on_the_way(events: list, answer: str) -> list:
+    """The events without those in which the model wrote the answer itself. opencode and pi may have written it in several
+    pieces, and of a long one the transcript keeps the two ends."""
+    out, left = list(events), answer.strip()
+    for i in reversed(range(len(events))):
+        said = said_in(events[i])
+        if not said:
+            continue
+        begins = said.split('\n… ', 1)[0] if events[i].get('text_cut') else said
+        at = left.rfind(begins)
+        if at < 0 or not (events[i].get('text_cut') or left.endswith(begins)):
+            break
+        del out[i]
+        left = left[:at].rstrip()
+        if not left:
+            break
+    return out
+
+
+def kept_of(steps: list) -> list:
+    """The steps that a chat keeps of an answer: the newest of what was done, and all that was said."""
+    did, said, out = 0, 0, []
+    for step in reversed(steps):
+        if step['kind'] == 'say':
+            said += len(step['text'])
+            out.append(step if said <= MAX_SAID else dict(step, text=line_of(step['text'])))
+        elif did < STEPS:
+            did += 1
+            out.append(step)
+    return out[::-1]
 
 
 def brief_input(value) -> str:
@@ -622,9 +714,12 @@ def add_message(chat: dict, role: str, kind: str, text: str, model=None, **more)
 # --- the prompt ------------------------------------------------------------------------------------------
 
 def words_of(m: dict) -> str:
-    """What was said in a message: '' for an answer that failed, or that was stopped before its first word."""
-    text = m.get('wrote') if m.get('kind') == 'stopped' else m.get('text') if m.get('kind') in ('message', 'goal') else ''
-    return text.strip() if isinstance(text, str) else ''
+    """What was said in a message, as the user reads it: what the model said on the way to its answer, and the answer, or how
+    far it came with it. Of a goal it is the draft alone. '' for an answer that broke off before its first word."""
+    kind = m.get('kind')
+    says = [] if kind == 'goal' else [step.get('text') for step in m.get('steps') or [] if step.get('kind') == 'say']
+    last = m.get('wrote') if kind == 'stopped' else m.get('text') if kind in ('message', 'goal') else ''
+    return '\n\n'.join(text.strip() for text in [*says, last] if isinstance(text, str) and text.strip())
 
 
 def message_text(m: dict, pictures=None) -> str:
@@ -663,7 +758,7 @@ def conversation(messages: list, limit=HISTORY, pictures=None) -> str:
     said = [m for m in messages if words_of(m)]
 
     def block(m):
-        what = {'goal': ' (a draft of the goal)', 'stopped': ' (the user stopped it here)'}.get(m['kind'], '')
+        what = {'goal': ' (a draft of the goal)', 'stopped': ' (the user stopped it here)', 'error': ' (it broke off here)'}.get(m['kind'], '')
         who = 'user' if m['role'] == 'user' else f'assistant{what}'
         return f'[{who}]\n{message_text(m, pictures)}\n'
 
@@ -707,12 +802,12 @@ def continued_prompt(kind: str, chat: dict, through: int, pictures=None) -> str 
     """The prompt of a turn that continues the model's session: only what is new. None when there is
     nothing new to say and the turn is not a goal (the fresh prompt is sent instead)."""
     new = said_after(chat, through)
-    if any(m['role'] != 'user' and m['kind'] != 'stopped' for m in new):
+    broke = {'stopped': 'You were stopped after you wrote this:', 'error': 'Your answer broke off after you wrote this:'}
+    if any(m['role'] != 'user' and m['kind'] not in broke for m in new):
         return None             # an answer the session did not write: start again with the whole talk
     if kind != 'goal' and not any(m['role'] == 'user' for m in new):
         return None
-    text = '\n\n'.join(f'(You were stopped after you wrote this:)\n{words_of(m)}' if m['kind'] == 'stopped'
-                       else message_text(m, pictures) for m in new)
+    text = '\n\n'.join(f'({broke[m["kind"]]})\n{words_of(m)}' if m['kind'] in broke else message_text(m, pictures) for m in new)
     if kind == 'goal':
         ask = GOAL_AGAIN + goal_of_several(chat)
         return (f'{text}\n\n{ask}\n' if text else f'{ask}\n')
@@ -752,9 +847,9 @@ def asked_of(turn: dict) -> str | None:
     return 'goal' if turn.get('kind') == 'goal' else None
 
 
-def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer='') -> dict:
-    """What the model did in a turn, and how long it took."""
-    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat.get('repos') or chat.get('repo'), folder, answer),
+def work_of(events: list, turn: dict, chat: dict, folder: Path, answer='') -> dict:
+    """What the model did and said in a turn before its answer, and how long it all took."""
+    return dict(steps=steps_of(events, chat.get('setup') or {}, chat.get('repos') or chat.get('repo'), folder, answer),
                 seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
 
 
@@ -788,13 +883,14 @@ def run_turn(folder: Path, n: int) -> int:
         code = dispatch(turn_dir, spec, repos, limit, None, agent_spec(setup, False), every.values())
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
-    did = work_of(turn_dir, turn, chat, folder, answer)
+    answered = code == 0 and bool(answer)
+    did = work_of(transcript(turn_dir / 'side.log') if answered else all_of(turn_dir / 'side.log'), turn, chat, folder, answer if answered else '')
     with locked(folder):
         chat = read_chat(folder)
         now = chat.get('turn')
         if not isinstance(now, dict) or now.get('n') != n:
             return 3        # stopped meanwhile: stop wrote what happened
-        if code == 0 and answer:
+        if answered:
             text = answer[:MAX_ANSWER]
             if kind == 'goal':
                 text = clean_goal(text)
@@ -856,7 +952,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
           repos=None) -> int:
     """Starts a turn: the answer to text (kind reply), a draft of the goal (goal), or what failed last (None)."""
     with locked(folder):
-        chat = settle(folder, read_chat(folder))
+        chat = settle(folder, mended(folder, read_chat(folder)))
         if chat.get('turn'):
             raise Refused('the model is still answering: wait, or stop it first', describe(folder, chat, 0))
         if repos:
@@ -912,7 +1008,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
         time.sleep(0.2)
     process.wait()
     with locked(folder):
-        chat = settle(folder, read_chat(folder))
+        chat = settle(folder, mended(folder, read_chat(folder)))
     print_json(describe(folder, chat))
     last = next((m for m in reversed(chat['messages']) if m['role'] == 'assistant'), None)
     return 0 if last and last['kind'] in ('message', 'goal') and not chat.get('turn') else 4
@@ -931,10 +1027,10 @@ def stop_turn(folder: Path) -> dict:
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == turn.get('n'):
-            turn_dir = folder / 'turns' / str(turn.get('n'))
-            wrote = '' if turn.get('kind') == 'goal' else writing(turn_dir / 'side.log', transcript(turn_dir / 'side.log')).strip()
-            add_message(chat, 'assistant', 'stopped', 'Stopped before it answered.', turn.get('model'), wrote=wrote,
-                        asked=asked_of(turn), **work_of(turn_dir, turn, chat, folder, wrote))
+            log = folder / 'turns' / str(turn.get('n')) / 'side.log'
+            wrote, before = writing(log, transcript(log))
+            add_message(chat, 'assistant', 'stopped', 'Stopped before it answered.', turn.get('model'), wrote=wrote.strip(),
+                        asked=asked_of(turn), **work_of(before, turn, chat, folder))
             chat['turn'] = None
             write_chat(folder, chat)
     return chat
@@ -990,7 +1086,7 @@ def cmd_new(argv) -> int:
             folder.relative_to(repo['path'])
             shutil.rmtree(folder, ignore_errors=True)
             raise Usage(f'the chat {folder} is inside the repository: keep it outside, where forge keeps its own files')
-    chat = dict(v=1, made=int(time.time()), repo=repos[0]['path'], model=model, title=None, messages=[], turn=None,
+    chat = dict(v=2, made=int(time.time()), repo=repos[0]['path'], model=model, title=None, messages=[], turn=None,
                 **({'setup': setup} if setup else {}))
     set_repos(chat, repos)
     write_chat(folder, chat)
@@ -1048,7 +1144,7 @@ def cmd_show(argv) -> int:
     args = parser.parse_args(argv)
     folder = chat_dir(args.chat_dir)
     with locked(folder):
-        chat = settle(folder, read_chat(folder))
+        chat = settle(folder, mended(folder, read_chat(folder)))
     print_json(describe(folder, chat, max(0, min(args.events, 300))))
     return 0
 

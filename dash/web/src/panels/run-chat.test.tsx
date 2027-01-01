@@ -121,6 +121,22 @@ describe('the chat with an agent in a terminal', () => {
     expect(screen.queryByText(/^open/)).toBeNull() // it is in no terminal
   })
 
+  it('marks it between what the agent had said by then and what it said after', async () => {
+    const say = (text: string) => ({ kind: 'say', title: '', text })
+    const steps = [say('I look first.'), { kind: 'command', title: 'Ran', text: 'forge run auto' }, say('It is under way.'), { kind: 'command', title: 'Ran', text: 'forge run show' }]
+    await open(() => session({ messages: [you(1, 'Add a dark theme'), agent(2, 'It is done.', { steps, seconds: 90 })], starts: [{ run: 'k1', message: 2, step: 2 }] }))
+    const began = (await screen.findByText('This run started here')).closest<HTMLElement>('[data-n]')!
+    expect([...began.children].map((part) => part.textContent)).toEqual([
+      'I look first.',
+      '1 step',
+      expect.stringContaining('This run started here'),
+      'It is under way.',
+      '1 step · 1m30s in all',
+      'It is done.',
+      expect.stringContaining('opus'),
+    ])
+  })
+
   it('goes on with it in a terminal of the app, as its harness does', async () => {
     const h = await open(() => session({ home: '/work/.claude' }), { [START]: terminal({ id: 't-9', command: ['/usr/bin/claude', '--resume', 's-1'] }) })
     const moved = vi.spyOn(h.store, 'openInTerminals').mockReturnValue()

@@ -312,12 +312,12 @@ class ChatTests(ChatCase):
         log.write_text('\n'.join(lines + writes('Thi')) + '\n')
         turn = forge_chat.describe(folder, chat)['turn']
         self.assertEqual(([s['text'] for s in turn['steps']], turn['text']), (['First.', 'Second.'], 'Thi'))
-        # Its process went: there is no answer, so all it said are steps.
+        # Its process went: there is no answer, so all it said are steps, the words it was at too.
         gone = subprocess.Popen([sys.executable, '-c', ''])
         gone.wait()
         chat['turn']['pid'] = gone.pid
         last = forge_chat.settle(folder, chat)['messages'][-1]
-        self.assertEqual((last['kind'], [s['text'] for s in last['steps']]), ('error', ['First.', 'Second.']))
+        self.assertEqual((last['kind'], [s['text'] for s in last['steps']]), ('error', ['First.', 'Second.', 'Thi']))
 
     def test_a_never_send_repository_sends_nothing(self):
         (self.repo / '.forge').mkdir()
@@ -383,14 +383,161 @@ class ChatTests(ChatCase):
                   event('content_block_delta', index=1, delta={'type': 'input_json_delta', 'partial_json': '{"f'})]
         log.write_text('\n'.join(lines) + '\n')
         self.assertIsNone(forge_chat.partial_text(log))
-        self.assertEqual(forge_chat.writing(log, forge_chat.transcript(log)), 'Reading the config.')
+        self.assertEqual(forge_chat.writing(log, forge_chat.transcript(log)), ('Reading the config.', []))
         lines += [event('content_block_start', index=2, content_block={'type': 'text', 'text': ''}),
                   event('content_block_delta', index=2, delta={'type': 'text_delta', 'text': 'Use limits.toml'})]
         log.write_text('\n'.join(lines) + '\n')
-        self.assertEqual(forge_chat.writing(log, forge_chat.transcript(log)), 'Use limits.toml')
+        text, before = forge_chat.writing(log, forge_chat.transcript(log))
+        self.assertEqual((text, [e['text'] for e in before]), ('Use limits.toml', ['Reading the config.']))
         # Only the end of a long log is read: a cut first line is skipped.
         self.assertEqual(forge_chat.partial_text(log, cap=len(lines[-2]) + len(lines[-1]) + 12), 'Use limits.toml')
         self.assertIsNone(forge_chat.partial_text(self.root / 'none.log'))
+
+
+TWO = 'Found it: **every page** counts again.\n\n1. cache the count\n2. use a cursor'
+READS, RUNS = ('Read', {'file_path': '/src/shop/api.py'}), ('Bash', {'command': 'make test'})
+
+
+def claude(*did, writes=None, ends=None):
+    """claude's stream of a turn: what it said (words), the tools it called ((name, input)), the words that it is at, and how it
+    ended (fields of the result)."""
+    lines = [{'type': 'system', 'subtype': 'init', 'session_id': 'abcdefgh-1'}]
+    for n, what in enumerate(did):
+        block = {'type': 'text', 'text': what} if isinstance(what, str) else {'type': 'tool_use', 'id': f't{n}', 'name': what[0], 'input': what[1]}
+        lines.append({'type': 'assistant', 'message': {'id': f'm{n}', 'role': 'assistant', 'content': [block]}})
+        if not isinstance(what, str):
+            lines.append({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{n}', 'content': 'ok'}]}})
+    if writes is not None:
+        lines += [{'type': 'stream_event', 'event': event} for event in (
+            dict(type='content_block_start', index=0, content_block={'type': 'text', 'text': ''}),
+            dict(type='content_block_delta', index=0, delta={'type': 'text_delta', 'text': writes}))]
+    if ends is not None:
+        lines.append(dict({'type': 'result', 'is_error': False, 'result': did[-1]}, **ends))
+    return ''.join(json.dumps(line) + '\n' for line in lines)
+
+
+def told(message):
+    """What was said and done on the way to a message, a line or a text each."""
+    return [f'{step["title"]} {step["text"]}'.strip() for step in message['steps']]
+
+
+class SaidTests(ChatCase):
+    """A model says several things on the way to its answer. Each stands in the chat as it came, and none of it goes."""
+
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        self.forge_chat = forge_chat
+        self.folder, self.made = self.new('opus')
+
+    def at_work(self, log, n=1, **turn):
+        """The chat as it is while the model is at its n-th turn, whose log says that, on the first message."""
+        path = self.folder / 'turns' / str(n) / 'side.log'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(log)
+        chat = json.loads((self.folder / 'chat.json').read_text())
+        chat['messages'] = [dict(n=1, role='user', kind='message', text='Page the search.', at=1)]
+        chat['turn'] = dict(dict(n=n, kind='reply', model='opus:high', started=int(time.time()), pid=os.getpid()), **turn)
+        (self.folder / 'chat.json').write_text(json.dumps(chat))
+        return chat
+
+    def stopped(self, log, **turn):
+        """What is kept of that turn once the user stops it."""
+        self.at_work(log, **dict(turn, pid=None))
+        return self.state(self.chat('stop', self.folder))['messages'][-1]
+
+    def test_what_was_said_stays_while_the_model_says_and_does_something_else(self):
+        for did, writes, steps, text in (
+                (['I look first.'], None, [], 'I look first.'),
+                (['I look first.', READS], None, ['I look first.', 'Read /src/shop/api.py'], ''),       # it writes nothing now
+                (['I look first.', READS], 'Found', ['I look first.', 'Read /src/shop/api.py'], 'Found'),
+                (['I look first.', READS, TWO], None, ['I look first.', 'Read /src/shop/api.py'], TWO),
+                (['I look first.', READS, TWO, RUNS], None, ['I look first.', 'Read /src/shop/api.py', TWO, 'Ran make test'], '')):
+            self.at_work(claude(*did, writes=writes))
+            turn = self.show(self.folder)['turn']
+            self.assertEqual((told(turn), turn['text']), (steps, text))
+
+    def test_an_answer_keeps_what_was_said_before_it_and_another_model_is_told(self):
+        self.scenario({'change.qa.1': {'stdout': claude('I look first.', READS, TWO, RUNS, 'The second. Shall I?', ends={})},
+                       'change.qa.2': {'findings': 'Three tasks.', 'verdict': 'none'}})
+        said = self.chat('say', self.folder, '--text-file', '-', stdin='Page the search.')
+        self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+        last = self.state(said)['messages'][-1]
+        self.assertEqual((last['kind'], last['text']), ('message', 'The second. Shall I?'))
+        self.assertEqual(told(last), ['I look first.', 'Read /src/shop/api.py', TWO, 'Ran make test'])
+        again = self.chat('say', self.folder, '--text-file', '-', '--model', 'sol', stdin='Yes.')
+        self.assertEqual(again.returncode, 0, again.stderr + again.stdout)
+        self.assertIn(f'[assistant]\nI look first.\n\n{TWO}\n\nThe second. Shall I?\n\n[user]\nYes.\n', (self.folder / 'turns' / '2' / 'prompt.txt').read_text())
+
+    def test_an_answer_that_breaks_off_keeps_all_that_was_said_and_no_word_of_the_harness(self):
+        for log, kept in ((claude('I look first.', READS, TWO, RUNS, writes='Then I wou'), ['I look first.', 'Read /src/shop/api.py', TWO, 'Ran make test', 'Then I wou']),
+                          (claude('I look first.', READS, 'API Error: 529 Overloaded', ends={'is_error': True}), ['I look first.', 'Read /src/shop/api.py'])):
+            self.scenario({'change.qa.*': {'stdout': log, 'rc': 1}})
+            said = self.chat('say', self.folder, '--text-file', '-', stdin='Page the search.')
+            self.assertEqual(said.returncode, 4, said.stderr + said.stdout)
+            last = self.state(said)['messages'][-1]
+            self.assertEqual((last['kind'], told(last)), ('error', kept))
+            self.assertNotIn('API Error', last['text'])
+        # The model goes on from there.
+        chat = json.loads((self.folder / 'chat.json').read_text())
+        self.forge_chat.add_message(chat, 'user', 'message', 'Go on.')
+        self.assertEqual(self.forge_chat.continued_prompt('reply', chat, 3), '(Your answer broke off after you wrote this:)\nI look first.\n\nGo on.\n')
+        self.assertIn('[assistant (it broke off here)]\nI look first.\n', self.forge_chat.conversation(chat['messages']))
+
+    def test_a_stop_keeps_all_that_was_said_and_how_far_a_goal_came(self):
+        last = self.stopped(claude('I look first.', READS, writes='Use a cur'))
+        self.assertEqual((last['kind'], told(last), last['wrote']), ('stopped', ['I look first.', 'Read /src/shop/api.py'], 'Use a cur'))
+        self.assertEqual(self.forge_chat.words_of(last), 'I look first.\n\nUse a cur')
+        last = self.stopped(claude('I look first.', READS))      # as it read: it was writing nothing
+        self.assertEqual((told(last), 'wrote' in last), (['I look first.', 'Read /src/shop/api.py'], False))
+        self.assertEqual(self.forge_chat.words_of(last), 'I look first.')
+        last = self.stopped(claude(writes='# Page the search\n\nA cur'), kind='goal')
+        self.assertEqual((last['kind'], last['asked'], last['wrote']), ('stopped', 'goal', '# Page the search\n\nA cur'))
+
+    def test_the_answer_itself_is_not_among_what_was_said_before_it(self):
+        def said(*texts, answer, **more):
+            events = [dict(kind='message', text=text, **more) for text in texts]
+            return [step['text'] for step in self.forge_chat.steps_of([dict(kind='command', command='ls'), *events], {}, '/src', '/chat', answer)[1:]]
+        self.assertEqual(said('I look first.', 'Use a cursor.', answer='Use a cursor.'), ['I look first.'])
+        self.assertEqual(said('Yes.', 'Yes.', answer='Yes.'), ['Yes.'])                 # twice the same is said twice
+        # opencode and pi give the pieces of an answer one by one, and forge-ui leaves out the middle of a very long text.
+        self.assertEqual(said('I look first.', 'Two ways.', 'The second.', answer='Two ways.\n\nThe second.'), ['I look first.'])
+        self.assertEqual(said('Long\n… 9 characters left out …\nend.', answer='Long and wide, to the end.', text_cut=True), [])
+        self.assertEqual(said('I look first.', 'Use a cursor.', answer=''), ['I look first.', 'Use a cursor.'])        # there was none
+
+    def test_a_long_answer_keeps_all_that_was_said_and_the_newest_of_what_was_done(self):
+        long = '# A plan\n\n' + 'word ' * 9000
+        self.at_work(claude(long, *[('Bash', {'command': f'make {n}'}) for n in range(self.forge_chat.STEPS + 20)]))
+        steps = told(self.show(self.folder)['turn'])
+        self.assertEqual((len(steps), steps[:2], steps[-1]), (self.forge_chat.STEPS + 1, [long.strip(), 'Ran make 20'], f'Ran make {self.forge_chat.STEPS + 19}'))
+        # There is an end to that too: what was said first is then a line each.
+        says = [dict(kind='say', title='', text=f'{n}\n' + 'x' * 60000) for n in range(5)]
+        self.assertEqual([len(step['text']) for step in self.forge_chat.kept_of(says)], [1, 1, 60002, 60002, 60002])
+
+    def test_a_chat_of_an_earlier_forge_gets_back_what_it_lost_once(self):
+        def line(text):
+            return dict(kind='say', title='', text=text)
+        chat = self.at_work(claude('I look first.', READS, TWO, RUNS, 'The second. Shall I?'))
+        self.at_work(claude('I look first.', READS, 'broken'), n=2)          # a try that was taken back: its log is there
+        self.at_work(claude('I look first.', READS, TWO + '\n3. neither', 'Done.'), n=3)
+        answer = dict(role='assistant', kind='message', at=2)
+        chat['messages'] += [dict(answer, n=2, text='The second. Shall I?', steps=[line('I look first.'), dict(kind='read', title='Read', text='api.py'), line('Found it: **every page** counts again.')]),
+                             dict(chat['messages'][0], n=3),
+                             dict(answer, n=4, text='Done.', steps=[line('I look first.'), line('Found it: **every page** counts again.')]),
+                             dict(answer, n=5, text='Gone.', steps=[line('Its log is not there')])]
+        chat.update(v=1, updated=7)
+        (self.folder / 'chat.json').write_text(json.dumps(chat))
+        # Not while an answer is on its way: an earlier forge may be at it, and will write its steps as it does.
+        self.assertEqual(told(self.show(self.folder)['messages'][1]), ['I look first.', 'Read api.py', 'Found it: **every page** counts again.'])
+        (self.folder / 'chat.json').write_text(json.dumps(dict(chat, turn=None)))
+        shown = self.show(self.folder)
+        said = [told(message) for message in shown['messages'] if 'steps' in message]
+        self.assertEqual(said, [['I look first.', 'Read api.py', TWO], ['I look first.', TWO + '\n3. neither'], ['Its log is not there']])
+        self.assertEqual(shown['updated'], 7)               # it is as old as it was
+        for log in self.folder.glob('turns/*/side.log'):
+            log.unlink()
+        self.assertEqual([told(message) for message in self.show(self.folder)['messages'] if 'steps' in message], said)
 
 
 # claude's real help lists these; the shared fake's does not, and preflight checks every flag.

@@ -152,6 +152,8 @@ def _messages(records, folder, busy):
         nonlocal now
         if now is not None and (now['text'] or now['events'] or kind != 'message'):
             steps = forge_chat.steps_of(now['events'], {}, folder, '')
+            for step, said in zip([step for step in steps if step['kind'] == 'say'], now['said']):
+                step['at'] = said
             took = round(now['at'] - now['since']) if now['at'] and now['since'] else 0
             wrote = {'wrote': now['text']} if kind == 'stopped' else {}
             put('assistant', kind, '' if wrote else now['text'], now['at'], now['since'], model=now['model'], steps=steps, seconds=took, **wrote)
@@ -160,7 +162,7 @@ def _messages(records, folder, busy):
     def work(at):
         nonlocal now
         if now is None:
-            now = dict(text='', events=[], model=None, since=last or at, at=at)
+            now = dict(text='', events=[], said=[], model=None, since=last or at, at=at)
         return now
 
     def aside():
@@ -169,6 +171,7 @@ def _messages(records, folder, busy):
             return
         if len(now['text']) <= SHORT and '\n' not in now['text']:
             now['events'].append(dict(kind='message', text=now['text']))
+            now['said'].append(now['at'] or 0)
             now['text'] = ''
         else:
             close()
@@ -916,7 +919,7 @@ def talk_of(origin, starts, first=None):
     folder = found['dir'] or origin.get('dir')
     messages = _messages(found['records'], folder, busy)
     placed = [(key, _place(messages, at)) for key, at in starts]
-    here = placed[0][1] if placed else None
+    here = placed[0][1].get('message') if placed else None
     if first is None:
         # From a little before the run on; where all of that fits, the end of the talk is the end of what is given. A few that
         # would be left before it are given too.
@@ -927,14 +930,19 @@ def talk_of(origin, starts, first=None):
     return dict(out, session=found.get('session') or origin['session'], title=(found['title'] or ' '.join(said.split()))[:200] or None,
                 **({'same_title': True} if found.get('twice') else {}), dir=folder, there=bool(folder) and os.path.isdir(folder), open=found['open'], busy=busy, messages=given,
                 before=first - 1 if given else 0, after=max(0, len(messages) - first + 1 - len(given)), cut=found['cut'],
-                starts=[dict(run=key, message=n) for key, n in placed if n is not None])
+                starts=[dict(run=key, **place) for key, place in placed if place])
 
 
 def _place(messages, at):
-    """The number of the agent's message in which something happened at that time; None for a time the talk has not."""
+    """Where in the talk something happened at that time: in which message of the agent, and before which of its steps, if the
+    agent wrote something after it on its way to the end of that message. Empty for a time the talk has not."""
     if at is None or not messages or at < messages[0]['since'] - 1:
-        return None
-    return next((m['n'] for m in messages if m['role'] == 'assistant' and m['at'] >= at - 1), None)
+        return {}
+    found = next((m for m in messages if m['role'] == 'assistant' and m['at'] >= at - 1), None)
+    if found is None:
+        return {}
+    step = next((i for i, step in enumerate(found.get('steps', [])) if step['kind'] == 'say' and step['at'] > at), None)
+    return dict(message=found['n'], **({} if step is None else {'step': step}))
 
 
 # --- the runs of an earlier forge ---------------------------------------------------------------------------------
