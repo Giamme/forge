@@ -155,7 +155,7 @@ bumps. `Vents` is what is cut out.
    { "kind": "extrude", "select": { "ring": [0.2, 0.193, 0.08] }, "by": -0.004, "swell": true },
    { "kind": "boolean", "with": "Vents" },
    { "kind": "bevel", "select": { "sharp": 35 }, "width": 0.0012, "steps": 3 } ] } },
- { "texture": { "material": "Battery paint", "base": "worn painted metal", "objects": ["Shell"], "change": [{ "at": 2, "set": { "color": "#b8862b" } }] } },
+ { "texture": { "material": "Battery paint", "base": "worn painted metal", "objects": ["Shell"], "turn": { "Paint": "#b8862b" } } },
  { "light": { "object": "Battery high", "triangles": 300, "size": 1024 } },
  { "export": { "for": "unity", "objects": ["Battery"] } }]
 ```

@@ -44,7 +44,8 @@ export const sheet = (...of) => pictured(...of).canvas
 // pictured takes pictures of a scene, all on one canvas: { canvas, tiles, marks, beside }. tools is { painter, builder,
 // pictures }, with all ready for the scene. Each shot is { caption, view, clip, time, fit, scene }: view is { turn, lift, … },
 // also with { at, wide, from } for one that is near, or the name of a camera; scene is another one than the sheet's, and was
-// says that it is an earlier one; alone are the only objects that it shows. And of all of them:
+// says that it is an earlier one; alone are the only objects that it shows, and mode how: a shot has one of
+// its own where one picture is to be in clay. And of all of them:
 //   fit        the objects that fill a picture; only has just those shown
 //   names      writes the objects' names beside them
 //   clear      leaves out what is behind them
@@ -78,13 +79,13 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
   }
   const worlds = []
   // worldOf is the world of a shot: one for all shots that show the same things of the same scene.
-  const worldOf = ({ scene: one = scene, alone = only ? fit : null, weights: held = weights, map: single = map }) => {
-    const known = worlds.find((it) => it.one === one && it.held === held && it.single === single && String(it.alone) === String(alone))
+  const worldOf = ({ scene: one = scene, alone = only ? fit : null, weights: held = weights, map: single = map, mode: way = mode }) => {
+    const known = worlds.find((it) => it.one === one && it.held === held && it.single === single && it.way === way && String(it.alone) === String(alone))
     if (known) return known.world
     const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
-    worlds.push({ one, alone, held, single, world })
-    // A form is judged in good light, whatever light the scene has.
-    world.show((mode !== 'material' || single) && isDim(one.world) ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
+    worlds.push({ one, alone, held, single, way, world })
+    // A form is judged in good light, whatever light the scene has; a shot with a mode of its own is seen in that of its neighbours.
+    world.show((mode !== 'material' || single) && isDim(one.world) ? { ...one, world: { ...one.world, ...FORM } } : one, { mode: way, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
     return world
   }
   const worn = { ...painter.colours }

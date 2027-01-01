@@ -98,7 +98,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
       await builder.ready(one)
       await pictures.ready(one)
       // Paint on a million faces takes minutes: only what shows it waits for it.
-      const worn = all.filter((shot) => (shot.scene ?? scene) === one && isWorn({ mode: how?.mode, map: askedOf(shot, 'map'), weights: askedOf(shot, 'weights') }))
+      const worn = all.filter((shot) => (shot.scene ?? scene) === one && isWorn({ mode: shot.mode ?? how?.mode, map: askedOf(shot, 'map'), weights: askedOf(shot, 'weights') }))
       for (const map of new Set(worn.map((shot) => aspectOf(askedOf(shot, 'map'))))) await coats.ready(one, map)
     }
     const made = (how?.make ?? pictured)({ painter, builder, pictures }, scene, all, how)

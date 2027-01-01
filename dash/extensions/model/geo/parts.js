@@ -870,6 +870,27 @@ export const PARTS = {
       kit.ball(t, [0, 0, 0])
     },
   },
+  'corner block': {
+    group: 'Plates and feet', usual: mm(110, 110, 110), stands: 'corner', tags: ['bolts'], wears: { bolts: screwed }, about: 'a thick cast corner for a heavy case, with one large bolt on each side and small ones round it. It stands at the corner as the corner guard does; mirror has it on the others',
+    make(kit, { w, h, d, k }) {
+      const t = 0.0075 * k
+      const side = (a, b) => {
+        const [r, c] = [0.2, 0.07]
+        kit.plate(lined([[0, 0], [-a * (1 - c), 0], [-a, -b * c], [-a, -b * (1 - r)], [-a * (1 - r * 0.3), -b * (1 - r * 0.3)], [-a * (1 - r), -b], [-a * c, -b], [0, -b * (1 - c)]]), t, [0, 0, 0], t * 0.42)
+        kit.disc(Math.min(a, b) * 0.2, t * 0.3, [-a * 0.5, -b * 0.5, t * 0.98])
+        kit.as('bolts', () => {
+          kit.another('hex bolt', Math.min(a, b) * 0.2, [-a * 0.5, -b * 0.5, t * 1.27], [0, 0, 12])
+          for (const at of [[0.17, 0.17], [0.83, 0.17], [0.17, 0.83], [0.79, 0.79]]) kit.another('rivet', 0.0095 * k, [-a * at[0], -b * at[1], t])
+        })
+      } // prettier-ignore
+      side(w, h)
+      kit.at([0, 0, 0], [0, 90, 0], () => kit.mirrored('x', () => side(d, h)))
+      kit.at([0, 0, 0], [-90, 0, 0], () => kit.mirrored('y', () => side(w, d)))
+      const long = { smooth: false }
+      kit.wire([[0, 0, 0], [-w * 0.95, 0, 0]], t, long).wire([[0, 0, 0], [0, -h * 0.95, 0]], t, long).wire([[0, 0, 0], [0, 0, -d * 0.95]], t, long)
+      kit.ball(t, [0, 0, 0])
+    },
+  },
   'ball corner': {
     group: 'Plates and feet', usual: mm(56, 56, 56), stands: 'corner', tags: ['rivets'], wears: { rivets: screwed }, about: 'the round corner of a flight case. It stands at the corner as the corner guard does',
     make(kit, { w, k }) {
@@ -920,6 +941,26 @@ export const PARTS = {
   gusset: {
     group: 'Plates and feet', usual: mm(8, 90, 90), about: 'a rib of plate between a wall and what stands out at its foot: it makes a frame look strong. As wide as the plate is thick',
     make: (kit, { w, h, d }) => kit.at([0, 0, 0], [0, -90, 0], () => kit.plate(lined([[0, 0], [d, 0], [d, h * 0.12], [h * 0.16, h], [0, h]]), w, [0, 0, -w / 2])),
+  },
+  panel: {
+    group: 'Plates and feet', usual: mm(320, 200, 14), flat: true, tags: ['sheet', 'screws'], wears: { screws: screwed }, about: 'a raised frame with a sheet that lies deep in it, screwed down all round: it breaks up a large plain side. What stands on the sheet begins at a sixth of its depth. count is how many screws along its width',
+    make(kit, { w, h, d, k, count }) {
+      const rim = Math.min(0.024 * k, Math.min(w, h) * 0.15)
+      const [a, b] = [w - rim * 2, h - rim * 2]
+      const r = rim * 0.7
+      kit.plate(`${rounded(w, h, r)}${rounded(a, b, r * 0.6)}`, d, [0, 0, 0], Math.min(d * 0.4, rim * 0.28))
+      kit.finer(() => kit.plate(`${rounded(a + rim * 0.2, b + rim * 0.2, r * 0.6)}${rounded(a - rim * 0.5, b - rim * 0.5, r * 0.5)}`, d * 0.42, [0, 0, 0], d * 0.14))
+      kit.as('sheet', () => kit.box([a * 1.01, b * 1.01, d * 0.16], [0, 0, 0], 0))
+      const size = Math.min(0.0085 * k, rim * 0.5)
+      const along = (long, n) => evenly(n).map((i) => (i / (n - 1) - 0.5) * (long - rim))
+      const many = count ?? clamp(Math.round(w / (0.1 * k)) + 1, 2, 24)
+      const up = clamp(Math.round((h * many) / w), 2, 24)
+      kit.screws('button screw', size, [...along(w, many).flatMap((x) => [[x, (h - rim) / 2, d * 0.98], [x, -(h - rim) / 2, d * 0.98]]), ...along(h, up).slice(1, -1).flatMap((y) => [[(w - rim) / 2, y, d * 0.98], [-(w - rim) / 2, y, d * 0.98]])])
+    },
+  },
+  rib: {
+    group: 'Plates and feet', usual: mm(240, 24, 7), long: true, flat: true, about: 'a long swelling with round ends, as it is pressed into sheet to make it stiff: two or three side by side on a lid, a door or a tank. As long as its width says',
+    make: (kit, { w, h, d }) => kit.plate(rounded(w, h, h * 0.49), d * 0.55, [0, 0, 0], d * 0.25).plate(rounded(w - h * 0.3, h * 0.7, h * 0.34), d * 0.5, [0, 0, d * 0.5], d * 0.45),
   },
   'name plate': {
     group: 'Plates and feet', usual: mm(90, 45, 1.4), flat: true, tags: ['rivets'], wears: { rivets: screwed }, about: 'a thin plate with a raised rim and a rivet at each corner: write on it with paint',

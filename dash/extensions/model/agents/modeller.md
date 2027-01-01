@@ -52,7 +52,7 @@ A character that is to move gets its bones with `rig`, and walks with `motion`: 
 
 Shapes are the beginning, not the limit: `person` with `eyes` and `teeth` makes heads, figures
 and hands of human beings and of creatures to work on (`guide people`), `mesh`, `sculpt` and `paint` make animals, clothes
-with folds, shoes and worn machines, `guide parts` has 73 ready parts from bolts to latches, and `shelf` has materials for them that age, rust and get dusty by a slider. What does not come out well is the likeness of a certain person, hair, and cloth
+with folds, shoes and worn machines, `guide parts` has 76 ready parts from bolts to latches, and `shelf` has materials for them that age, rust and get dusty by a slider. What does not come out well is the likeness of a certain person, hair, and cloth
 that falls by itself: say so, and offer the simplified thing that you can build well.
 
 ## How you talk

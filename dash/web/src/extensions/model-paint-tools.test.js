@@ -30,8 +30,8 @@ describe('texture', () => {
   it('begins from a ready material, puts it on objects, and tells each layer with how much of the body it is on', async () => {
     const { call, scene, steps } = desk()
     const said = await call('texture', { material: 'worn painted metal', set: { size: 256 }, objects: ['Crate'] })
-    expect(said).toContain('Material worn painted metal: color #8f9296, metalness 1')
-    expect(said).toMatch(/ {2}2\. fill: .*on \d+ %/)
+    expect(said).toContain('Material worn painted metal: color #a7a9ab, metalness 1')
+    expect(said).toMatch(/ {2}5\. "Paint", fill: .*on \d+ %/)
     expect(scene().objects[0].material).toBe('worn painted metal')
     expect(scene().materials['worn painted metal']).toMatchObject({ size: 256, metalness: 1 })
     expect((await steps()).map((one) => one.title)).toEqual(['Texture worn painted metal on Crate'])
@@ -40,8 +40,8 @@ describe('texture', () => {
   it('begins from a ready one with base and nothing else, and says what its parameters are', async () => {
     const { call, scene } = desk()
     // Its layers have one mask each, which the ready ones write without a list.
-    expect(await call('texture', { material: 'Steel', base: 'scratched metal', objects: ['Peg'] })).toMatch(/4\. fill: .*on \d+ %/)
-    expect(scene().materials.Steel.layers[3].mask).toEqual([{ by: 'edges' }])
+    expect(await call('texture', { material: 'Steel', base: 'scratched metal', objects: ['Peg'] })).toMatch(/5\. fill: .*on \d+ %/)
+    expect(scene().materials.Steel.layers[4].mask).toEqual([{ by: 'edges' }])
     const said = await call('texture', { material: 'Old', base: 'verdigris brass', turn: { Green: 0.3 }, objects: ['Peg'] })
     expect(said).toContain('turns Green 0.3, Green colour #86b8a2, Tarnish 0.6, Polish 0.75; on Peg')
     expect(said).not.toContain('broken')
@@ -68,7 +68,7 @@ describe('texture', () => {
     const { layers } = scene().materials.Mine
     expect(layers.map((one) => one.kind)).toEqual(['wood', 'group'])
     expect(layers[1]).toMatchObject({ name: 'rusty iron', from: 'rusty iron', opacity: 0.5, mask: [{ by: 'facing' }] })
-    expect(layers[1].layers.map((one) => one.kind)).toEqual(['fill', 'noise', 'rust', 'noise'])
+    expect(layers[1].layers.map((one) => one.kind)).toEqual(['fill', 'noise', 'noise', 'noise', 'speckle'])
     expect(layers[1].layers[0]).toMatchObject({ name: 'Base', metalness: 1 })
     await expect(call('texture', { material: 'Mine', add: ['nonsense'] })).rejects.toThrow(/nonsense is no kind of layer and no material\. The shelf has no material called nonsense.*Kinds of layers: fill, noise/)
   })

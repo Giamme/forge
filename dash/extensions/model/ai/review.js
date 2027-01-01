@@ -201,7 +201,8 @@ async function goalOf(bench, said) {
 const ASKS = [
   'From far: is it at once the thing that it is to be, by its outline and its two or three large colours? Is anything out of proportion?',
   'From the middle: what belongs on such a thing and is not there, on this side and behind? What has no way to open, no hinge, nothing that holds it? Is anything hung in the air, sunk in, crossed by something else, or repeated so that one sees it?',
-  'From near: does each part look made of something, with an edge that catches light, or like plastic? Is wear where hands, feet and ground touch it, and nowhere else? Can what is written be read, and is it straight, whole and in its place?',
+  'In clay: paint hides what the form lacks. Between its large forms and its screws there has to be a size of its own, a tenth to a thirtieth of the length: frames, sunk panels, ribs, plates, steps and lips, or folds, pads and hollows. Which sides are one smooth piece there, and what does the real thing have on them? Where does a gap between two parts show as a black slit with nothing behind it?',
+  'From near: does each part look made of something, with an edge that catches light, or like plastic? Is wear where hands, feet and ground touch it and where it was struck, or spread evenly over everything? Can what is written be read, and is it straight, whole and in its place?',
 ]
 
 export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
@@ -250,18 +251,22 @@ export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
         { caption: 'from a corner', view: { turn: 34, lift: 22 } },
         { caption: 'from behind', view: { turn: 214, lift: 22 } },
       ], { ...fit, of: doc.folder }) // prettier-ignore
+      const clay = await taken(bench, shown, [
+        { caption: 'in clay, from a corner', view: { turn: 34, lift: 22 }, mode: 'clay' },
+        { caption: 'in clay, front', view: { turn: 0, lift: 6 }, mode: 'clay' },
+      ], fit) // prettier-ignore
       const near = spots.length ? await taken(bench, shown, spots.map((spot) => ({ caption: `near, ${spot.what}: ${spot.name}, ${spot.side}`, view: { ...turnedTo(clearOf(spot, now.reach, wide)), at: spot.at, wide } })), { ...fit, of: doc.folder }) : null
       const wants = said ? [] : wantsIn(bench, doc.scene)
       const found = bench.found(doc.scene)
       lines.push(...wantsSay(doc.scene, wants))
       if (found.length) lines.push(`The check finds ${count(found.length, 'thing')} that may be wrong: check tells them.`)
       lines.push(
-        `The ${against ? 'first picture is what is wanted, the second' : 'first picture'} is all of it, the ${against ? 'third' : 'second'} is near, where it is barest and where there is the most to see. ${near ? tilesSay(bench.sheets.get(bench.by).tiles) : ''}`,
+        `The ${against ? 'first picture is what is wanted, the second' : 'first picture'} is all of it, the ${against ? 'third' : 'second'} is its form alone, in clay, and the last is near, where it is barest and where there is the most to see. ${near ? tilesSay(bench.sheets.get(bench.by).tiles) : ''}`,
         'Now judge it as somebody who did not make it, and who knows the real thing:',
         ...ASKS.map((ask) => `- ${ask}`),
         `Write down the three worst things${against ? ', part by part against the picture' : ''}, the large ones before the small. Mend those, then review again. ${round < 3 ? 'Nobody has made such a thing in fewer than three rounds.' : 'It is done when a round finds nothing that somebody would see who comes as near as it is meant for.'}`,
       )
-      return seen(lines, against?.view, whole, near)
+      return seen(lines, against?.view, whole, clay, near)
     })
   },
 })

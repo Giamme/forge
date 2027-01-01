@@ -66,8 +66,8 @@ times does the lid go into the height? Whatever comes later, this stays, so mend
 
 Put each part on its place, with its name, such as a person would use: `Shade`, not `Lathe 3`. Two ways are quick:
 
-- **Ready parts.** `guide parts` lists 73 of them: bolts, screws, rivets, welds, latches, hinges, handles, knobs, vents, fans,
-  lamps, switches, gauges, corner guards, castors, feet, buckles, zips, chains, springs, gears. Each is a shape like any other:
+- **Ready parts.** `guide parts` lists 76 of them: bolts, screws, rivets, welds, latches, hinges, handles, knobs, vents, fans,
+  lamps, switches, gauges, framed panels, cast corners, ribs, castors, feet, buckles, zips, chains, springs, gears. Each is a shape like any other:
   `{ "shape": "toggle latch", "size": 0.05 }`. Give it its real size. Those that stand in the list are better than what one builds in a hurry.
 - **`onto` sets a thing on the surface of another**, once or many times, turned as the surface is, and nothing has to be reckoned:
   `"onto": { "object": "Lid", "side": "top", "pattern": "edges", "inset": 0.015, "spacing": 0.08 }`. It works with objects of
@@ -75,6 +75,20 @@ Put each part on its place, with its name, such as a person would use: `Shade`, 
 - **What runs along or round a body is a `sweep`**: steel angle, a frame, a seal, a strap, a hose, a moulding. Bolts on a frame, a frame on a
   body: that is how things are built, and it looks so.
 - **What changes its section on the way is a `loft`**: a blade, a wing, a hull, a grip, a horn.
+
+### What lies between large and small
+
+Most tries jump from a smooth box to its screws. What a professional has in between is about a tenth to a thirtieth of the length,
+and it is this that makes a thing look designed. Give each large side two or three of them, before any small detail:
+
+- **Frames and sunk panels**: the ready part `panel`, a `sweep` round an edge, or `inset` and `extrude` of a face by `mesh` (skill `model-form`).
+- **Ribs, steps and pressings**: the ready part `rib`, two or three side by side; a belt; a foot that is narrower than the body.
+- **Thick plates where it is struck or held**: a `corner block` or a plate of 6 to 10 mm with **one large bolt and small ones round it**, not a smooth cap.
+- **A seam with a lip.** Where a lid lies on a body, or a door in a wall, one goes over the other, with a seal between, and 1 to 2 mm are left. A
+  black slit that one can look into is a fault: put a rim behind it.
+- **On what is soft or lives**: folds, pads, hollows, cords and swellings. No cheek, belly or cushion is one smooth curve.
+
+`look` with `mode: "clay"` shows whether they are there, as paint hides what the form lacks. `review` shows the clay too.
 
 Do not forget the sides that nobody asked for. Behind are a data plate, a vent, hinges; beneath are feet. A user turns the model within the first second.
 
@@ -100,7 +114,8 @@ Skill `model-looks` has it. In short:
 - **Another material for each kind of part**: painted body, bare bolts, rubber feet, dark latches, one accent of colour.
 - **Words, labels and signs** by `paint`, kinds `text` and `label` (`guide marks`): what it is called, a number, a data plate, a
   warning, something stencilled, something stamped in. They do more for a machine than any other single thing.
-- Wear goes where the story has it. More at the foot and at the handle, less in the middle.
+- Wear goes where the story has it. More at the foot, at the handle and at the corners that are struck, less in the middle; and two or three
+  knocks that only this one thing has (skill `model-looks`, "Textures").
 
 ## 6. Light and picture
 

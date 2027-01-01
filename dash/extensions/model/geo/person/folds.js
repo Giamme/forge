@@ -7,6 +7,7 @@ import { mirrored, spotAt } from './places.js'
 const clamp = (n, low, high) => Math.min(Math.max(n, low), high)
 const soft = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x) } // prettier-ignore
 const MM = 1e-3
+const [CREST, REACH] = [2.3, 5.6] // how far beside a fold the flesh stands highest, and how far it swells at all, in widths of it
 
 // A line is { at: [[x, y], …] as places.js has places, deep and wide in millimetres, out: how far it swells beside it, of its depth, and
 // open: true where it goes on over the middle }. from is at what age a fold begins, and full at which one it is whole; does is which faces draw it.
@@ -136,7 +137,7 @@ export function folded(of, fine, cut, fields, scale) {
           }
           const ends = soft((1 - t) / 0.5) * (line.open ? 1 : soft(t / 0.22))
           const uneven = 0.78 + 0.45 * noise([x * side * 5, y * 5, n * 3.1], seed + 11)
-          const now = { at: fine.spot(face, one.u, one.v).at, deep: line.deep * unit * much * ends * uneven * (line.faint ? soft((much - 0.5) / 0.6) : 1), wide: line.wide * unit * (0.8 + 0.2 * Math.min(much, 1.5)) * (0.55 + 0.45 * ends), out: line.out ?? 0.5 }
+          const now = { at: fine.spot(face, one.u, one.v).at, deep: line.deep * unit * much * ends * uneven * (line.faint ? soft((much - 0.5) / 0.6) : 1), wide: line.wide * unit * (0.8 + 0.2 * Math.min(much, 1.5)) * (0.55 + 0.45 * ends), out: line.out ?? 0.75 }
           if (last && last.deep + now.deep > unit * 0.02) near.add(last, now)
           last = now
         }
@@ -201,7 +202,7 @@ class Near {
   }
 
   add(a, b) {
-    const reach = Math.max(a.wide, b.wide) * 3.4
+    const reach = Math.max(a.wide, b.wide) * REACH
     const bit = [...a.at, ...b.at, a.deep, b.deep, a.wide, b.wide, a.out]
     const [low, high] = [0, 1, 2].reduce(([l, h], k) => [[...l, Math.floor((Math.min(a.at[k], b.at[k]) - reach) / this.size)], [...h, Math.floor((Math.max(a.at[k], b.at[k]) + reach) / this.size)]], [[], []]) // prettier-ignore
     for (let x = low[0]; x <= high[0]; x++) for (let y = low[1]; y <= high[1]; y++) for (let z = low[2]; z <= high[2]; z++) {
@@ -227,15 +228,16 @@ class Near {
       const long = dx * dx + dy * dy + dz * dz
       const t = long ? clamp(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / long, 0, 1) : 0
       const far = Math.hypot(ax + dx * t - x, ay + dy * t - y, az + dz * t - z) / (aWide + (bWide - aWide) * t)
-      if (far > 3.4) continue
+      if (far > REACH) continue
       const deep = aDeep + (bDeep - aDeep) * t
       if (deep < 0) {
         high = Math.max(high, -deep * Math.sqrt(Math.max(1 - (far / 1.7) ** 2, 0)))
         this.mole = Math.max(this.mole, 1 - soft((far - 1.5) / 0.7))
         continue
       }
-      if (far < 1.15) low = Math.min(low, -deep * (1 - far / 1.15) ** 1.6)
-      const swell = far < 1.3 ? soft(far / 1.3) : 1 - soft((far - 1.3) / 2.1)
+      if (far < 1.5) low = Math.min(low, -deep * (1 - far / 1.5) ** 1.8)
+      // Flesh is round up to the very edge of a fold: steep beside it, then level, and far away it ends without a step.
+      const swell = far < CREST ? 1 - (1 - far / CREST) ** 2.2 : 1 - soft((far - CREST) / (REACH - CREST))
       high = Math.max(high, deep * out * swell)
     }
     this.groove = -low

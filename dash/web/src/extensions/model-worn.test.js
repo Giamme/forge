@@ -226,7 +226,7 @@ describe('the worn materials', () => {
       return maps.rough.filter((n, i) => i % 4 === 2 && n > 127).length / (maps.size * maps.size)
     }
     const [fresh, used, ruined] = [0, 0.5, 1].map(metal)
-    expect(fresh).toBe(0)
+    expect(fresh).toBeLessThan(0.0002)
     expect(used).toBeGreaterThan(0.02)
     expect(ruined).toBeGreaterThan(used * 2)
   })

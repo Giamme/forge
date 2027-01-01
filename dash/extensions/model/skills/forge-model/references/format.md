@@ -235,7 +235,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 
 **part**: a part as one buys it, such as a bolt, a latch, a hinge, a handle, a vent, a lamp or a foot: its back is at its place, its front looks to +z, its top is up
 
-- `part` (hex bolt | nut | cap screw | button screw | pan screw | flat screw | slot screw | rivet | blind rivet | nail | eyebolt | weld | toggle latch | hasp | padlock | hinge | strap hinge | keyhole plate | pipe clamp | bail handle | bow handle | lever handle | T handle | hand wheel | knob | star knob | ring handle | door knob | hook | lashing ring | vent | grille | fan | louvre | connector | cable gland | flange | filler cap | speaker | lamp | cage lamp | light bar | headlight | lens | screen | gauge | button | toggle switch | rocker switch | lock | keypad | corner guard | ball corner | edge guard | corner plate | bracket | gusset | name plate | rail | foot | levelling foot | castor | buckle | D ring | snap | eyelet | stitches | zip | chain | spring | gear | bearing | piston; when left out hex bolt): which one it is
+- `part` (hex bolt | nut | cap screw | button screw | pan screw | flat screw | slot screw | rivet | blind rivet | nail | eyebolt | weld | toggle latch | hasp | padlock | hinge | strap hinge | keyhole plate | pipe clamp | bail handle | bow handle | lever handle | T handle | hand wheel | knob | star knob | ring handle | door knob | hook | lashing ring | vent | grille | fan | louvre | connector | cable gland | flange | filler cap | speaker | lamp | cage lamp | light bar | headlight | lens | screen | gauge | button | toggle switch | rocker switch | lock | keypad | corner guard | corner block | ball corner | edge guard | corner plate | bracket | gusset | panel | rib | name plate | rail | foot | levelling foot | castor | buckle | D ring | snap | eyelet | stitches | zip | chain | spring | gear | bearing | piston; when left out hex bolt): which one it is
 - `size` (metres, or [width, height, depth]): its width, or [width, height], or [width, height, depth]; none has it as large as they usually are
 - `count` (a whole number, from 1 to 400): how many slats, knuckles, spokes, holes, teeth, links or stitches it has; none has as many as fit
 - `open` (degrees, from 0 to 360; when left out 0): how far that of it is turned or opened which turns or opens
@@ -372,11 +372,14 @@ Lamps and controls:
 Plates and feet:
 
 - corner guard (60 x 60 x 60): a cap of sheet over the corner of a box: it stands with its position at the corner itself, and covers the one to the right, above, in front. mirror ["x", "y", "z"] on it, or on its group, has all eight. pieces: rivets (steel)
+- corner block (110 x 110 x 110): a thick cast corner for a heavy case, with one large bolt on each side and small ones round it. It stands at the corner as the corner guard does; mirror has it on the others. pieces: bolts (steel)
 - ball corner (56 x 56 x 56): the round corner of a flight case. It stands at the corner as the corner guard does. pieces: rivets (steel)
 - edge guard (400 x 26 x 26): an angle along the edge of a box, as long as its width says: its position is on the edge itself, the box below and behind it. count is how many rivets each side has. pieces: rivets (steel)
 - corner plate (70 x 70 x 3): a flat plate in the corner of a panel, its outer corner above to the right; mirror has it in the others. pieces: rivets (steel)
 - `bracket` (50 x 50 x 50): an angle that holds a shelf or a beam to a wall, with a rib: one side on the wall, the other goes to the front at its foot. pieces: bolts (steel)
 - `gusset` (8 x 90 x 90): a rib of plate between a wall and what stands out at its foot: it makes a frame look strong. As wide as the plate is thick
+- `panel` (320 x 200 x 14): a raised frame with a sheet that lies deep in it, screwed down all round: it breaks up a large plain side. What stands on the sheet begins at a sixth of its depth. count is how many screws along its width. pieces: sheet, screws (steel)
+- `rib` (240 x 24 x 7): a long swelling with round ends, as it is pressed into sheet to make it stiff: two or three side by side on a lid, a door or a tank. As long as its width says
 - name plate (90 x 45 x 1.4): a thin plate with a raised rim and a rivet at each corner: write on it with paint. pieces: rivets (steel)
 - `rail` (160 x 21 x 11): a rail with slots across it that other things are clamped to: weapons, cameras, machines. As long as its width says; count is how many slots. pieces: screws
 - `foot` (32 x 32 x 16): a round foot of rubber with its screw. Under a thing it is turned by rotation [90, 0, 0]. pieces: pad (rubber), screws (steel)

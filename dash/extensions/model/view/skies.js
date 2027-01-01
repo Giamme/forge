@@ -53,12 +53,12 @@ export const rise = (...stops) => (d) => {
 }
 
 // dimmed is a sky whose key is one of its own panels: { at, lamp, key }. at has the panel in it, for what shines; lamp has
-// not, since its light comes from the key.
-export function dimmed(ground, { at, wide, high, power, colour }, others) {
+// not, since its light comes from the key. glints are small ones that are only mirrored, and light nothing.
+export function dimmed(ground, { at, wide, high, power, colour }, others, glints = []) {
   const own = panel(at, wide, high, power, colour)
   const face = 4 * Math.asin((wide * high * 0.83) / Math.sqrt((1 + wide * wide * 0.83) * (1 + high * high * 0.83))) // of all that is round it, in sr
   return {
-    at: lit(ground, [own, ...others]),
+    at: lit(ground, [own, ...others, ...glints]),
     lamp: lit(ground, others),
     key: { from: at, power: power * face, colour, soft: 0.91 * Math.sqrt((4 * wide * high) / Math.PI), shines: true },
   }
@@ -78,7 +78,8 @@ export const SKIES = {
   },
   // A studio with its walls painted dark: what is seen of a thing is what its lamps give it. Large soft ones, as for the picture
   // of a product: the key high up on the left, from which a top is bright, a front is half as bright and a side stays dark; one
-  // behind, as wide as the wall, that lies on tops as a sheen; and two narrow ones behind at the sides, which draw the edges. The
+  // behind, as wide as the wall, that lies on tops as a sheen; two narrow ones behind at the sides, which draw the edges; a narrow one on the
+  // right, for what shines to have more than one light in it; and a small one beside the camera, which is the glint in an eye. The
   // key is one of the panels: what shines has it as it hangs there, and what it throws a shadow of comes from all over its face.
   dark: {
     label: 'Dark',
@@ -86,11 +87,12 @@ export const SKIES = {
       rise([-1, [0.1, 0.1, 0.098]], [-0.25, [0.1, 0.1, 0.098]], [-0.02, [0.045, 0.045, 0.044]], [0.06, [0.016, 0.016, 0.018]], [1, [0.02, 0.02, 0.022]]),
       { at: way(-50, 50), wide: 0.3, high: 0.3, power: 16.5, colour: [1, 0.985, 0.955] },
       [
-        panel(way(180, 40), 1.1, 0.42, 1.1, [0.97, 0.985, 1], 0.35),
-        panel(way(118, 18), 0.055, 0.6, 5.5, [0.94, 0.97, 1]),
-        panel(way(-118, 18), 0.055, 0.6, 4, [0.96, 0.98, 1]),
-        panel(way(35, 24), 1.1, 0.8, 0.26, [1, 0.99, 0.97], 0),
+        panel(way(180, 40), 1.1, 0.42, 1.25, [0.97, 0.985, 1], 0.35),
+        panel(way(122, 20), 0.085, 0.75, 4.4, [0.93, 0.965, 1]),
+        panel(way(-122, 20), 0.085, 0.75, 6.5, [0.95, 0.975, 1]),
+        panel(way(35, 24), 1.1, 0.8, 0.2, [1, 0.99, 0.97], 0),
       ],
+      [panel(way(62, 30), 0.1, 0.55, 1.5, [0.97, 0.985, 1]), panel(way(-14, 16), 0.1, 0.1, 6.5, [1, 0.995, 0.98])],
     ),
     behind: rise([-1, [0.02, 0.02, 0.0197]], [-0.02, [0.034, 0.034, 0.0335]], [0.12, [0.029, 0.029, 0.0285]], [0.6, [0.015, 0.015, 0.015]], [1, [0.01, 0.01, 0.01]]),
     walks: true, // round a thing with the eye, in pictures

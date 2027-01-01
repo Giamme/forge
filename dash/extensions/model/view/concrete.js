@@ -61,16 +61,18 @@ uniform vec4 round;
 uniform sampler2D concrete, mirror;
 uniform vec4 about; // where the middle is, how wide the picture lies, and how much shines in it
 uniform vec2 dots;
-vec4 stone;`,
+vec4 stone;
+float lamplight = 1.0;`,
   tone: `{
   vec2 p = ( vPlace.xz - about.xy ) / about.z;
   vec4 a = texture2D( concrete, p + 0.37 ), b = texture2D( concrete, mat2( 0.83, 0.56, -0.56, 0.83 ) * p * 0.31 + 0.11 );
   stone = vec4( a.r * 0.6 + b.r * 0.4, a.g * 0.6 + b.g * 0.4, ( a.ba - 0.5 ) * 2.0 + ( b.ba - 0.5 ) * 0.7 );
   diffuseColor.rgb *= mix( 0.7, 1.35, smoothstep( 0.18, 0.86, stone.r ) );
-  // The lamps hang near: far from the middle there is less of their light.
+  // The lamps hang near: the ground is light about the middle, and goes dark from there.
   float off = distance( vPlace.xz, round.xy ) / round.w;
-  float near = 1.0 / ( 1.0 + 14.0 * off * off );
-  diffuseColor.rgb *= near * near;
+  float near = 1.0 / ( 1.0 + 38.0 * off * off );
+  lamplight = 0.13 + 0.87 * near * near;
+  diffuseColor.rgb *= lamplight * 0.86;
 }`,
   rough: 'roughnessFactor = clamp( mix( 0.34, 0.86, stone.g ), 0.2, 1.0 );',
   lean: 'normal = normalize( normal + ( viewMatrix * vec4( -stone.b, 0.0, -stone.a, 0.0 ) ).xyz * 0.11 );',
@@ -78,7 +80,8 @@ vec4 stone;`,
   shine: `{
   vec2 at = gl_FragCoord.xy / dots;
   vec4 m = texture2D( mirror, vec2( 1.0 - at.x, at.y ) + stone.ba * 0.004 ) * about.w;
-  reflectedLight.indirectSpecular *= 1.0 - m.a;
+  reflectedLight.directSpecular *= lamplight;
+  reflectedLight.indirectSpecular *= ( 1.0 - m.a ) * lamplight;
   reflectedLight.indirectSpecular += m.rgb * EnvironmentBRDF( normal, normalize( vViewPosition ), vec3( 0.045 ), 1.0, roughnessFactor );
 }`,
 }

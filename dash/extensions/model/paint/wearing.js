@@ -19,6 +19,8 @@ const POINTS = 200_000 // of one body that are asked how far they are
 const TURN = Math.cos(10 * RAD) // looks that are further apart than that from one spot to the next want several rays
 const STEP = 1.5 // spots: where the surface is so much higher from one to the next it is another part
 const RAYS = 24_000_000 // for all spots that want several, about
+const ASIDE = 0.85 // spots: how far beside the middle of one these go at most
+const WIDER = 0.2 // how much wider at most what shines gets by that, as the square of how wide it is
 const FACES = 0.5 // the cosine up to which two faces look the same way
 
 // worn has a body wear others: { fresh, strips } where its places on the square will not do, or { maps, missed, unseen }. mesh and
@@ -321,13 +323,10 @@ class Seen {
     const { spots, one, tri, hits, ways, tilts, look, met } = this
     const [at, to] = [new Float32Array(3), new Float32Array(3)]
     for (let n = 0; n < spots.count; n++) {
-      spots.fill(n, 1, at, to)
-      let t = this.see(at, to)
-      if (!this.found && spots.isBeyond(n)) {
-        // A spot beyond the edge of its piece goes on as the surface does there; where that ends it is as the edge is.
-        spots.fill(n, 1, at, to, true)
-        t = this.see(at, to)
-      } else if (!this.found) this.missed++
+      // A spot beyond the edge of its piece is as the edge is there: straight on from it there is another part, or nothing.
+      spots.fill(n, 1, at, to, true)
+      const t = this.see(at, to)
+      if (!this.found && !spots.isBeyond(n)) this.missed++
       tri[n] = t
       met[t] = 1
       for (let k = 0; k < 3; k++) {
@@ -339,7 +338,9 @@ class Seen {
     }
   }
 
-  // smooth has those spots see from several places in them that see something else than one beside them, and take the mean.
+  // smooth has those spots see from several places in them that see something else than one beside them, and take the mean: more of it from
+  // near their middle, and some from just beyond, so that a narrow rounding that runs askew over the picture is as bright all along and
+  // not in dashes. Where they look many ways within one spot what shines there is that much wider: a mirror that is bent is none.
   smooth() {
     const { spots, one, tilts, look, met } = this
     const list = this.changing()
@@ -347,20 +348,23 @@ class Seen {
     const many = Math.max(2, Math.min(4, Math.floor(Math.sqrt(RAYS / list.length))))
     const [at, to] = [new Float32Array(3), new Float32Array(3)]
     const [sum, all] = [new Float64Array(3), new Float64Array(WIDE)]
+    const aside = (x) => Math.sign(x) * (1 - Math.sqrt(1 - 2 * Math.abs(x))) * ASIDE
     for (const n of list) {
       sum.fill(0)
       all.fill(0)
       for (let i = 0; i < many * many; i++) {
         // No two of them in one row or column, so that a side that goes along the picture has as many steps.
         const [x, y] = [i % many, Math.floor(i / many)]
-        spots.beside(n, (x + (y + 0.5) / many) / many - 0.5, (y + (x + 0.5) / many) / many - 0.5, at, to)
+        spots.beside(n, aside((x + (y + 0.5) / many) / many - 0.5), aside((y + (x + 0.5) / many) / many - 0.5), at, to)
         met[this.see(at, to)] = 1
-        for (let k = 0; k < 3; k++) sum[k] += one.tilt[k]
+        const long = Math.hypot(...one.tilt) || 1
+        for (let k = 0; k < 3; k++) sum[k] += one.tilt[k] / long
         for (let k = 0; k < WIDE; k++) all[k] += one.look[k]
       }
       const long = Math.hypot(...sum) || 1
       for (let k = 0; k < 3; k++) tilts[n * 3 + k] = sum[k] / long
       for (let k = 0; k < WIDE; k++) look[n * WIDE + k] = all[k] / (many * many)
+      look[n * WIDE + 4] = spread(look[n * WIDE + 4], long / (many * many))
     }
   }
 
@@ -389,6 +393,9 @@ class Seen {
     })(0))
   }
 }
+
+// spread is how rough a place is whose looks have a mean of such a length: 1 where all are alike, less the more ways they go (Toksvig).
+const spread = (rough, long) => Math.sqrt(Math.sqrt(Math.min(1, rough ** 4 + Math.min(WIDER, (2 * (1 - long * long)) / Math.max(3 * long - long ** 3, 1e-3)))))
 
 // taken reads a picture as it lies on a body: up says that its rows begin at the foot.
 function taken({ laid, ...picture }, u, v) {

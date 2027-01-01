@@ -818,7 +818,8 @@ function brushed({ scale: s, length: long, seed }, room) {
 }
 
 function scratched({ scale: s, amount, width, spread, vary, bent, broken, patchy, seed }, room) {
-  const wide = Math.max(width, room.px * 0.75)
+  // Less than a dot to each side of its middle, a line would come out as beads.
+  const wide = Math.max(width, room.px * 1.1)
   const pale = Math.min(1, width / wide)
   // How many a lot of four by four cells has, so that they stand in groups.
   const some = patchy ? (a, b, lot) => amount * (1 - patchy + patchy * 2.6 * step(0.35, 0.95, chance((a + (b & 3)) >> 2, b >> 2, lot * 8 + 7, seed))) : () => amount

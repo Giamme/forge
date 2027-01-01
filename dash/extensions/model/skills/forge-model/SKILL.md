@@ -42,7 +42,7 @@ app: `model__export`, or the person's own hand.
    body is worked on by hand, and `references/format.md` for the fields. While the app is open `model__guide` has them all,
    `objects`, `shapes` and `build` first.
 3. **Write down what the real thing consists of** with `model__plan`: its size, its story, its parts, what holds them, what is written on it, how
-   it is worn. Then `model__create` its large forms, and `model__add` parts and details: `model__guide` with `parts` has 73 ready ones, and
+   it is worn. Then `model__create` its large forms, and `model__add` parts and details: `model__guide` with `parts` has 76 ready ones, and
    `model__attach` sets them on a surface. `model__texture` has worn materials, `model__paint` words and labels. What is not meant to be simple takes ten to thirty calls.
 4. **Judge it with `model__review`**, from far and from near, in three rounds at the least: name the three worst things, mend them with
    `model__change`, `model__place` and `model__add`, and review again. `model__look` shows it from behind, from the bottom, cut open, or at some moments of a movement. With `marks` it puts

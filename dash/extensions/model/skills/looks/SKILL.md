@@ -38,7 +38,7 @@ texture  { "material": "Green paint", "base": "worn painted steel", "set": { "si
 
 - **Turn them for each thing.** As they come they are for something that was used for years. New: Wear 0.1 to 0.2, Rust 0, Dust 0.1. In use:
   0.3 to 0.5. A wreck: 0.8. Wear of 0.5 on everything looks as if somebody had sprayed it on, so give the knobs, the latches and the body
-  different amounts.
+  different amounts. Narrow things, such as ribs and frames, are all edge: they want less than the plate that they lie on.
 - **Paint is darker and greyer than one thinks.** Army green is `#4d5236`, machine yellow `#c99a2e`, a red fire door `#8f2a22`, white enamel
   `#dcd8cc`, black `#1c1d1f`. Light and chips make them lively; a bright colour looks like a toy.
 - **Skin lives by what is under it.** Red shows where it is thin: ears, nose, lids, lips, knuckles; Blood is its colour and Ruddy how much. It is never one
@@ -93,6 +93,13 @@ They lie on the paint of a worn material by themselves (`on`), so chips and scra
 - **A ground or a wall** has `tile`, one to four metres, and a pattern large enough that it is not seen to come again.
 - **One thing alone** is painted: `paint` puts words, pictures and stains on one body, over its material, and `brush` strokes, with
   tips, stencils, clone and smudge. A scrape by the handle, a run of oil under the cap, soot at the vent: two or three such places tell its story.
+- **The ready wear is the same on every side, so add what happened only here.** Two or three knocks of different size, at the corners and edges that are
+  struck first, each dented and bare in one place:
+```text
+paint    { "object": "Body", "layers": [
+  { "kind": "dents", "name": "Struck", "scale": 0.03, "amount": 0.8, "width": 0.014, "height": -0.003, "mask": { "by": "near", "at": [0.05, 0.34, 0.17], "radius": 0.07 } },
+  { "kind": "fill", "name": "Struck bare", "color": "#9a9c9d", "metalness": 0.9, "roughness": 0.35, "height": -0.0003, "mask": [{ "by": "near", "at": [0.05, 0.34, 0.17], "radius": 0.08 }, { "by": "noise", "scale": 0.03, "detail": 7, "from": 0.5, "to": 0.53 }] } ] }
+```
 - **What a user should be able to turn**, wear, dust, a colour, gets parameters and goes on the shelf: skill `model-materials`.
 - **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.
 

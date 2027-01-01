@@ -28,12 +28,17 @@ A head made of balls stays a toy, however long you work on it. The shape `person
    a bridge. Then five to fifteen `form`s, some of them strong, `age`, a `face` that does something and `folds`. A creature
    goes further than people do, up to 4, and in few places: what goes everywhere at once is only swollen.
 2. **Look at it in clay, from the front, the side and half from the side**, and go on with the numbers until the outline alone
-   says who it is. This is where most of the time belongs. Nothing that comes later mends a dull form.
+   says who it is. This is where most of the time belongs. Nothing that comes later mends a dull form. Then go over the planes between the
+   features: cheekbone and the hollow under it, the pad of the cheek, temple, corner of the jaw, chin, cords of the neck. Each
+   swells or sinks where one sees it from across the room; smooth, it is a doll.
 3. **Strokes on top, by name**: `"at": "left cheekbone"`, `"path": ["left nostril", "left smile fold", "left corner of the mouth"]`.
    What people do not have, such as horns, a crest or a broken nose, and what is to be deeper than its fold: `clay` and `crease` with `keep`.
 4. **Skin, eyes, light.** One of the ready skins with its colours and knobs set, its eyes wet and turned a little to one side, and a light from
    behind it (`world` with `light: "dark"` has one), so that its ears and its nose glow.
-5. **Something of its own on one side**: a scar, a torn ear, a mole where it is seen. Two alike halves look like a mask.
+5. **Something of its own on one side**: a scar, a torn ear, a mole where it is seen. Two alike halves look like a mask. Such a mark has
+   soft, swollen sides: a cut with straight edges looks like one of a machine.
+6. **What it stands on.** A head by itself ends in a clean neck or shoulders on a base, as a sculptor's does: a turned foot of dark wood, a block of stone, a
+   steel rod on a plate. Leave out hair, brows and whiskers: single strands look like wire.
 
 ## In this order, where it is a blockout
 

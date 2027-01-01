@@ -103,13 +103,35 @@ ${ShaderChunk.lights_physical_pars_fragment
   .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss * irradiance * specularBRDF')
   .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += coat * ccIrradiance')}`
 
+// From afar one dot of the screen has many bumps of a texture in it, and the mean of the ways that they look is the shorter the more these
+// differ: what shines there is that much wider (Toksvig). Without it a worn metal glitters from afar.
+const BUMPS = ShaderChunk.normal_fragment_maps.replace(/(vec3 mapN = texture2D\( normalMap[^;]*;)/, '$1\n  bumpy = clamp( length( mapN ), 0.5, 1.0 );')
+const ROUGH = ShaderChunk.lights_physical_fragment.replace('material.roughness += geometryRoughness;', `material.roughness = sqrt( sqrt( min( 1.0, pow4( material.roughness ) + min( 0.2, 2.0 * ( 1.0 - bumpy * bumpy ) / ( 3.0 * bumpy - bumpy * bumpy * bumpy ) ) ) ) );
+material.roughness += geometryRoughness;`)
+
 // The dots that the edge of a shadow is made soft with lie turned another way in each picture of the mean, and there are more of
 // them than in one that stands alone; in that one they lie another way at each dot of it, which would stay as grain where only few
 // lamps reach. Of a closed body only what looks away from a lamp throws its shadow (three.js), so nothing shadows itself and a
 // shadow begins where things touch; what is seen from both sides does, and stands back a little.
+// A mean of few pictures has few places of a lamp in it, and as many copies of each shadow beside one another. There the edge in each
+// of them is as soft as the next copy is far away: a lamp says so by a radius below 0, which is how far apart its places are, as a
+// slope. How far a shadow falls is asked step by step, since such a map only says whether something is nearer to the lamp than that.
+const [AROUND, DEEP] = [1.04, 53.5] // how far a lamp's map reaches about the middle, and how deep it is, in sizes of what it lights
+const FALLS = [1.6, 6] // how far a shadow falls at most, in such sizes, and in how many steps, each half as far, that is looked for
 const SHADOW = ShaderChunk.shadowmap_pars_fragment
   .replaceAll('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = ( whirl.x + whirl.y * interleavedGradientNoise( gl_FragCoord.xy ) ) * PI2;')
   .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5[^;]*;/, `float lit = 0.0;
+        if ( shadowRadius < 0.0 ) {
+          radius = texelSize * 1.5;
+          float fall = ${(FALLS[0] / DEEP).toFixed(6)};
+          for ( int k = 0; k < ${FALLS[1]}; k ++ ) {
+            float across = fall * ${(DEEP / AROUND / 2).toFixed(3)} * - shadowRadius;
+            float free = 1.0;
+            for ( int i = 0; i < 5; i ++ ) free = min( free, texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 5, phi + float( k ) ) * across, shadowCoord.z - fall ) ) );
+            if ( free < 0.5 ) { radius = max( radius, vec2( across ) ); break; }
+            fall *= 0.5;
+          }
+        }
         for ( int i = 0; i < dabs; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, dabs, phi ) * radius, shadowCoord.z ) );
         shadow = lit / float( dabs );`)
   .replace('float getShadow( sampler2DShadow', 'uniform vec2 whirl;\nuniform int dabs;\n#ifdef DOUBLE_SIDED\n#define STANDS_BACK 0.00008\n#else\n#define STANDS_BACK 0.0\n#endif\nfloat getShadow( sampler2DShadow')
@@ -391,7 +413,7 @@ export class Painter {
     const { shown } = material.userData
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms, material.userData.scatters ? { scatters: { value: material.userData.scatters } } : {})
-      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS).replace('#include <normal_fragment_maps>', `float bumpy = 1.0;\n${BUMPS}`).replace('#include <lights_physical_fragment>', ROUGH)
       // What shines in glass is added to what is seen through it.
       if (material.transmission) shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '')
       if (shown) shader.fragmentShader = shownIn(shader.fragmentShader, shown)
@@ -513,7 +535,7 @@ export class Painter {
     for (const light of [this.key, this.lamp]) {
       light.target.position.fromArray(centre)
       const { camera } = light.shadow
-      Object.assign(camera, { left: -size * 1.04, right: size * 1.04, top: size * 1.04, bottom: -size * 1.04, near: size * 0.5, far: far + size * 40 })
+      Object.assign(camera, { left: -size * AROUND, right: size * AROUND, top: size * AROUND, bottom: -size * AROUND, near: size * 0.5, far: size * (DEEP + 0.5) })
       camera.updateProjectionMatrix()
       light.shadow.bias = -0.000004
       light.shadow.normalBias = size * 0.0012
@@ -589,7 +611,8 @@ export class Painter {
     uniforms.inMean.value = lamp ? 1 : 0
     uniforms.keyLight.value.set(0, 0, 0)
     uniforms.whirl.value.set(n === null ? 0 : (n * 0.381966) % 1, n === null ? 1 : 0)
-    uniforms.dabs.value = n === null ? 5 : 9
+    const few = n !== null && count < SAMPLES
+    uniforms.dabs.value = n === null ? 5 : few ? 14 : 9
     this.lamp.intensity = 0
     const share = this.ground.material.userData.share.value
     const total = up * w.strength + level || 1
@@ -608,14 +631,14 @@ export class Painter {
         uniforms.keyLight.value.fromArray(key.colour).multiplyScalar(this.key.intensity)
         uniforms.keyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
       }
-      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : 1.5
+      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : few ? (-1.6 * key.soft) / Math.sqrt(count) : 1.5
     }
     if (lamp) {
       const from = turned(lamp.from)
       this.lamp.position.fromArray(from.map((v, k) => centre[k] + v * far))
       this.lamp.color.setRGB(...lamp.colour, LinearSRGBColorSpace)
       this.lamp.intensity = w.strength * (1 - even)
-      this.lamp.shadow.radius = count < 24 || n < FIRST.count ? 12 : 6
+      this.lamp.shadow.radius = few ? -Math.min(0.3, 1.2 / Math.sqrt(count)) : n < FIRST.count ? 12 : 6
       uniforms.skyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
       share.y = (Math.max(from[1], 0) * Math.max(...lamp.colour) * w.strength * (1 - even)) / total
     }
