@@ -4,7 +4,7 @@
 // one. It works on triangles in flat arrays, and the same body is always laid down in the same way.
 import { flat, rolledOut, stretchIn } from './flatten.js'
 import { joinLow, topOf } from './groups.js'
-import { packed, upright } from './packing.js'
+import { nested, packed, upright } from './packing.js'
 import { RAD } from './vec.js'
 
 const SHARP = 50 // degrees that two faces turn by at an edge where a piece ends
@@ -590,7 +590,8 @@ function laidTo(pairs) {
 // seams names the edges to cut along (a Set of low point * count + high point), those that these leave. margin is how
 // far they stand apart, as a part of the square. With strips a body that would cover less than that part of it
 // has its long pieces cut across and laid side by side. Such a cut follows the edges that are there; crossed are those
-// that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js).
+// that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js). closer()
+// gives places at which small pieces lie in the gaps of large ones as well.
 export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0 } = {}) {
   const shell = new Shell(points, tris, group)
   const all = Array.from({ length: shell.count }, (_, t) => t)
@@ -611,8 +612,11 @@ export function layFlat(points, tris, { group = null, cone = 60, seams = null, m
   let pieces = lists.flatMap((list) => laid(shell, list, cone))
   if (!seams) pieces = joined(shell, pieces)
   const uvs = together(pieces, shell.count, margin)
-  const out = { uvs, pieces: pieces.length, full: fullOf(uvs), cut: false, crossed: [] }
-  return out.full < strips ? inStrips(shell, pieces, margin, out) : out
+  let out = { uvs, pieces: pieces.length, full: fullOf(uvs), cut: false, crossed: [] }
+  let parts = pieces
+  if (out.full < strips) ({ parts = pieces, ...out } = inStrips(shell, pieces, margin, out))
+  // closer has small pieces in the gaps of large ones, which takes a while.
+  return { ...out, closer: () => together(parts, shell.count, margin, nested) }
 }
 
 // fullOf is how much of the square the places of some triangles cover, of all where list does not name them.
@@ -645,7 +649,7 @@ function inStrips(shell, pieces, margin, was) {
     const parts = cut.flatMap((one) => one.parts)
     const uvs = together(parts, shell.count, margin)
     const full = fullOf(uvs)
-    if (full > best.full * (best === was ? GAINS : 1.03)) best = { uvs, pieces: parts.length, full, cut: true }
+    if (full > best.full * (best === was ? GAINS : 1.03)) best = { uvs, parts, pieces: parts.length, full, cut: true }
     const crossed = cut.flatMap((one) => one.crossed)
     const could = coverOf(boxes, counts) * side * side
     // The longest parts are tried first: more cuts have to be worth it, as each takes triangles.
@@ -732,9 +736,9 @@ export function layDown(points, tris, places, { group = null, margin = 0.006, ap
 }
 
 // together packs pieces into the square and gives the places of all corners.
-function together(pieces, count, margin) {
+function together(pieces, count, margin, pack = packed) {
   const out = new Float64Array(count * 6)
-  const places = packed(pieces.map((piece) => ({ uv: piece.uv, rims: piece.rims })), margin)
+  const places = pack(pieces.map((piece) => ({ uv: piece.uv, rims: piece.rims })), margin)
   pieces.forEach(({ list, ids }, i) => {
     list.forEach((t, n) => {
       for (let k = 0; k < 3; k++) {

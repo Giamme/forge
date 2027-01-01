@@ -1,9 +1,10 @@
 // build.js: from a scene to what is drawn, measured and written: the mesh of each object, once for all that are
 // alike, and where each of them and each of its copies stands.
 import { SHAPES, shaped } from './shapes.js'
-import { CHANGES, changed, namedBy } from './change.js'
+import { CHANGES, namedBy, upTo } from './change.js'
 import { closed, edges, finish, pack, unpack, weld } from './body.js'
 import { Maker, isHeavy, shiftOf } from './make.js'
+import { LEVELS, TOO_MANY, anewOf, sizeIn } from './anew.js'
 import { linear } from '../doc/looks.js'
 import { saidIn } from '../doc/refs.js'
 import { FILE, JOIN, REPEAT, countsIn, find, kindOf } from '../doc/scene.js'
@@ -130,14 +131,15 @@ export class Builder {
     if (this.known.delete(key)) this.bytes -= bytesOf(made)
   }
 
-  // of is what an object is made of: { mesh, box, open, error, late, note, lacks, key, waiting }; error says why it has no body, late
+  // of is what an object is made of: { mesh, box, open, error, late, note, lacks, key, waiting }; error says why it has no body, or has one without
+  // that change of it which could not be made and those after it; late
   // that it took too long, note what of a file is left out, and lacks which pictures that are pressed into it are not there:
   // [{ file, why }]. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera have none.
   of(object, scene, slot = object.name) {
     const kind = kindOf(object)
     if (['shape', 'join', 'file'].includes(kind) && isWorked(object)) return this.worked(object, scene, slot)
     if (kind === 'shape') return this.shape(object)
-    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), async ({ looks, ...tree }) => ({ ...(await this.join(tree, scene)), ...(looks ? { looks } : {}) }), slot)
+    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), async ({ looks, error, ...tree }) => ({ ...(await this.join(tree, scene)), ...(looks ? { looks } : {}), ...(error ? { error } : {}) }), slot)
     if (kind === 'file') return this.later(object, () => ({ file: object.file, ...(this.turns.has(object.file) ? { turn: this.turns.get(object.file) } : {}), part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0, flesh: object.flesh }), () => this.file(object), slot)
     return null
   }
@@ -156,15 +158,15 @@ export class Builder {
     } else {
       const made = this.of({ ...plainly, flesh: fleshIn(object) }, scene, `${slot}\n`)
       if (made.waiting) return wait()
-      if (made.error) return this.keep(slot, made.key, made)
+      if (made.error && !made.mesh.index.length) return this.keep(slot, made.key, made)
       base = { key: made.key, mesh: sent(made.mesh), flesh: made.flesh }
-      more = { looks: made.looks, parts: made.parts, note: made.note }
+      more = { looks: made.looks, parts: made.parts, note: made.note, ...(made.error ? { error: made.error } : {}) }
       open = made.open
     }
     const changes = saidOf(modifiers)
     const others = {}
     const pictures = {}
-    const place = find(scene, object.name)
+    const place = find(scene, object.anew ?? object.name)
     let skin
     try {
       skin = skinOf(object, scene)
@@ -179,11 +181,17 @@ export class Builder {
         try {
           const parts = (alone ? bodyAlone(scene, this, found.object) : placed({ ...scene, objects: [found.object] }, this, null, () => true, scene)).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
-          const wrong = parts.find(({ made }) => made.error)
+          const wrong = parts.find(({ made }) => made.error && !made.mesh.index.length)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
           const goes = all.filter((change) => change.kind === 'like' && change.over === name).map(({ form }) => form)
           others[key] = parts.map(({ made, matrix, material }) => (alone ? itself(made, matrix, goes) : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+          const lighter = alone ? all.filter((change) => change.kind === 'lighter' && change.over === name && [null, 'parts'].includes(change.how)) : []
+          if (lighter.length) {
+            const anew = this.anew(scene, found.object, parts, Math.max(...lighter.map(({ triangles }) => triangles)))
+            if (!anew) return wait()
+            anew.forEach((level, i) => (others[`${name} anew ${i}`] = level))
+          }
         } finally {
           this.making.delete(object.name)
         }
@@ -214,7 +222,40 @@ export class Builder {
     }
     const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, pictures, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
     const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])]), Object.entries(pictures).map(([file, one]) => [file, one.key])])
-    return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, await this.whole(order))), ...more }), slot)
+    return this.later(object, () => ({ key }), async () => {
+      const { why, ...made } = await this.make(object.name, await this.whole(order))
+      return { ...made, ...(why ? { error: `${object.name}: ${why}` } : {}), ...more }
+    }, slot)
+  }
+
+  // anew is what an object is made of once it is built anew with few faces (anew.js), for each level the bodies as a change gets them that
+  // names it by itself; whole says of those that are in it as they are. There are none where nothing of it can be built anew, and null
+  // while some are still being made. parts are those of the finished one, and triangles how many the light version may have: the plainest level
+  // is built first, and none that is finer than one which has far too many.
+  anew(scene, object, parts, triangles) {
+    const box = boxAround(parts)
+    if (isNothing(box)) return []
+    const long = Math.max(...boxSize(box))
+    const sizeOf = (one) => sizeIn(this.of(one, scene))
+    const out = []
+    for (let level = LEVELS.length - 1; level >= 0; level--) {
+      const asIs = new Set()
+      for (let round = 0; ; round++) {
+        const own = bodyAlone(scene, this, anewOf(object, { level, sizeOf, long, asIs })).filter(({ made }) => made)
+        if (own.some(({ made }) => made.waiting)) return null
+        // What cannot be made with fewer faces, as a cut that goes by an edge which is not there, is in it as it is.
+        const wrong = own.filter(({ object: one, made }) => made.error && one.anew)
+        if (wrong.length && round < 3) {
+          for (const { object: one } of wrong) asIs.add(one.anew)
+          continue
+        }
+        if (!own.some(({ object: one }) => one.anew)) return []
+        out.unshift(own.filter(({ made }) => made.mesh.index.length).map((one) => ({ ...packedIn(one), whole: !one.object.anew })))
+        if (own.reduce((sum, { object: one, made }) => sum + (one.anew ? made.mesh.index.length / 3 : 0), 0) > triangles * TOO_MANY) level = 0
+        break
+      }
+    }
+    return out
   }
 
   // whole has the dots of its pictures in an order, also of those that were let go since. The next one is read when the one before is there:
@@ -245,9 +286,8 @@ export class Builder {
     const known = this.known.get(key)
     if (known) return this.keep(object.name, key, known)
     try {
-      let body = shaped(object.shape, filled(SHAPES[object.shape].fields, object))
-      if (object.modifiers) body = changed(body, object.modifiers.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) })))
-      return this.keep(object.name, key, { ...settled(finish(body), object.origin), body, open: !closed(body), key })
+      const { body, why } = upTo(shaped(object.shape, filled(SHAPES[object.shape].fields, object)), saidOf(object.modifiers))
+      return this.keep(object.name, key, { ...settled(finish(body), object.origin), body, open: !closed(body), key, ...(why ? { error: `${object.name}: ${why}` } : {}) })
     } catch (error) {
       return this.keep(object.name, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
     }
@@ -409,6 +449,7 @@ const WAITS = new Error('a part of it is not there yet')
 function treeOf(object, builder, scene) {
   const key = []
   const looks = {}
+  let error
   const go = (one, over, body) => {
     const kind = kindOf(one)
     if (kind === 'light' || kind === 'camera') throw new Error(`${one.name} is ${kind === 'light' ? 'a light' : 'a camera'}: it cannot be joined, so it goes outside ${object.name}`)
@@ -419,7 +460,8 @@ function treeOf(object, builder, scene) {
     if (kind === 'shape' || kind === 'file' || (kind === 'join' && one !== object && isWorked(one))) {
       const built = builder.of(one, scene)
       if (built.waiting) throw WAITS
-      if (built.error) throw new Error(built.error)
+      if (built.error && !built.mesh.index.length) throw new Error(built.error)
+      error ??= built.error // it is joined as far as it came
       const mesh = built.looks ? wornBy(one, built, looks, scene) : sent(built.mesh)
       const kept = { name: one.name, mesh, material, shape: { kind: one.shape ?? 'join', fields: SHAPES[one.shape] ? filled(SHAPES[one.shape].fields, one) : {} }, changed: Boolean(one.modifiers) }
       key.push(built.key, material ?? '')
@@ -446,7 +488,7 @@ function treeOf(object, builder, scene) {
   }
   const [tree] = go(object, object.material ?? null, null)
   const colours = materialsIn(tree)
-  return { ...(Object.keys(looks).length ? { looks } : {}), key: key.join('|') + JSON.stringify(object.blend ? colours.map((name) => scene?.materials[name]?.color ?? 0) : 0) + JSON.stringify(object.origin ?? 0), ...tree, matrix: null }
+  return { ...(Object.keys(looks).length ? { looks } : {}), key: key.join('|') + JSON.stringify(object.blend ? colours.map((name) => scene?.materials[name]?.color ?? 0) : 0) + JSON.stringify(object.origin ?? 0), ...(error ? { error } : {}), ...tree, matrix: null }
 }
 
 // wornBy is the mesh of a part whose file brought materials: each run says one by a name of its own in the join, or none where

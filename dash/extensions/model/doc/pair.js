@@ -116,9 +116,9 @@ export function lightName(scene, name) {
 }
 
 // withLight is a scene in which a high-poly object has a light version: { scene, name, isNew }. One of that name that is its
-// light version already is changed where something is said, and is what it was else. want is { name, triangles, how, loose, flow },
-// any of them: how many triangles it has at most, the way it is made and which parts stay out of its form (geo/ops/light.js), or
-// the fields of the change `flow`, which makes it then.
+// light version already is changed where something is said, and is what it was else. want is { name, triangles, how, loose, inside,
+// flow }, any of them: how many triangles it has at most, the way it is made, which parts stay out of its form and whether what nobody
+// sees from outside stays (geo/ops/light.js), or the fields of the change `flow`, which makes it then.
 export function withLight(scene, high, want = {}) {
   const { object, path } = need(scene, high)
   if (!holds(object) && !['shape', 'file'].includes(kindOf(object))) throw new Cannot(`${high} is a ${kindOf(object)}: light takes a body, or a group of them`)
@@ -158,10 +158,10 @@ function begun(object, path, want) {
 
 // anew is what one that is there says otherwise.
 function anew({ name, modifiers, looksOf = [], budget = null }, high, want) {
-  const { triangles, how, flow, loose } = want
+  const { triangles, how, flow, loose, inside } = want
   if (!looksOf.includes(high) && formOf({ modifiers }) !== high) throw new Cannot(`${name} is another object, and no light version of ${high}: say another name`)
   const at = takenIn(modifiers)
-  if (at < 0 && (triangles || how || flow || loose !== undefined)) throw new Cannot(`${name} has its form by itself, and not from ${high}: change it there with mesh, or say another name for a new one`)
+  if (at < 0 && (triangles || how || flow || loose !== undefined || inside !== undefined)) throw new Cannot(`${name} has its form by itself, and not from ${high}: change it there with mesh, or say another name for a new one`)
   return {
     ...(at < 0 ? {} : { modifiers: modifiers.with(at, formOver(high, want, modifiers[at])) }),
     looksOf: [...new Set([...looksOf, high])],
@@ -171,14 +171,14 @@ function anew({ name, modifiers, looksOf = [], budget = null }, high, want) {
 
 // formOver is the change that gives a light body the form of a high one. was is the one that did it so far: lines that
 // somebody drew stay unless another way is asked for, and so does the way that came out best.
-function formOver(high, { triangles, how, flow, loose }, was = null) {
+function formOver(high, { triangles, how, flow, loose, inside }, was = null) {
   const faces = triangles ? { faces: Math.round(triangles / 2) } : {}
   if (flow) return { ...(was?.kind === 'flow' ? was : { kind: 'flow', over: high }), ...faces, ...flow }
-  if (was && was.kind !== 'lighter' && !how && loose === undefined) return { ...was, ...faces }
+  if (was && was.kind !== 'lighter' && !how && loose === undefined && inside === undefined) return { ...was, ...faces }
   const kept = was?.kind === 'lighter' ? was : { kind: 'lighter', over: high, ...(was?.faces ? { triangles: was.faces * 2 } : { triangles: LEAST }) }
-  if (!triangles && !how && loose === undefined) return kept
+  if (!triangles && !how && loose === undefined && inside === undefined) return kept
   const { how: _, ...rest } = kept // for another number another way may be the better one
-  return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}), ...(loose === undefined ? {} : { loose }) }
+  return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}), ...(loose === undefined ? {} : { loose }), ...(inside === undefined ? {} : { inside }) }
 }
 
 // sculptedIn are the forms of an object and of what counts in it: { its name: { value, owners } }, owners being who has one of that name.

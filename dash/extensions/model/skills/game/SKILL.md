@@ -78,8 +78,16 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 ## The light version
 
-- **`how`**: left out, two ways are tried and the nearer one is taken. `fewer` keeps edges: machines, weapons. `soft` leaves out
-  what is finer than its faces first: skin, stone, cloth. Its faces are even then, and its picture is of few pieces.
+- **`how`**: left out, the best of three is taken. `parts` builds the same parts once more with few faces: edges stay straight,
+  bolts round, and what a brush did is on the picture. It is for all that you built of shapes, so leave those shapes and their
+  changes in the file instead of turning them into a mesh. `fewer` takes faces of the sculpt away and keeps its edges: what
+  came from a file. `soft` leaves out what is finer than its faces first: skin, stone, cloth.
+- **What nobody sees from outside is left out**, such as the inside of a closed crate. Should it be opened or walked into, say
+  `inside: true`.
+- **One thing that opens is several**: a lid, a door, a drawer, each a group with a light version of its own, or nothing moves.
+- **Glass** comes out solid. Keep a pane out of the group: a body of few faces that stays as it is, beside the light one.
+- **Small print needs dots**: the answer says which words cannot be read. Say `size: 4096`, or give what bears them (a screen, a
+  name plate) a group and a light version of its own.
 - **What bends** (faces, shoulders, knees) needs rings of faces round its eyes, mouth and joints. The tool `flow` draws them:
   `light` with `flow: { "mirror": "x", "lines": [{ "round": [0.03, 1.6, 0.1], "radius": 0.02 }] }` makes the light body of
   four-cornered faces along those lines. An eye with open lids wants a closed path along their rim, as in the head below. `lay`
@@ -89,10 +97,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
 - **Faces one by one** begin with a mesh that has nothing in it: `{ "shape": "mesh", "points": [], "faces": [], "looksOf": ["Head high"] }`,
   then `mesh` with `lay`. Of a piece that is the same on both sides say both: `lay` has no mirror.
-- **By hand is right for plain things**, such as a slab, a board or a book: a box and one op of `mesh`, 44 triangles in all:
-  `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`. The field `bevel` of a box makes it round in many
-  steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Board high"]`, then
-  `bake`. It has to stand in the same place, and be about as large.
+- **By hand** it is another body in the same place and about as large, such as a box with one op of `mesh`,
+  `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`: say `change` with `looksOf: ["Board high"]`, then `bake`.
 - **Its pieces on the picture** are cut where it bends sharply. To say so yourself: `unwrap` with `seams`, such as
   `{ "faces": [12, 13, 14], "outline": true }` for one piece; `any` takes several. Best are seams along edges and where nobody looks.
 - **An open one**, a cap, a leaf, a shell without a floor, shows its back too: `doubleSided: false` on its material where
@@ -162,7 +168,7 @@ sculpt, and one skin with it in the game, as it is small there. A face that is s
      { "name": "Lids", "shape": "sphere", "radius": 0.019, "position": [0.036, 0.121, 0.068], "mirror": "x" },
      { "name": "Thighs", "shape": "sphere", "radius": 0.04, "scale": [0.8, 0.95, 1.35], "position": [0.082, 0.045, -0.05], "mirror": "x" },
      { "name": "Feet", "shape": "sphere", "radius": 0.021, "scale": [1, 0.5, 1.9], "position": [0.105, 0.013, 0], "mirror": "x" },
-     { "name": "Arms", "shape": "tube", "points": [[0.055, 0.06, 0.045], [0.083, 0.035, 0.06], [0.08, 0.012, 0.085], [0.078, 0.011, 0.103]], "radius": [0.018, 0.014, 0.012, 0.008], "mirror": "x" } ],
+     { "name": "Arms", "shape": "tube", "points": [[0.055, 0.06, 0.045], [0.083, 0.035, 0.06], [0.08, 0.0145, 0.085], [0.078, 0.0115, 0.103]], "radius": [0.018, 0.014, 0.012, 0.008], "mirror": "x" } ],
      "modifiers": [{ "kind": "remesh", "edge": 0.0016, "sharp": false }, { "kind": "smooth", "size": 0.006 }] },
     { "name": "Eyes", "shape": "sphere", "radius": 0.0145, "position": [0.041, 0.1235, 0.0755], "mirror": "x", "material": "Eye" } ] } ] } },
  { "sculpt": { "object": "Skin", "mirror": "x", "strokes": [
