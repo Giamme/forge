@@ -32,7 +32,7 @@ export function nothingHere(page) {
 }
 
 const NONE = {
-  changes: ['scroll-text', 'No change is open', 'A change says what will be different and why, before anybody writes code. Ask an agent in a terminal for one, and it shows here while it is written.'],
+  changes: ['scroll-text', 'No change is open', 'A change says what will be different and why, before anybody writes code. Say it in your words, and the Writer makes one of them. What an agent in a terminal writes shows here too, as it comes.'],
   specs: ['book-open', 'No specs yet', 'A spec says what the project does now. Archiving the first change writes the first one.'],
   archive: ['archive', 'Nothing was archived yet', 'A change moves here once its work is in and its requirements went into the specs.'],
 }
@@ -40,7 +40,7 @@ const NONE = {
 export function nothingOpen(page) {
   const { section, readOnly } = page
   const [name, title, says] = NONE[section]
-  return empty(name, title, html`<p>${says}</p>`, section === 'changes' && !readOnly ? key('Open a terminal', () => page.openTerminals(), { icon: 'terminal', small: false, variant: 'primary' }) : nothing)
+  return empty(name, title, html`<p>${says}</p>`, section === 'changes' && !readOnly ? html`${key('New change', () => page.create(), { icon: 'plus', small: false, variant: 'primary', keys: 'W' })}${key('Open a terminal', () => page.openTerminals(), { icon: 'terminal', small: false })}` : nothing)
 }
 
 // broken stands in place of a part of the page that could not be drawn. The app's list of problems has the error.

@@ -2,7 +2,7 @@
 // forge's runs whether it is built, and the branch that is checked out whether its work is here.
 import { deltasOf } from '../read/change.js'
 import { standOf as runStands, workedOf } from './runs.js'
-import { ago, lasted, listed, plural } from './words.js'
+import { ago, lasted, listed, plural, upper } from './words.js'
 
 export const STEPS = [['write', 'Write'], ['check', 'Check'], ['build', 'Build'], ['take', 'Take in'], ['archive', 'Archive']]
 export const GROUPS = [['waits', 'Waits for you'], ['built', 'Being built'], ['ready', 'Ready to build'], ['written', 'Being written']]
@@ -18,9 +18,19 @@ export function sizeOf(change) {
   return [deltas.length && `${plural(deltas.length, 'requirement')} in ${plural(specs, 'spec')}`, change.count.all && plural(change.count.all, 'task')].filter(Boolean).join(', ')
 }
 
-const lackOf = ({ papers, specs, count, lacks, own }) => {
+// lackOf says what is still to come of a change that a run cannot build yet, in a sentence, or ''.
+export const lackOf = ({ papers, specs, count, lacks, own }) => {
   const still = own ? lacks.map(({ file }) => file) : [!papers.includes('proposal.md') && 'a proposal', !specs.length && 'what it does to the specs', !count.all && 'its tasks'].filter(Boolean)
   return still.length ? `Still to come: ${listed(still)}.` : ''
+}
+
+// thereOf says what of a change is written so far: "The proposal and 2 requirements are there."
+function thereOf(change) {
+  const { papers, count, own } = change
+  const requirements = deltasOf(change).length
+  const has = (own ? papers : [papers.includes('proposal.md') && 'the proposal', requirements && plural(requirements, 'requirement'), papers.includes('design.md') && 'the design', count.all && plural(count.all, 'task')]).filter(Boolean)
+  if (!has.length) return 'Nothing is written in it yet.'
+  return `${upper(listed(has))} ${has.length > 1 || (!own && /^(?!1 )\d/.test(has[0])) ? 'are' : 'is'} there.`
 }
 
 // Of a run that is not over, or came to nothing: the lamp and the words for the change, its row, and its step.
@@ -37,8 +47,8 @@ const RUNS = {
 //   runs    those about it, the newest first
 //   branch  the one that is checked out, or null
 //   faults  what is wrong with it (read/check.js, or OpenSpec itself)
-//   asks    how many of the person's comments wait for an answer
-export function standOf(change, { runs = [], branch = null, faults = [], asks = 0, now = Date.now() } = {}) {
+//   writer  what the Writer is at with it: {asks, works} (writer.js)
+export function standOf(change, { runs = [], branch = null, faults = [], writer = null, now = Date.now() } = {}) {
   const { all, done } = change.count
   const [run] = runs
   const at = run && runStands(run)
@@ -51,7 +61,7 @@ export function standOf(change, { runs = [], branch = null, faults = [], asks = 
   if (at === 'finished' && !(all && done === all)) return { at: 'take', group: 'waits', lamp: 'green', word: 'Built', next: 'to take in', note: 'waits for you', key: 'take', says: 'Its run is finished. The work is on a branch of its own.', run }
   if (all && done === all) return { at: 'archive', group: 'waits', lamp: 'green', word: 'Done', next: 'to archive', note: 'waits for you', key: 'archive', says: `${all === 1 ? 'Its task is' : `All of its ${all} tasks are`} ticked. The specs do not say so yet.`, run }
   if (at) return { at: 'build', ...RUNS[at], run }
-  return unbuilt(change, { faults, asks })
+  return unbuilt(change, { faults, writer })
 }
 
 // takenIn is how one stands whose work is in a branch of the person's, or of the server's.
@@ -67,14 +77,17 @@ function takenIn({ landed: { branch: into, at, remote } }, { branch, all, done, 
   }
 }
 
-// unbuilt is how one stands that no run took up yet.
-function unbuilt(change, { faults, asks }) {
+// unbuilt is how one stands that no run took up yet. What the Writer asks comes before all else.
+function unbuilt(change, { faults, writer }) {
   const { all, done } = change.count
   const wrong = faults.filter(({ level }) => level === 'error').length
-  if (!isWhole(change)) return { at: 'write', group: 'written', lamp: '', word: 'Being written', next: all || change.own ? '' : 'no tasks yet', note: 'to go on', key: 'write', says: lackOf(change) }
-  if (asks) return { at: 'check', group: 'written', lamp: '', word: 'Being written', next: plural(asks, 'comment'), note: 'with the Writer', key: 'write', says: `${plural(asks, 'comment')} of yours ${asks === 1 ? 'waits' : 'wait'} for an answer.` }
+  const isDone = isWhole(change)
+  const way = { at: isDone ? 'check' : 'write', word: 'Being written' }
+  if (writer?.asks.length) return { ...way, group: 'waits', lamp: 'hollow-red', next: 'asks you', note: 'asks you', key: 'reply', says: isDone ? 'The Writer needs an answer of yours to go on.' : thereOf(change) }
+  if (writer?.works) return { ...way, group: 'written', lamp: 'amber', next: 'at work', note: 'at work', key: 'talk', says: isDone ? 'The Writer is at work on it.' : `${thereOf(change)} ${lackOf(change)}`.trim() }
+  if (!isDone) return { ...way, group: 'written', lamp: '', next: all || change.own ? '' : 'no tasks yet', note: 'to go on', key: 'write', says: lackOf(change) }
   if (done) return { at: 'build', group: 'built', lamp: 'hollow-amber', word: 'Begun', next: `${done} of ${all}`, note: `${done} of ${all} tasks`, key: 'build', says: `${done} of its ${plural(all, 'task')} ${done === 1 ? 'is' : 'are'} ticked, and no run of forge is about it.` }
-  if (wrong) return { at: 'check', group: 'written', lamp: 'hollow-amber', word: 'To mend', next: plural(wrong, 'fault'), note: plural(wrong, 'fault'), key: 'write', says: `OpenSpec would refuse it as it is: ${plural(wrong, 'thing')} ${wrong === 1 ? 'is' : 'are'} wrong.` }
+  if (wrong) return { at: 'check', group: 'written', lamp: 'hollow-amber', word: 'To mend', next: plural(wrong, 'fault'), note: plural(wrong, 'fault'), key: 'mend', says: `OpenSpec would refuse it as it is: ${plural(wrong, 'thing')} ${wrong === 1 ? 'is' : 'are'} wrong.` }
   return { at: 'build', group: 'ready', lamp: 'off', word: 'Ready to build', next: '', note: 'to start', key: 'build', says: `${sizeOf(change)}.` }
 }
 

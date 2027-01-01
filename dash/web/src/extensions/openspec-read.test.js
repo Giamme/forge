@@ -9,6 +9,8 @@ import { deltaOf, specOf, titleOf } from '../../../extensions/openspec/read/spec
 import { doneOf, tasksOf } from '../../../extensions/openspec/read/tasks.js'
 import { alike, differences } from '../../../extensions/openspec/read/words.js'
 import { CHANGES, changeFiles, SPECS, specText, tasksText } from '../../e2e/fixtures/openspec/shop.mjs'
+import { settingsOf } from '../../../extensions/openspec/read/ways.js'
+import { yamlOf } from '../../../extensions/openspec/read/yaml.js'
 
 const specs = Object.fromEntries(Object.entries(SPECS).map(([name, [purpose, all]]) => [name, specOf(specText(purpose, all))]))
 const change = (name, done) => changeOf(name, new Map(Object.entries(changeFiles(CHANGES[name], done))))
@@ -151,5 +153,62 @@ describe('what is different between two texts', () => {
     const began = performance.now()
     expect(differences(long('a'), long('b'))).toHaveLength(1)
     expect(performance.now() - began).toBeLessThan(1500)
+  })
+})
+
+describe('the YAML of OpenSpec’s files', () => {
+  it('is keys, lists and texts by their depth', () => {
+    expect(yamlOf(`# ours
+schema: "small" # since May
+context: |
+  A shop.
+
+    Prices are in cents. # no comment
+  - and this is text
+
+rules:
+  proposal:
+  - Keep it short
+  - 'It''s in "English": always'
+  specs: [one, "two, no", three] # several
+  none:
+version: 1
+fold: >-
+  one
+  two
+
+  three
+long: goes on
+  in the next line
+"a key": "line\\nbreak"
+list:
+  -
+    deep: yes
+  - id: a
+    after:
+      - b
+      - c
+  - plain: 1
+bad line
+after: ~
+`)).toEqual({
+      schema: 'small',
+      context: 'A shop.\n\n  Prices are in cents. # no comment\n- and this is text',
+      rules: { proposal: ['Keep it short', 'It\'s in "English": always'], specs: ['one', '"two', 'no"', 'three'], none: null },
+      version: '1',
+      fold: 'one two\n\nthree',
+      long: 'goes on in the next line',
+      'a key': 'line\nbreak',
+      list: [{ deep: 'yes' }, { id: 'a', after: ['b', 'c'] }, { plain: '1' }],
+      after: null,
+    })
+  })
+
+  it('comes to an end whatever stands there', () => {
+    for (const text of ['', '#', '---\n', '- a\n- b\n', 'a', ':\n:', '-\n-\n -\n', '  deep: 1\nflat: 2\n', 'a:\n\t- b\n', '[a]: {b', 'x: |\n', 'x:\n- y: |\n    z\n  w: 1', '- - a\n  - b\n']) expect(() => yamlOf(text)).not.toThrow()
+    expect(yamlOf('- a\n- b: 1\n  c: |\n    x\n  d: 2\n')).toEqual(['a', { b: '1', c: 'x', d: '2' }])
+    expect(settingsOf('rules: none\ncontext:\n  - no text\n')).toMatchObject({ way: '', context: '' })
+    expect(settingsOf('rules:\n  specs:\n    - One thing\n').rules('specs')).toEqual(['One thing'])
+    expect(settingsOf(null).rules('__proto__')).toEqual([])
   })
 })

@@ -6,7 +6,7 @@ import { Desk } from '../../../extensions/openspec/desk/desk.js'
 import { Folder } from '../../../extensions/openspec/desk/folder.js'
 import { linesFor, testsIn } from '../../../extensions/openspec/desk/tests.js'
 import { scenariosOf } from '../../../extensions/openspec/desk/work.js'
-import { fits, lacksOf, nameIn, SPEC_DRIVEN, wayFor, wayOf } from '../../../extensions/openspec/read/ways.js'
+import { fits, lacksOf, settingsOf, SPEC_DRIVEN, wayFor, wayOf } from '../../../extensions/openspec/read/ways.js'
 import { shopWorld } from './openspec-world.js'
 
 let world
@@ -285,11 +285,11 @@ apply:
 `
   it('is read from its schema', () => {
     const way = wayOf(text, 'small')
-    expect(way).toEqual({ name: 'small', papers: [{ id: 'brief', file: 'brief.md', after: [] }, { id: 'steps', file: 'steps/*.md', after: ['brief'] }], needs: ['steps'], tracks: 'steps/*.md' })
+    expect(way).toMatchObject({ name: 'small', papers: [{ id: 'brief', file: 'brief.md', after: [], about: 'What and why', says: '- id: not-this\n  generates: nor-this.md' }, { id: 'steps', file: 'steps/*.md', after: ['brief'], says: '' }], needs: ['steps'], tracks: 'steps/*.md' })
     expect(lacksOf(way, ['brief.md']).map(({ id }) => id)).toEqual(['steps'])
     expect(lacksOf(way, ['steps/one.md'])).toEqual([])
     expect(fits('specs/**/*.md', 'specs/a/b/spec.md') && fits('specs/**/*.md', 'specs/a.md') && !fits('*.md', 'a/b.md')).toBe(true)
-    expect(nameIn('# ours\nschema: "small" # since May\n')).toBe('small')
+    expect(settingsOf('# ours\nschema: "small" # since May\n').way).toBe('small')
     expect(wayFor(['steps/one.md'], [SPEC_DRIVEN, way])).toBe(way)
     expect(wayFor(['proposal.md'], [SPEC_DRIVEN, way])).toBe(SPEC_DRIVEN)
     expect(wayOf('name: nothing\n', 'nothing')).toBe(null)

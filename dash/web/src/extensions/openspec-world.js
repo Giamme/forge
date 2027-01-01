@@ -2,6 +2,7 @@
 // extension that reads it: its files, its store, forge's runs, and the actions of the manifest, run for real. A stand-in
 // answers for openspec itself.
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -10,12 +11,13 @@ import { afterAll, vi } from 'vitest'
 import { layOut } from '../../e2e/fixtures/openspec/lay-out.mjs'
 import { openspec } from '../../e2e/fixtures/openspec/openspec.mjs'
 import { RUNS } from '../../e2e/fixtures/openspec/shop.mjs'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, updating } from './fake-bridge.js'
 
 const here = import.meta.url // on its own, or the bundler of the tests writes another address in its place
 export const manifest = JSON.parse(readFileSync(fileURLToPath(new URL('../../../extensions/openspec/forge-extension.json', here)), 'utf8'))
 const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }
 const failure = (kind, message) => Object.assign(new Error(message), { kind })
+const versionOf = (text) => (text === null || text === undefined ? '' : createHash('sha1').update(text).digest('hex'))
 
 // rowOf is a run as the app lists it.
 function rowOf(run, { root, id, goal, now }) {
@@ -59,6 +61,9 @@ export function shopWorld({ most = 2000 } = {}) {
     runs: RUNS.map((run) => rowOf(run, { root, id: laid.ids[run.change], goal: goalOf(run.change), now })).reverse(),
     asked: [], // [action, fields]
     read: [], // files that somebody read
+    wrote: [], // files that somebody wrote through the app
+    turn: 0,
+    said: [], // [what, fields] of what was asked of the app's chat
     openspec, // null for a computer that has none
     answer: 'yes', // what the person says when the app asks
     most,
@@ -86,8 +91,37 @@ export function shopWorld({ most = 2000 } = {}) {
     if (!one.isDirectory()) return [{ path, dir: false, size, modified: Math.round(mtimeMs) }]
     return [{ path, dir: true, modified: Math.round(mtimeMs) }, ...(deep ? walk(join(folder, one.name), deep, `${path}/`) : [])]
   })
+  const files = {
+    write: async ({ folder, path, text, version }) => {
+      if (/(?:^|\/)\./.test(path)) throw failure('invalid', `${path} is hidden`)
+      const there = world.text(`${folder}/${path}`)
+      if (version !== undefined && version !== versionOf(there)) throw failure('changed', `somebody else changed ${path} meanwhile`)
+      world.wrote.push(path)
+      world.put(`${folder}/${path}`, text)
+      return { path, version: versionOf(text) }
+    },
+    // What goes lies in a folder that no listing has, until it comes back.
+    remove: async ({ folder, path }) => {
+      if (!existsSync(at(`${folder}/${path}`))) throw failure('unavailable', `there is no ${path} in the folder`)
+      const trash = `t${++world.turn}`
+      world.move(`${folder}/${path}`, `.trash/${trash}`)
+      return { trash }
+    },
+    restore: async ({ folder, path, trash }) => {
+      if (!existsSync(at(`.trash/${trash}`))) throw failure('unavailable', 'it is no longer in the trash')
+      world.move(`.trash/${trash}`, `${folder}/${path}`)
+      return { path }
+    },
+    move: async ({ folder, path, to }) => {
+      if (existsSync(at(`${folder}/${to}`))) throw failure('invalid', `${to} is there already`)
+      world.move(`${folder}/${path}`, `${folder}/${to}`)
+      return { path: to }
+    },
+  }
+  files.update = updating(async ({ folder, path }) => [world.text(`${folder}/${path}`) ?? undefined, versionOf(world.text(`${folder}/${path}`))], (place, text, version) => files.write({ ...place, text, version }))
   world.bridge = Object.assign(fake.bridge, {
     files: {
+      ...files,
       list: async ({ folder, path = '', deep = false }) => {
         if (!existsSync(at(folder))) return { entries: [], missing: true }
         if (!existsSync(join(at(folder), path))) throw failure('unavailable', `there is no ${path} in the folder`)
@@ -98,7 +132,7 @@ export function shopWorld({ most = 2000 } = {}) {
         world.read.push(path)
         const text = world.text(`${folder}/${path}`)
         if (text === null) throw failure('unavailable', `there is no ${path} in the folder`)
-        return { path, text, version: String(text.length) }
+        return { path, text, version: versionOf(text) }
       },
       watch: async () => {},
     },
@@ -132,6 +166,13 @@ export function shopWorld({ most = 2000 } = {}) {
     // What a page asks of the app is noted, and nothing comes of it.
     ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'notify'].map((name) => [name, vi.fn(async () => ({}))])),
     bus: { send: vi.fn(async () => {}) },
+    chat: {
+      context: async (about) => {
+        world.said.push(['context', about])
+        return { running: false, talks: [] }
+      },
+      ...Object.fromEntries(['open', 'send'].map((what) => [what, async (fields) => void world.said.push([what, fields])])),
+    },
     pieces: { changed: vi.fn(async () => {}), pick: vi.fn(async () => {}) },
   })
   return world

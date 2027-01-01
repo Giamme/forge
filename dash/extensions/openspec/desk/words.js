@@ -2,6 +2,8 @@
 
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 export const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+// lower has a sentence go on in the middle of another one. A name in capitals stays as it is.
+export const lower = (text) => (/^\p{Lu}(?:\p{Ll}| \p{Ll})/u.test(text) && !/^I\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text)
 export const firstLine = (text) => (text ?? '').trim().split('\n')[0]
 // clip cuts a text that is longer than most. An emoji takes the room of two letters, and is not cut in half.
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text)

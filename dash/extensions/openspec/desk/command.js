@@ -1,5 +1,5 @@
 // command.js: OpenSpec's own command: what it says of a change, and the archive. It runs when somebody opens a change or
-// archives one, and never by itself in the background: its makers count how often it runs, unless the person said no to
+// archives one, or an AI asks for a check, and never by itself in the background: its makers count how often it runs, unless the person said no to
 // that, with OPENSPEC_TELEMETRY=0, DO_NOT_TRACK=1 or in its own settings. The app passes those on.
 import { upper } from './words.js'
 

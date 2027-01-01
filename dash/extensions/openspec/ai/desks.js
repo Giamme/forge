@@ -35,7 +35,7 @@ export class Desks {
       desk.lend(call)
       try {
         if (!desk.ready) await desk.begin(project, { forge: call })
-        else if (Date.now() - one.at > FRESH) await Promise.all([desk.look(), desk.ran()])
+        else if (Date.now() - one.at > FRESH) await Promise.all([desk.look(), desk.ran(), desk.writer.read()])
         one.at = Date.now()
         if (desk.trouble) throw desk.trouble
         return await work(desk, project)

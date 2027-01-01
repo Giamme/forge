@@ -146,9 +146,23 @@ describe('where a change stands', () => {
     expect(at(codes()).says).toBe('3 requirements in 2 specs, 7 tasks.')
     expect(short(at(codes(3)))).toEqual(['build', 'built', 'Begun', '3 of 7', 'build'])
     expect(short(at(codes(7)))).toEqual(['archive', 'waits', 'Done', 'to archive', 'archive'])
-    expect(short(at(codes(), { asks: 2 }))).toEqual(['check', 'written', 'Being written', '2 comments', 'write'])
-    expect(short(at(codes(), { faults: [{ level: 'error' }, { level: 'warning' }] }))).toEqual(['check', 'written', 'To mend', '1 fault', 'write'])
+    expect(short(at(codes(), { faults: [{ level: 'error' }, { level: 'warning' }] }))).toEqual(['check', 'written', 'To mend', '1 fault', 'mend'])
     expect(short(at(codes(), { faults: [{ level: 'blocks' }] }))).toEqual(['build', 'ready', 'Ready to build', '', 'build'])
+  })
+
+  it('is said by its Writer while that asks, or is at work on it, until a run takes it up', () => {
+    const asks = { asks: [{ questions: [{ question: 'How many codes may an order have?' }] }], works: false }
+    const works = { asks: [], works: true }
+    expect(short(at(gift, { writer: asks }))).toEqual(['write', 'waits', 'Being written', 'asks you', 'reply'])
+    expect(at(gift, { writer: asks }).says).toBe('The proposal and 1 requirement are there.')
+    expect(short(at(gift, { writer: works }))).toEqual(['write', 'written', 'Being written', 'at work', 'talk'])
+    expect(at(gift, { writer: works }).says).toBe('The proposal and 1 requirement are there. Still to come: its tasks.')
+    expect(short(at(codes(), { writer: asks }))).toEqual(['check', 'waits', 'Being written', 'asks you', 'reply'])
+    expect(at(codes(), { writer: asks }).says).toBe('The Writer needs an answer of yours to go on.')
+    expect(at(codes(), { writer: works, faults: [{ level: 'error' }] }).says).toBe('The Writer is at work on it.')
+    expect(at(changeOf('new', new Map()), { writer: works }).says).toBe('Nothing is written in it yet. Still to come: a proposal, what it does to the specs and its tasks.')
+    expect(short(at(codes(), { writer: { asks: [], works: false } }))[2]).toBe('Ready to build')
+    expect(short(at(codes(), { writer: asks, runs: [working()] }))[2]).toBe('Being built')
   })
 
   it('is said by the run that is at work, or waits for somebody', () => {

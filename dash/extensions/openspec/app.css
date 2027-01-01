@@ -481,6 +481,33 @@ button.project > fd-icon {
 .of-spec > .fault {
   margin: 0 2px 8px;
 }
+/* what waits for an answer, or is being written: a place that is kept for it */
+.asks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin-top: 8px;
+  padding: 7px 8px 7px 14px;
+  border: 1px dashed var(--fd-rule-2);
+  border-radius: 9px;
+  color: var(--fd-ink-2);
+}
+.asks > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.asks > :is(fd-lamp, .fd-tool) {
+  flex: none;
+}
+.column > .asks {
+  margin-top: 16px;
+}
+.column > .asks + .asks {
+  margin-top: 8px;
+}
 .column > .req + .req {
   margin-top: -10px;
 }
@@ -745,6 +772,92 @@ button.project > fd-icon {
   background: var(--fd-key);
   color: var(--fd-ink);
   font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+/* ---- a new change: what should be different, in somebody's words */
+.new-change {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+.new-change::backdrop {
+  background: var(--fd-scrim);
+}
+.new-change > header {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 20px;
+}
+.new-change h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1 var(--fd-font-sans);
+}
+.new-change form {
+  display: grid;
+  gap: 10px;
+  padding: 4px 20px 20px;
+}
+.new-change textarea {
+  min-height: 116px;
+  max-height: 46vh;
+  padding: 9px 11px;
+  font: 14px / 1.5 var(--fd-font-sans);
+  resize: vertical;
+}
+.new-change p {
+  margin: 0;
+}
+.new-change .keys {
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.new-change section {
+  display: grid;
+  gap: 8px;
+  margin: 8px -20px 0;
+  padding: 14px 20px 0;
+  border-top: 1px solid var(--fd-rule);
+}
+.new-change h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.by-hand {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.by-hand > fd-field {
+  flex: 1;
+}
+.by-hand input {
+  font-family: var(--fd-font-mono);
+  font-size: 12.5px;
+}
+.new-change .wrong {
+  color: var(--fd-ink-strong);
+  font-size: 12.5px;
+}
+@media (width < 480px) {
+  .by-hand {
+    flex-wrap: wrap;
+  }
+  .by-hand > fd-field {
+    flex-basis: 100%;
+  }
+  .new-change .keys > .fd-key {
+    flex: 1;
+  }
 }
 
 /* ---- high contrast: the bar over each step is a picture and keeps its colour; the step a change is at says so in bold. */

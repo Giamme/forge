@@ -4,18 +4,18 @@ import { goalOf } from '../desk/goal.js'
 import { commitLine } from '../desk/line.js'
 import { clip, plural } from '../desk/words.js'
 import { calledBy } from '../read/change.js'
-import { App } from './app.js'
 import { isShut, listOf } from './list.js'
+import { first, Writing } from './writing.js'
 
-const SECTION = { change: 'changes', spec: 'specs', old: 'archive' }
-const keyOf = (one) => one && `${one.kind} ${one.name ?? one.id ?? one.folder}`
+const SECTION = { change: 'changes', begun: 'changes', spec: 'specs', old: 'archive' }
+const keyOf = (one) => one && `${one.kind} ${one.name ?? one.id ?? one.folder ?? one.talk}`
 
 // readingOf is the part of the page that shows what is open, where the arrows scroll.
 export const readingOf = () => document.querySelector('#reading, .alone')
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
-export class Page extends App {
+export class Page extends Writing {
   // kept is what the page has from last time: what is folded, and whether a change shows as it will read.
   constructor({ forge, desk, kept, readOnly = false, draw, keep }) {
     super(forge)
@@ -27,13 +27,15 @@ export class Page extends App {
   // clear forgets what was about the project before.
   clear() {
     this.section = 'changes'
-    this.shown = null // {kind: change, name}, {kind: spec, id} or {kind: old, folder}
+    this.shown = null // {kind: change, name}, {kind: spec, id}, {kind: old, folder}, or {kind: begun, talk, words} for a change without a name
     this.tab = 'what'
     this.trail = []
     this.words = { changes: '', specs: '', archive: '' }
     this.wanted = null // the requirement that is to come into sight
     this.archiving = null // the change that OpenSpec archives now
     this.refused = null // {name, says, fix}: what it said when it would not
+    this.marked = null // {text, of}: the words that are marked, and the requirement in which
+    this.startOver()
   }
 
   keep(part) {
@@ -56,13 +58,15 @@ export class Page extends App {
   // thing is what is open, as the desk has it, or null where it is gone.
   get thing() {
     const { desk, shown } = this
-    return !shown ? null : ((shown.kind === 'change' ? desk.changes.get(shown.name) : shown.kind === 'spec' ? desk.specs.get(shown.id) : desk.past.find(({ folder }) => folder === shown.folder)) ?? null)
+    return !shown ? null : ((shown.kind === 'begun' ? shown : shown.kind === 'change' ? desk.changes.get(shown.name) : shown.kind === 'spec' ? desk.specs.get(shown.id) : desk.past.find(({ folder }) => folder === shown.folder)) ?? null)
   }
 
   // settle sees to it that something is open once there is anything: a change that was archived goes on as one of the
   // archive, and in the place of what is gone comes the first of the list.
   settle() {
     const { desk } = this
+    const named = this.shown?.kind === 'begun' && desk.writer.changeOf(this.shown.talk)
+    if (desk.ready && named && desk.changes.has(named)) this.shown = { kind: 'change', name: named }
     if (!desk.ready || this.thing) return
     const old = this.shown?.kind === 'change' && desk.past.find(({ name }) => name === this.shown.name)
     if (old) {
@@ -241,7 +245,10 @@ export class Page extends App {
       pull: () => ({ title: 'Bring it here', icon: 'arrow-down', main: true, disabled: off, tip: 'Types git pull in a terminal', press: () => this.pull() }),
       switch: () => ({ title: `Switch to ${clip(into, 24)}`, icon: 'git-branch', main: true, disabled: off, tip: 'Types the line in a terminal: archiving writes files, so it belongs to that branch', press: () => this.switchTo(into) }),
       archive: () => ({ title: 'Archive it', icon: 'archive', main: true, disabled: off || missing || !!this.archiving, tip: missing ? 'It takes the openspec command, which is not on this computer' : 'OpenSpec writes its requirements into the specs. You see the command first', press: () => this.archive(change) }),
-      write: () => null,
+      reply: () => ({ title: 'Answer it', icon: 'message-circle', main: true, disabled: off, tip: 'Opens the chat, where the answers are', press: () => this.answer(this.desk.writer.asksOf(change.name)[0]) }),
+      talk: () => ({ title: 'Open the chat', icon: 'sparkles', press: () => this.talkTo(change) }),
+      write: () => ({ title: 'Go on with the Writer', icon: 'sparkles', main: true, disabled: !this.canWrite, tip: 'Opens the chat with the words for it. You send them', press: () => this.goOn(change) }),
+      mend: () => ({ title: 'Have it mended', icon: 'sparkles', main: true, disabled: !this.canWrite, tip: 'Opens the chat with the words for it. You send them', press: () => this.mend(change) }),
     }[does]()
   }
 
@@ -263,9 +270,10 @@ export class Page extends App {
     ])
   }
 
-  menuOf(event, { one, change, old, spec }) {
+  menuOf(event, { one, change, old, spec, talk }) {
     event.preventDefault()
-    this.forge.menu(event, [{ title: 'Open', icon: 'arrow-right', run: () => this.open(one, { list: false }) }, null, ...(change ? this.changeEntries(change) : old ? this.oldEntries(old) : this.specEntries(spec))])
+    const own = change ? this.changeEntries(change) : old ? this.oldEntries(old) : spec ? this.specEntries(spec) : [{ title: 'Open the chat', icon: 'sparkles', run: () => this.chat('open', { talk: talk.talk }) }]
+    this.forge.menu(event, [{ title: 'Open', icon: 'arrow-right', run: () => this.open(one, { list: false }) }, null, ...own])
   }
 
   changeEntries(change) {
@@ -279,6 +287,7 @@ export class Page extends App {
       does !== 'build' && { title: runs.length ? 'Build it again' : 'Build it as it is', icon: 'hammer', disabled: this.readOnly, run: () => this.build(change) },
       does !== 'archive' && { title: 'Archive it all the same', icon: 'archive', disabled: this.readOnly || desk.command.missing || !!this.archiving, run: () => this.archive(change) },
       runs.length > 1 && { title: 'Its runs', icon: 'activity', items: runs.slice(0, 20).map((run) => ({ title: clip(run.goal ?? run.run_id, 60), run: () => this.openRun(run) })) },
+      ...this.writerEntries(change),
       left.length > 0 && { title: 'Commit its files', icon: 'git-commit-horizontal', disabled: this.readOnly, run: () => this.commit(left, `Plan: ${change.title}`) },
       null,
       { title: 'Copy the goal of its run', icon: 'copy', run: () => this.copy(goalOf(change, { command: !desk.command.missing })) },
@@ -299,6 +308,6 @@ export class Page extends App {
   // nameOf is how the page calls what is open.
   get title() {
     const { shown, thing } = this
-    return !thing ? null : shown.kind === 'change' ? thing.title : shown.kind === 'spec' ? thing.id : (this.desk.olds.get(thing.folder)?.value?.title ?? calledBy(thing.name))
+    return !thing ? null : shown.kind === 'begun' ? first(thing.words) : shown.kind === 'change' ? thing.title : shown.kind === 'spec' ? thing.id : (this.desk.olds.get(thing.folder)?.value?.title ?? calledBy(thing.name))
   }
 }

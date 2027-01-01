@@ -25,14 +25,14 @@ function stepsIn({ lines, code }, from, to) {
 }
 
 // scenariosIn are those of a requirement: every heading of the fourth depth is one, as OpenSpec has it. One with nothing
-// under it is not counted there, and is empty here.
+// under it is not counted there, and is empty here. raw is all of it as it stands in the file.
 function scenariosIn(paper, from, to) {
   return paper.heads
     .filter(({ depth, line }) => depth === 4 && line >= from && line <= to)
     .map(({ title, line, end }) => {
       const last = Math.min(end, to)
       const { steps, more } = stepsIn(paper, line + 1, last)
-      return { name: title.replace(/^Scenario:\s*/i, '').trim(), line, end: last, steps, more, empty: !steps.length && !more }
+      return { name: title.replace(/^Scenario:\s*/i, '').trim(), line, end: last, raw: between(paper, line, last), steps, more, empty: !steps.length && !more }
     })
 }
 
@@ -73,23 +73,30 @@ export const titleOf = ({ kind, was }) => (was && kind === 'modified' ? 'Renamed
 // leave out: [{level, line, name, says}].
 //   [{kind: added, modified, removed or renamed, name, was, line, end, text, scenarios}]
 export function deltaOf(text) {
+  const { paper, sections, deltas, wrong } = partsOf(text)
+  return { purpose: partOf(paper, 'purpose'), deltas: joined(deltas), sections: sections.filter(({ kind }) => kind).length, wrong }
+}
+
+// partsOf takes such a file apart: {paper, sections: [{kind, title, line, end}], deltas, wrong}. kind is '' for a section that
+// is none of the four, and a requirement that gets another name and other words at once is two deltas here, as in the file.
+export function partsOf(text) {
   const paper = paperOf(text)
   const { lines, code, heads } = paper
   const deltas = []
   const wrong = []
-  const sections = heads.filter(({ depth }) => depth === 2)
-  let known = 0
+  const own = heads.filter(({ depth }) => depth === 2)
+  const sections = own.map(({ title, line }, i) => ({ kind: SECTION.exec(title)?.[1].toLowerCase() ?? '', title, line, end: (own[i + 1]?.line ?? lines.length + 1) - 1 }))
   const lost = (from, to, under, level = 'warning') => {
     for (const { name, line } of named(paper, from, to)) wrong.push({ level, line, name, says: `“${name}” stands ${under}, where OpenSpec does not look for it` })
   }
   lost(1, (sections[0]?.line ?? lines.length + 1) - 1, 'above the first section')
   const unpaired = ({ name, line }) => wrong.push({ level: 'error', line, name, says: `“${name}” is to be renamed, and no TO says into what` })
-  sections.forEach(({ title, line }, i) => {
-    const end = (sections[i + 1]?.line ?? lines.length + 1) - 1
-    const kind = SECTION.exec(title)?.[1].toLowerCase()
+  for (const { kind, title, line, end } of sections) {
     // One that sounds like a section of OpenSpec's was meant as one.
-    if (!kind) return lost(line + 1, end, `under “${title}”`, /\brequirements?$/i.test(title) ? 'error' : 'warning')
-    known++
+    if (!kind) {
+      lost(line + 1, end, `under “${title}”`, /\brequirements?$/i.test(title) ? 'error' : 'warning')
+      continue
+    }
     if (kind !== 'renamed') deltas.push(...named(paper, line + 1, end).map((one) => ({ kind, was: null, ...one })))
     let from = null
     for (let n = line + 1; n <= end; n++) {
@@ -107,9 +114,8 @@ export function deltaOf(text) {
       } else wrong.push({ level: 'error', line: n, name: bare(name), says: `“${bare(name)}” is a new name, and no FROM before it says of what` })
     }
     if (from) unpaired(from)
-    return undefined
-  })
-  return { purpose: partOf(paper, 'purpose'), deltas: joined(deltas), sections: known, wrong }
+  }
+  return { paper, sections, deltas, wrong }
 }
 
 // joined has one thing for a requirement that gets another name and other words at once: a change says both apart.

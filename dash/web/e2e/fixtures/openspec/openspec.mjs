@@ -1,5 +1,5 @@
-// openspec.mjs: a stand-in for OpenSpec's command, for the tests: it checks a change, and archives one, as 2.5.0 answers
-// with --json. It reads with the extension's own modules, which say the same as the real one, and reaches no network. As a
+// openspec.mjs: a stand-in for OpenSpec's command, for the tests: it checks a change, says how a file of one is written, and
+// archives one, as 2.5.0 answers with --json. It reads with the extension's own modules, which say the same as the real one, and reaches no network. As a
 // program it notes each of its calls in openspec-calls.log beside the one that started it:
 //
 //   node openspec.mjs <folder for the log> validate <change> --type change --json
@@ -10,6 +10,7 @@ import { today } from '../../../../extensions/openspec/desk/words.js'
 import { changeOf } from '../../../../extensions/openspec/read/change.js'
 import { ofChange } from '../../../../extensions/openspec/read/check.js'
 import { specOf } from '../../../../extensions/openspec/read/spec.js'
+import { settingsOf } from '../../../../extensions/openspec/read/ways.js'
 
 const LEVELS = { error: 'ERROR', warning: 'WARNING', blocks: 'INFO' }
 
@@ -60,6 +61,13 @@ export function openspec(args, cwd) {
     if (!isThere) return { stdout: '', stderr: `Unknown item '${name}'\n`, code: 1 }
     const valid = !faults.some(({ level }) => level === 'error')
     return say({ items: [{ id: name, type: 'change', valid, issues: faults.map(({ level, path, says, line }) => ({ level: LEVELS[level], path: path.replace(/^specs\//, ''), message: says, line })) }], summary: { totals: { items: 1, passed: Number(valid), failed: Number(!valid) } }, version: '1.0' }, valid ? 0 : 1)
+  }
+  if (what === 'instructions') {
+    const [, , flag, of] = args
+    const paper = { proposal: 'proposal.md', specs: 'specs/**/*.md', design: 'design.md', tasks: 'tasks.md' }[name]
+    if (flag !== '--change' || !of || !existsSync(join(root, 'changes', of)) || !paper) return say({ status: [{ severity: 'error', code: 'change_error', message: `Change '${of}' not found` }] }, 1)
+    const { context, rules } = settingsOf(readFileSync(join(root, 'config.yaml'), 'utf8'))
+    return say({ changeName: of, artifactId: name, schemaName: 'spec-driven', outputPath: paper, description: `How ${paper} is written`, instruction: `The instruction for ${name}.\n`, context, rules: rules(name), template: `The template of ${name}\n`, dependencies: [], unlocks: [] })
   }
   if (what !== 'archive') return { stdout: '2.5.0\n', stderr: '', code: 0 }
   const refused = (code, message) => say({ archive: null, root: { path: cwd, source: 'nearest' }, status: [{ severity: 'error', code, message }] }, 1)

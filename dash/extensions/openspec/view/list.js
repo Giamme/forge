@@ -3,12 +3,13 @@ import { html, live, nothing, repeat } from '../~kit/html.js'
 import { calledBy, deltasOf } from '../read/change.js'
 import { GROUPS } from '../desk/stands.js'
 import { plural } from '../desk/words.js'
-import { blocks, counted, icon, key, lamp, onDay, tool, trouble, wait } from './bits.js'
+import { blocks, counted, icon, key, lamp, link, onDay, tool, trouble, wait } from './bits.js'
+import { first } from './writing.js'
 
 export const SECTIONS = { changes: 'Changes', specs: 'Specs', archive: 'Archive' }
 const HINTS = { changes: 'Find a change or a requirement', specs: 'Find a spec or a requirement', archive: 'Find an archived change' }
 // What somebody is asked for comes before what they can do at any time.
-const FIRST = ['answer', 'plan', 'see', 'take', 'pull', 'switch', 'archive']
+const FIRST = ['reply', 'answer', 'plan', 'see', 'take', 'pull', 'switch', 'archive']
 
 export function listPane(page) {
   const { section } = page
@@ -17,6 +18,7 @@ export function listPane(page) {
       <button type="button" class="project" aria-haspopup="menu" @click=${(event) => page.projectMenu(event.currentTarget)}>${icon('folder', 14)}<b>${page.desk.project?.name ?? 'OpenSpec'}</b>${icon('chevrons-up-down', 13)}</button>
       <span class="fd-spacer"></span>
       ${tool('refresh-cw', 'Read it again', () => page.refresh(), { keys: 'R', size: 14 })}
+      ${page.readOnly ? nothing : tool('plus', 'New change', () => page.create(), { keys: 'W' })}
     </div>
     <div class="sections"><fd-segmented label="What to list" .options=${options} .value=${live(section)} @change=${({ detail }) => page.show(detail.value)}></fd-segmented></div>
     <div class="find"><fd-search id="find" label=${HINTS[section]} placeholder=${HINTS[section]} .value=${live(page.words[section])} @input=${({ detail }) => page.type(detail.value)} @keydown=${(event) => page.finding(event)}></fd-search></div>
@@ -49,10 +51,12 @@ function changesOf(page, words) {
     const hit = isCalled ? null : hitIn(deltasOf(change), words)
     return isCalled || hit ? [{ id: `change-${change.name}`, one: { kind: 'change', name: change.name }, change, stand: desk.stand(change), hit }] : []
   })
+  // What somebody asked for and that has no name yet stands where its change will.
+  const open = desk.writer.open.filter((talk) => !words || has(talk.words, words)).map((talk) => ({ id: `begun-${talk.talk}`, one: { kind: 'begun', talk: talk.talk, words: talk.words }, talk, group: talk.asks.length ? 'waits' : 'written' }))
   return GROUPS.map(([id, title]) => ({
     id,
     title,
-    items: ranked(items.filter(({ stand }) => stand.group === id)),
+    items: [...open.filter(({ group }) => group === id), ...ranked(items.filter(({ stand }) => stand.group === id))],
   }))
 }
 
@@ -96,7 +100,7 @@ function rows(page) {
   </div></div>`
 }
 
-const row = (page, item) => html`<div class="row" id=${`row-${item.id}`} role="option" aria-selected=${page.isShown(item.one)} @click=${() => page.take(item)} @contextmenu=${(event) => page.menuOf(event, item)}>${item.change ? changeRow(page, item) : item.spec ? specRow(page, item) : oldRow(item)}</div>`
+const row = (page, item) => html`<div class="row" id=${`row-${item.id}`} role="option" aria-selected=${page.isShown(item.one)} @click=${() => page.take(item)} @contextmenu=${(event) => page.menuOf(event, item)}>${item.change ? changeRow(page, item) : item.spec ? specRow(page, item) : item.old ? oldRow(item) : begunRow(item)}</div>`
 
 const found = ({ name, scenario }) => html`<span class="row-by">${name}${scenario ? `: ${scenario}` : ''}</span>`
 
@@ -106,6 +110,10 @@ function changeRow({ desk }, { change, stand, hit }) {
     <div class="row-title"><b title=${change.name}>${change.title}</b><span class="row-end">${stand.next}</span></div>
     <div class="row-meta">${hit ? found(hit) : html`<span class="row-by">${change.specs.map(({ spec }) => spec).join(', ') || 'no spec yet'}</span>`}${blocks(count, stand.word === 'Being built')}</div>`
 }
+
+const begunRow = ({ talk: { words, asks } }) => html`${lamp(asks.length ? { lamp: 'hollow-red', word: 'Asks you' } : { lamp: 'amber', word: 'At work' })}
+  <div class="row-title"><b>${first(words)}</b><span class="row-end">${asks.length ? 'asks you' : 'at work'}</span></div>
+  <div class="row-meta"><span class="row-by">no name yet</span></div>`
 
 function specRow({ desk }, { spec, hit }) {
   const at = desk.changedAt(spec.id)
@@ -120,7 +128,7 @@ const oldRow = ({ old }) => html`<span class="mark">${icon('archive', 14)}</span
   <div class="row-meta"><span class="row-by">${old.specs.join(', ')}</span></div>`
 
 const NONE = {
-  changes: ['No open changes', 'A change says what will be different and why, before anybody writes code. An agent in a terminal can write one.'],
+  changes: ['No open changes', 'A change says what will be different and why, before anybody writes code.'],
   specs: ['No specs yet', 'A spec says what the project does now. Archiving the first change writes the first one.'],
   archive: ['Nothing was archived yet', 'A change moves here once its work is in, and its requirements go into the specs.'],
 }
@@ -132,5 +140,5 @@ function none(page) {
 
 const foot = (page) =>
   page.section === 'changes' && page.desk.ready && !page.readOnly
-    ? html`<div class="list-foot"><span>An agent in a terminal writes changes.</span>${key('Open one', () => page.openTerminals(), { icon: 'terminal' })}</div>`
+    ? html`<div class="list-foot"><span>Or ask an agent ${link('in a terminal', () => page.openTerminals(), { tip: 'What it writes shows here as it comes' })}.</span>${key('New change', () => page.create(), { icon: 'plus', keys: 'W' })}</div>`
     : nothing

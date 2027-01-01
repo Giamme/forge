@@ -1,6 +1,6 @@
 // tools.js: what an AI reads of the project's changes that no file says: where each stands, what OpenSpec would say against
-// one, and what a run of forge has done of it. Each tool is in forge-extension.json under its name. They only read: an agent
-// writes a change as files, and archives none without the person's word.
+// one, and what a run of forge has done of it. Each tool is in forge-extension.json under its name. These only read; those
+// that write are in writing.js, and none archives a change: that takes the person's word.
 import { calledBy } from '../read/change.js'
 import { GROUPS, sizeOf } from '../desk/stands.js'
 import { standOf } from '../desk/runs.js'
@@ -44,7 +44,7 @@ async function overview(desk, project) {
 }
 
 // changeBy is the open change that an AI means: by its name, or by words of its title.
-function changeBy(desk, words) {
+export function changeBy(desk, words) {
   const wanted = words.trim().toLowerCase()
   const all = [...desk.changes.values()]
   const [found, ...others] = [all.filter(({ name }) => name.toLowerCase() === wanted), all.filter(({ name, title }) => name.toLowerCase().includes(wanted) || title.toLowerCase().includes(wanted))].find(({ length }) => length) ?? []
@@ -53,6 +53,9 @@ function changeBy(desk, words) {
   if (!found && old) throw new Error(`${old.name} is archived: its files are in openspec/changes/archive/${old.folder}, and the specs say what it says.`)
   throw new Error(`${found ? `Several open changes are called like ${words}` : `There is no open change ${words}`}. The open ones: ${listed(all.map(({ name }) => name)) || 'none'}.`)
 }
+
+// faultLines are faults as an AI reads them: what it is, and where it stands.
+export const faultLines = (faults) => faults.map(({ level, says, path, line }) => `- ${LEVELS[level]}: ${says}${path ? ` (${path}${line ? `:${line}` : ''})` : ''}`).join('\n')
 
 const proofText = (desk, { change, tests, where }) => {
   const { groups, all, have } = proofOf(change, tests, desk.spec)
@@ -72,7 +75,7 @@ async function changeText(desk, change) {
     `${nameLine(change)}, in openspec/changes/${change.name}\n${standText(stand)}${stand.key === 'build' ? '' : ` The change has ${sizeOf(change) || 'nothing in it yet'}.`}${left.length ? ` Nobody committed ${plural(left.length, 'file')} of it yet.` : ''}`,
     run && runLine(run),
     change.why && `Why\n${change.why}`,
-    faults.length > 0 && `What OpenSpec would say against it\n${faults.map(({ level, says, path, line }) => `- ${LEVELS[level]}: ${says}${path ? ` (${path}${line ? `:${line}` : ''})` : ''}`).join('\n')}`,
+    faults.length > 0 && `What OpenSpec would say against it\n${faultLines(faults)}`,
     desk.sharedBy(change).length > 0 && `Others that change the same\n${desk.sharedBy(change).map(({ change: other, requirements }) => `- ${other.name}: ${listed(requirements.map(({ name }) => name))}`).join('\n')}`,
     deltasText(change),
     now.count.all > 0 && `Its tasks, ${now.count.done} of ${now.count.all} done\n${tasksText(now)}`,
@@ -102,14 +105,16 @@ function runBy(desk, { run, change }) {
   return found
 }
 
-// toolsOf gives the handlers, by the tools' names. desks has a desk for the project of a call (desks.js), and screen asks the
-// page that the person has before them (screen.js).
+// onDesk makes the handler of a tool: its work gets the desk of the project that the AI works in (desks.js).
+export const onDesk = (desks) => (work) => (input, call) => desks.at(call, async (desk, project) => {
+  if (desk.missing) throw new Error(`${project.name} does not use OpenSpec: it has no folder openspec/. The person sets it up with openspec init.`)
+  const said = await work(desk, input, { call, project })
+  return typeof said === 'string' ? cut(said, ROOM, 'The rest is in openspec/.') : said
+})
+
+// toolsOf gives the handlers, by the tools' names. screen asks the page that the person has before them (screen.js).
 export function toolsOf(desks, screen) {
-  const on = (work) => (input, call) => desks.at(call, async (desk, project) => {
-    if (desk.missing) throw new Error(`${project.name} does not use OpenSpec: it has no folder openspec/. The person sets it up with openspec init.`)
-    const said = await work(desk, input, { call, project })
-    return typeof said === 'string' ? cut(said, ROOM, 'The rest is in openspec/.') : said
-  })
+  const on = onDesk(desks)
 
   return {
     changes: on((desk, _input, { project }) => overview(desk, project)),

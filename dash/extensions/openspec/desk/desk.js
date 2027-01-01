@@ -4,7 +4,7 @@ import { shared } from '../read/against.js'
 import { changeOf } from '../read/change.js'
 import { ofChange } from '../read/check.js'
 import { deltaOf, specOf } from '../read/spec.js'
-import { nameIn, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
+import { settingsOf, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
 import { Command } from './command.js'
 import { each, Folder, FOLDER } from './folder.js'
 import { Git } from './git.js'
@@ -12,6 +12,7 @@ import { standOf } from './stands.js'
 import { Ties } from './ties.js'
 import { dateIn, DAY } from './words.js'
 import { workOn } from './work.js'
+import { Writer } from './writer.js'
 
 const PATIENCE = 700 // ms that the first picture waits at most for what the runs are about
 const DELTA = /^specs\/(.+)\/spec\.md$/
@@ -40,12 +41,14 @@ export class Desk {
       git: new Git(forge),
       command: new Command(forge),
       ties: new Ties(),
+      writer: new Writer(forge),
       missing: false, // the project has no openspec/
       changes: new Map(), // name -> the open ones, as changeOf has them, with {at, stamp, unread, texts}
       specs: new Map(), // id -> as specOf has them, with {id, path, stamp, at}
       past: [], // those of the archive, the newest first: {folder, name, at, files, specs}
       whole: true, // the archive's files are known, and not only its names
       ways: [SPEC_DRIVEN],
+      settings: settingsOf(''), // what config.yaml says
       tree: null, // what git.look says, null where the project is no repository
       branches: new Map(),
       olds: new Map(), // folder -> {change, trouble, work}
@@ -78,7 +81,7 @@ export class Desk {
     if (!project || project.missing) return
     this.only = run
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder may come later
-    await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft)])
+    await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft), this.writer.read().catch(soft)])
     if (mine !== this.round) return
     await Promise.race([new Promise((sure, failed) => this.tie({ sure }).then(sure, failed)), wait(run ? PATIENCE * 4 : PATIENCE)])
     if (mine !== this.round) return
@@ -89,7 +92,7 @@ export class Desk {
   // lend has it ask through another bridge for the same project from here on: that of a call which the app or an AI makes
   // ends with its answer.
   lend(forge) {
-    for (const one of [this, this.folder, this.git, this.command]) one.forge = forge
+    for (const one of [this, this.folder, this.git, this.command, this.writer]) one.forge = forge
   }
 
   // ---- what lies in the project
@@ -137,7 +140,8 @@ export class Desk {
   take({ open, specs, past, schemas, config, whole }) {
     const { folder } = this
     const own = schemas.map((path) => wayOf(folder.text(path) ?? '', path.split('/')[1])).filter(Boolean)
-    const first = nameIn(config && folder.text(config))
+    this.settings = settingsOf(config && folder.text(config))
+    const first = this.settings.way
     const ways = [...own.filter(({ name }) => name === first), ...(own.some(({ name }) => name === SPEC_DRIVEN.name) ? [] : [SPEC_DRIVEN]), ...own.filter(({ name }) => name !== first)]
     const isSame = JSON.stringify(ways) === JSON.stringify(this.ways)
     if (!isSame) this.ways = ways
@@ -252,7 +256,7 @@ export class Desk {
 
   // stand is where an open change stands (stands.js).
   stand(change) {
-    if (!this.stands.has(change.name)) this.stands.set(change.name, standOf(change, { runs: this.runsOf(change.name), branch: this.tree?.branch ?? null, faults: this.faults(change) }))
+    if (!this.stands.has(change.name)) this.stands.set(change.name, standOf(change, { runs: this.runsOf(change.name), branch: this.tree?.branch ?? null, faults: this.faults(change), writer: this.writer.on(change.name) }))
     return this.stands.get(change.name)
   }
 

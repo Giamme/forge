@@ -8,6 +8,7 @@ import { clip } from './desk/words.js'
 import { calledBy } from './read/change.js'
 import { changePane } from './view/change.js'
 import { openHelp } from './view/help.js'
+import { Growing } from './view/growing.js'
 import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane, SECTIONS } from './view/list.js'
 import { News, soon } from './view/news.js'
@@ -16,6 +17,7 @@ import { Page, readingOf } from './view/page.js'
 import { Press } from './view/press.js'
 import { specPane } from './view/spec.js'
 import { broken, nothingHere, nothingOpen, strip } from './view/state.js'
+import { begunPane } from './view/writer.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -54,7 +56,8 @@ function draw(after) {
   })
 }
 
-const PANES = { change: changePane, spec: specPane, old: oldPane }
+const PANES = { change: changePane, begun: begunPane, spec: specPane, old: oldPane }
+const growing = new Growing(page)
 const readingPane = () => (page.thing ? PANES[page.shown.kind](page, page.thing) : nothingOpen(page))
 
 // drawPart draws a part of the page. One that cannot be drawn says so in its place, and the rest goes on.
@@ -77,10 +80,11 @@ function now() {
   render(whole === null ? strip(page) : null, $('strip'))
   if (whole === null) {
     drawPart(listPane, $('left'))
+    growing.before()
     drawPart(readingPane, $('pane'))
     // What is opened begins at its top, or at the requirement that it was opened for.
     const { shown, tab } = page
-    const at = shown ? `${shown.kind} ${shown.name ?? shown.id ?? shown.folder} ${tab}` : page.section
+    const at = shown ? `${shown.kind} ${shown.name ?? shown.id ?? shown.folder ?? shown.talk} ${tab}` : page.section
     if (at !== last) {
       for (const el of document.querySelectorAll('#reading, #pane > .void')) el.scrollTop = 0
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -88,6 +92,7 @@ function now() {
     }
     place.mend(paneOf(), at !== last)
     last = at
+    growing.after()
     toWanted()
     askSoon()
   }
@@ -141,6 +146,9 @@ const open = () => (page.shown?.kind === 'change' ? page.thing : null)
 const main = () => open() && page.mainKey(open())
 const run = () => (page.shown?.kind === 'change' ? open() && desk.stand(open()).run : page.shown?.kind === 'old' ? page.thing && desk.runsOf(page.thing.name)[0] : null)
 const COMMANDS = {
+  new: { title: 'New change', icon: 'plus', when: () => desk.ready && !desk.missing && !page.readOnly, does: () => page.create() },
+  undo: { title: () => `Undo: ${page.undoes.title}`, when: () => !page.readOnly && !!page.undoes, does: () => page.turnBack() },
+  redo: { title: () => `Redo: ${page.redoes.title}`, when: () => !page.readOnly && !!page.redoes, does: () => page.turnBack({ forth: true }) },
   refresh: { title: 'Read it again', icon: 'refresh-cw', when: () => !!desk.project, does: () => page.refresh() },
   changes: { title: 'Show the open changes', when: () => desk.ready && !desk.missing, does: () => page.show('changes') },
   specs: { title: 'Show the specs', when: () => desk.ready && !desk.missing, does: () => page.show('specs') },
@@ -154,6 +162,7 @@ const wordOf = (value) => (typeof value === 'function' ? value() : value)
 const tell = soon(() => {
   const { title } = page
   once('title', { title: title && clip(title, 40) }, forge.panel.set)
+  if (desk.ready && page.canWrite) once('chat', page.about, forge.chat.context)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title: said }]) => ({ id, title: wordOf(said) })) }, forge.commands.set)
   keepSoon()
 }, 120)
@@ -177,7 +186,7 @@ function whereNow() {
   const { shown, thing, section, tab } = page
   if (desk.missing) return 'The OpenSpec page is open, and the project has no specs yet.'
   if (!thing) return `The OpenSpec page is open at ${{ changes: 'the open changes', specs: 'the specs', archive: 'the archive' }[section]}, with nothing in it.`
-  const what = { change: () => `the change ${thing.name} (“${thing.title}”), in openspec/changes/${thing.name}: ${standText(desk.stand(thing))}`, spec: () => `the spec ${thing.id}, in openspec/specs/${thing.id}/spec.md`, old: () => `the archived change ${thing.name}, in openspec/changes/archive/${thing.folder}` }[shown.kind]()
+  const what = { begun: () => `a new change that they asked for, and that has no name yet: ${thing.words.slice(0, 400)}`, change: () => `the change ${thing.name} (“${thing.title}”), in openspec/changes/${thing.name}: ${standText(desk.stand(thing))}`, spec: () => `the spec ${thing.id}, in openspec/specs/${thing.id}/spec.md`, old: () => `the archived change ${thing.name}, in openspec/changes/archive/${thing.folder}` }[shown.kind]()
   const top = readingOf()?.getBoundingClientRect().top ?? 0
   const [near] = tab === 'what' ? [...document.querySelectorAll('.req')].filter((el) => el.getBoundingClientRect().bottom > top + 40) : []
   const marked = String(getSelection()).trim()
@@ -212,6 +221,7 @@ const KEYS = {
   b: () => COMMANDS.next.when() && COMMANDS.next.does(),
   o: () => COMMANDS.run.when() && COMMANDS.run.does(),
   r: () => page.refresh(),
+  w: () => COMMANDS.new.when() && COMMANDS.new.does(),
   '?': () => page.help(),
 }
 
@@ -220,6 +230,12 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
     return page.back()
+  }
+  const isBack = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z' && !isTyping(event.target)
+  if (isBack) {
+    event.preventDefault()
+    const command = COMMANDS[event.shiftKey ? 'redo' : 'undo']
+    return command.when() && command.does()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.
@@ -279,8 +295,8 @@ let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
+    start = desk.begin(project).then(page.readSteps)
     page.clear()
-    start = desk.begin(project)
     page.section = kept.section in SECTIONS ? kept.section : 'changes'
     if (project && !context && kept.at?.project === project.id && kept.at.shown?.kind in PANES) Object.assign(page, { shown: kept.at.shown, tab: kept.at.tab ?? 'what' })
   }
@@ -291,6 +307,26 @@ async function begin(project, context = null) {
 
 forge.on('project.changed', (project) => begin(project))
 forge.on('opened', async ({ context }) => begin(await forge.project.get(), context))
+
+// ---- what the Writer is at, and what was written: the background page and other windows add to it
+
+forge.on('store.changed', async ({ key }) => {
+  if (key === 'writer') await desk.writer.read().then(() => desk.turned(), () => {})
+  if (key === 'steps') await page.readSteps()
+})
+forge.on('chat.changed', async (news) => {
+  if (news.project !== desk.project?.root) return
+  await start
+  await page.heard(news)
+})
+// The words that are marked in what is read go along with a message.
+document.addEventListener('selectionchange', soon(() => {
+  const marked = getSelection()
+  const text = marked.isCollapsed ? '' : String(marked).trim()
+  const inIt = text && $('reading')?.contains(marked.anchorNode)
+  page.marked = inIt ? { text, of: marked.anchorNode.parentElement?.closest('.req')?.dataset.requirement ?? '' } : null
+  tell()
+}, 200))
 
 // How long a run works grows while somebody looks.
 setInterval(() => news.visible && [...desk.changes.values()].some((change) => desk.stand(change).word === 'Being built') && desk.turned(), 5000)

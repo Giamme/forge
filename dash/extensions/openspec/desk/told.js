@@ -27,5 +27,12 @@ export function carried(change, stand, room) {
   return cut(parts.filter(Boolean).join('\n\n'), room, `The rest is in ${at}.`)
 }
 
+// outlined is a change in short, for an AI that can read the rest by itself: where it stands, and what it touches.
+export function outlined(change, stand, room) {
+  const at = `openspec/changes/${change.name}`
+  const touched = change.specs.filter(({ deltas }) => deltas.length).map(({ spec, deltas }) => `- ${spec}: ${deltas.map(({ kind, name }) => `${name} (${KINDS[kind]})`).join('; ')}`)
+  return cut([`The OpenSpec change “${change.title}”, in ${at}. ${standText(stand)}`, touched.length && `The requirements that it touches:\n${touched.join('\n')}`].filter(Boolean).join('\n'), room, `The rest is in ${at}.`)
+}
+
 // standText is where a change stands, in a line: "Built, to take in. Its run is finished. …"
 export const standText = ({ word, next, says }) => [upper([word, next && !says.includes(next) && next].filter(Boolean).join(', ')), says].filter(Boolean).join('. ').replace(/\.\. /g, '. ').trim()
