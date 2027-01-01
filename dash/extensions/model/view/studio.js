@@ -79,6 +79,7 @@ export class Studio {
     this.loaded = false
     this.place = 'wall' // or edit
     this.find = ''
+    this.images = null // the pictures of the project, once something asked for them
     this.marked = new Set() // the paths that are picked on the wall
     this.markings = 0 // how often somebody marked some there
     this.turns = 0 // how many things were begun that mark what comes of them (leading),
@@ -564,10 +565,20 @@ export class Studio {
     return out
   }
 
-  // findImages reads which pictures the project has, for a material to have one on it.
+  // findImages reads which pictures the project has, for a material to have one on it, or a brush: the last one first, as a
+  // menu has only so many of them.
   async findImages() {
-    const { entries } = await this.library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
-    this.images = entries.filter((one) => !one.dir).map((one) => one.path)
+    const { library } = this
+    const { entries } = await library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
+    if (library === this.library) this.images = entries.filter((one) => !one.dir).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((one) => one.path)
+  }
+
+  // heard is told by the app which files of the project are others now: once the pictures were looked up, one that came since is
+  // among them, and one that went is not. None of them named means that it cannot say.
+  async heard(paths) {
+    if (!this.images || (paths.length && !paths.some((path) => /\.(png|jpe?g|webp)$/i.test(path)))) return
+    await this.findImages()
+    this.draw('panes')
   }
 
   isFile = (path) => FILES.includes(path.slice(path.lastIndexOf('.') + 1).toLowerCase())

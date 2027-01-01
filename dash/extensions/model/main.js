@@ -511,6 +511,7 @@ forge.on('files.changed', ({ folder, paths = [] }) => {
   const all = folder === '.' ? paths : paths.map((path) => `${folder}/${path}`)
   studio.attempt(() => studio.reload(all))
   if (studio.loaded) studio.attempt(() => studio.stock.heard(all))
+  if (studio.loaded) studio.attempt(() => studio.heard(all))
 })
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy

@@ -37,6 +37,16 @@ it('has the brush stamp a picture of the shelf, picked by its name, and one that
   const own = studio.ways.set.sculpt
   expect([own.brush, own.file]).toEqual(['stamp', 'textures/scar.png'])
 
+  // One that comes into the project while the page is open can be chosen too, and one that went no more.
+  const titles = () => (key.click(), menu.mock.lastCall[1].map((one) => one?.title))
+  expect(titles()).not.toContain('textures/ring.png')
+  lab.put('textures/ring.png', pngOf(16, 16, letter))
+  await lab.emit('files.changed', { folder: '.', paths: ['textures/ring.png'] })
+  await until(() => expect(titles()).toContain('textures/ring.png'))
+  await lab.bridge.files.remove({ folder: '.', path: 'textures/ring.png' })
+  await lab.emit('files.changed', { folder: '.', paths: ['textures/ring.png'] })
+  await until(() => expect(titles()).not.toContain('textures/ring.png'))
+
   // Let go of over the view while another brush is in the hand.
   studio.ways.change({ brush: 'clay' })
   const file = new File([pngOf(16, 16, letter)], 'rivet.png', { type: 'image/png' })

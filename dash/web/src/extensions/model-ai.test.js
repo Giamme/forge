@@ -583,7 +583,8 @@ describe('the skills', () => {
     expect(await call('check')).toMatch(/^part is fine/)
   })
 
-  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 120_000 }, async (_, calls) => {
+  // The head that smiles takes longest by far: 105 seconds on a quick computer, and 135 on those of GitHub.
+  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 300_000 }, async (_, calls) => {
     // The picture that one of them presses in is somebody's own.
     const { call } = desk({ 'textures/scar.png': SCAR })
     await call('create', { name: 'part', objects: [] })
