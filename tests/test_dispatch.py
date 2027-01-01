@@ -474,13 +474,13 @@ class GrokHarnessTests(DispatchBase):
 
     def test_dwarf_can_edit_and_its_answer_and_tokens_come_from_the_result_line(self):
         # Headless grok refuses an unapproved edit and still exits 0, so a dwarf without
-        # acceptEdits ends with an empty diff that looks like success.
+        # acceptEdits and the rule for edits ends with an empty diff that looks like success.
         result = self.dispatch('dwarf', 'grok:high')
         self.assertEqual(result.returncode, 0, result.stdout)
         resolved = self.kv('dwarf.resolved')
         self.assertEqual((resolved['harness'], resolved['model'], resolved['effort']), ('grok', 'grok-4.7', 'high'))
         cmd = self.read('dwarf.cmd')
-        self.assertIn('--permission-mode acceptEdits --allow Bash', cmd)
+        self.assertIn('--permission-mode acceptEdits --allow Bash --allow Edit', cmd)
         self.assertIn('--output-format streaming-messages-json', cmd)
         self.assertNotIn('--deny', cmd)
         self.assertEqual((self.repo / 'change.txt').read_text(), 'implemented\n')
@@ -493,6 +493,7 @@ class GrokHarnessTests(DispatchBase):
         result = self.dispatch('qa', 'grok:max')
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('--deny Edit --deny Write', self.read('qa.cmd'))
+        self.assertNotIn('--allow Edit', self.read('qa.cmd'))
         self.assertFalse((self.repo / 'change.txt').exists())
         self.assertEqual(self.read('qa.last'), 'FORGE_VERDICT: PASS\n')
         self.assertEqual(self.kv('qa.resolved')['clamped'], 'max -> xhigh')

@@ -349,7 +349,14 @@ func listKinds(ctx context.Context, root, href, sub, after string, kinds []strin
 	return found
 }
 
-// kindNames answers the paths of a project's files of some kinds, in order, and whether that took longer than lookFor.
+// FilesOf answers the paths of a project's files, in order, as listKinds finds them: for the app's own lists.
+func FilesOf(ctx context.Context, root string) []string {
+	names, _ := kindNames(ctx, root, nil)
+	return names
+}
+
+// kindNames answers the paths of a project's files of some kinds, or of all where none is named, in order, and whether that
+// took longer than lookFor.
 func kindNames(ctx context.Context, root string, kinds []string) (names []string, late bool) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -416,7 +423,7 @@ func walkFiles(ctx context.Context, root string, kinds []string) []string {
 		if err != nil || d.IsDir() && (strings.HasPrefix(d.Name(), ".") || heavy[d.Name()]) {
 			return skip(d)
 		}
-		if !d.IsDir() && slices.Contains(kinds, fileKind(d.Name())) {
+		if !d.IsDir() && (kinds == nil || slices.Contains(kinds, fileKind(d.Name()))) {
 			names = append(names, filepath.ToSlash(mustRel(root, at)))
 		}
 		return nil

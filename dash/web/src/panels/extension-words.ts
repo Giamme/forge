@@ -54,7 +54,7 @@ const WHERE: Record<ReturnType<typeof regionOf>, { where: string; slot: string }
 
 // SLOTS says where each slot of the app's own panels is, in words.
 const SLOTS = new Map(slots.map((s) => [s.name, s.where]))
-const KIND_WORDS: Record<ManifestPiece['kind'], string> = { key: 'Key', menu: 'Menu entry', mark: 'Mark', section: 'Section', provider: 'Attach from' }
+const KIND_WORDS: Record<ManifestPiece['kind'], string> = { key: 'Key', menu: 'Menu entry', mark: 'Mark', section: 'Section', provider: 'Found with @' }
 
 // piecesOf is every piece an extension adds to the app: its app's tile on the bar, its panels, its chats, what
 // it puts in the app's own panels, its commands and its workspaces.

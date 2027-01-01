@@ -48,7 +48,7 @@ test('a cell of the matrix is yes, skip or -, as the CLI\'s matrix, with what th
   assert.equal(S.clashes(e), true);
   assert.equal(S.clashes(entry({ clash: ['pdf#2'] })), true);
   assert.equal(S.clashes(entry()), false);
-  assert.deepEqual(S.HARNESSES, ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi']);
+  assert.deepEqual(S.HARNESSES, ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe']);
 });
 
 test('an installed copy has an update when the marketplace pins another commit for its name', () => {

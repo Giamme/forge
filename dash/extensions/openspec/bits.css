@@ -1,0 +1,630 @@
+/* bits.css: the small things of view/bits.js and what a requirement looks like, on the page and in the pieces. Colours, faces
+   and sizes are the app's tokens. */
+
+button:is(.words, .project) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+button.words {
+  color: var(--fd-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+button.words:hover {
+  color: var(--fd-ink-strong);
+  text-decoration-color: currentColor;
+}
+.mono {
+  font-family: var(--fd-font-mono);
+  font-size: 0.95em;
+}
+button.words.mono {
+  font-family: var(--fd-font-mono);
+  font-size: 0.95em;
+}
+time {
+  white-space: nowrap;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.n {
+  margin-left: 5px;
+  color: var(--fd-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.soft {
+  color: var(--fd-muted);
+}
+.mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--fd-muted);
+}
+.fd-spacer {
+  flex: 1;
+}
+/* What a person who cannot see the page hears, where a picture says it to the others. */
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 10px 0 9px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 12px;
+  color: var(--fd-ink-strong);
+  font: 500 12.5px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.ring {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--fd-muted);
+  border-radius: 50%;
+}
+.blocks {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.blocks > i {
+  width: 7px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--fd-lamp-off);
+}
+.blocks > i[data-is="done"] {
+  background: var(--fd-lamp-green);
+}
+.blocks > i[data-is="at"] {
+  background: var(--fd-lamp-amber);
+}
+
+/* ---- being read, not read */
+/* Grey lines show only once the wait is one: an answer that is there at once has none before it. */
+.wait {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0;
+  animation: appear 0.2s 0.12s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.wait > i {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--fd-rule);
+  animation: wait 1.4s ease-in-out infinite alternate;
+}
+.wait > i:nth-child(2n) {
+  animation-delay: 0.25s;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait > i {
+    animation: none;
+  }
+}
+/* What could not be read, and what somebody should know first: a line in the place of the thing, with a key beside it. */
+.trouble,
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px 11px;
+  padding: 9px 10px 9px 14px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 9px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink);
+}
+.trouble > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+:is(.trouble, .notice) > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.trouble b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+
+/* ---- nothing to show: why, and what somebody can do about it */
+.void {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  max-width: 470px;
+  margin: auto;
+  padding: 32px 24px 72px;
+  text-align: center;
+}
+.void > .wait {
+  width: 260px;
+}
+.void-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  place-items: center;
+  border: 1px solid var(--fd-rule);
+  border-radius: 14px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
+}
+.void > h1 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 18px / 1.3 var(--fd-font-sans);
+}
+.void > p {
+  margin: 0;
+  text-wrap: balance;
+}
+.void > code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-ink) 9%, transparent);
+  color: var(--fd-ink);
+  font: 12.5px / 1.5 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.void > .keys {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* ---- a requirement: its words, and what has to happen */
+.req {
+  position: relative;
+  border: 1px solid var(--fd-rule);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fd-module-2) 50%, transparent);
+  color: var(--fd-ink);
+  scroll-margin: 12px;
+  outline: 0;
+  transition: border-color var(--fd-motion-base);
+}
+:is(.req, .req-line) + :is(.req, .req-line) {
+  margin-top: 8px;
+}
+.req[data-found] {
+  border-color: var(--fd-route);
+}
+:root:not([data-fd-pressed]) .req:focus-visible {
+  border-color: var(--fd-route);
+}
+.req > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px 0;
+}
+.req > header > h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 14px / 1.4 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.req[data-goes] > header > h3 {
+  text-decoration: line-through;
+  text-decoration-color: var(--fd-muted);
+}
+.req > header > .note {
+  margin-left: auto;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+/* A requirement in one line, which a press opens. */
+.req-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 14px 6px 11px;
+  border: 1px solid var(--fd-rule);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fd-muted);
+  font: 400 12.5px / 1.5 var(--fd-font-sans);
+  text-align: left;
+}
+button.req-line {
+  cursor: var(--fd-hand, pointer);
+}
+button.req-line:hover {
+  background: var(--fd-row-hover);
+}
+div.req-line {
+  padding-left: 14px;
+}
+.req-line > fd-icon {
+  flex: none;
+}
+.req-line > b {
+  min-width: 0;
+  color: var(--fd-ink);
+  font: 600 14px / 1.4 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.req-line > span {
+  margin-left: auto;
+}
+fd-badge[data-tone] {
+  flex: none;
+}
+fd-badge[data-tone="new"] {
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+}
+fd-badge[data-tone="gone"] {
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+}
+.req > :is(.was, .says, .why-gone) {
+  margin: 0;
+  padding: 4px 14px 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.req > .was {
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+.req > :is(.says, .why-gone):last-child,
+.req > .says:has(+ :is(.cases, footer)),
+.req > .why-gone:has(+ :is(.cases, footer)) {
+  padding-bottom: 12px;
+}
+.req > .why-gone {
+  color: var(--fd-ink-2);
+  font-size: 13px;
+}
+:is(.says, .why-gone, .lead, .purpose, .more) :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0;
+}
+:is(.says, .why-gone, .lead, .purpose, .more) > * + * {
+  margin-top: 8px;
+}
+:is(.says, .steps-of, .lead, .purpose, .why-gone, .tasks, .proof) code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-ink) 9%, transparent);
+  font: 0.92em / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.req strong {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.fault {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--fd-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.fault > fd-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--fd-warn-ink);
+}
+.fault[data-level="warning"] {
+  color: var(--fd-ink-2);
+}
+.fault[data-level="warning"] > fd-icon {
+  color: var(--fd-muted);
+}
+.req > .fault {
+  padding: 5px 14px 0;
+}
+:is(.req, .paper, .purpose, .tasks) :is(ins, del) {
+  padding: 1px 3px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+:is(.req, .paper, .purpose, .tasks) ins {
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+  text-decoration: none;
+}
+:is(.req, .paper, .purpose, .tasks) del {
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+  text-decoration-thickness: 1px;
+}
+:is(.req, .paper, .purpose, .tasks) :is(ins, del) code {
+  background: none;
+}
+:is(.came, .went) {
+  margin-inline: -6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.came {
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+}
+.went {
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.cases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cases > li {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 16px;
+  padding: 9px 14px 10px;
+  border-top: 1px solid var(--fd-rule);
+}
+.cases h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+  color: var(--fd-ink);
+  font: 500 13px / 1.5 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.cases h4 > span {
+  min-width: 0;
+}
+.cases h4 > fd-icon {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 4px;
+  color: var(--fd-muted);
+}
+.cases > [data-how="new"] h4 > fd-icon {
+  color: var(--fd-add-ink);
+}
+.cases > [data-how="gone"] h4 > fd-icon {
+  color: var(--fd-del-ink);
+}
+.cases > [data-how="gone"] :is(h4 > span, dl) {
+  text-decoration: line-through;
+  text-decoration-color: var(--fd-muted);
+}
+.cases > :is([data-how="same"], [data-how="gone"]) :is(h4, dd) {
+  color: var(--fd-muted);
+}
+.steps-of {
+  color: var(--fd-ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.steps-of > .fd-caption {
+  margin: 0;
+}
+.steps-of > dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1px 10px;
+  margin: 0;
+}
+.steps-of > .more + dl {
+  margin-top: 6px;
+}
+.steps-of dt {
+  min-width: 34px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 19.5px;
+}
+.steps-of dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.req > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  padding: 8px 14px 9px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+.req > footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.req > footer > .mono {
+  display: block;
+  flex: 0 1 auto;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- the number of a comment: a speech bubble, yellow while it waits for an answer and green once it has one */
+.pin {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px 9px 9px 2px;
+  background: var(--fd-lit-amber);
+  color: #070a08;
+  font: 700 10.5px / 1 var(--fd-font-mono);
+  text-decoration: none;
+}
+.pin[data-state="answered"] {
+  background: var(--fd-lit-green);
+}
+.pin[data-state="done"] {
+  background: var(--fd-lamp-off);
+}
+
+/* ---- which test has which name */
+.proof > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  margin: 0 2px 7px;
+}
+.proof > header > h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 14px / 1.4 var(--fd-font-sans);
+}
+.proof > header > .mono {
+  margin-left: auto;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.proof > table {
+  width: 100%;
+  border: 1px solid var(--fd-rule);
+  border-radius: 9px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+  table-layout: fixed;
+  text-align: left;
+}
+.proof :is(th, td) {
+  padding: 8px 14px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-ink);
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.proof thead th {
+  padding-block: 6px;
+  border-top: 0;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+.proof tbody th {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.proof .lacks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
+}
+
+/* ---- the steps of a change */
+.tasks > section + section {
+  margin-top: 18px;
+}
+.tasks h3 {
+  margin: 0 0 3px;
+  color: var(--fd-ink-strong);
+  font: 600 13.5px / 1.5 var(--fd-font-sans);
+}
+.tasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tasks li {
+  display: grid;
+  grid-template-columns: 16px minmax(22px, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 2px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tasks li:first-child {
+  border-top: 0;
+}
+.tasks li > fd-icon {
+  align-self: start;
+  margin-top: 3px;
+  color: var(--fd-lamp-green);
+}
+.tasks li > .box {
+  align-self: start;
+  width: 12px;
+  height: 12px;
+  margin: 4px 0 0 1px;
+  border: 1.5px solid var(--fd-rule-2);
+  border-radius: 3px;
+}
+.tasks li > .mono {
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.tasks[data-small] li {
+  padding: 4px 0;
+  border: 0;
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone tells
+   has a line there, and what is a picture keeps its own colours. */
+@media (forced-colors: active) {
+  .blocks > i {
+    forced-color-adjust: none;
+  }
+  .wait > i {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
+  .req ins {
+    border-bottom: 2px solid;
+  }
+  .pin {
+    forced-color-adjust: none;
+  }
+}

@@ -22,7 +22,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: 'bar',
     title: 'The bar',
-    text: 'Each icon is an area: Home, Runs, Projects, Terminals, the Library, Extensions and Workspaces, with New run at the top. Ctrl 1 to 7 go there too. A view of your own can join them at the end.',
+    text: 'Each icon is an area: Home, Runs, Projects, Terminals, the Library, Extensions and Workspaces, with a new chat at the top. Ctrl 1 to 7 go there too. A view of your own can join them at the end.',
     target: '[data-slot=area-bar]',
     side: 'right',
   },

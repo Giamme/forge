@@ -28,6 +28,7 @@ var brought = []struct {
 	{"../extensions/imagine", "forge-imagine", [2]string{"see", "keep"}, map[string]string{"pictures": "pictures"}},
 	{"../extensions/speak", "forge-speak", [2]string{"check", "record"}, map[string]string{"voice": "voice"}},
 	{"../extensions/model", "forge-model", [2]string{}, nil},
+	{"../extensions/openspec", "forge-openspec", [2]string{}, nil},
 }
 
 // Every extension of the repository brings a skill, and all that it names of the extension's tools is there.

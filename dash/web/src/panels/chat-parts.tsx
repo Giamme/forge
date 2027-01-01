@@ -2,7 +2,7 @@
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the profile and the model to talk with; repo-chips.tsx has those of the
 // repositories.
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 import { chip } from './chip'
 import { SpecFinder } from './spec-finder'
+import type { usePointAt } from './use-point-at'
 
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
@@ -34,6 +35,7 @@ export function Composer({
   onStop,
   stops = true,
   busy = false,
+  alone = false,
   disabled = false,
   placeholder,
   label,
@@ -43,7 +45,8 @@ export function Composer({
   autoFocus = false,
   minRows = 2,
   above,
-  attach,
+  box: given,
+  at,
   onPictures,
   onText,
   focus = 0,
@@ -55,6 +58,7 @@ export function Composer({
   onStop?: () => void
   stops?: boolean // whether there is an answer to stop yet
   busy?: boolean // the model is answering: the send key stops it
+  alone?: boolean // there is nobody to send it to yet; its second way still goes
   disabled?: boolean
   placeholder: string
   label: string
@@ -64,25 +68,27 @@ export function Composer({
   autoFocus?: boolean
   minRows?: number
   above?: ReactNode // over the text: what the message is about, its pictures
-  attach?: ReactNode // beside the picture key: the extensions' keys that attach something
+  box?: RefObject<HTMLTextAreaElement | null>
+  at?: ReturnType<typeof usePointAt> // "@" in the box
   onPictures?: (files: File[]) => void // the chat takes pictures
   onText?: (file: File) => void // a text file's words are the message: a spec written elsewhere
   focus?: number // the box takes the keys each time this counts up
 }) {
-  const box = useGrows(value)
+  const box = useGrows(value, given)
   const file = useRef<HTMLInputElement>(null)
-  const words = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
   }, [box, focus])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
+  const sends = ready && !alone
   const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
+    at?.onKeyDown(event)
+    if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     if (!ready) return
     if (onAlt && (event.ctrlKey || event.metaKey)) onAlt()
-    else onSend()
+    else if (sends) onSend()
   }
   const takes = !!(onPictures || onText) && !disabled
   const paste = (event: ClipboardEvent) => {
@@ -92,14 +98,15 @@ export function Composer({
     event.preventDefault()
     onPictures?.(files)
   }
+  const take = (given: Iterable<File>) => {
+    const files = onPictures ? picturesIn(given) : []
+    const text = files.length ? undefined : textIn(given)
+    if (files.length) onPictures?.(files)
+    else if (text) onText?.(text)
+  }
   const { over, place } = useFileDrop(
     (types) => takes && types.includes('Files'),
-    (dropped) => {
-      const files = onPictures ? picturesIn(dropped) : []
-      const text = files.length ? undefined : textIn(dropped)
-      if (files.length) onPictures?.(files)
-      else if (text) onText?.(text)
-    },
+    (dropped) => take(dropped),
   )
   return (
     <div
@@ -113,19 +120,28 @@ export function Composer({
       )}
     >
       {above}
-      <textarea
-        ref={box}
-        aria-label={label}
-        rows={minRows}
-        autoFocus={autoFocus}
-        disabled={disabled}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={keyDown}
-        onPaste={paste}
-        className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
-      />
+      <div className="relative flex min-h-0 flex-col">
+        {at?.behind}
+        <textarea
+          ref={box}
+          aria-label={label}
+          {...at?.field}
+          rows={minRows}
+          autoFocus={autoFocus}
+          disabled={disabled}
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value)
+            at?.look(event.target, true)
+          }}
+          onSelect={(event) => at?.look(event.currentTarget, false)}
+          onBlur={at?.onBlur}
+          onKeyDown={keyDown}
+          onPaste={paste}
+          className="relative max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
+        />
+      </div>
       {hidden.length > 0 && (
         <p role="status" className="m-0 flex items-start gap-2 px-3 pb-2 text-body text-warn-ink">
           <Icon name="eye" size={14} className="mt-[3px] flex-none" />
@@ -142,52 +158,33 @@ export function Composer({
           </span>
         </p>
       )}
-      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside the
-          round one, which stays in its corner. */}
-      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
-        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
-          {/* What attaches something: one row of keys, the app's and those of extensions. */}
+      {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside a
+          round one alone, which stays in its corner. */}
+      <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', (keys || extra) && 'flex-wrap justify-end')}>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys || extra ? 'flex-auto' : 'flex-1')}>
+          {/* What goes with the words. */}
           <span className="inline-flex flex-none items-center empty:hidden">
-            {onPictures && (
+            {(onPictures || onText) && (
               <>
-                <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+                <Button size="icon-sm" variant="ghost" aria-label={onText ? 'Attach pictures or a text' : 'Attach pictures'} title={onText ? 'Attach pictures, or write what a text file says' : 'Attach pictures (or paste them)'} disabled={disabled} onClick={() => file.current?.click()}>
                   <Icon name="kit:image-plus" size={15} />
                 </Button>
                 <input
                   ref={file}
                   type="file"
-                  accept={PICTURES}
-                  multiple
+                  accept={[onPictures && PICTURES, onText && TEXTS].filter(Boolean).join(',')}
+                  multiple={!!onPictures}
                   hidden
-                  aria-label="Pictures"
+                  aria-label={onText ? 'Pictures or a text' : 'Pictures'}
                   onChange={(event) => {
-                    const files = picturesIn(event.target.files)
+                    const chosen = [...(event.target.files ?? [])]
                     event.target.value = ''
-                    if (files.length) onPictures(files)
+                    take(chosen)
                   }}
                 />
               </>
             )}
-            {onText && (
-              <>
-                <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
-                  <Icon name="kit:file-text" size={15} />
-                </Button>
-                <input
-                  ref={words}
-                  type="file"
-                  accept={TEXTS}
-                  hidden
-                  aria-label="The goal from a file"
-                  onChange={(event) => {
-                    const chosen = event.target.files?.[0]
-                    event.target.value = ''
-                    if (chosen) onText(chosen)
-                  }}
-                />
-              </>
-            )}
-            {attach}
+            {at?.key}
           </span>
           {chips}
         </div>
@@ -214,7 +211,7 @@ export function Composer({
             size="icon"
             aria-label="Send"
             title="Send (Enter)"
-            disabled={!ready}
+            disabled={!sends}
             onClick={() => {
               // And to Stop, which one press too many must not reach.
               box.current?.focus()
@@ -230,15 +227,16 @@ export function Composer({
   )
 }
 
-// ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
-// and picks another. With no default one and no routing in forge's own settings, forge would stop before
-// the plan's table: the chip asks for one.
+// ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews, and picks another.
+// It is there only where that is not the default one, which goes without saying. With no default one and no routing in forge's
+// own settings, forge would stop before the plan's table: the chip asks for one.
 export function ProfileChip({ profile, onPick, disabled }: { profile: string; onPick: (name: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const profiles = useProfiles()
   const rows = profiles.value ?? []
   const standard = rows.find((p) => p.default)
   const missing = profiles.value !== undefined && !profile && (!!profiles.stops || (!standard && !profiles.routed))
+  if (!profile && !missing && !open) return null
   const label = profile || (missing ? 'Pick a profile' : standard?.name || (profiles.routed ? 'forge config' : 'Default'))
   const pick = (name: string) => {
     onPick(name)
@@ -309,14 +307,14 @@ export function ModelChip({ model, models, reading, onPick, disabled }: { model:
         )}
         <Icon name="chev-d" size={11} className={cn(reading && !model && 'ml-auto')} />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-96 gap-1 p-2">
-        <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>
+      <PopoverContent align="start" side="top" className="w-88 gap-1 p-2">
+        <PopoverTitle className="sr-only">Talk with</PopoverTitle>
         <SpecFinder
           picked={model}
           models={models}
-          onPick={(spec) => {
+          onPick={(spec, stay) => {
             onPick(spec)
-            setOpen(false)
+            if (!stay) setOpen(false)
           }}
         />
       </PopoverContent>
@@ -360,7 +358,7 @@ export function SpecField({
         <span className="flex-1" />
         <Icon name="chev-d" size={12} className="flex-none text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 gap-1 p-2">
+      <PopoverContent align="start" className="w-88 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">{label}</PopoverTitle>
         <SpecFinder
           picked={value}
@@ -374,9 +372,9 @@ export function SpecField({
               </>
             )
           }
-          onPick={(spec) => {
+          onPick={(spec, stay) => {
             onPick(spec)
-            setOpen(false)
+            if (!stay) setOpen(false)
           }}
         />
       </PopoverContent>

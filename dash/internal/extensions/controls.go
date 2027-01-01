@@ -15,7 +15,7 @@ import (
 // disk or config kinds. A test holds the list to internal/command's kinds.
 var ControlKinds = []string{
 	"control.accept", "control.agent", "control.agents", "control.answer", "control.decide", "control.done",
-	"control.drain", "control.models", "control.pin", "control.resume", "control.retry", "control.set",
+	"control.drain", "control.extensions", "control.models", "control.pin", "control.resume", "control.retry", "control.set",
 	"control.skills", "control.steer", "control.stop", "control.unpin", "handoff.note",
 }
 

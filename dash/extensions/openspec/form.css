@@ -1,0 +1,449 @@
+/* form.css: what somebody changes by hand: a requirement as fields, a paper as text, and the boxes of the tasks. Colours, faces
+   and sizes are the app's tokens, and the fields and keys the kit's. */
+
+/* ---- the key that opens a form, on what it is for */
+.pencil {
+  flex: none;
+  margin: -4px -7px -4px 0;
+  color: var(--fd-muted);
+}
+.pencil:is(:hover, :focus-visible, [data-kept]) {
+  color: var(--fd-ink-strong);
+}
+.req > header > .pencil {
+  margin-left: auto;
+}
+.req > header > .note + .pencil {
+  margin-left: 0;
+}
+.purpose {
+  position: relative;
+}
+.purpose:has(> .pencil) {
+  padding-right: 32px;
+}
+.purpose > .pencil {
+  position: absolute;
+  top: -1px;
+  right: 7px;
+  margin: 0;
+}
+.tab-row > .pencil {
+  margin: 0;
+}
+.add {
+  margin-top: -6px;
+}
+
+/* ---- the form */
+/* What has the keyboard is not under the keys that stay at the foot. */
+#reading:has(.edits) {
+  scroll-padding: 12px 0 62px;
+}
+.edits {
+  min-width: 0;
+  color: var(--fd-ink);
+}
+.edits textarea {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 5px 9px;
+  font: 13.5px / 1.5 var(--fd-font-sans);
+  resize: none;
+}
+.edits textarea::placeholder {
+  color: var(--fd-muted);
+  opacity: 1;
+}
+.edits textarea[aria-invalid="true"] {
+  border-color: var(--fd-lamp-red);
+}
+.req.edits {
+  border-color: var(--fd-rule-2);
+  background: var(--fd-module-2);
+}
+.edits > header {
+  align-items: flex-start;
+  padding: 10px 9px 0 12px;
+}
+.edits > header > fd-badge {
+  margin-top: 6px;
+}
+/* The key that takes all of it out stands at the top, and comes last with Tab. */
+.req.edits {
+  position: relative;
+}
+.req.edits:has(> .away) > header {
+  padding-right: 42px;
+}
+.edits > .away {
+  position: absolute;
+  top: 12px;
+  right: 9px;
+}
+.edits > header > h3 {
+  flex: 1;
+  padding: 5px 2px;
+}
+.edits textarea.name {
+  flex: 1;
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+  font-size: 14px;
+}
+.edits > .says {
+  padding: 7px 12px 0;
+}
+.edits > .says + .says {
+  padding-top: 9px;
+}
+/* What the spec is for comes before what it wants. */
+.edits > .for-spec {
+  padding: 10px 12px 11px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.edits > .turns {
+  padding: 9px 12px 2px;
+}
+.edits .hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--fd-ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.edits .hint > :is(fd-lamp, .ring) {
+  flex: none;
+}
+.edits .hint > span {
+  min-width: 0;
+}
+.edits > .says > .hint {
+  margin-top: 7px;
+}
+.edits > .news {
+  padding: 8px 12px 1px 14px;
+}
+.edits > .news > .hint > .fd-key {
+  flex: none;
+  margin-left: auto;
+}
+
+/* A scenario: its name, and a line for each step with its word before it. */
+.edits > .case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin-top: 10px;
+  padding: 9px 9px 4px 12px;
+  border-top: 1px solid var(--fd-rule);
+}
+.edits > .says + .case {
+  margin-top: 11px;
+}
+.edits > .case + .case {
+  margin-top: 4px;
+}
+.case > .line {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 28px;
+  align-items: start;
+  gap: 8px;
+}
+.case textarea.case-name {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.case .word {
+  overflow: hidden;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 400 12.5px / 32px var(--fd-font-sans);
+  text-align: left;
+}
+.case button.word {
+  cursor: var(--fd-hand, pointer);
+}
+.case button.word:hover {
+  background: var(--fd-key-hover);
+  color: var(--fd-ink-strong);
+}
+.case .out {
+  margin-top: 2px;
+  color: var(--fd-muted);
+  opacity: 0;
+}
+.case .line:is(:hover, :focus-within) > .out,
+.case > .line:first-child > .out {
+  opacity: 1;
+}
+.case .out:hover {
+  color: var(--fd-ink-strong);
+}
+@media (hover: none) {
+  .case .out {
+    opacity: 1;
+  }
+}
+.case .add-step {
+  justify-self: start;
+  margin-left: -2px;
+  color: var(--fd-muted);
+}
+.case .add-step:is(:hover, :focus-visible) {
+  color: var(--fd-ink-strong);
+}
+.edits > .case-add {
+  padding: 8px 12px;
+  border-top: 1px solid var(--fd-rule);
+}
+
+.edits > .wrong {
+  display: grid;
+  gap: 5px;
+  padding: 8px 12px 9px 14px;
+  border-top: 1px solid var(--fd-rule);
+}
+.edits > .wrong > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.edits > .wrong .fault {
+  flex: 1;
+  min-width: 0;
+}
+.edits > .wrong .fd-key {
+  flex: none;
+}
+
+/* The keys that end it stay in sight, however long the form is. */
+.edits > footer {
+  position: sticky;
+  z-index: 2;
+  bottom: -48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 0;
+  padding: 9px 14px 9px 12px;
+  border-top: 1px solid var(--fd-rule);
+  border-radius: 0 0 9px 9px;
+  background: var(--fd-module-2);
+}
+.edits > footer > .hint {
+  margin-left: auto;
+}
+
+/* How it stands by now, where somebody else wrote the same words. */
+.edits > .theirs {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--fd-rule);
+}
+.edits > .theirs > h3 {
+  margin: 0 2px 7px;
+  color: var(--fd-ink-2);
+  font: 600 12px / 1.5 var(--fd-font-sans);
+}
+.edits > .theirs > .req {
+  background: var(--fd-module);
+}
+
+/* ---- what a spec is for, and a paper as text */
+.edits.of-purpose {
+  margin: -4px 0 10px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 9px;
+  background: var(--fd-module-2);
+}
+.edits.of-purpose > .says {
+  padding: 10px 12px;
+}
+.edits.of-paper > textarea {
+  min-height: 180px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  font: 13px / 1.65 var(--fd-font-mono);
+}
+.edits.of-paper > footer {
+  border-top: 0;
+  padding: 10px 2px;
+  background: var(--fd-module);
+}
+.edits.of-paper > .news {
+  padding: 0 2px 10px;
+}
+
+/* ---- the box of a task */
+.tasks li > .tick {
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0 -1px;
+  padding: 0;
+  border: 1.5px solid var(--fd-muted);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fd-module);
+  cursor: var(--fd-hand, pointer);
+}
+.tasks li > .tick:hover {
+  border-color: var(--fd-ink-strong);
+}
+.tasks li > .tick[aria-checked="true"] {
+  border-color: var(--fd-lamp-green);
+  background: var(--fd-lamp-green);
+}
+
+@container pane (max-width: 820px) {
+  .edits > footer {
+    bottom: -32px;
+  }
+}
+@container pane (max-width: 560px) {
+  #reading:has(.edits) {
+    scroll-padding-bottom: 86px;
+  }
+  .case > .line {
+    grid-template-columns: 58px minmax(0, 1fr) 28px;
+    gap: 4px;
+  }
+  .case .word {
+    padding: 0 4px;
+  }
+  .edits > footer > .hint {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
+/* ---- what somebody began, and did not save */
+.kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 9px;
+  margin: 0 0 10px;
+  padding: 8px 9px 8px 13px;
+  border: 1px dashed var(--fd-rule-2);
+  border-radius: 9px;
+  color: var(--fd-ink-2);
+}
+.kept > p {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+}
+.kept > fd-icon {
+  color: var(--fd-muted);
+}
+.tabs .dot[data-typed] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fd-muted);
+}
+
+/* ---- one more requirement */
+.adding {
+  display: flex;
+  flex-direction: column;
+  width: min(540px, calc(100vw - 32px));
+  max-height: min(640px, calc(86vh - 24px));
+  margin: 14vh auto auto; /* the field stays where it is, however many rows are under it */
+  padding: 0;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+.adding::backdrop {
+  background: var(--fd-scrim);
+}
+.adding > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 18px;
+}
+.adding h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1 var(--fd-font-sans);
+}
+.adding > .find {
+  flex: none;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.adding > .fd-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 12px;
+}
+.adding h3 {
+  margin: 10px 10px 4px;
+  color: var(--fd-ink-2);
+  font: 600 12px / 1.5 var(--fd-font-sans);
+}
+.adding ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adding .row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 31px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--fd-radius-key);
+  background: none;
+  color: var(--fd-ink);
+  font: 13.5px / 1.45 var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.adding .row:is(:hover, :focus-visible) {
+  background: var(--fd-row-hover);
+  color: var(--fd-ink-strong);
+}
+.adding .row > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+.adding .row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adding .row > small {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adding .by-hand {
+  padding: 4px 10px 8px;
+}
+.adding p {
+  margin: 8px 10px 0;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}

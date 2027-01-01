@@ -2,8 +2,8 @@
 // it on Windows). The other passes drive Chrome, where none of these showed: the tabs of the detail pane were not drawn, an
 // extension's page filled nine tenths of its panel, and Design stayed an empty page. So this one looks at what a person
 // would miss at once: on every page each panel has something in it, each tab and each key of the header is where a pointer
-// finds it, each built-in extension draws its page up to the far corner of its panel, a hostile one is held in its frame, and
-// a terminal answers. It speaks to the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws
+// finds it, each built-in extension draws its page up to the far corner of its panel, words are marked and written on a page of
+// one (openspec-webkit.mjs), a hostile one is held in its frame, and a terminal answers. It speaks to the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws
 // the window.
 //
 //   npm run e2e:webkit              after `make -C dash`
@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { heldBack, mine } from './asks.mjs'
+import { openspec } from './openspec-webkit.mjs'
 import { ownSkills } from './skill-list.mjs'
 
 const mac = process.platform === 'darwin'
@@ -279,7 +280,7 @@ try {
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
   const pages = {
     home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${newest}/tasks`, 'a run’s map': `#/runs/${newest}/map`, 'a run’s changes': `#/runs/${newest}/changes`,
-    'new run': '#/new/describe', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
+    chats: '#/chats', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
     agents: '#/library/agents', harnesses: '#/library/harnesses', extensions: '#/extensions/manage', workspaces: '#/workspaces', settings: '#/settings',
   }
   for (const [name, address] of Object.entries(pages)) {
@@ -395,6 +396,9 @@ try {
   if (await until(async () => (await heard()) === 'q', 2)) step('a press on the tab of a page that was behind gives that page the keys')
   else fail(`a page that was behind heard ${(await heard()) ?? 'nothing'} of a key that was typed after a press on its tab`)
 
+  await openspec({ webkit, app, box, env, config: dirs.config, root, go, look, inside, pointOn, until, step, fail })
+  await app('PUT', '/app/prefs/projects.picked', project)
+
   // --- The hostile extension of the Chrome pass tries its ways out of its frame here too: this engine is another one to hold it
   // there. ---
   const { key, digest } = listed.find((one) => one.id === 'hostile')
@@ -487,7 +491,7 @@ try {
   // --- On Linux the engine says nothing of a picture that is pasted (kit/pastes.js). It comes into the chat all the same. The
   // page itself puts one on the clipboard, by the press that goes into the message. ---
   if (!mac) {
-    await go('#/new/chat')
+    await go('#/home')
     await webkit.script(`const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 })
       canvas.getContext('2d').fillRect(5, 5, 20, 20)
       const picture = new Promise((made) => canvas.toBlob(made, 'image/png'))
@@ -564,7 +568,7 @@ try {
 
     // The mouse there is a program's and no web page's (lib/own-mouse.ts). Whether the engine may show its menu is asked last of
     // all, and none opens here: it would hold the driver.
-    await go('#/new/describe')
+    await go('#/extensions/manage?get=new')
     await webkit.script(`addEventListener('contextmenu', (e) => { window.mayShow = !e.defaultPrevented; e.preventDefault() })`)
     const menuAt = async (...spot) => {
       await webkit.script('window.mayShow = null')
@@ -575,13 +579,13 @@ try {
       await webkit.pull(...way)
       return webkit.script('return String(getSelection())')
     }
-    // The heading over the message, the sentence under it and the message's field: where their words begin and end.
+    // The heading of a form, the sentence under it (its first line) and a field to write in: where their words begin and end.
     const [heading, sentence, field] = await webkit.script(`const field = [...document.querySelectorAll('textarea')].find((e) => e.checkVisibility({ visibilityProperty: true }))
       const over = (tag) => [...document.querySelectorAll(tag)].filter((e) => e.compareDocumentPosition(field) & 4).at(-1)
       return [over('h2'), over('p'), field].map((e) => {
         const words = document.createRange()
         words.selectNodeContents(e)
-        const { left, right, top, height } = (e === field ? e : words).getBoundingClientRect()
+        const { left, right, top, height } = e === field ? e.getBoundingClientRect() : words.getClientRects()[0]
         return { left, right, y: top + height / 2 }
       })`)
     const wrongly = []

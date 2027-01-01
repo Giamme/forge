@@ -96,7 +96,7 @@ describe('the command palette', () => {
     expect(groups['Go to']).toEqual(['Runs Alt Shift 2', 'Projects Alt Shift 3', 'Terminals Alt Shift 4', 'Library Alt Shift 5', 'Extensions Alt Shift 6']) // Home is shown
     // what waits comes first: a task's decision and the terminal that asks
     expect(groups.Do[0]).toBe('Go to what waits for you, one after the other 2 waiting Alt Shift A')
-    expect(groups.Do.slice(1, 3)).toEqual(['Start a new run Alt Shift N', 'Open a new terminal Alt Shift T'])
+    expect(groups.Do.slice(1, 3)).toEqual(['Start a new chat Alt Shift N', 'Open a new terminal Alt Shift T'])
     expect(groups.Do[3]).toMatch(/^Open \w+/) // a harness of this machine
     expect(groups.Terminals).toEqual(['claude Fix the login tests · payments-api asks you something', 'zsh 1 payments-api']) // not the one that ended
     expect(within(dialog).queryByText(/results?$/)).toBeNull()
@@ -169,11 +169,11 @@ describe('the command palette', () => {
   it('opens a panel no page holds here, or beside the active one on Ctrl Enter', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
-    type(input, 'chats')
-    expect(await within(dialog).findByRole('option', { name: /Open the Chats panel here/ })).toBeInTheDocument()
+    type(input, 'files')
+    expect(await within(dialog).findByRole('option', { name: /Open the Files panel here/ })).toBeInTheDocument()
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', ctrlKey: true })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search or run a command' })).toBeNull())
-    expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Chats')
+    expect([...document.querySelectorAll('[data-slot=panel-tab], .dv-tab')].map((t) => t.textContent)).toContain('Files')
   })
 
   it('gives one result a place: the Projects area, with its address, which opens its panel beside on Ctrl Enter', async () => {
@@ -413,15 +413,15 @@ describe('the command palette', () => {
     expect(window.location.hash).toBe('#/home')
   })
 
-  it('starts a run from a sentence: New run holds it as the goal', async () => {
+  it('starts from a sentence, which Home’s composer holds', async () => {
     await renderApp()
     const { dialog, input } = await openPalette()
     type(input, 'login redirect')
     expect(await within(dialog).findByText(/Nothing matches “login redirect”/)).toBeInTheDocument()
     type(input, 'fix the login redirect')
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/new\/describe/))
-    expect(await screen.findByRole('textbox', { name: 'What should this run do?' })).toHaveValue('fix the login redirect')
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
+    expect(await screen.findByRole('textbox', { name: 'Your message' })).toHaveValue('fix the login redirect')
   })
 
   it('goes to an address pasted whole, by the name of what it shows', async () => {

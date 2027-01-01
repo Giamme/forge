@@ -114,6 +114,18 @@ describe('a control that cannot be used', () => {
   })
 })
 
+describe('a few choices in a row', () => {
+  it('say what stands behind each, such as how many there are', () => {
+    document.body.innerHTML = '<fd-segmented label="What to list"></fd-segmented>'
+    const one = document.querySelector('fd-segmented')
+    const read = () => [...one.querySelectorAll('button')].map((button) => button.textContent)
+    one.options = [{ value: 'open', title: 'Open', note: '6' }, { value: 'old', title: 'Archive', note: 0 }, { value: 'specs', title: 'Specs' }]
+    expect(read()).toEqual(['Open 6', 'Archive 0', 'Specs'])
+    one.options = [{ value: 'open', title: 'Open', note: '5' }, { value: 'old', title: 'Archive', note: 1 }, { value: 'specs', title: 'Specs' }]
+    expect(read()).toEqual(['Open 5', 'Archive 1', 'Specs'])
+  })
+})
+
 describe('a list of choices', () => {
   const choices = (attributes, options = [{ value: 'a', title: 'A' }, { value: 'b', title: 'B' }]) => {
     document.body.innerHTML = `<fd-select ${attributes}></fd-select>`

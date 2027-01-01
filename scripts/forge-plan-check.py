@@ -59,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_extensions  # noqa: E402
 import forge_repos  # noqa: E402
 from forge_dataset.states import task_size  # noqa: E402
 
@@ -772,7 +773,7 @@ def combined_risk(risks: list):
 
 
 def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: str, approach, info: dict,
-                    risk=None, repo='') -> None:
+                    risk=None, repo='', uses=()) -> None:
     """Move the chain aside and write the combined task. A failure restores the plan."""
     moved, made_pre, replaced, made_combined, groups = [], False, False, False, None
     try:
@@ -795,6 +796,7 @@ def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: 
             _atomic_write(combined / 'approach.md', approach)
         if risk is not None:
             _atomic_write(combined / 'risk', risk + '\n')
+        forge_extensions.set_task(plan, 'combined', uses)
         if repo:
             _atomic_write(combined / forge_repos.TASK_FILE, repo + '\n')
         ids = [task['id'] for task in _parts_in_wave_order(rows)]
@@ -872,7 +874,8 @@ def command_collapse(plan: Path) -> int:
                 approaches[row['id']] = approach
         combined, prompt, approach = collapse_rows(rows, prompts, approaches)
         risk = combined_risk([read_risk(plan / 'tasks' / row['id'] / 'risk') for row in rows])
-        commit_collapse(plan, original, rows, combined, prompt, approach, info, risk, worked.pop())
+        uses = [one for row in rows for one in forge_extensions.task_uses(plan, row['id'])]     # what one part works with, all of it does
+        commit_collapse(plan, original, rows, combined, prompt, approach, info, risk, worked.pop(), list(dict.fromkeys(uses)))
     except PlanShapeError as err:
         print('forge-plan-check: %s' % err, file=sys.stderr)
         return 2

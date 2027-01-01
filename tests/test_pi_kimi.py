@@ -25,9 +25,15 @@ import forge_proc  # noqa: E402
 STREAM = SCRIPTS / 'forge-stream.py'
 SESSION = 'session_4827db83-7562-4118-87e5-ed1ce4d2a553'
 FLAGS = {'pi': '--mode --no-session --model --thinking --exclude-tools --no-skills --skill --extension --tools --no-mcp',
-         'kimi': '--model --output-format --add-dir --agent-file --skills-dir -p --stdin'}
+         'kimi': '--model --output-format --add-dir --agent-file --skills-dir -p --stdin',
+         # for test_copilot_qwen_vibe.py
+         'copilot': '--model --output-format --no-ask-user --usage-output-file --reasoning-effort --add-dir --allow-all '
+                    '--allow-all-tools --allow-all-paths --excluded-tools --available-tools --allow-tool --additional-mcp-config',
+         'qwen': '--model --output-format --add-dir --approval-mode --exclude-tools --mcp-config',
+         'vibe': '--model --output --output-dir --add-dir --thinking --approval-policy --auto-approve --trust '
+                 '--disabled-tools --enabled-tools --prompt-file'}
 
-# One fake for both: the file PLAY says what it does, and in the file SEEN it says what it got.
+# One fake for all of them: the file PLAY says what it does, and in the file SEEN it says what it got.
 FAKE = r'''import json, os, sys, time
 args = sys.argv[1:]
 if '--help' in args:
@@ -35,7 +41,13 @@ if '--help' in args:
 play = json.load(open(os.environ['PLAY'])) if os.environ.get('PLAY') else {}
 with open(os.environ['SEEN'], 'w') as f:
     json.dump({'args': args, 'stdin': sys.stdin.read(), 'cwd': os.getcwd(), 'pid': os.getpid(),
-               'env': {k: v for k, v in os.environ.items() if k.startswith('KIMI_')}}, f)
+               'env': {k: v for k, v in os.environ.items() if k.startswith(('KIMI_', 'COPILOT_', 'QWEN_', 'VIBE_'))},
+               'settings': open(os.environ['QWEN_CODE_SYSTEM_SETTINGS_PATH']).read() if 'QWEN_CODE_SYSTEM_SETTINGS_PATH' in os.environ else None}, f)
+for flag, name, left in play.get('leaves', []):
+    at = args[args.index(flag) + 1]
+    if name:
+        os.makedirs(at); at = os.path.join(at, name)
+    json.dump(left, open(at, 'w'))
 if play.get('writes'):
     open(play['writes'], 'w').write('implemented\n')
 for line in play.get('stderr', []):
@@ -83,7 +95,8 @@ class PiKimiBase(unittest.TestCase):
                         XDG_CONFIG_HOME=str(self.root / 'config'), FORGE_CAPABILITY_CACHE=str(self.root / 'capabilities'),
                         FORGE_MEMORY='off', FORGE_RIPWIRE='off', FORGE_JEV='off', GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test',
                         GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test', PYTHONUTF8='1')
-        for name in ('KIMI_DISABLE_CRON', 'KIMI_MODEL_THINKING_EFFORT', 'FORGE_TIMEOUT', 'PLAY'):
+        for name in ('KIMI_DISABLE_CRON', 'KIMI_MODEL_THINKING_EFFORT', 'FORGE_TIMEOUT', 'PLAY',
+                     'QWEN_CODE_SYSTEM_SETTINGS_PATH', 'COPILOT_SKILLS_DIRS'):
             self.env.pop(name, None)
         self.prompt = self.root / 'prompt.md'
         self.prompt.write_text('Implement change. REQUIREMENT_SENTINEL\n')

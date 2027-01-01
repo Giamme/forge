@@ -14,6 +14,21 @@ const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 
 const LARGEST = 2 << 20 // bytes that files.read reads at the most (FileMax in files.go)
 
+// updating is what the kit's update does with a read and a write of a bridge.
+export const updating = (read, write) => async (place, change) => {
+  for (;;) {
+    const [there, version] = await read(place)
+    const next = await change(there)
+    if (next === undefined || (next === there && typeof next === 'string')) return there
+    try {
+      await write(place, next, version)
+      return next
+    } catch (error) {
+      if (error.kind !== 'changed') throw error
+    }
+  }
+}
+
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
@@ -45,20 +60,6 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
       if (!project || project.missing) throw Object.assign(new Error('no project is picked, so there is no project store'), { kind: 'invalid' })
     }
     return does(place)
-  }
-  // updating is what the kit's update does with a read and a write of this bridge.
-  const updating = (read, write) => async (place, change) => {
-    for (;;) {
-      const [there, version] = await read(place)
-      const next = await change(there)
-      if (next === undefined || (next === there && typeof next === 'string')) return there
-      try {
-        await write(place, next, version)
-        return next
-      } catch (error) {
-        if (error.kind !== 'changed') throw error
-      }
-    }
   }
   const bridge = {
     files: {

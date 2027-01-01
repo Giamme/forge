@@ -495,7 +495,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await pressOn(page, frame.locator('#ways').getByRole('radio', { name: '2', exact: true }))
   await words.press('Enter')
   const ideas = await until(() => frame.evaluate(() => window.studio.takes.list.filter((take) => take.request).map((take) => take.title).sort().join()).then((names) => names === 'teapot,teapot-hot' && names), 60)
-  const answered = await shown(page.locator('main'), /says best that it is ready/, 60)
+  const answered = await shown(page.locator('main'), /They are lines.*says best that it is ready/, 60) // what it said first stays as it goes on
   await picture('svg-words')
   const along = await page.getByRole('list', { name: 'Goes with the message' }).count() // what was marked before is not
   await drawn(frame)
@@ -621,11 +621,11 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (first !== 'teapot-hot' || ofProject.names.length < 8 || !(await more) || !opened.endsWith(`/${first}.svg`) || ofProject.serious.length) fail(`a project's drawings: ${JSON.stringify(ofProject)}, opened ${opened}`)
   else step('a project shows the drawings that changed last, and a press opens one')
 
-  await goTo('#/new')
-  const newRun = page.getByRole('group', { name: 'Start a run' })
+  await goTo('#/home')
+  const newRun = page.locator('[data-slot=home]')
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
-  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'kettle', exact: true }).click()
+  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('option', { name: 'kettle', exact: true }).click()
   const picks = await attachFrom(newRun, 'svg/attach')
   await picks.getByRole('searchbox').fill('icons kettle')
   await pressOn(page, picks.getByRole('option', { name: 'kettle', exact: true })) // which closes the list

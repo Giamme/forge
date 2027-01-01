@@ -135,7 +135,7 @@ function NoPlanItem({ plan }: { plan: Plan }) {
         now={now}
         small={
           <From kind="No plan" since={plan.made} about={null}>
-            <AddressLink href={planHref(plan.key)} title="Show it in New run">
+            <AddressLink href={planHref(plan.key)} title="Show what the planner said">
               {[planTitle(plan), placesText(plan)].filter(Boolean).join(' · ')}
             </AddressLink>
           </From>
@@ -153,7 +153,7 @@ function NoPlanItem({ plan }: { plan: Plan }) {
   )
 }
 
-// Plans at their approval table. Review plan opens one in New run, where its table is; a plan the app
+// Plans at their approval table. Review plan opens one on its page, where its table is; a plan the app
 // planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
 function Approvals({ runs, onAside }: { runs: RunSummary[]; onAside: (run: RunSummary) => void }) {
   const plans = usePlans()

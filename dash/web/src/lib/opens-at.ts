@@ -5,9 +5,9 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useKept } from './kept'
 import { bringIntoView } from './stays-in-view'
 
-// useOpensAt opens box, the talk of this name, at what the selector finds in it, once that is there and one can see it: behind
-// another tab the box has no size, and does not scroll.
-export function useOpensAt(box: RefObject<HTMLElement | null>, name: string, selector: string, there: boolean) {
+// useOpensAt opens box, the talk of this name, at the message that the selector finds in it, or at a place in that message,
+// once it is there and one can see it: behind another tab the box has no size, and does not scroll.
+export function useOpensAt(box: RefObject<HTMLElement | null>, name: string, there: boolean, message: string, inside?: string) {
   const [opened, setOpened] = useKept(`opened:${name}`, false)
   const comes = useRef(!opened)
   useLayoutEffect(() => {
@@ -15,7 +15,8 @@ export function useOpensAt(box: RefObject<HTMLElement | null>, name: string, sel
     if (!element || !there || !comes.current) return
     let stays: (() => void) | undefined
     const open = () => {
-      const place = element.clientHeight > 0 ? element.querySelector<HTMLElement>(selector) : null
+      const found = element.clientHeight > 0 ? element.querySelector<HTMLElement>(message) : null
+      const place = (inside && found?.querySelector<HTMLElement>(inside)) || found
       if (!place) return
       sizes.disconnect()
       comes.current = false
@@ -29,7 +30,7 @@ export function useOpensAt(box: RefObject<HTMLElement | null>, name: string, sel
       sizes.disconnect()
       stays?.()
     }
-  }, [box, selector, there, setOpened])
+  }, [box, message, inside, there, setOpened])
 }
 
 function scrollOn(box: HTMLElement, by: number) {

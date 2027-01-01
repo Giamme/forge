@@ -1,0 +1,415 @@
+{
+  "forge_dash_extension": 3,
+  "id": "openspec",
+  "name": "OpenSpec",
+  "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words, asks what is yours to decide and answers your comments, what every requirement will say, with fields to write in it by hand, a run of Forge that builds a change, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
+  "version": "0.1.0",
+  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer", "comments", "file"] },
+  "panels": [
+    {
+      "id": "openspec",
+      "title": "OpenSpec",
+      "summary": "The project’s changes and where each stands, its specs, and what was archived.",
+      "page": "index.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project"
+    },
+    {
+      "id": "changes",
+      "title": "Changes",
+      "summary": "The open OpenSpec changes of this project, and where each stands.",
+      "page": "index.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project",
+      "scope": "project"
+    },
+    {
+      "id": "of-run",
+      "title": "OpenSpec",
+      "summary": "The change that this run builds: which scenarios have a test, and which tasks are ticked.",
+      "page": "run.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project",
+      "scope": "run"
+    },
+    {
+      "id": "comments",
+      "title": "Comments",
+      "summary": "What was said about the change that is open, and the answers to it.",
+      "page": "beside.html",
+      "icon": "message-square-text",
+      "role": "detail",
+      "needs": "project"
+    },
+    {
+      "id": "file",
+      "title": "Markdown",
+      "summary": "The files of the change that is open, as they are, and as they become while you change one by hand.",
+      "page": "file.html",
+      "icon": "file-text",
+      "role": "detail",
+      "needs": "project"
+    },
+    {
+      "id": "pick",
+      "title": "Changes and requirements",
+      "summary": "The project’s open changes and its requirements, to put one into a message.",
+      "page": "pieces.html",
+      "icon": "scroll-text",
+      "role": "detail",
+      "needs": "project"
+    }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open OpenSpec", "open": "openspec" },
+    { "id": "specs", "title": "Show the specs", "open": "openspec", "context": { "show": "specs" }, "needs": "project" },
+    { "id": "archive", "title": "Show the archived changes", "open": "openspec", "context": { "show": "archive" }, "needs": "project" }
+  ],
+  "background": "background.html",
+  "settings": {
+    "tell": {
+      "title": "Tell me when a change can be archived",
+      "help": "In the bell, once its work is in your branch.",
+      "type": "switch",
+      "default": true
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["git", "openspec"], "folders": ["openspec"], "notify": true, "terminal": true },
+  "pieces": [
+    { "id": "of-run", "slot": "run.header", "kind": "key", "title": "Open its change", "icon": "scroll-text", "open": "openspec", "state": true },
+    { "id": "run-section", "slot": "run.sections", "kind": "section", "title": "OpenSpec", "icon": "scroll-text", "page": "pieces.html", "state": true },
+    { "id": "project-section", "slot": "project.sections", "kind": "section", "title": "OpenSpec changes", "icon": "scroll-text", "page": "pieces.html", "state": true },
+    { "id": "attach", "slot": "composer", "kind": "provider", "title": "From a change or a requirement", "icon": "scroll-text", "open": "pick" }
+  ],
+  "skills": ["skills/forge-openspec"],
+  "agents": {
+    "writer": {
+      "title": "Writer",
+      "about": "Writes changes with you, and asks what is yours to decide",
+      "file": "agents/writer.md",
+      "skills": ["skills/write", "skills/ask"]
+    }
+  },
+  "chats": [
+    {
+      "id": "writer",
+      "title": "Write with AI",
+      "icon": "sparkles",
+      "agent": "writer",
+      "hello": "Say what should be different, and why. The Writer reads your specs and the code, asks what is yours to decide, and writes the change on the page beside you. Each thing that it writes is one step, and you can take it back.",
+      "starters": [
+        "Which of our specs say nothing about what happens when something goes wrong?",
+        "Where does the code do something else than the specs say?",
+        "Write a change for the next thing in our list of ideas"
+      ],
+      "tools": ["changes", "change", "selection", "show", "rules", "write", "requirement", "check", "ask", "comments", "answer"]
+    }
+  ],
+  "tools": {
+    "changes": {
+      "title": "List the changes",
+      "description": "The project's open OpenSpec changes with where each stands: being written, ready to build, being built by a run of forge, built and to take in, in the branch and to archive. Then its specs and what was archived. Begin here when nothing was named.",
+      "handler": "page"
+    },
+    "change": {
+      "title": "Read a change",
+      "description": "One open change: where it stands and what is next, its run, why it is wanted, what OpenSpec would say against it, which other change touches the same requirement, its requirements by the letter, its tasks with those that are done, and which scenario has a test with its name.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": { "change": { "type": "string", "description": "The change, by its name or by words of it, such as add-discount-codes", "minLength": 1, "maxLength": 200 } },
+        "required": ["change"],
+        "additionalProperties": false
+      }
+    },
+    "run": {
+      "title": "See what a run did of its change",
+      "description": "For a run of forge that builds a change: which scenarios have a test with their name and where, which have none, and which tasks are ticked, as the run's own branch has it. Nothing is checked out for it. Say the run, or the change for its newest run.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string", "description": "The run, by its number, such as 20270101-002414-8551", "minLength": 4, "maxLength": 120 },
+          "change": { "type": "string", "description": "A change in place of it: its newest run", "minLength": 1, "maxLength": 200 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "selection": {
+      "title": "Read what the person has before them",
+      "description": "What is open in the OpenSpec page now: the change, the spec or the archived change, and the words that the person marked. Read it when they say \"this\", \"here\" or \"this requirement\".",
+      "handler": "page"
+    },
+    "show": {
+      "title": "Show the person something in the page",
+      "description": "Opens a change or a spec in the OpenSpec page that the person has before them, at one of its requirements. Use it when they ask to see something, or once you have written a change for them to read.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "A change, by its name", "minLength": 1, "maxLength": 200 },
+          "spec": { "type": "string", "description": "A spec, by its name, such as orders", "minLength": 1, "maxLength": 200 },
+          "requirement": { "type": "string", "description": "One of its requirements, by its name", "minLength": 1, "maxLength": 300 }
+        },
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "rules": {
+      "title": "Read how a file of a change is written",
+      "description": "What a file of a change is for, the rules that it follows, what it begins as, and what this project wants of it besides. Read it before you write that file for the first time. Without a file it says which files a change has, and in which order.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string", "description": "proposal, specs, design or tasks, or what the project's own way of working has in place of them", "minLength": 1, "maxLength": 200 },
+          "change": { "type": "string", "description": "The change that it is for, once there is one", "minLength": 1, "maxLength": 200 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "write": {
+      "title": "Write a file of a change",
+      "description": "Writes a file of an open change: its whole text, or with old one passage of it. A new change begins with its proposal.md, under a name of small letters with dashes that no change has yet. For specs use requirement. It answers what OpenSpec has against it and what is still to come. It writes into openspec/changes/<change>/ and nowhere else, and the person can take each write back.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "The change, by its exact name, such as add-gift-cards", "minLength": 1, "maxLength": 120 },
+          "file": { "type": "string", "description": "proposal.md, design.md, tasks.md, or specs/<the spec>/spec.md", "minLength": 1, "maxLength": 300 },
+          "text": { "type": "string", "description": "The whole text of the file, or what takes the place of old. An empty text takes the file away", "maxLength": 60000 },
+          "old": { "type": "string", "description": "A passage that stands in the file once, by the letter: only that gives way to text", "minLength": 1, "maxLength": 20000 }
+        },
+        "required": ["change", "file", "text"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "requirement": {
+      "title": "Write one requirement of a change",
+      "description": "Puts one requirement into a change, in the section and the format that OpenSpec reads, or takes it out again. Give what is new or other: what you leave out stays as the change has it, or as the spec does, each scenario too. It answers what OpenSpec has against it and what is still to come.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "The change, by its exact name", "minLength": 1, "maxLength": 120 },
+          "spec": { "type": "string", "description": "The spec that it belongs to, such as orders. A new one gets a name of small letters with dashes", "minLength": 1, "maxLength": 200 },
+          "name": { "type": "string", "description": "The name of the requirement, from now on", "minLength": 1, "maxLength": 200 },
+          "kind": {
+            "enum": ["added", "modified", "removed", "renamed", "none"],
+            "description": "added: it is new. modified: the spec has it, and it will say something else. removed: it goes, with reason and migration. renamed: another name for the same words, with was. none: this change says nothing of it any more. Left out: what it is in the change now, else added or modified by whether the spec has it"
+          },
+          "was": { "type": "string", "description": "The name that it has now, where it gets another one", "minLength": 1, "maxLength": 200 },
+          "text": { "type": "string", "description": "What it says: one thing, in one to three sentences with SHALL or MUST in them, 500 letters at most, no heading", "minLength": 1, "maxLength": 6000 },
+          "scenarios": {
+            "type": "array",
+            "description": "Scenarios that are new, or that say something else under the name that they have. Those that you leave out stay",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "The case in a few words: it becomes the name of a test", "minLength": 1, "maxLength": 200 },
+                "given": { "type": "string", "description": "What is so before, where that matters", "maxLength": 1000 },
+                "when": { "type": "string", "description": "What happens, without the word WHEN. A second thing goes on a line of its own", "minLength": 1, "maxLength": 1000 },
+                "then": { "type": "string", "description": "What somebody sees then. A second thing goes on a line of its own", "minLength": 1, "maxLength": 1000 }
+              },
+              "required": ["name", "when", "then"],
+              "additionalProperties": false
+            }
+          },
+          "drop": { "type": "array", "description": "Scenarios that this change brought and that are to go, by their names", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+          "purpose": { "type": "string", "description": "For a new spec, with its first requirement: what it is about, in one or two sentences of 50 letters at least", "minLength": 1, "maxLength": 1000 },
+          "reason": { "type": "string", "description": "For removed: why it goes", "minLength": 1, "maxLength": 1000 },
+          "migration": { "type": "string", "description": "For removed: what those who rely on it do instead", "minLength": 1, "maxLength": 1000 }
+        },
+        "required": ["change", "spec", "name"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "check": {
+      "title": "Check a change",
+      "description": "What OpenSpec says of a change as it is now (openspec validate): what is to mend, with file and line, and what is still to come. Use it once the last file is written, and after the person changed something by hand.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": { "change": { "type": "string", "description": "The change, by its name", "minLength": 1, "maxLength": 200 } },
+        "required": ["change"],
+        "additionalProperties": false
+      }
+    },
+    "ask": {
+      "title": "Ask the person something",
+      "description": "Asks the person in the chat, with answers to press, and shows in the change that it waits for that. For what only they can decide: what happens in a case, what is left out, which of two ways. Not for what the code or the specs say. After it, end your turn: the answer comes as their next message.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "The change that it is about, once there is one", "minLength": 1, "maxLength": 120 },
+          "questions": {
+            "type": "array",
+            "description": "One question, or the few that belong together",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": { "type": "string", "description": "The question, in one sentence", "minLength": 1, "maxLength": 300 },
+                "about": { "type": "string", "description": "What they have to know for it, in one or two sentences, if anything", "maxLength": 1000 },
+                "spec": { "type": "string", "description": "The spec where the answer matters, such as orders", "maxLength": 200 },
+                "options": {
+                  "type": "array",
+                  "description": "The answers, the one that you would take first",
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": { "type": "string", "description": "The answer in a few words", "minLength": 1, "maxLength": 200 },
+                      "about": { "type": "string", "description": "What follows from it, in one sentence", "maxLength": 600 }
+                    },
+                    "required": ["title"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["question", "options"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["questions"],
+        "additionalProperties": false
+      }
+    },
+    "comments": {
+      "title": "Read the comments on a change",
+      "description": "What was said about an open change: each comment that waits for an answer with its number, the words that it is on, the place where those stand now as path:line, and what was said on it so far. Then those that are answered. Read it when somebody asks you to go through the comments, or says that they commented.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": { "change": { "type": "string", "description": "The change, by its name or by words of it", "minLength": 1, "maxLength": 200 } },
+        "required": ["change"],
+        "additionalProperties": false
+      }
+    },
+    "answer": {
+      "title": "Answer a comment",
+      "description": "Puts your answer under a comment on a change, where the person reads it: what you changed for it and where, or why it stays as it was, in one to three sentences. Use it once the files say what you answer, one comment after the other. Each comment gets an answer of its own. It is the person who says that one is done.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "The change, by its exact name", "minLength": 1, "maxLength": 120 },
+          "comment": { "type": "integer", "description": "The comment, by its number", "minimum": 1, "maximum": 100000 },
+          "text": { "type": "string", "description": "The answer", "minLength": 1, "maxLength": 4000 }
+        },
+        "required": ["change", "comment", "text"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    }
+  },
+  "actions": {
+    "status": {
+      "title": "Read the branch, and what of openspec/ is not committed",
+      "run": ["git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--", "openspec"],
+      "cwd": "project",
+      "timeout": 60
+    },
+    "who": {
+      "title": "Read the name that git has for the person",
+      "run": ["git", "config", "--get", "user.name"],
+      "cwd": "project"
+    },
+    "branches": {
+      "title": "List the branches of Forge’s runs",
+      "run": ["git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/forge/"],
+      "cwd": "project"
+    },
+    "commit": {
+      "title": "Find the commit of a run’s branch",
+      "run": ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "{ref}^0"],
+      "fields": { "ref": { "title": "Branch or commit", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,250}$" } },
+      "cwd": "project"
+    },
+    "files": {
+      "title": "List the files of a change in a commit",
+      "run": ["git", "ls-tree", "-r", "-z", "--name-only", "{commit}", "--", "{folder}"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "folder": { "title": "Folder", "pattern": "^openspec/[^\\x00-\\x1f]{1,400}$" }
+      },
+      "cwd": "project"
+    },
+    "texts": {
+      "title": "Read files of a change as a commit holds them",
+      "run": ["git", "cat-file", "--batch"],
+      "stdin": "names",
+      "fields": { "names": { "title": "Commits and files, one on a line", "pattern": "^(?:[0-9a-f]{7,64}:openspec/[^\\x00-\\x1f]+\\n?)+$" } },
+      "cwd": "project"
+    },
+    "there": {
+      "title": "See which files of the code a commit has",
+      "run": ["git", "cat-file", "--batch-check"],
+      "stdin": "names",
+      "fields": { "names": { "title": "Commits and files, one on a line", "pattern": "^(?:[0-9a-f]{7,64}:[^\\x00-\\x1f]+\\n?)+$" } },
+      "cwd": "project"
+    },
+    "tests": {
+      "title": "Find the tests that are named after scenarios, in a commit",
+      "run": [
+        "git", "grep", "--no-recurse-submodules", "-I", "-n", "-i", "-E", "-A3", "--no-column", "-z", "--no-heading", "--no-color", "-f", "-", "{commit}", "--",
+        ":(icase)*test*", ":(icase)*spec*", ":(icase)*e2e*", ":(icase)*cypress*", ":(icase)*.feature", ":(icase)*.bats", ":(icase)*.rs", ":(icase)*.zig",
+        ":(exclude,glob)openspec/**", ":(exclude,glob)**/openspec/**", ":(exclude,icase)*.md", ":(exclude,icase)*.mdx", ":(exclude)*.snap"
+      ],
+      "stdin": "names",
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "names": { "title": "Names, one on a line", "pattern": "^[^\\x00-\\x09\\x0b-\\x1f]+$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "tests-here": {
+      "title": "Find the tests that are named after scenarios, in the files here",
+      "run": [
+        "git", "grep", "--untracked", "--no-recurse-submodules", "-I", "-n", "-i", "-E", "-A3", "--no-column", "-z", "--no-heading", "--no-color", "-f", "-", "--",
+        ":(icase)*test*", ":(icase)*spec*", ":(icase)*e2e*", ":(icase)*cypress*", ":(icase)*.feature", ":(icase)*.bats", ":(icase)*.rs", ":(icase)*.zig",
+        ":(exclude,glob)openspec/**", ":(exclude,glob)**/openspec/**", ":(exclude,icase)*.md", ":(exclude,icase)*.mdx", ":(exclude)*.snap"
+      ],
+      "stdin": "names",
+      "fields": { "names": { "title": "Names, one on a line", "pattern": "^[^\\x00-\\x09\\x0b-\\x1f]+$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "check": {
+      "title": "Check a change",
+      "run": ["openspec", "validate", "{change}", "--type", "change", "--json"],
+      "fields": { "change": { "title": "Change", "pattern": "^[A-Za-z0-9][\\w.-]{0,120}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "instructions": {
+      "title": "Read how a file of a change is written",
+      "run": ["openspec", "instructions", "{paper}", "--change", "{change}", "--json"],
+      "fields": {
+        "paper": { "title": "File", "pattern": "^[A-Za-z0-9][\\w.-]{0,60}$" },
+        "change": { "title": "Change", "pattern": "^[A-Za-z0-9][\\w.-]{0,120}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "archive": {
+      "title": "Archive a change",
+      "run": ["openspec", "archive", "{change}", "--yes", "--json"],
+      "fields": { "change": { "title": "Change", "pattern": "^[A-Za-z0-9][\\w.-]{0,120}$" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    }
+  }
+}

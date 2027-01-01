@@ -52,6 +52,10 @@ os.environ['FORGE_STORAGE_WARN_GB'] = 'off'
 # time, so tests start with it off and the tests about it turn it on.
 os.environ['FORGE_ROUTE_EXPLORE'] = '0'
 
+# A plan asks the dashboard app which of its extensions are on (scripts/forge_extensions.py), and a developer has one. The tests
+# about that bring their own.
+os.environ['FORGE_EXTENSIONS'] = 'off'
+
 # A review opens the pages of a project in the computer's own browser (scripts/forge_look.py). Tests that are not about
 # that see a computer without one; those that are ask for BROWSER.
 BROWSER = os.environ.get('FORGE_BROWSER')

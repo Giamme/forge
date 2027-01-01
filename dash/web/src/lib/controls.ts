@@ -227,6 +227,8 @@ export function logLine(entry: ControlChange): LogLine {
         return [ROLE_OF[key.slice(6)] ?? 'Agent', from("the plan's")]
       case 'skills':
         return ['Skills', from('none')]
+      case 'extensions':
+        return ['Extensions', from('none')]
       case 'set':
         return [KEY_LABEL[key] ?? key, from(DEFAULTS[key] ?? 'unset')]
       default:

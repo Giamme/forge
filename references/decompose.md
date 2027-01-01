@@ -111,7 +111,8 @@ in the approval table, prepended to the dwarf's prompt, and given to qa as the i
 review against — so a review can say "this works but abandons the planned shape", which
 matters when a sibling task was planned against that shape. In a run in
 [several repositories](decompose-repos.md#tasks), `tasks/<id>/repo.name` names the one that the task changes, and its `files`
-begin at the top of that one.
+begin at the top of that one. `tasks/<id>/extensions` is optional too: the [app's extensions](extensions.md#inside-a-run) that
+the task works with, one id on a line.
 
 `files` is a promise, not a prediction: it is what the wave planner trusts when deciding what
 may run concurrently, and it is what the capsule tells other dwarves not to touch. An

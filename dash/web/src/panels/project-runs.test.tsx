@@ -149,7 +149,7 @@ describe('a project that no run was in yet', () => {
     h.send('runs', { runs: [] })
     const go = vi.spyOn(h.store, 'go')
     await userEvent.click(await screen.findByRole('button', { name: 'New run here' }))
-    expect(go).toHaveBeenCalledWith('#/new/describe')
+    expect(go).toHaveBeenCalledWith('#/home', {})
     list = [{ ...NOTES, git: false }]
     h.event('projects', { at: 1 })
     expect(await screen.findByText('A run needs a git repository, and this folder is none yet.')).toBeInTheDocument()
@@ -221,7 +221,7 @@ describe('the project strip', () => {
     expect(await within(strip).findByText('main')).toBeInTheDocument()
     const go = vi.spyOn(h.store, 'go')
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
-    expect(go).toHaveBeenCalledWith('#/new/describe')
+    expect(go).toHaveBeenCalledWith('#/home', {})
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
   })
 

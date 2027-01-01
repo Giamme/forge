@@ -647,6 +647,13 @@ fd-segmented > button[aria-checked="true"] {
   color: var(--fd-ink-strong);
   box-shadow: var(--fd-shadow-key);
 }
+/* A count beside a choice. */
+fd-segmented > button > small {
+  margin-left: 6px;
+  color: var(--fd-muted);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
 /* The same tile, gliding from choice to choice (glide.js, and forge-kit.css where it is placed). */
 fd-segmented[data-glide]::before {
   background: var(--fd-key);

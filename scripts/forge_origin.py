@@ -43,18 +43,19 @@ MAX_BYTES = 64 << 10
 # id of its session, and what only says that it is that harness. An agent that codex's own agent started has a thread of its
 # own, in the session that the person talks in; an older codex only says the thread.
 SESSIONS = {'PI_SESSION_ID': 'pi', 'KIMI_CODE_SESSION_ID': 'kimi', 'CODEX_THREAD_ID': 'codex', 'CODEX_SESSION_ID': 'codex',
-            'CLAUDE_CODE_SESSION_ID': 'claude'}
+            'COPILOT_AGENT_SESSION_ID': 'copilot', 'QWEN_CODE_SESSION_ID': 'qwen', 'CLAUDE_CODE_SESSION_ID': 'claude'}
 MARKS = {'PI_CODING_AGENT': 'pi', 'CODEX_CI': 'codex', 'OPENCODE': 'opencode', 'GROK_AGENT': 'grok',
-         'ANTIGRAVITY_AGENT': 'antigravity', 'CLAUDECODE': 'claude'}
+         'ANTIGRAVITY_AGENT': 'antigravity', 'QWEN_CODE': 'qwen', 'VIBE_SESSION': 'vibe', 'CLAUDECODE': 'claude'}
 # Where a harness keeps its sessions, when that is not its usual folder. `claude --resume` needs the same one.
 HOMES = {'claude': 'CLAUDE_CONFIG_DIR', 'openclaude': 'OPENCLAUDE_CONFIG_DIR', 'codex': 'CODEX_HOME', 'pi': 'PI_CODING_AGENT_DIR',
-         'kimi': 'KIMI_CODE_HOME'}
+         'kimi': 'KIMI_CODE_HOME', 'copilot': 'COPILOT_HOME', 'qwen': 'QWEN_HOME', 'vibe': 'VIBE_HOME'}
 FILES = {'pi': 'PI_SESSION_FILE'}     # the session's own file, of a harness that keeps it wherever it is told to
 # Its program. The app is among them: what stands above it started the app, not what a person does in it. And codex's server
 # is: it runs the commands of all its sessions, in whatever terminal they are, with the environment that it was started in.
 SERVER = 'codex app-server'
 PROGRAMS = {'claude': 'claude', 'openclaude': 'openclaude', 'codex': 'codex', SERVER: 'codex', 'opencode': 'opencode',
-            'agy': 'antigravity', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi', 'forge-dash': None}
+            'agy': 'antigravity', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi', 'copilot': 'copilot', 'qwen': 'qwen',
+            'vibe': 'vibe', 'forge-dash': None}
 RUNTIMES = ('node', 'bun', 'deno', 'python', 'python3')
 TERMINAL = 'FORGE_DASH_TERMINAL'      # the app says it to every program in one of its terminals
 _ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')

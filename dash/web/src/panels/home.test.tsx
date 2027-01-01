@@ -1,15 +1,19 @@
-// Home (Z11): one feed. The composer writes the next run's goal, one draft with Describe; what waits, by
-// kind; the runs are links to their pages, with what their agents do now; how the runs of the last weeks
-// ended; with no run, three ways to start; the cards come from the registry.
+// Home: the composer begins a chat and clears the page for it, or plans what is written; the widgets come from a registry,
+// each a tile that says the one thing to know, with a tip for the rest, or an open card with its links and keys; with no run
+// and no chat yet, what is ready and how it goes.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { deskAt, talkPlace } from '@/lib/chat-desk'
+import { chatPlace } from '@/lib/extension-chats'
+import { syncPanels } from '@/lib/extensions'
 import { draftNow } from '@/lib/plans'
 import { dayKey } from '@/lib/results'
+import { CI, DESIGN, OFF } from '@/test/agents'
 import { harnessUse, report } from '@/test/harnesses'
 import { renderPanel } from '@/test/panel'
 import { runDetail, runSummary, task } from '@/test/runs'
-import { homeCards, registerHomeCard } from '@/workbench/home-cards'
+import { HOME_OPEN, homeWidgets, registerHomeWidget } from '@/workbench/home-cards'
 import HomePanel from './home'
 
 afterEach(() => {
@@ -17,6 +21,7 @@ afterEach(() => {
 })
 
 const HOUR = 3600
+const OPEN = { [HOME_OPEN]: ['needs', 'work', 'chats', 'results', 'projects', 'harnesses'] }
 const now = () => Math.floor(Date.now() / 1000)
 // The page's clock is a tick behind this one: an age that a test reads is some seconds past the minute, never on it.
 
@@ -34,24 +39,18 @@ const finished = (over: Parameters<typeof runSummary>[0] = {}) =>
   })
 
 describe('Home', () => {
-  it('shows three ways to start and how a run goes when there is no run yet', async () => {
-    const h = await renderPanel(<HomePanel />)
-    h.send('runs', { runs: [] })
-    const ways = screen.getByRole('list', { name: 'Ways to start' })
-    expect(within(ways).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/new/describe', '#/new/chat', '#/terminals'])
-    expect(within(screen.getByRole('list', { name: 'How a run goes' })).getAllByRole('listitem').map((li) => li.textContent?.slice(0, 5))).toEqual(['1Goal', '2Plan', '3Appr', '4Work', '5Revi', '6Ship'])
-    expect(screen.queryByRole('region', { name: 'At work' })).not.toBeInTheDocument()
-  })
-
-  it('says what a run stands on while there is none: a harness, a profile, forge in the harness', async () => {
+  it('says on the first day what is ready and how it goes, and nothing of what there is none of', async () => {
     const h = await renderPanel(<HomePanel />, { routes: { '/app/setup': { profiles: { default: null, profiles: [{ name: 'balanced', default: false }] } } } })
     h.send('runs', { runs: [] })
     h.event('harnesses', report())
-    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
-    expect(needs).toHaveTextContent('2 to settle')
-    expect(within(needs).getByRole('link', { name: 'See them: A harness' }).getAttribute('href')).toBe('#/library/harnesses/installed')
-    expect(within(needs).getByRole('link', { name: 'Pick one: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
-    expect(within(needs).getByText(/forge's skill is not in openclaude yet/)).toBeInTheDocument()
+    const ready = await screen.findByRole('region', { name: 'What is ready' })
+    expect(ready).toHaveTextContent('3 to settle')
+    expect(within(ready).getByRole('link', { name: /^See them: .*claude/ }).getAttribute('href')).toBe('#/library/harnesses/installed')
+    expect(within(ready).getByRole('link', { name: 'Pick one: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
+    expect(within(ready).getByRole('link', { name: 'Open one: A project' }).getAttribute('href')).toBe('#/projects/all')
+    expect(within(ready).getByText('not in openclaude')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'How it goes' })).getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.queryByRole('button', { name: /At work/ })).toBeNull()
   })
 
   it('says that the default profile is one that forge cannot use, and leads to where it is mended', async () => {
@@ -59,23 +58,135 @@ describe('Home', () => {
     const h = await renderPanel(<HomePanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd] } } } })
     h.send('runs', { runs: [] })
     h.event('harnesses', report())
-    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
-    expect(needs).toHaveTextContent('forge cannot use the default profile, odd.')
-    expect(within(needs).getByRole('link', { name: 'Mend it: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
+    const ready = await screen.findByRole('region', { name: 'What is ready' })
+    expect(ready).toHaveTextContent('forge cannot use the default profile, odd.')
+    expect(within(ready).getByRole('link', { name: 'Mend it: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
   })
 
   it('does not say that there is no default profile where forge did not say', async () => {
     const h = await renderPanel(<HomePanel />, { routes: { 'GET /app/setup': new Response('{"error":"unavailable","detail":"no answer within 2m0s"}', { status: 503 }) } })
     h.send('runs', { runs: [] })
     h.event('harnesses', report())
-    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
-    expect(needs).toHaveTextContent('forge did not say whether there is one: no answer within 2m0s')
-    expect(within(needs).getByRole('link', { name: 'Look again: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
-    expect(within(needs).queryByRole('link', { name: 'Pick one: A default profile' })).not.toBeInTheDocument()
+    const ready = await screen.findByRole('region', { name: 'What is ready' })
+    expect(ready).toHaveTextContent('forge did not say whether there is one: no answer within 2m0s')
+    expect(within(ready).getByRole('link', { name: 'Look again: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
+  })
+
+  it('has a tile for each widget, closed until one opens it, and stays as it was left', async () => {
+    const chat = { key: 'c1', chat_dir: '/d/c1', repo: '/src/shop', model: 'opus:high', title: 'Paginate the search', made: now(), updated: now() - HOUR, state: 'idle', count: 4 }
+    const h = await renderPanel(<HomePanel />, { routes: { '/app/chats': { chats: [chat] } } })
+    h.send('runs', { runs: [runSummary({ key: 'k4', goal: 'Add CSV export', approval: 'waiting', updated: now() - 60, counts: { PENDING: 2 }, task_statuses: [] }), runSummary(), finished({ final_review: 'PASS' })] })
+    h.send('run:k1', runDetail())
+    const tile = await screen.findByRole('button', { name: /^Needs you/ })
+    const tiles = screen.getAllByRole('button', { expanded: false }).map((one) => one.textContent).filter((text) => /^(Needs|At|Go|Recent|Projects|Harn)/.test(text ?? ''))
+    expect(tiles).toEqual(['Needs you11 plan', expect.stringMatching(/^At work1\d of \d$/), 'Go on talkingPaginate the search', 'Recent resultsFinished'])
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
+    // Its tip says the rest.
+    fireEvent.mouseEnter(tile)
+    fireEvent.mouseMove(tile)
+    await waitFor(() => expect(document.querySelector('.home-tip')).toHaveTextContent(/To approve.*Add CSV export.*2 tasks|To approve.*Add CSV export/))
+    await userEvent.click(tile)
+    expect(await screen.findByText('Plan ready: Add CSV export')).toBeInTheDocument()
+    expect(h.prefs.get(HOME_OPEN)).toEqual(['needs'])
+    await userEvent.click(screen.getByRole('button', { name: 'Open all' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Close Recent results' }))
+    expect(h.prefs.get(HOME_OPEN)).not.toContain('results')
+    expect(h.prefs.get(HOME_OPEN)).toContain('work')
+  })
+
+  it('clears for the chat that a first message begins, and what is typed meanwhile is the next one', async () => {
+    let answer: (chat: unknown) => void = () => {}
+    const posted: unknown[] = []
+    const h = await renderPanel(<HomePanel />, {
+      values: { 'newrun.draft': { repo: '/src/shop' }, 'chat.model': 'opus:high' },
+      routes: {
+        'POST /app/chats': (body: unknown) => {
+          posted.push(body)
+          return new Promise((done) => (answer = done))
+        },
+      },
+    })
+    h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
+    await screen.findByRole('button', { name: /^At work/ })
+    const open = vi.spyOn(h.store, 'openChat').mockImplementation(() => {})
+    const box = screen.getByRole('textbox', { name: 'Your message' })
+    await userEvent.type(box, 'Paginate the search{Enter}')
+    await waitFor(() => expect(posted).toEqual([expect.objectContaining({ text: 'Paginate the search', repo: '/src/shop', model: 'opus:high' })]))
+    // The same field, at the foot of the talk that begins.
+    expect(screen.queryByRole('button', { name: /^At work/ })).toBeNull()
+    expect(within(screen.getByRole('log')).getByText('Paginate the search')).toBeInTheDocument()
+    expect(box).toHaveValue('')
+    expect(box).toHaveFocus()
+    await userEvent.type(box, 'And')
+    const chat = { key: 'c9', chat_dir: '/d/c9', id: 'c9', repo: '/src/shop', model: 'opus:high', title: 'Paginate the search', made: now(), updated: now(), state: 'replying', messages: [], turn: null }
+    await act(async () => answer(chat))
+    await waitFor(() => expect(open).toHaveBeenCalledWith('c9'))
+    expect(deskAt(talkPlace('c9'))).toMatchObject({ text: 'And', answered: { key: 'c9' } })
+    expect(draftNow(h.prefs).goal).toBe('')
+  })
+
+  it('has the ways to start, and a chat that one of them begins goes on beside that extension’s page', async () => {
+    const posted: unknown[] = []
+    const about = { extension: 'design', key: DESIGN.key, chat: 'designer', title: 'Design with AI' }
+    const h = await renderPanel(<HomePanel />, {
+      values: { 'newrun.draft': { repo: '/src/shop' }, 'chat.model': 'opus:high' },
+      routes: {
+        '/api/projects': { projects: [{ id: 'p1', name: 'Shop', root: '/src/shop', exists: true, runs: 1, archived: 0, latest: null }] },
+        'POST /app/chats': (body: unknown) => {
+          posted.push(body)
+          return { key: 'c9', chat_dir: '/d/c9', id: 'c9', repo: '/src/shop', model: 'opus:high', title: 'A page of orders', made: now(), updated: now(), state: 'replying', about, messages: [], turn: null }
+        },
+      },
+    })
+    syncPanels([DESIGN, CI])
+    onTestFinished(() => syncPanels([]))
+    h.event('extensions', { dir: '/x', extensions: [DESIGN, CI, OFF] })
+    h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
+    const ways = await screen.findByRole('group', { name: 'Ways to start' })
+    expect(within(ways).getAllByRole('button').map((way) => way.textContent)).toEqual(['Draw a screen', 'Why did CI fail?'])
+    const box = screen.getByRole('textbox', { name: 'Your message' })
+    await userEvent.click(within(ways).getByRole('button', { name: 'Draw a screen' }))
+    expect(within(ways).getByRole('button', { name: 'Draw a screen' })).toHaveAttribute('aria-pressed', 'true')
+    expect(box).toHaveAttribute('placeholder', 'Say what to draw')
+    expect(screen.getByRole('button', { name: /^Who answers/ })).toHaveTextContent('Design')
+    expect(screen.queryByRole('button', { name: /^Plan it/ })).toBeNull() // that is Forge's
+    const goes = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await userEvent.type(box, 'A page of orders{Enter}')
+    await waitFor(() => expect(goes.mock.calls.map(([id]) => id)).toEqual(['ext.design.main', 'ext.design.designer']))
+    expect(posted).toEqual([expect.objectContaining({ text: 'A page of orders', repo: '/src/shop', model: 'opus:high', extension: { key: DESIGN.key, chat: 'designer' } })])
+    expect(deskAt(chatPlace('design', 'designer', '/src/shop')).chat).toBe('c9')
+  })
+
+  it('gives a way that is pressed again back to Forge', async () => {
+    const h = await renderPanel(<HomePanel />, { values: { 'newrun.draft': { repo: '/src/shop' } } })
+    h.event('extensions', { dir: '/x', extensions: [CI] })
+    h.send('runs', { runs: [] })
+    const way = await screen.findByRole('button', { name: 'Why did CI fail?' })
+    await userEvent.click(way)
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveAttribute('placeholder', 'Say which check')
+    await userEvent.click(way)
+    expect(way).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: /^Who answers/ })).toHaveTextContent('Forge')
+  })
+
+  it('is as it was, with the message and why, when no chat could start', async () => {
+    const h = await renderPanel(<HomePanel />, {
+      values: { 'newrun.draft': { repo: '/src/shop' }, 'chat.model': 'opus:high' },
+      routes: { 'POST /app/chats': new Response('{"error":"failed","detail":"the disk is full"}', { status: 500 }) },
+    })
+    h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Paginate the search{Enter}')
+    expect(await screen.findByText(/The chat could not start.*the disk is full/i)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('Paginate the search')
+    expect(await screen.findByRole('button', { name: /^At work/ })).toBeInTheDocument()
+    expect(screen.queryByRole('log')).toBeNull()
   })
 
   it('lists the runs at work and the recent results, each a link to its page', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     h.send('runs', { runs: [runSummary(), finished({ final_review: 'PASS', verification_status: 'PASS' })] })
     h.send('run:k1', runDetail())
     const work = await screen.findByRole('region', { name: 'At work' })
@@ -92,7 +203,7 @@ describe('Home', () => {
   })
 
   it('tells a result that is in main from one that waits to be taken in, and from one that did not get in', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     const done = { verification_status: 'PASS', final_review: 'PASS' } as const
     const kept = { not_taken: { branch: 'main', state: 'checks', at: 1 } }
     h.send('runs', { runs: [finished({ key: 'k2', goal: 'One', ...done }), finished({ key: 'k3', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } }), finished({ key: 'k4', goal: 'Three', ...done, ...kept })] })
@@ -105,7 +216,7 @@ describe('Home', () => {
   })
 
   it('says what each agent of a run at work does now, each a link to its task', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     h.send('runs', { runs: [runSummary()] })
     const at = now()
     h.send(
@@ -130,19 +241,19 @@ describe('Home', () => {
     expect(agent).toHaveAttribute('title', 'Tests for the token model\npytest -q')
   })
 
-  it('shows a plan being made as work, the very first one too, each a link to New run', async () => {
+  it('shows a plan being made as work, the very first one too, each a link to its page', async () => {
     const making = { key: 'p1', app: true, plan_dir: '/plans/p1', state: 'planning', repo: '/src/shop', goal: 'Add CSV export', made: now() - 140 }
-    const h = await renderPanel(<HomePanel />, { routes: { '/app/plans': { plans: [making, { ...making, key: 'p2', state: 'started', goal: 'Ran already' }] } } })
+    const h = await renderPanel(<HomePanel />, { values: OPEN, routes: { '/app/plans': { plans: [making, { ...making, key: 'p2', state: 'started', goal: 'Ran already' }] } } })
     h.send('runs', { runs: [] })
     const work = await screen.findByRole('region', { name: 'At work' })
-    expect(within(work).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/runs/all', '#/new/plan?plan=p1'])
+    expect(within(work).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/runs/all', '#/plans/p1'])
     expect(within(work).getByRole('link', { name: /Add CSV export/ })).toHaveTextContent(/shop.*Being planned.*2m/)
     // Planned, forge lists it as a run that waits: Needs you has it then.
     h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })] })
     expect(within(work).queryByRole('link', { name: /Add CSV export/ })).toBeNull()
   })
 
-  it('writes the goal of the next run, one draft with Describe, and plans it once you confirm the command', async () => {
+  it('keeps what is written there, and plans it once you confirm the command', async () => {
     const asked: unknown[] = []
     const h = await renderPanel(<HomePanel />, {
       values: { 'newrun.draft': { repo: '/src/shop' } },
@@ -154,8 +265,8 @@ describe('Home', () => {
       },
     })
     h.send('runs', { runs: [runSummary()] })
-    const goal = () => screen.getByRole('textbox', { name: 'Goal for a new run' })
-    expect(screen.getByRole('button', { name: /Plan it/ })).toBeDisabled()
+    const goal = () => screen.getByRole('textbox', { name: 'Your message' })
+    expect(screen.getByRole('button', { name: 'Plan it' })).toBeDisabled()
     await userEvent.type(goal(), 'Add CSV')
     h.comeBack()
     expect(goal()).toHaveValue('Add CSV')
@@ -167,7 +278,7 @@ describe('Home', () => {
   })
 
   it('shows one kind of what waits, while several do', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     const asks = runSummary({ key: 'k3', goal: 'Import the ledger', counts: { NEEDS_INPUT: 1 }, task_statuses: [{ id: 'csv', status: 'NEEDS_INPUT', difficulty: 'easy', title: 'CSV reader', accepted: false }] })
     const plan = runSummary({ key: 'k4', goal: 'Paginate the search', approval: 'waiting', updated: now() - 60, counts: { PENDING: 2 }, task_statuses: [] })
     h.send('runs', { runs: [asks, plan] })
@@ -187,21 +298,21 @@ describe('Home', () => {
 
   it('comes in one go once forge has said it all, under a composer that is there at once', async () => {
     const asks = runSummary({ key: 'k3', goal: 'Import the ledger', counts: { NEEDS_INPUT: 1 }, task_statuses: [{ id: 'csv', status: 'NEEDS_INPUT', difficulty: 'easy', title: 'CSV reader', accepted: false }] })
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     const blocks = () => screen.getAllByRole('region').map((block) => block.getAttribute('aria-label'))
     h.send('runs', { runs: [asks, runSummary(), finished()] })
     h.send('run:k1', runDetail())
-    expect(blocks()).toEqual(['Start a run'])
-    expect(screen.getByText('Reading the runs.')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toBeInTheDocument()
+    expect(screen.queryAllByRole('region')).toEqual([])
     h.send('run:k3', runDetail({ key: 'k3', tasks: [task({ id: 'csv', status: 'NEEDS_INPUT', needs_input: 'Which separator?' })] }))
-    await waitFor(() => expect(blocks()).toEqual(['Start a run', 'Needs you', 'Recent results', 'At work', 'How runs ended']))
+    await waitFor(() => expect(blocks()).toEqual(['Needs you', 'At work', 'Recent results']))
     // What comes later moves nothing out of sight.
     h.send('runs', { runs: [asks, runSummary(), runSummary({ key: 'k9' }), finished()] })
-    expect(blocks()).toHaveLength(5)
+    expect(blocks()).toHaveLength(3)
   })
 
   it('draws how the runs of the last weeks ended; the keyboard reads a day and opens its runs', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: OPEN })
     const yesterday = now() - 24 * HOUR
     h.send('runs', {
       runs: [
@@ -212,7 +323,7 @@ describe('Home', () => {
       ],
     })
     h.send('run:c', runDetail({ key: 'c' }))
-    const chart = await screen.findByRole('region', { name: 'How runs ended' })
+    const chart = await screen.findByRole('region', { name: 'Recent results' })
     expect(within(chart).getByRole('list', { name: 'How the runs of the last 4 weeks ended' })).toHaveTextContent('2 finished1 failed')
     const days = within(chart).getByRole('listbox', { name: 'Runs that ended, by day' })
     expect(within(days).getAllByRole('option')).toHaveLength(28)
@@ -231,6 +342,7 @@ describe('Home', () => {
   it('shows the projects worked in last, and the harnesses with their use and updates', async () => {
     const project = { id: 'p1', name: 'payments-api', root: '/src/payments-api', exists: true, runs: 3, live: 1, last: now() - HOUR, open_findings: 2 }
     const h = await renderPanel(<HomePanel />, {
+      values: OPEN,
       routes: {
         '/api/projects': { projects: [{ ...project, id: 'p2', name: 'gone-app', live: 0, exists: false, open_findings: 0 }, project] },
         '/app/harnesses/usage': { uses: [harnessUse({ harness: 'claude' })] },
@@ -247,34 +359,44 @@ describe('Home', () => {
     expect(await within(harnesses).findByRole('link', { name: /claude.*1 session/ })).toBeInTheDocument()
   })
 
-  it('shows the cards of the registry, in their order', async () => {
+  it('has the harnesses only while one of them asks for something', async () => {
+    const h = await renderPanel(<HomePanel />)
+    h.send('runs', { runs: [runSummary()] })
+    h.send('run:k1', runDetail())
+    await screen.findByRole('button', { name: /^At work/ })
+    expect(screen.queryByRole('button', { name: /^Harnesses/ })).toBeNull()
+    h.event('harnesses', report())
+    expect(await screen.findByRole('button', { name: /^Harnesses/ })).toHaveTextContent(/ask for something|:/)
+  })
+
+  it('shows the widgets of the registry, in their order', async () => {
     const off = [
-      registerHomeCard({ id: 'b', order: 20, Card: () => <section aria-label="Card B" /> }),
-      registerHomeCard({ id: 'a', order: 10, Card: () => <section aria-label="Card A" /> }),
+      registerHomeWidget({ id: 'b', order: 72, Widget: () => <section aria-label="Widget B" /> }),
+      registerHomeWidget({ id: 'a', order: 71, Widget: () => <section aria-label="Widget A" /> }),
     ]
     try {
-      const h = await renderPanel(<HomePanel />)
+      const h = await renderPanel(<HomePanel />, { values: OPEN })
       h.send('runs', { runs: [runSummary()] })
       h.send('run:k1', runDetail())
-      await screen.findByRole('region', { name: 'Card A' })
+      await screen.findByRole('region', { name: 'Widget A' })
       const names = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
-      expect(names.indexOf('Card A')).toBeLessThan(names.indexOf('Card B'))
-      expect(names.indexOf('At work')).toBeLessThan(names.indexOf('Card A'))
+      expect(names.indexOf('Widget A')).toBeLessThan(names.indexOf('Widget B'))
+      expect(names.indexOf('At work')).toBeLessThan(names.indexOf('Widget A'))
     } finally {
-      off.forEach((remove) => remove())
+      act(() => off.forEach((remove) => remove()))
     }
-    expect(homeCards().map((c) => c.id)).toEqual(['projects', 'harnesses'])
+    expect(homeWidgets().map((widget) => widget.id)).toEqual(['needs', 'work', 'chats', 'results', 'projects', 'harnesses'])
   })
 })
 
-describe('the Home cards registry', () => {
-  it('orders by order, then id; a card with the same id replaces the other; the remover takes only its own', () => {
-    const one = registerHomeCard({ id: 'x', order: 5, Card: () => null })
-    const two = registerHomeCard({ id: 'x', order: 1, Card: () => null })
-    expect(homeCards().find((c) => c.id === 'x')?.order).toBe(1)
+describe('the registry of the widgets', () => {
+  it('orders by order, then id; one with the same id replaces the other; the remover takes only its own', () => {
+    const one = registerHomeWidget({ id: 'x', order: 5, Widget: () => null })
+    const two = registerHomeWidget({ id: 'x', order: 1, Widget: () => null })
+    expect(homeWidgets().find((widget) => widget.id === 'x')?.order).toBe(1)
     one()
-    expect(homeCards().some((c) => c.id === 'x')).toBe(true)
+    expect(homeWidgets().some((widget) => widget.id === 'x')).toBe(true)
     two()
-    expect(homeCards().some((c) => c.id === 'x')).toBe(false)
+    expect(homeWidgets().some((widget) => widget.id === 'x')).toBe(false)
   })
 })

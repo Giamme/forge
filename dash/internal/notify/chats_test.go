@@ -17,6 +17,7 @@ func TestAChatsAnswerIsTold(t *testing.T) {
 		"green | Answer ready: What about coupons? | shop · Prices are floats in every module of the shop that reads them, and a total drifts by a…": answer(false, false,
 			"Prices are floats in every module of the shop that reads them, and a total drifts by a cent, which a customer sees."),
 		"green | Answer ready: What about coupons? | shop · Yes, in two places":         answer(false, false, "---\n\n1. **Yes**, in two places"),
+		"green | Answer ready: What about coupons? | shop":                              answer(false, false, "```forge-suggest\nextension: design\ntitle: Draw it first\n```"),
 		"green | Goal ready: What about coupons? | shop · Coupons that expire":          answer(true, false, "\n# Coupons that expire\n\nEach has a last day."),
 		"red | No answer: What about coupons? | shop · Claude's usage limit is reached": answer(false, true, "Claude's usage limit is reached."),
 		"red | No goal: What about coupons? | shop · It was cut off":                    answer(true, true, "It was cut off."),

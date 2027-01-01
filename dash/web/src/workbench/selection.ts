@@ -1,7 +1,7 @@
 // What the user has picked: a run, and a task in it. Panels that show "the selected run" (the
 // registry's needsRun) and the inspector follow it; it is kept in the settings, so a reload comes back
 // to the same run. One selection for the whole app: switching layouts keeps the run in view. Beside it,
-// the plan New run shows (kept too): one being planned or waiting for approval; none is a new goal; the
+// the plan (kept too) that its page or a workspace shows: one being planned or waiting for approval; the
 // diff the Diff panel shows (kept too), with the place in it another panel asked for; and the step
 // whose conversation the Conversation panel shows, when another panel opened it there.
 import type { PrefsStore } from '@/lib/prefs'
@@ -82,7 +82,7 @@ export class Selection {
 
   get = (): Picked => this.picked
 
-  // getPlan is the plan New run shows, or null for a new goal.
+  // getPlan is the plan shown, or null for none.
   getPlan = (): string | null => this.plan
 
   pickPlan(plan: string | null) {

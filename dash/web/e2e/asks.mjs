@@ -81,18 +81,14 @@ export async function sectionOf(page, piece, ready) {
   return frame
 }
 
-// attachFrom opens what an extension offers for a message, as a person does: by its key over the message, or in the menu
-// of the one key that more than a few of them are. It answers the list to pick from.
+// attachFrom opens what an extension offers for a message, as a person does: in the list behind the "@" key of the composer.
+// It answers the page to pick from.
 export async function attachFrom(composer, piece) {
   const page = composer.page()
-  const key = composer.locator(`[data-piece="${piece}"]`)
-  const all = composer.getByRole('button', { name: 'Attach from an extension', exact: true })
-  if (!(await until(async () => (await key.isVisible()) || all.isVisible()))) throw new Error(`nothing over the message offers ${piece}`)
-  if (await key.isVisible()) await key.click()
-  else {
-    await all.click()
-    await page.getByRole('menu').locator(`[data-piece="${piece}"]`).click()
-  }
+  const row = page.locator(`[data-slot=point-list] [data-piece="${piece}"]`)
+  await composer.getByRole('button', { name: /^Point at / }).click()
+  if (!(await until(async () => row.count()))) throw new Error(`nothing behind "@" offers ${piece}`)
+  await row.click()
   return page.frameLocator(`iframe[data-piece="${piece}"]`)
 }
 
@@ -106,15 +102,21 @@ export async function toProject({ page, app }, project) {
 }
 
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
-// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment.
+// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment,
+// and the page that one comes from can hold a panel with the same title, which goes while this waits for it.
 export async function pageOf(page, extension, title, ready) {
   const element = page.locator(`iframe[data-extension=${extension}][title="${title}"]`)
-  await element.waitFor({ timeout: 15_000 })
-  const frame = await until(async () => (await element.elementHandle())?.contentFrame(), 15)
-  if (!frame) throw new Error(`${title} has no page`)
-  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
-  await onScreen(element)
-  return frame
+  for (let tries = 1; ; tries++) {
+    const frame = await until(async () => (await element.count()) === 1 && (await element.elementHandle())?.contentFrame(), 15)
+    if (!frame) throw new Error(`${title} has no page`)
+    try {
+      await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+      await onScreen(element)
+      return frame
+    } catch (error) {
+      if (tries === 3 || !frame.isDetached()) throw error
+    }
+  }
 }
 
 // openIn has the app as it runs now show the page of an extension (`key`, its `panel` and that one's `title`) in the

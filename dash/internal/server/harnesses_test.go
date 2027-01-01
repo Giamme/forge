@@ -160,7 +160,7 @@ func TestTheHarnessesAreLookedAtAndCheckedOnRequest(t *testing.T) {
 
 	var catalogue harness.Catalogue
 	r.json(t, "GET", "/app/harnesses/catalogue", nil, 200, &catalogue)
-	if len(catalogue.Harnesses) != 8 || catalogue.Harnesses[4].Binary != "agy" {
+	if len(catalogue.Harnesses) != 11 || catalogue.Harnesses[4].Binary != "agy" {
 		t.Errorf("the catalogue: %d harnesses", len(catalogue.Harnesses))
 	}
 	var history struct {

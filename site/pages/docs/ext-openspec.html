@@ -1,0 +1,42 @@
+<!--
+title: OpenSpec
+description: OpenSpec, an extension of Forge's dashboard app for projects that use OpenSpec: write a change with an AI or by hand, comment on its words, have a run build it, and archive it into the specs.
+source: dash/extensions/openspec/README.md
+area: extensions
+side: OpenSpec, from the index
+-->
+<h1>OpenSpec</h1>
+<p class="lede">For projects that agree on a change before they build it, with <a href="https://openspec.dev">OpenSpec</a>. Write a change with an AI or by hand, say what should be different, have a run build it, and put what it says into your specs.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-openspec.webp" width="1240" height="775" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each comment.">
+  <img class="in-light" src="../assets/app/ext-openspec-light.webp" width="1240" height="775" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each comment.">
+  <figcaption><b>Two comments, answered</b><span>Each answer under its comment, and on the page only what is different since.</span></figcaption>
+</figure>
+
+<h2>Get it</h2>
+<pre>forge dash ext add openspec</pre>
+<p>It reads the files in <code>openspec/</code> by itself, so you see your changes as soon as it is on. To check a change and to archive it, it runs the <code>openspec</code> command that you have.</p>
+
+<h2>The way of a change</h2>
+<ol class="steps">
+  <li><strong>Write</strong>Say what should be different, and why. The Writer reads your specs and the code, and writes the change while you look on. What only you can decide, it asks.</li>
+  <li><strong>Check</strong>Read what changes, word by word, or how it will read. Mark words and say what should be different: the Writer changes the files and answers each comment.</li>
+  <li><strong>Build</strong>One key opens Home with the goal written from the change. You read it, and start the run.</li>
+  <li><strong>Take in</strong>The run's page lists the scenarios of its change, each with the test that carries its name. You take the work into your branch as with any run.</li>
+  <li><strong>Archive</strong>OpenSpec's own command writes the requirements into the specs, once you said yes to the exact line.</li>
+</ol>
+<p>The page shows at which step each change is, and one key does what comes next. Where a change stands follows from its files, from forge's runs and from git. No model has a say in it.</p>
+
+<h2>By hand</h2>
+<dl class="terms">
+  <dt>Fields for a requirement</dt><dd><kbd>E</kbd> opens its name, what it says, and each scenario with its steps. Only the lines that you changed are written.</dd>
+  <dt>The proposal, the design, the tasks</dt><dd>They open as text, at the place where you were reading them, and the file as it becomes stands beside the page.</dd>
+  <dt>At the same time as others</dt><dd>What you typed is kept until you save it. When an agent or your editor writes in the same file meanwhile, saving keeps both, and where you both changed the same words you see theirs first.</dd>
+</dl>
+
+<h2>With the Writer</h2>
+<p>The Writer is the AI in the chat beside the page. Each thing that it writes is one step that you can take back, and each change has a talk of its own. It writes into open changes and nowhere else: your specs, the archive and the code it only reads. It learns from OpenSpec how each file is written, with the rules of your own <code>config.yaml</code>.</p>
+<p>The AI in your terminal can work with the page too, with eleven tools and a skill. What you commented, it can read and answer. Only you can say that a comment is done.</p>
+
+<h2>What it does not do</h2>
+<p>It finds the test of a scenario by its name, and does not know whether that one test passes: the run's own checks stand beside it. It reads <code>openspec/</code> in the project's folder, and no store in another repository. It writes for OpenSpec 2.5.</p>

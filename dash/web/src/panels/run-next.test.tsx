@@ -360,7 +360,7 @@ describe('going on from a finished run', () => {
   it('writes the goal of a fix from what the checks printed, on the work of the run', async () => {
     const { h, bodies } = await next(done({ goal: 'Carts that remember', verification_status: 'FAIL', verification: checks }))
     await userEvent.click(await key('Plan a fix'))
-    await waitFor(() => expect(window.location.hash).toBe('#/new/describe'))
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
     const draft = draftNow(h.prefs)
     expect(draft).toMatchObject({ repo: runDetail().repo_root, after: { key: 'k1', title: 'Carts that remember' } })
     expect(draft.goal).toMatch(/^Make the checks pass after "Carts that remember"\n/)
@@ -407,7 +407,7 @@ describe('going on from a finished run', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Plan it' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     h.event('command:c1', { ...prepared({ kind: 'run.next' }), state: 'done', exit: 0, plan: 'k2' })
-    await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=k2'))
+    await waitFor(() => expect(window.location.hash).toBe('#/plans/k2'))
   })
 
   it('leads to the run that goes on from it, and says what taking it in brings', async () => {

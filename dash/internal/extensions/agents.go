@@ -126,13 +126,18 @@ func (m *Manager) skillFolder(e Extension, folder string) (string, error) {
 	return at, nil
 }
 
+// Name is what the extension is called where people see it: its app's title, or its own name.
+func (c ChatAgent) Name() string {
+	if a := c.Extension.Manifest.App; a != nil && a.Title != "" {
+		return a.Title
+	}
+	return c.Extension.Name
+}
+
 // Brief is what the chat's agent is told of where it is, before its own instructions' work: the app it
 // is part of, what it may change and how, and what comes with a message.
 func (c ChatAgent) Brief(project string) string {
-	name := c.Extension.Name
-	if a := c.Extension.Manifest.App; a != nil && a.Title != "" {
-		name = a.Title
-	}
+	name := c.Name()
 	about := ""
 	if text := strings.TrimSuffix(strings.TrimSpace(c.Extension.About), "."); text != "" {
 		about = " (" + text + ")"

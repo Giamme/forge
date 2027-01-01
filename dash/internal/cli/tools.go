@@ -95,10 +95,10 @@ func listToolsOf(ctx context.Context, app *launcher.State, project string) (tool
 	return list, nil
 }
 
-func callToolOf(ctx context.Context, app *launcher.State, project, name string, fields map[string]any, by string) (toolAnswer, error) {
+func callToolOf(ctx context.Context, app *launcher.State, name string, fields map[string]any, how toolCall) (toolAnswer, error) {
 	var answer toolAnswer
 	status, err := launcher.RequestContext(ctx, app, http.MethodPost, "/app/extensions/tool",
-		map[string]any{"name": name, "project": project, "fields": fields, "by": by}, &answer)
+		map[string]any{"name": name, "project": how.project, "fields": fields, "by": how.by, "talk": how.talk}, &answer)
 	if err != nil {
 		return answer, fmt.Errorf("the app did not answer: %w", err)
 	}
@@ -150,8 +150,8 @@ func (c *extCmd) tools(ctx context.Context, project string) int {
 }
 
 // toolCall is how one call is made: its fields as a JSON object (- reads it from the standard input),
-// the project it is for, and who the user is told is calling.
-type toolCall struct{ fields, project, by string }
+// the project it is for, who the user is told is calling, and the chat they are in, when it is one of the app's.
+type toolCall struct{ fields, project, by, talk string }
 
 // call is `ext call TOOL [FIELD=VALUE…]`: a value of - is read from the standard input. A value of a live
 // tool may be a number, true or false: it is sent as the tool's input schema has it.
@@ -207,7 +207,8 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 			}
 		}
 	}
-	answer, err := callToolOf(ctx, app, root, name, fields, how.by)
+	how.project = root
+	answer, err := callToolOf(ctx, app, name, fields, how)
 	if err != nil {
 		return c.fail(exitRefused, "%v", err)
 	}

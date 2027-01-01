@@ -716,6 +716,132 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The tip of Home (panels/home-tips.tsx) is one that goes from thing to thing: its place and its size glide, and the words of
+   the next come in as those of the last go. */
+.home-tip {
+  width: var(--positioner-width);
+  height: var(--positioner-height);
+  max-width: var(--available-width);
+  pointer-events: none;
+  transition-property: top, left, right, bottom, transform;
+  transition-duration: var(--fd-motion-slow);
+  transition-timing-function: var(--fd-ease-out);
+  &[data-instant] {
+    transition: none;
+  }
+}
+.home-tip-says > [data-previous] {
+  display: none;
+}
+.home-tip-says > [data-current][data-starting-style] {
+  opacity: 0;
+}
+.home-tip-says > [data-current] {
+  transition: opacity var(--fd-motion-base);
+}
+
+/* While something moves behind Home (backdrop/Backdrop.tsx), the frame around the page has no ground of its own: it is seen
+   through to the same desk. */
+[data-slot='backdrop'][data-under] ~ [data-slot='area-bar'],
+[data-slot='backdrop'][data-under] ~ * :is([data-slot='page-header'], [data-slot='status-bar'], .dockview-theme-forge) {
+  background-color: transparent;
+}
+
+/* A change of the page whose way is drawn (lib/move.ts). Only while it goes on do things have names, by which the browser
+   finds them again on the page that comes: what has data-moves goes to where it is then, and the rest fades. A talk and its
+   composer beside an extension's page ("aside") have theirs only where a chat comes there or leaves. */
+[data-move] [data-moves]:not([data-moves='aside']),
+:is([data-move='join'], [data-move='part']) [data-moves='aside'] {
+  view-transition-name: var(--moves-as);
+}
+[data-move] [data-moves='leaves'] {
+  view-transition-class: leaves;
+}
+::view-transition-group(*) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.3, 0.9, 0.25, 1);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 200ms;
+}
+/* The composer has nearly the same words in both, and another height: it is drawn as it is now all the way, and not
+   stretched. What it was goes at once, or its words would stand there twice. */
+::view-transition-old(composer),
+::view-transition-new(composer) {
+  height: 100%;
+  overflow: clip;
+  object-fit: none;
+  object-position: top;
+  mix-blend-mode: normal;
+}
+::view-transition-old(composer) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-group(composer) {
+  z-index: 2;
+}
+::view-transition-new(composer) {
+  animation: none;
+}
+/* A tip belongs to what is under the pointer, and that goes. */
+[data-move] .home-tip {
+  display: none;
+}
+/* A talk goes from the middle of its own page to beside an extension's, or back: it has another width there, so it is drawn
+   as it is in each, at its own size, and what it was fades while it goes. */
+::view-transition-old(talk),
+::view-transition-new(talk) {
+  height: 100%;
+  overflow: clip;
+  object-fit: none;
+  object-position: top;
+}
+::view-transition-old(talk) {
+  animation-duration: 120ms;
+}
+/* Home clears for a chat: what stood around the composer goes away, each a moment after the one before. */
+:is([data-move='start'], [data-move='join']) {
+  &::view-transition-old(hero) {
+    animation: fd-leaves-up 220ms ease-in both;
+  }
+  &::view-transition-old(.leaves) {
+    animation: fd-leaves-down 260ms cubic-bezier(0.5, 0, 0.9, 0.5) both;
+  }
+  &::view-transition-old(widget-work) {
+    animation-delay: 30ms;
+  }
+  &::view-transition-old(widget-chats) {
+    animation-delay: 60ms;
+  }
+  &::view-transition-old(widget-results) {
+    animation-delay: 90ms;
+  }
+  &::view-transition-old(widget-projects),
+  &::view-transition-old(widget-harnesses) {
+    animation-delay: 120ms;
+  }
+}
+/* The chat's own page is drawn as Home was left: nothing is to be seen of the change but the name in the head. */
+[data-move='arrive']::view-transition-group(*),
+[data-move='arrive']::view-transition-old(*),
+[data-move='arrive']::view-transition-new(*) {
+  animation-duration: 120ms;
+}
+@keyframes fd-leaves-up {
+  to {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+@keyframes fd-leaves-down {
+  to {
+    opacity: 0;
+    transform: translateY(70px) scale(0.985);
+  }
+}
+
 /* What opens comes from where it was asked for: a menu, a card or a tip a few pixels from its key, a dialog from a
    little further back. It closes faster than it opens, since nobody waits for it any more. */
 @utility opens {

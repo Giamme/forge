@@ -1,22 +1,26 @@
-// The next run, as Home, a new chat and Describe write it together: the goal and the settings (lib/plans.ts)
+// The next run, as Home and the panels of a workspace write it together: the goal and the settings (lib/plans.ts)
 // and what is attached to the goal (the desk NEW_RUN). It is talked over with a model first, or planned. A plan that
 // is not wanted is thrown away, and its goal comes back. One may go on from the work of a finished run: to put right
 // what failed in it, to add to it, or as the next stage of its goal.
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
-import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, goalWith, NEW_RUN, sendFrom, showChat, useDesk } from '@/lib/chat-desk'
+import { answererOf, answerers } from '@/lib/chat-who'
 import { useChatModels } from '@/lib/chats'
 import type { CommandRequest } from '@/lib/commands'
 import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
 import { rootsOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
+import { useInstalledExtensions } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { lastTry, type Fix } from '@/lib/next'
 import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, placesOf, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
+import { readsText, usePointing } from '@/lib/pointing'
 import { usePrefsStore } from '@/lib/prefs'
 import { useRepoToStart } from '@/lib/repos'
 import { namesOf, reposIn } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { quoted } from '@/lib/words'
+import { useChatWays } from '@/workbench/chat-ways'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { giveBack, takeGoal } from './take-goal'
@@ -155,34 +159,50 @@ export function useDiscardPlan() {
   }
 }
 
+// folderItem is the folder that a talk is about, as its first message has it.
+const folderItem = (folder: string) => (folder ? [{ id: 'folder', title: `${folder}/`, text: 'This talk is about this folder of the repository: begin there.', icon: 'folder' }] : [])
+
 export function useNextRun() {
   useRepoToStart()
   const [draft, change] = useDraft()
   const desk = useDesk(NEW_RUN)
-  const { model } = useChatModels()
+  const who = answererOf(draft.after ? null : desk.who, answerers(useInstalledExtensions()?.extensions))
+  const { model } = useChatModels(who.extension)
+  const ways = useChatWays()
   const store = useCommands()
   const planIt = usePlanIt()
+  const { readsOf } = usePointing([draft.repo.trim(), ...draft.also])
 
   // clear empties the composer: its goal went out, and the next one starts anew, in one repository.
   const clear = () => {
-    change({ goal: '', also: [], after: null, chat: null })
+    change({ goal: '', also: [], folder: '', after: null, chat: null })
     clearDesk(NEW_RUN)
   }
 
-  // talk starts a chat with the goal as its first message, and opens it.
-  const talk = async () => {
+  // talk starts a chat with the goal as its first message, and opens it, in the way that the page has for it. It answers
+  // whether there is one. What is typed while it starts is what comes next in it.
+  const talk = async (opens = (open: () => void) => open()): Promise<boolean> => {
     const project = draft.repo.trim()
-    if (!project) return say('Pick the repository to talk about first.')
+    if (!project) {
+      say('Pick the project to talk about first.')
+      return false
+    }
     const way = fromHere(store)
-    const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project, ...(draft.also.length ? { also: draft.also } : {}) })
-    if (!chat) return
+    const text = draft.goal.trim()
+    const chat = await sendFrom(NEW_RUN, { text, items: folderItem(draft.folder), to: null, model, project, reads: readsOf(text), extension: who.at ?? undefined, ...(draft.also.length ? { also: draft.also } : {}) })
+    if (!chat) return false
+    const place = ways.deskOf(chat)
+    showChat(place, chat.key)
+    changeDesk(place, { answered: chat, text: deskAt(NEW_RUN).text })
     clear()
-    way.go(() => store.openChat(chat.key), 'Your chat has started')
+    way.go(() => opens(() => ways.open(chat)), 'Your chat has started')
+    return true
   }
 
   // plan asks to plan the goal now, with what is attached written below it.
   const plan = () => {
-    const whole = { ...draft, goal: goalWith(draft.goal, desk.attached) }
+    const about = [draft.folder && `Work in the folder \`${draft.folder}\`.`, readsText(readsOf(draft.goal))].filter(Boolean).join('\n\n')
+    const whole = { ...draft, goal: goalWith(about && draft.goal.trim() ? `${draft.goal.trim()}\n\n${about}` : draft.goal, desk.attached) }
     const why = draftProblem(whole)
     say(why)
     if (why) return
@@ -196,5 +216,5 @@ export function useNextRun() {
     say(null)
   }
 
-  return { draft, change, desk, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
+  return { draft, change, desk, who, talk, plan, read, ready: !!draft.goal.trim() || desk.attached.length > 0 }
 }

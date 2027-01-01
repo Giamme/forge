@@ -53,3 +53,15 @@ export function sentence(text: string): string {
 
 // whyOf is what an error says, as a sentence: under the line of a notice that says what did not happen.
 export const whyOf = (error: unknown): string => sentence(error instanceof Error ? error.message : String(error))
+
+// closeTo says whether one word is another with at most so many letters wrong, missing or too many.
+export function closeTo(a: string, b: string, most: number): boolean {
+  if (Math.abs(a.length - b.length) > most) return false
+  let row = Array.from({ length: b.length + 1 }, (_, n) => n)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length] <= most
+}

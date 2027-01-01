@@ -32,7 +32,7 @@ export function AreaEmpty({ area, compact = false, className }: { area: AreaId; 
               {face}
             </a>
           ) : (
-            <Button key={action.label} {...look} onClick={() => commands.setOpeningFolder(true)}>
+            <Button key={action.label} {...look} onClick={() => ('begins' in action ? commands.begin() : commands.setOpeningFolder(true))}>
               {face}
             </Button>
           )

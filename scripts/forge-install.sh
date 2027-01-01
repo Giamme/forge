@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# forge-install.sh — make /forge reachable from codex, claude, openclaude, opencode, antigravity, grok, pi and
-# Kimi Code.
+# forge-install.sh — make /forge reachable from codex, claude, openclaude, opencode, antigravity, grok, pi,
+# Kimi Code, Copilot CLI, Qwen Code and Mistral Vibe.
 #
 # This skill directory stays the single source of truth.
 #
-#   claude / openclaude / codex / pi / kimi
+#   claude / openclaude / codex / pi / kimi / copilot / qwen / vibe
 #                                symlink into their skills dir — edits are live
 #   opencode                     nothing to do; it scans ~/.claude/ for skills itself
 #   antigravity                  plugin install, which COPIES — see below
@@ -156,7 +156,7 @@ install_antigravity() {
   cat > "$wrapper/plugin.json" <<EOF
 {
   "name": "forge",
-  "description": "Dispatch a coding task to a dwarf model to implement, then an independent qa model to review its actual diff, across codex/claude/openclaude/opencode/antigravity/grok/pi/kimi.",
+  "description": "Dispatch a coding task to a dwarf model to implement, then an independent qa model to review its actual diff, across codex/claude/openclaude/opencode/antigravity/grok/pi/kimi/copilot/qwen/vibe.",
   "version": "$version",
   "author": { "name": "forge" }
 }
@@ -188,6 +188,9 @@ link_dir "$HOME/.openclaude/skills" "openclaude" openclaude || RESULT=1
 link_dir "$HOME/.codex/skills"      "codex     " codex      || RESULT=1
 link_dir "$HOME/.pi/agent/skills"   "pi        " pi         || RESULT=1
 link_dir "$HOME/.kimi-code/skills"  "kimi      " kimi       || RESULT=1
+link_dir "$HOME/.copilot/skills"    "copilot   " copilot    || RESULT=1
+link_dir "$HOME/.qwen/skills"       "qwen      " qwen       || RESULT=1
+link_dir "$HOME/.vibe/skills"       "vibe      " vibe       || RESULT=1
 install_antigravity || RESULT=1
 report_opencode
 

@@ -1,0 +1,83 @@
+/* run.css: the look of the tab on a run's page. bits.css has the tables, the tasks and what else the pages share. */
+body {
+  container: run / inline-size;
+}
+.of-run {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 27%, 330px);
+  min-height: 0;
+}
+.of-run:not(:has(> aside)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.of-run > * {
+  overflow: auto;
+  outline: 0;
+}
+:root:not([data-fd-pressed]) .of-run > :focus-visible {
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
+}
+.of-run > main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  padding: 16px 20px 40px;
+}
+.of-run > main > .fd-caption {
+  margin: 0;
+}
+.of-run > main > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 30px;
+}
+.of-run > main > header > .fd-key {
+  margin: 4px 0 0 auto;
+}
+.figure {
+  display: grid;
+  gap: 2px;
+}
+.figure > b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--fd-ink-strong);
+  font: 600 18px / 1.35 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.figure > span {
+  color: var(--fd-muted);
+  font-size: 13px;
+}
+.of-run > aside {
+  padding: 16px 18px 40px;
+  border-left: 1px solid var(--fd-rule);
+}
+.of-run > aside > h2 {
+  margin: 0 0 12px;
+  color: var(--fd-ink-strong);
+  font: 600 14px / 1.5 var(--fd-font-sans);
+}
+
+/* In a narrow pane the tasks stand below, and all of it scrolls as one. */
+@container run (max-width: 760px) {
+  .of-run {
+    display: block;
+    overflow: auto;
+  }
+  .of-run > * {
+    overflow: visible;
+  }
+  .of-run > main {
+    padding-bottom: 20px;
+  }
+  .of-run > aside {
+    border-top: 1px solid var(--fd-rule);
+    border-left: 0;
+  }
+}

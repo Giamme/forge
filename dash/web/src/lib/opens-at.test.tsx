@@ -44,15 +44,17 @@ const sized = (to = height) => {
   act(() => [...watching].forEach((tell) => tell()))
 }
 
-function Chat({ name = 'k1', at, from = 1, to = 9 }: { name?: string; at?: number; from?: number; to?: number }) {
+function Chat({ name = 'k1', at, inside, from = 1, to = 9 }: { name?: string; at?: number; inside?: string; from?: number; to?: number }) {
   const box = useRef<HTMLDivElement>(null)
-  useOpensAt(box, name, `[data-n="${at}"]`, at !== undefined && at >= from && at <= to)
+  useOpensAt(box, name, at !== undefined && at >= from && at <= to, `[data-n="${at}"]`, inside)
   useStaysPut(box, from)
   return (
     <div ref={box} role="log">
       <div>
         {Array.from({ length: to - from + 1 }, (_, i) => (
-          <p key={from + i} data-n={from + i} />
+          <p key={from + i} data-n={from + i}>
+            {i === 4 && <b data-n="in the fifth" />}
+          </p>
         ))}
       </div>
     </div>
@@ -70,6 +72,12 @@ describe('a talk that opens at a place in it', () => {
     rerender(<Chat at={5} to={20} />)
     sized()
     expect(came).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens at a place inside the message, where that is there', () => {
+    render(<Chat at={5} inside="b" />)
+    render(<Chat at={6} inside="b" name="k2" />)
+    expect(came.mock.calls).toEqual([['in the fifth'], ['6']])
   })
 
   it('waits for its tab to be opened: behind another it has no size, and does not scroll', () => {

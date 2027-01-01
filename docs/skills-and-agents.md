@@ -50,7 +50,8 @@ same name are two skills. Each skill has an id, its name and the start of its co
 
 ### Where each harness looks
 
-Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6, pi 1.12.0, kimi 2.12.0);
+Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6, pi 1.12.0, kimi 2.12.0,
+copilot 1.0.129, qwen 0.35.1, vibe 3.2.10);
 antigravity and grok from their documentation.
 
 | Harness | Its own folders | A repository's | Notes |
@@ -63,6 +64,9 @@ antigravity and grok from their documentation.
 | grok | `${GROK_HOME:-~/.grok}/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | `.grok/skills`, `.agents/skills`, `.claude/skills` | |
 | pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills`, `~/.agents/skills` | `.pi/skills`, `.agents/skills`, once you trust the project in pi (`/trust`) | nested folders, hidden ones skipped; needs a `description`; the name is the frontmatter `name`, else the folder |
 | kimi | `${KIMI_CODE_HOME:-~/.kimi-code}/skills`, `~/.agents/skills` | `.kimi-code/skills`, `.agents/skills` | nested folders; needs a `name` and a `description` |
+| copilot | `${COPILOT_HOME:-~/.copilot}/skills`, and `~/.agents/skills` unless `COPILOT_HOME` is set | `.github/skills`, `.agents/skills`, `.claude/skills` | nested folders, hidden ones skipped; the name is the frontmatter `name`, else the folder |
+| qwen | `${QWEN_HOME:-~/.qwen}/skills`, `~/.agents/skills` | `.qwen/skills`, `.agents/skills` | one level deep; needs a `name` and a `description` |
+| vibe | `${VIBE_HOME:-~/.vibe}/skills`, `~/.agents/skills` | `.vibe/skills`, `.agents/skills`, where vibe trusts the project, as it does in a run of forge's | one level deep; needs a `name` and a `description` |
 
 ## The marketplace
 
@@ -88,9 +92,9 @@ forge skills install pdf --harness claude --harness codex
 ```
 
 **Where a copy goes.** Without `--harness`, a skill is installed for every harness its entry lists that is
-on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all eight, one in
+on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all eleven, one in
 claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's,
-antigravity's, pi's and kimi's. opencode and grok get a copy in their own folder when claude's is not among the targets or
+antigravity's, pi's, kimi's, copilot's, qwen's and vibe's. opencode and grok get a copy in their own folder when claude's is not among the targets or
 they do not read it (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`). `--dry-run` shows the folders and who
 reads each.
 
@@ -203,7 +207,7 @@ table shows the agents under `agents and skills:`. An unknown agent or skill exi
 
 Before anything is paid for, `plan` checks every task against the harnesses its specs and pools can
 run on, and exits 3 when one cannot honour the task's agent or blocked skills: an isolated agent
-with `fallback: refuse` on openclaude, antigravity or grok, or a blocked skill there.
+with `fallback: refuse` on openclaude, antigravity, grok or copilot, or a blocked skill there.
 
 ### What an attempt gets
 
@@ -218,6 +222,9 @@ For each attempt that has an agent or skill changes, forge builds the attempt's 
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` (merged with yours) | denied by skill permissions (`"*": "deny"`, the agent's allowed) |
 | pi | staged, one `--skill` for the folder | `--no-skills`: only the staged ones load |
 | kimi | a skills folder for the attempt, `--skills-dir`, which takes the place of its own | that folder holds only the agent's |
+| copilot | staged, the folder named in `COPILOT_SKILLS_DIRS` | cannot be hidden: refused, or additive with `fallback: additive` |
+| qwen | staged, the folder named in the run's settings (`skills.directories`) | turned off by name there, with the ones it came with and its extensions' |
+| vibe | staged, the folder named in `VIBE_SKILL_PATHS` | `VIBE_ENABLED_SKILLS` names the agent's, and no other loads |
 | antigravity, grok | inlined into the prompt | cannot be hidden: refused, or additive with `fallback: additive` |
 
 Inlined skills go at the top of the prompt in a `<forge-skills>` block, each `SKILL.md` in full with
@@ -248,7 +255,8 @@ qa:-browser      # only for the reviewer
 
 A block beats a force, and both beat the agent and the harness's own skills. Blocking a skill needs a
 harness that can hide skills (claude, codex, opencode); elsewhere `plan` refuses it. A forced skill
-must be in the catalogue when it is set.
+must be in the catalogue when it is set. An [extension of the app](extensions.md#in-a-run) that a task works with brings its own
+skill, for the implementer alone, and needs no line here.
 
 On a live run, or between runs, `forge control` changes a task's next attempt and logs the change in
 `control.log`:
