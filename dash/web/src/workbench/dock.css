@@ -435,6 +435,10 @@
 [data-detail-over] .dv-shell > .dv-split-view-container > .dv-sash-container {
   visibility: hidden;
 }
+/* An extension's frame in it is drawn over its group, and so over the pane that is raised. */
+[data-detail-over] .dv-render-overlay:has([data-dock='right']) {
+  z-index: 21;
+}
 
 /* What is out of sight, the closed drawer and detail pane and what a panel shown whole covers, takes no keys: Tab
    passes it by, a screen reader too, and nothing typed goes there. */
