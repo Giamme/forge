@@ -21,6 +21,7 @@ type talk struct {
 	state  string
 	last   map[string]any // the newest message
 	about  map[string]any
+	repos  []map[string]any // of a chat about several repositories
 	told   []Answer
 	gone   []string
 	listed bool
@@ -56,7 +57,7 @@ func newTalk(t *testing.T) *talk {
 
 func (k *talk) json() string {
 	body, _ := json.Marshal(map[string]any{"chat_dir": k.dir, "state": k.state, "title": "What about coupons?", "repo": "/src/shop",
-		"about": k.about, "messages": []any{k.last}})
+		"repos": k.repos, "about": k.about, "messages": []any{k.last}})
 	return string(body)
 }
 
@@ -110,6 +111,17 @@ func (k *talk) says() string {
 	return strings.Join(out, "\n")
 }
 
+func TestAnAnswerAboutSeveralRepositoriesNamesThem(t *testing.T) {
+	k := newTalk(t)
+	k.repos = []map[string]any{{"name": "shop", "path": "/src/shop"}, {"name": "api", "path": "/src/api"}}
+	k.say()
+	k.came(map[string]any{"role": "assistant", "kind": "message", "text": "Each has a part of it."})
+	k.pass(followEvery)
+	if len(k.told) != 1 || k.told[0].Repo != "shop + api" {
+		t.Fatalf("told %+v", k.told)
+	}
+}
+
 func TestAnAnswerIsToldOnceItCame(t *testing.T) {
 	k := newTalk(t)
 	k.say()
@@ -137,13 +149,13 @@ func TestAnAnswerIsToldOnceItCame(t *testing.T) {
 
 func TestADraftAndAnAnswerThatNeverComesAreToldAsThat(t *testing.T) {
 	k := newTalk(t)
-	if _, err := k.m.Goal(context.Background(), Key(k.dir), ""); err != nil {
+	if _, err := k.m.Goal(context.Background(), Key(k.dir), Message{}); err != nil {
 		t.Fatal(err)
 	}
 	k.pass(5 * time.Second)
 	k.came(map[string]any{"role": "assistant", "kind": "goal", "text": "# Coupons"})
 	k.pass(followEvery)
-	if _, err := k.m.Goal(context.Background(), Key(k.dir), ""); err != nil {
+	if _, err := k.m.Goal(context.Background(), Key(k.dir), Message{}); err != nil {
 		t.Fatal(err)
 	}
 	k.pass(5 * time.Second)

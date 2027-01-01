@@ -4,7 +4,9 @@ forge-ui's Projects screen reads run dirs first; this is what it adds for the ru
 exist. Each run is one record with its repository and base commit, so the screen can tell which project it
 belongs to (the same base-commit rule forge-ui's repos.py uses for a run whose checkout is gone):
 
-  runs       {run (dataset uid), run_id, mode, repo_path, base, first, last}
+  runs       {run (dataset uid), run_id, mode, repo_path, base, first, last}. A run that worked in several repositories
+             (forge_repos.py) is one of these for each of them, with the name that the run gives it as `repo`; so has
+             each of its findings and learnings the one that the agent worked in, or the run's first
   findings   one per review dispatch (qa, qa_shadow) that listed findings. A side dispatch
              (`side_*`, or the bare role `side`) is not a review and is left out, and so is a
              group review (`scope` `group`): one QA dispatch for several tasks. Each row is
@@ -32,6 +34,19 @@ def _empty(on):
     return dict(enabled=on, runs=[], findings=[], learnings=[], ledger=[])
 
 
+def in_several(db) -> dict:
+    """{run: (its first repository's id, {repository's id: its name in the run})} of those that worked in several."""
+    found = {}
+    for run, first, data in db.execute("SELECT run, repo, data FROM events WHERE kind = 'plan' ORDER BY ts"):
+        try:
+            repos = json.loads(data).get('repos')
+        except ValueError:
+            continue
+        if run and isinstance(repos, dict):
+            found[run] = first, {one['repo']: name for name, one in repos.items() if isinstance(one, dict) and one.get('repo')}
+    return found
+
+
 def load() -> dict:
     if not enabled():
         return _empty(False)
@@ -40,14 +55,20 @@ def load() -> dict:
     db = connect()
     try:
         paths = dict(db.execute('SELECT repo, path FROM repos'))
-        out = _empty(True)
+        out, several = _empty(True), in_several(db)
         runs = {}
+
+        def named(run, repo):
+            """{repo: the name of it} of a run in several repositories; {} of any other."""
+            first, names = several.get(run) or (None, {})
+            return dict(repo=names.get(repo) or names.get(first)) if names else {}
 
         def note(run, run_id, mode, repo, ts):
             if not run:
                 return None
-            r = runs.setdefault(run, dict(run=run, run_id=run_id, mode=mode, repo_path=paths.get(repo), base=None,
-                                          first=ts, last=ts))
+            own = named(run, repo)
+            r = runs.setdefault((run, own.get('repo')), dict(run=run, run_id=run_id, mode=mode, repo_path=paths.get(repo),
+                                                             base=None, first=ts, last=ts, **own))
             r['first'], r['last'] = min(r['first'], ts), max(r['last'], ts)
             r['run_id'] = r['run_id'] or run_id
             r['repo_path'] = r['repo_path'] or paths.get(repo)
@@ -94,7 +115,7 @@ def load() -> dict:
                 if items:
                     out['findings'].append(dict(run=run, run_id=run_id, task=task, attempt=attempt, role=role,
                                                 scope=d.get('scope'), reviewer=spec, verdict=d.get('verdict'), ts=ts,
-                                                findings=items))
+                                                findings=items, **named(run, repo)))
             for line in d.get('learnings') or []:
                 if not isinstance(line, str):
                     continue
@@ -102,7 +123,8 @@ def load() -> dict:
                 if not sep:
                     continue
                 out['learnings'].append(dict(run=run, run_id=run_id, task=task, role=role, model=spec, ts=ts,
-                                             category=category.strip().lower(), text=text.strip()[:_TEXT_MAX]))
+                                             category=category.strip().lower(), text=text.strip()[:_TEXT_MAX],
+                                             **named(run, repo)))
         for repo, data in db.execute("SELECT repo, data FROM events WHERE kind = 'ledger' ORDER BY ts"):
             try:
                 d = json.loads(data)
@@ -128,6 +150,6 @@ def main(args) -> int:
         print('the dataset is off (FORGE_DATASET=off)')
         return 0
     print('runs: %d, reviews with findings: %d, learnings: %d, ledger rows: %d' % (
-        len(rep['runs']), len(rep['findings']), len(rep['learnings']), len(rep['ledger'])))
+        len({r['run'] for r in rep['runs']}), len(rep['findings']), len(rep['learnings']), len(rep['ledger'])))
     print("forge-ui's Projects screen (#/projects) shows them by repository.")
     return 0

@@ -32,6 +32,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_skillset as ss  # noqa: E402
 import forge_utf8  # noqa: E402
 
@@ -45,14 +46,11 @@ def cmd_freeze(args) -> int:
     plan = Path(args.plan)
     if not plan.is_dir():
         return fail(f'plan dir {plan} does not exist', 2)
-    repo = args.repo
-    if not repo and (plan / 'repo').is_file():
-        repo = (plan / 'repo').read_text(encoding='utf-8').strip() or None
     data = ss.load_plan(plan)
     roles = data['roles']
     given = False
     problems = []
-    cat = None
+    cats: dict = {}
     for role in ss.ROLES:
         for tier in ('any',) + ss.TIERS:
             value = getattr(args, f'{role}_agent' if tier == 'any' else f'{role}_agent_{tier}')
@@ -63,15 +61,13 @@ def cmd_freeze(args) -> int:
                 roles.setdefault(role, {})[tier] = '-' if tier != 'any' else None
                 roles[role] = {k: v for k, v in roles[role].items() if v}
                 continue
-            if cat is None:
-                cat = forge_agents.catalogue(repo=repo)
-            found = ss.freeze_agent(data, value, repo, cat)
+            found = ss.keep(ss.freeze_agent, data, value, plan, repo=args.repo, cats=cats)
             if found:
                 problems += found
                 continue
-            agent = data['agents'][value]
-            if not forge_agents.for_role(agent, role):
-                problems.append(f'agent {value} is meant for {", ".join(agent["roles"])}, not {role} '
+            other = next((agent for agent in ss.every(data, value).values() if not forge_agents.for_role(agent, role)), None)
+            if other:
+                problems.append(f'agent {value} is meant for {", ".join(other["roles"])}, not {role} '
                                 f'(--{role}-agent{"" if tier == "any" else "-" + tier})')
                 continue
             roles.setdefault(role, {})[tier] = value
@@ -92,14 +88,13 @@ def cmd_freeze(args) -> int:
         if name in ('none', 'off', '-'):
             current[role] = '-'
         else:
-            if cat is None:
-                cat = forge_agents.catalogue(repo=repo)
-            found = ss.freeze_agent(data, name, repo, cat)
+            found = ss.keep(ss.freeze_agent, data, name, plan, task, args.repo, cats)
             if found:
                 problems += found
                 continue
-            if not forge_agents.for_role(data['agents'][name], role):
-                problems.append(f'agent {name} is meant for {", ".join(data["agents"][name]["roles"])}, not {role}')
+            agent = ss.kept(data, 'agents', name, forge_repos.own(plan, task))
+            if not forge_agents.for_role(agent, role):
+                problems.append(f'agent {name} is meant for {", ".join(agent["roles"])}, not {role}')
                 continue
             current[role] = name
         task_agents[task] = current
@@ -121,9 +116,7 @@ def cmd_freeze(args) -> int:
             continue
         for _role, sign, ref in entries:
             if sign == '+':
-                if cat is None:
-                    cat = forge_agents.catalogue(repo=repo)
-                problems += [f'{task}: {p}' for p in ss.freeze_skill(data, ref, repo, cat)]
+                problems += [f'{task}: {p}' for p in ss.keep(ss.freeze_skill, data, ref, plan, task, args.repo, cats)]
         task_skills[task] = current + entries
     if problems:
         for problem in problems:
@@ -190,7 +183,7 @@ def cmd_prepare(args) -> int:
     except (OSError, ValueError) as exc:
         return fail(f'cannot read the agent spec {args.spec}: {exc}', 2)
     try:
-        record = ss.prepare(spec_data, args.harness, args.role, args.run_dir, args.repo, args.prompt)
+        record = ss.prepare(spec_data, args.harness, args.role, args.run_dir, args.repo, args.prompt, also=args.also or ())
     except ss.Refused as exc:
         what = f'agent {spec_data["agent"]["name"]}' if spec_data.get('agent') else "the task's skills"
         return fail(f'{what} on {args.harness}: {exc}', 3)
@@ -240,6 +233,7 @@ def main(argv=None) -> int:
     p.add_argument('--role', required=True)
     p.add_argument('--run-dir', required=True)
     p.add_argument('--repo')
+    p.add_argument('--also', action='append', metavar='DIR', help='another repository that the agent reads')
     p.add_argument('--prompt')
     p.set_defaults(func=cmd_prepare)
     p = sub.add_parser('show')

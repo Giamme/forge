@@ -8,7 +8,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { useRunsRead } from '@/lib/live'
 import { inAll, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
@@ -162,7 +162,7 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
       {/* Under the title in a narrow feed; the row's other columns in a wide one. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[17px] @[760px]/section:contents">
         <Strip tasks={stripOf(run)} wrap />
-        <span className="min-w-0 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+        <span className="min-w-0 truncate mono-meta text-muted-foreground">{reposText(run)}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @[760px]/section:contents">
           <VerdictWords verdict={reviewOf(run)} />
           {where ? (

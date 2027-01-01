@@ -136,7 +136,7 @@
     const role = r => {
       const x = obj(t[r]);
       return { agent: typeof x.agent === 'string' && x.agent ? x.agent : null, from: typeof x.from === 'string' ? x.from : null,
-        forced: strings(x.forced), blocked: strings(x.blocked), plan: planAgent(c, id, r) };
+        ...(typeof x.kept === 'string' ? { kept: x.kept } : {}), forced: strings(x.forced), blocked: strings(x.blocked), plan: planAgent(c, id, r) };
     };
     return { known: !!c.agents && typeof c.agents === 'object', dwarf: role('dwarf'), qa: role('qa'),
       lines: strings(t.skills).map(skillLine).filter(Boolean), agents: obj(view.agents) };
@@ -846,7 +846,7 @@
     const r = shell(view, key, role === 'dwarf' ? 'Implementer agent' : 'Reviewer agent', true);
     const now = u.el('div', undefined, 'ctl-agent-now');
     now.append(cur.agent ? agentPlate(cur.agent) : u.el('span', 'no agent', 'muted'), u.el('span', fromText(cur.from), 'muted'));
-    const frozen = cur.agent ? obj(st.agents[cur.agent]) : null;
+    const frozen = cur.agent ? obj(st.agents[cur.kept || cur.agent]) : null;
     if (frozen && frozen.mode) {
       const skills = strings(frozen.skills);
       now.append(u.el('span', `${frozen.mode} · ${skills.length ? skills.join(', ') : 'no skills'}`, 'muted ctl-model'));

@@ -887,11 +887,17 @@ def unlink_junctions(folder: str | os.PathLike[str]) -> None:
 def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:
     """Removes a folder with all in it, or a file; of a link only the link. A process that was ended a moment ago may still
     write into the folder, and Windows deletes no file that is open: it is tried again for ``wait`` seconds."""
-    remove = shutil.rmtree if os.path.isdir(path) and not forge_posix.is_link(path) else os.unlink
+    def refused(remove, at, _told):     # nor one that is only to be read, as git makes the objects of a repository
+        if not IS_WINDOWS or os.access(at, os.W_OK):
+            raise
+        os.chmod(at, stat.S_IWRITE)
+        remove(at)
+
+    folder = os.path.isdir(path) and not forge_posix.is_link(path)
     deadline = time.monotonic() + wait
     while True:
         try:
-            return remove(path)
+            return shutil.rmtree(path, onerror=refused) if folder else os.unlink(path)
         except OSError as error:
             missing = isinstance(error, FileNotFoundError)
             if missing and not os.path.lexists(path):

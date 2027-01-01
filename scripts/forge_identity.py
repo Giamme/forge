@@ -22,6 +22,7 @@ import subprocess
 import forge_locations
 import forge_posix
 import forge_registry
+import forge_repos
 
 # A file in <run>/tasks/<id>/ sits three directories under the run dir.
 _RUN_DIR_WALK = 3
@@ -142,10 +143,15 @@ def _find_run(path: str) -> tuple[str, str] | None:
     if os.path.isdir(path):
         line = _first_line(os.path.join(path, 'repo'))
         return (path, line) if line else None
-    current = os.path.dirname(os.path.abspath(path))
+    current = inside = os.path.dirname(os.path.abspath(path))
     for _ in range(_RUN_DIR_WALK):
         line = _first_line(os.path.join(current, 'repo'))
         if line:
+            # A file of a task that works in another repository of its run is of that one.
+            parts = os.path.relpath(inside, current).split(os.sep)
+            if parts[0] == 'tasks' and len(parts) > 1 and forge_repos.several(current):
+                home = str(forge_repos.of_task(current, parts[1]).home)
+                return home, _first_line(os.path.join(home, 'repo')) or line
             return current, line
         parent = os.path.dirname(current)
         if parent == current:
@@ -181,10 +187,20 @@ def _checkouts_uncached(root: str, git: str | None) -> list[str]:
     # as a run's `repo` path is not itself scanned for further runs.
     for checkout in list(paths):
         for run_dir in _registry_lines(checkout):
+            if forge_repos.several(run_dir):        # it is in the lists of all its repositories, and one of them is this one
+                paths += [repo.path for repo in forge_repos.all_of(run_dir) if _is_of(repo, root)]
+                continue
             recorded = _first_line(os.path.join(run_dir, 'repo'))
             if recorded:
                 paths.append(recorded)
     return _ordered(root, paths)
+
+
+def _is_of(repo, root: str) -> bool:
+    """Whether this one of a run's repositories is the one whose main working tree is `root`."""
+    if os.path.isdir(repo.path):
+        return _same_path(forge_locations.repository(repo.path)[1] or repo.path, root)
+    return _same_path(_recorded_root(str(repo.home)) or repo.path, root)
 
 
 def _matches(entry: dict, git: str | None, root: str) -> bool:

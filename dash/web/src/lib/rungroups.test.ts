@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
+import { inTwo, runSummary } from '@/test/runs'
 import { dayWords, groupOf, groupOrder } from './rungroups'
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime()
@@ -12,6 +12,7 @@ describe('the groups of the runs table', () => {
     expect(groupOf(run, 'state')).toBe('finished')
     expect(groupOf(run, 'day')).toBe('2026-12-14')
     expect(groupOf(run, 'none')).toBe('')
+    expect(groupOf(runSummary(inTwo()), 'repo')).toBe('web + api')
   })
 
   it('orders states by what needs a look first, and days newest first', () => {

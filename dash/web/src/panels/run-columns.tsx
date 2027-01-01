@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useDataGrid, type GridColumn, type GridTable } from '@/components/data-grid/grid'
 import { isIn } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { reviewOf, verificationOf } from '@/lib/results'
 import { STATE_ORDER, type RunGroup } from '@/lib/rungroups'
 import { runTitle, tookOf } from '@/lib/runview'
@@ -44,7 +44,7 @@ function runColumns(group: RunGroup): GridColumn<RunSummary>[] {
     {
       id: 'repo',
       header: 'Repository',
-      accessorFn: (run) => repoName(repoOf(run)),
+      accessorFn: (run) => reposText(run),
       cell: ({ getValue }) => <span className="block truncate mono-meta text-ink-2">{getValue() as string}</span>,
       size: 132,
       meta: { drop: 3 },

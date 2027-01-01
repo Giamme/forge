@@ -204,7 +204,7 @@ export async function createStage(host, cb = {}) {
         const nm = E.fitWords(String(r.goal || 'Untitled run').split('\n')[0], w - 30, 32, 17, 2, 6, 500);
         if (nm) E.lines(cx, s, nm, 2, 2, sel ? C.pickHi : C.inkHi, w - 30, 500);
         E.font(cx, 7, s); cx.fillStyle = C.ink;
-        cx.fillText(E.ellipsis(`${RM.basename(r.repo)} · ${r.run_id || ''}${r.kind === 'solo' ? ' · solo' : ''}`, Math.floor((w - 30) / (7 * E.CW))), 2 * s, 44 * s);
+        cx.fillText(E.ellipsis(`${RM.repoNames(r)} · ${r.run_id || ''}${r.kind === 'solo' ? ' · solo' : ''}`, Math.floor((w - 30) / (7 * E.CW))), 2 * s, 44 * s);
       }, 'cover', { x: x + 12, y: y + 8, z: h });
       leds(el, Math.min(60, m.tasks.length), x + 17, y + d - 14, h + .16, { step: 8, s: 2.4, perRow: Math.max(4, Math.floor((w - 30) / 8)) });
       setLeds(el, m.tasks.map(t => RM.taskStatus(t)));
@@ -1069,7 +1069,7 @@ export async function createStage(host, cb = {}) {
   };
   function info(el) {
     if (!el) return null;
-    if (el.kind === 'run') { const r = el.data.run; return { meta: `${RM.basename(r.repo)} · ${r.kind}${el.data.module.match ? '' : ' · filtered out'}`, title: String(r.goal || 'Untitled run').split('\n')[0], body: runInfo(r), foot: 'click to open this run' }; }
+    if (el.kind === 'run') { const r = el.data.run; return { meta: `${RM.repoNames(r)} · ${r.kind}${el.data.module.match ? '' : ' · filtered out'}`, title: String(r.goal || 'Untitled run').split('\n')[0], body: runInfo(r), foot: 'click to open this run' }; }
     if (el.kind === 'task') return taskCard(el);
     if (el.kind === 'finish') { const fi = finishInfo(el.id); return { meta: 'finish', title: fi.title, body: `${fi.status} · ${fi.sub}`, foot: fi.line }; }
     if (el.kind === 'part') { const p = el.data.part; return { meta: `${p.label.toLowerCase()} · attempt ${p.attempt ?? '—'}`, title: p.spec || '—', body: p.planned ? 'planned' : p.status, foot: p.exec && p.exec.id ? 'click for prompt, model and timings' : '' }; }
@@ -1205,7 +1205,7 @@ export async function createStage(host, cb = {}) {
       if (!p.on) E.frameBox([el.n.x - 60, el.n.y - 60, 0, el.n.x + el.n.w + 60, el.n.y + el.n.d + 60, el.n.h * 2], 500, 30);
       else showTip(el, r.left + p.x, r.top + p.y);
     }
-    if (live) live.textContent = `${String(m.run.goal || m.run.run_id || m.run.key).split('\n')[0]}: ${m.state || ''}, ${RM.basename(m.run.repo || '')}, ${i + 1} of ${mods.length}`;
+    if (live) live.textContent = `${String(m.run.goal || m.run.run_id || m.run.key).split('\n')[0]}: ${m.state || ''}, ${RM.repoNames(m.run)}, ${i + 1} of ${mods.length}`;
     return true;
   }
   E.handlers.key = e => {

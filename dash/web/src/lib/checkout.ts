@@ -98,8 +98,9 @@ export const switchLine = (branch: string) => `git fetch origin; git switch ${ty
 
 // pullLine brings the branch that is checked out up to date with the server's. Where each has commits that the other lacks
 // it says that the two are merged, as forge takes a run in: git would ask, and a rebase would write the runs in it anew.
-// Without a branch to follow, git has to be told which one.
-export function pullLine(branch: string, remote?: Pick<Remote, 'ahead'> | null): string {
-  if (!remote) return `git pull origin ${typedWord(branch)}`
-  return remote.ahead ? 'git pull --no-rebase --no-edit' : 'git pull'
+// Without a branch to follow, git has to be told which one. folder is another repository than the terminal is in.
+export function pullLine(branch: string, remote?: Pick<Remote, 'ahead'> | null, folder?: string): string {
+  const pull = folder ? `git -C ${typedWord(folder)} pull` : 'git pull'
+  if (!remote) return `${pull} origin ${typedWord(branch)}`
+  return remote.ahead ? `${pull} --no-rebase --no-edit` : pull
 }

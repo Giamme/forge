@@ -157,7 +157,7 @@ reviewers write through Bash anyway, and the variable is what they need.
 ## claude / openclaude
 
 ```
-<harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
+<harness> -p --model <model> --add-dir <run-dir> [<other-repo>…] --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
   --output-format stream-json --verbose --effort <effort> \
   (--permission-mode acceptEdits --allowedTools Bash Read | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
@@ -255,7 +255,7 @@ hide a problem they need to fix.
 ## antigravity (agy)
 
 ```
-agy --model <model> --print-timeout <t> [--effort <e>] --add-dir <repo> --add-dir <run-dir> \
+agy --model <model> --print-timeout <t> [--effort <e>] --add-dir <repo> --add-dir <run-dir> [--add-dir <other-repo>]… \
   (--mode accept-edits | --mode plan | --dangerously-skip-permissions) --print='<prompt>'
 ```
 
@@ -407,7 +407,7 @@ output limit, a timeout. **Not proven yet with a real model.**
 
 ```
 [KIMI_MODEL_THINKING_EFFORT=<effort>] KIMI_DISABLE_CRON=1 kimi --model <model> --output-format stream-json \
-  --add-dir <run-dir> [--agent-file scripts/forge-kimi-review.md] -p --stdin
+  --add-dir <run-dir> [--add-dir <other-repo>]… [--agent-file scripts/forge-kimi-review.md] -p --stdin
 ```
 with the prompt on **stdin**. Moonshot's [Kimi Code](https://github.com/MoonshotAI/kimi-code) CLI, npm package
 `@moonshot-ai/kimi-code`, signed in with `kimi login`; the binary is `kimi`.
@@ -600,8 +600,8 @@ Note codex reports line numbers relative to the frontmatter body, i.e. excluding
 2. Add its effort ladder to `ladder_for()` in `scripts/forge-dispatch.sh`, or leave it
    empty for verbatim forwarding.
 3. Add a `case` branch building its argv, covering: non-interactive flag, model, effort,
-   working directory, the non-yolo containment for each role, the yolo bypass, and how the
-   prompt is delivered.
+   working directory, the other repositories it is to read (`D_ALSO`) where it keeps to that directory,
+   the non-yolo containment for each role, the yolo bypass, and how the prompt is delivered.
 4. Add it to `known_harness()` and to `doctor()`.
 5. Teach `forge_runtime.py` its log (the final message, tokens, errors), `ui/forge_ui/transcripts.py` its
    events, `forge_skills.py` and `forge_skillset.py` its skills, `forge-models.py` its list of models,

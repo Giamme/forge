@@ -28,7 +28,7 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 			return `{"chats":[{"chat_dir":"` + dir + `"}]}`, "", 0, nil
 		case "new", "show", "stop":
 			return `{"chat_dir":"` + dir + `","state":"idle","messages":[]}`, "", 0, nil
-		case "say", "retry":
+		case "say", "retry", "goal":
 			return `{"chat_dir":"` + dir + `","state":"replying","messages":[]}`, "", 0, nil
 		}
 		return "", "", 2, nil
@@ -60,6 +60,22 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 	if status, answer := call("POST", "/app/chats", `{"repo":"shop","model":"sol"}`); status != 400 || answer["error"] != "invalid" {
 		t.Fatalf("a relative repo: %d %v", status, answer)
 	}
+	// About a run in several repositories, until a message says that it is about one again.
+	api := filepath.Join(filepath.Dir(repo), "api")
+	apiJSON, _ := json.Marshal(api)
+	both := `"repo":` + string(repoJSON) + `,"also":[` + string(apiJSON) + `]`
+	for path, body := range map[string]string{"": `{` + both + `,"model":"sol"}`, "/say": `{` + both + `,"text":"And the api."}`,
+		"/goal": `{"repo":` + string(repoJSON) + `,"also":[]}`, "/retry": `{` + both + `}`} {
+		if path != "" {
+			path = "/" + key + path
+		}
+		if status, answer := call("POST", "/app/chats"+path, body); status != 200 {
+			t.Fatalf("%s: %d %v", path, status, answer)
+		}
+	}
+	if status, answer := call("POST", "/app/chats/"+key+"/say", `{"also":[`+string(apiJSON)+`],"text":"hi"}`); status != 400 || answer["error"] != "invalid" {
+		t.Fatalf("further repositories without the first: %d %v", status, answer)
+	}
 	if status, answer := call("GET", "/app/chats/"+key+"?events=5", ""); status != 200 || answer["key"] != key {
 		t.Fatalf("show: %d %v", status, answer)
 	}
@@ -78,7 +94,9 @@ func TestTheChatsRoutesAndReadOnly(t *testing.T) {
 	if status, _ := call("POST", "/app/chats/"+key+"/stop", "{}"); status != 200 {
 		t.Fatalf("stop while read-only: %d", status)
 	}
-	for _, want := range []string{"new --repo " + repo + " --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "retry " + dir + " --detach --model opus:high <", "stop " + dir + " <"} {
+	for _, want := range []string{"new --repo " + repo + " --model sol <", "say " + dir + " --text-file - --detach <Add limits.", "show " + dir + " --events 5 <", "retry " + dir + " --detach --model opus:high <", "stop " + dir + " <",
+		"new --repo " + repo + " --repo " + api + " --model sol <", "say " + dir + " --text-file - --detach --repo " + repo + " --repo " + api + " <And the api.",
+		"goal " + dir + " --detach --repo " + repo + " <", "retry " + dir + " --detach --repo " + repo + " --repo " + api + " <"} {
 		found := false
 		for _, line := range ran {
 			found = found || line == want

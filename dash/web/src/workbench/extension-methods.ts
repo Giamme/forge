@@ -23,6 +23,7 @@ import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import { runTitle } from '@/lib/runview'
 import { keysAgain } from '@/lib/pressed'
+import { detailIn, runIn } from '@/lib/run-repos'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
 import { Checkout, checkoutPath } from '@/lib/checkout'
@@ -208,9 +209,11 @@ function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortS
   })
 }
 
-// What started a run is a chat of the person's own: an extension that is told of the run is not told which.
+// What started a run is a chat of the person's own: an extension that is told of the run is not told which. A run in several
+// repositories is told as the project has it that the page is about.
 const untold = <T extends { origin?: unknown }>({ origin: _chat, ...run }: T): Omit<T, 'origin'> => run
-const listUntold = (list: RunList) => ({ ...list, runs: list.runs.map(untold) })
+const listFor = (list: RunList, project: string) => ({ ...list, runs: list.runs.map((run) => untold(runIn(run, project))) })
+const detailFor = (run: RunDetail, project: string) => untold(detailIn(run, project))
 
 function runKey(params: Params, name = 'run'): string {
   const run = params[name]
@@ -319,7 +322,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
     const id = /^forge\/(.+)-integration$/.exec(branch)?.[1]
     const key = said ? runKey(params, 'after') : id && (await live(env.data, 'runs', RunList, call.signal)).runs.find((run) => run.run_id === id)?.key
     if (!key) return here
-    const run = await live(env.data, `run:${key}`, RunDetail, call.signal)
+    const run = runIn(await live(env.data, `run:${key}`, RunDetail, call.signal), repo)
     // What was merged on a server alone is not in the branch here yet, and the run's own has it.
     if (run.landed && !run.landed.remote) return { repo: repoOf(run), branch: run.landed.branch ?? '' }
     if (run.kind === 'solo') return { repo }
@@ -333,11 +336,11 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     hello: () => helloParams(env),
 
-    'runs.list': async (_params, call) => listUntold(await live(env.data, 'runs', RunList, call.signal)),
+    'runs.list': async (_params, call) => listFor(await live(env.data, 'runs', RunList, call.signal), rootOf(env, call)),
 
-    'runs.get': async (params, call) => untold(await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal)),
+    'runs.get': async (params, call) => detailFor(await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal), rootOf(env, call)),
 
-    ...pictureMethods(env.data, (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal)),
+    ...pictureMethods(env.data, async (params, call) => ({ run: await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal), project: rootOf(env, call) })),
 
     'runs.follow': (params, call: CallContext) => {
       const run = params.run === undefined || params.run === null ? null : runKey(params)
@@ -355,7 +358,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
         const now = env.data.answer(topic)
         if (now?.value === undefined || now.value === last) return
         last = now.value
-        call.emit('runs.changed', run ? { run, detail: untold(now.value as RunDetail) } : { runs: listUntold(now.value as RunList).runs })
+        const project = rootOf(env, call)
+        call.emit('runs.changed', run ? { run, detail: detailFor(now.value as RunDetail, project) } : { runs: listFor(now.value as RunList, project).runs })
       }
       call.keep(`follow:${topic}`, env.data.watch(topic, (run ? RunDetail : RunList) as Shape<unknown>, send))
       send()

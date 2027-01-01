@@ -189,7 +189,8 @@ def build(catalog, key, texts=False, paths=False, now=None):
     snap = _Snapshot(catalog, key, texts, paths)
     home = os.path.expanduser('~')
     found = {}
-    for root in (run.get('path'), run.get('repo')):
+    several = [item for item in run.get('repos') or [] if isinstance(item, dict) and isinstance(item.get('name'), str)]
+    for root in (run.get('path'), run.get('repo'), *(item.get('path') for item in several)):
         root = forge_posix.host_path(root).rstrip('/\\') if isinstance(root, str) else ''
         if os.path.isabs(root) and os.path.basename(root):
             for spelling in _spellings(root):
@@ -253,6 +254,9 @@ def build(catalog, key, texts=False, paths=False, now=None):
         verification = run.get('verification') or {}
         if verification:
             snap.add(f'{base}/verification/log')
+        for item in several:
+            if item.get('verification'):
+                snap.add(f"{base}/repos/{_enc(item['name'])}/verification/log")
         for lane in verification.get('lanes') or []:
             name = lane.get('name') if isinstance(lane, dict) else None
             if isinstance(name, str) and reader.LANE_NAME.fullmatch(name):

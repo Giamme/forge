@@ -32,6 +32,7 @@ import unicodedata
 from pathlib import Path
 
 import forge_brief
+import forge_repos
 import forge_side
 
 # Bytes, matching the cap forge-prompt.py uses when it quotes an answer.
@@ -412,8 +413,9 @@ def _dataset_files(plan, task) -> set:
 
     Only this run's own events: a plan without a `run_id` reads nothing, so another run's
     attempts (and the store beyond file lists) never reach the brief."""
-    repo = forge_brief._text(Path(plan) / 'repo').strip()
-    run_id = forge_brief._text(Path(plan) / 'run_id').strip()
+    plan = Path(plan)
+    repo = forge_repos.of_task(plan, task).path if forge_repos.several(plan) else forge_brief._text(plan / 'repo').strip()
+    run_id = forge_brief._text(plan / 'run_id').strip()
     if not repo or not run_id:
         return set()
     try:

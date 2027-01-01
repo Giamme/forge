@@ -19,6 +19,7 @@ import subprocess
 from pathlib import Path
 
 import forge_git
+import forge_repos
 
 from . import site_ready
 from .client import ask, probabilities
@@ -53,7 +54,8 @@ def merges(plan, repo) -> list[tuple[str, str]]:
     is missing."""
     plan = Path(plan)
     run_id = _read(plan / 'run_id').strip()
-    base = _read(plan / 'integration.base').strip()
+    home = getattr(forge_repos.of_path(plan, repo), 'home', plan)
+    base = _read(home / 'integration.base').strip()
     if not run_id or not base:
         return []
     base_commit = (_git(repo, 'rev-parse', base + '^{commit}') or '').strip()

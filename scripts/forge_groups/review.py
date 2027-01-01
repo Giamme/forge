@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import forge_git  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_repos  # noqa: E402
 from forge_groups import attribute  # noqa: E402
 
 
@@ -166,7 +167,8 @@ def _combined(repo: str, gdir: Path, base: str, commit: str) -> str:
 def prompt(plan: Path, gid: str, threshold) -> str:
     group = _group(plan, gid)
     tasks = _tasks(plan)
-    repo = _read(plan / 'repo').strip()
+    where = forge_repos.of_task(plan, group.members[0])
+    repo = where.path
     gdir = plan / 'groups' / gid
     base = _read(gdir / 'candidate.base').strip()
     commit = _read(gdir / 'candidate.commit').strip()
@@ -191,6 +193,8 @@ def prompt(plan: Path, gid: str, threshold) -> str:
         out += ['', 'Goal of the group: %s' % group.goal]
     # Those of this round: one that a person had merged by itself (`accept`) is in the base already.
     members = [task for task in group.members if (task, current) in history] or list(group.members)
+    if where.name:
+        out += ['', 'The run works in several repositories. This group, and your working directory, are of %s (%s).' % (where.name, repo)]
     out += ['', 'Members, in merge order: %s.' % ', '.join(members)]
     if len(members) < len(group.members):
         out += ['Merged before this review, so in the base of the diff and not part of it: %s.'

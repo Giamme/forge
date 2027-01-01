@@ -5,10 +5,10 @@
 # standard-library coordinator schedules ready tasks without wave barriers.
 #
 # Usage:
-#   forge-parallel.sh plan <plan-dir> --repo <dir> [routing flags] [--decompose-level low|medium|high] [--ui]
+#   forge-parallel.sh plan <plan-dir> --repo <dir> [--repo <dir>]... [routing flags] [--decompose-level low|medium|high] [--ui]
 #                                     [--qa-threshold P0|P1|P2|P3|none|default] [--profile NAME | --no-profile]
 #                                     [--collapse-chains] [--split-depth N] [--split-children N] [--split-nodes N]
-#   forge-parallel.sh auto <plan-dir> --repo <dir> --goal-file <file> [--planner <spec>] [--decompose-level L]
+#   forge-parallel.sh auto <plan-dir> --repo <dir> [--repo <dir>]... --goal-file <file> [--planner <spec>] [--decompose-level L]
 #                                     [--plan auto|always|never] [--one-task-difficulty low|medium|high]
 #                                     [--no-collapse] [--approved] [plan flags...] [-- run flags...]
 #   forge-parallel.sh run  <plan-dir> [--max-parallel N] [--yolo-dwarf] [--yolo-qa]
@@ -29,11 +29,11 @@
 #                                     [--retry-failed N] [--infra-retries M]
 #   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec> | --no-final-review]
 #   forge-parallel.sh review <plan-dir> [--qa <spec>] [--yolo-qa] [--qa-threshold Pn|none|default]
-#   forge-parallel.sh attribute <plan-dir> [--force]   (find a merge that breaks the failed verification)
+#   forge-parallel.sh attribute <plan-dir> [--repo NAME] [--force]   (find a merge that breaks the failed verification)
 #   forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]   (verify the integration branch again, nothing else)
 #   forge-parallel.sh accept <plan-dir> <task-id> --reason "<why>" --approved
 #   forge-parallel.sh done <plan-dir> <task-id> --evidence "<url or text>"   (an external step, #227; = forge control done)
-#   forge-parallel.sh adopt <plan-dir> <commit|a..b> | --head --reason "<why>" [--qa <spec>] [--approved]
+#   forge-parallel.sh adopt <plan-dir> [--repo NAME] <commit|a..b> | --head --reason "<why>" [--qa <spec>] [--approved]
 #                                     (a commit made outside forge, reviewed alone, comes into the run)
 #   forge-parallel.sh split <plan-dir> <new-plan> --tasks <id,id> [--dry-run]
 #   forge-parallel.sh combine <new-plan> <plan-a> <plan-b> [<plan>...] [--verify <command>] [--dry-run]
@@ -188,6 +188,13 @@
 # keeps the old work on refs/forge/kept/<run>/<task>. A subtask that fails is retried in its own
 # plan (retry <plan-dir>/tasks/<task>/sub <subtask>); the next `run` of the plan picks the task up.
 #
+# Several repositories (references/decompose-repos.md): --repo given more than once (plan, auto) is one run that works
+# in each of them. The first is the plan's repo, repos.tsv has them all, and tasks/<id>/repo.name says which one a task
+# changes (the first, without it). Each has worktrees, a forge/<run>-integration and checks of its own. A command for one
+# of them is NAME=COMMAND (--setup, --verify) or NAME=LANE=COMMAND (--verify-lane), and --at is NAME=COMMIT, once for each
+# that starts elsewhere. adopt and attribute find the repository themselves unless --repo NAME says it. One review reads
+# the work in all of them, and integrate brings it into every one or into none. split and combine are for one repository.
+#
 # auto (#87, #88): from a goal to a finished run in one blocking command, with no orchestrating
 # session in between. In a NEW plan dir (created when missing; one that already has tasks.tsv
 # is refused, exit 2): the goal is copied verbatim to <plan-dir>/request.md and `auto` is
@@ -238,7 +245,7 @@ JEV_OPTS=0
 # Flags shared by several subcommands, then the helper libraries. Functions only, resolved
 # at call time, so they may use die/note/field and friends defined below.
 source "$SKILL_DIR/scripts/forge-parallel-options.sh"
-for forge_lib in task gates verify attribute plans review adopt group decompose remerge; do
+for forge_lib in repos task gates verify attribute plans review adopt group decompose remerge; do
   [ -f "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh" ] && source "$SKILL_DIR/scripts/forge-lib-$forge_lib.sh"
 done
 OUTPUT=summary
@@ -271,8 +278,16 @@ has_id() { # has_id <tasks.tsv> <id>
 }
 
 render_results_table() { # render_results_table <plan>
-  local w
+  local w id status branch r=4 name
   w="$(id_col_width "$1/results.tsv" "$1/tasks.tsv")"
+  if repos_several "$1"; then
+    for name in $(repos_each "$1"); do [ "${#name}" -le "$r" ] || r=${#name}; done
+    printf '  %-*s %-*s %-14s %s\n' "$w" id "$r" repo status branch
+    while IFS=$'\t' read -r id status branch; do
+      printf '  %-*s %-*s %-14s %s\n' "$w" "$id" "$r" "$(repos_of_task "$1" "$id")" "$status" "$branch"
+    done < "$1/results.tsv"
+    return 0
+  fi
   printf '  %-*s %-14s %s\n' "$w" id status branch
   awk -F'\t' -v w="$w" '{printf "  %-*s %-14s %s\n", w, $1, $2, $3}' "$1/results.tsv"
 }
@@ -358,7 +373,7 @@ forge_profile_precheck() { # forge_profile_precheck <plan-dir> <plan's arguments
   for arg in "$@"; do
     case "$prev" in
       --profile) name="$arg"; prev=""; continue ;;
-      --repo) repo="$arg"; prev=""; continue ;;
+      --repo) [ -n "$repo" ] || repo="$arg"; prev=""; continue ;;
     esac
     prev=""
     case "$arg" in --profile|--repo) prev="$arg" ;; --no-profile) none=1 ;; esac
@@ -721,10 +736,14 @@ if signs.get("pending"):
 
 # There are pages to look at: the plan's repository has a screenshot hook (#267, #272), the checkout has pages, or a
 # task's brief asks for them. Without any of these forge-screenshots.py has nothing to do.
-forge_screens_here() { # forge_screens_here <plan> [<checkout>]
-  local repo; repo="$(head -1 "$1/repo" 2>/dev/null)"
-  [ -n "$repo" ] || return 1
-  [ -e "$repo/.forge/screenshots" ] || forge_pages_in "${2:-$repo}" || forge_screens_asked "$1"/tasks/*/prompt.md
+forge_screens_here() { # forge_screens_here <plan> [<checkout> [<repository>]]: in a run of several, in any of them where none is named
+  local repo="" name
+  for name in ${3:-$(repos_each "$1")}; do
+    repo="$(head -1 "$(repos_home "$1" "$name")/repo" 2>/dev/null)"
+    [ -n "$repo" ] || continue
+    if [ -e "$repo/.forge/screenshots" ] || forge_pages_in "${2:-$repo}"; then return 0; fi
+  done
+  [ -n "$repo" ] && forge_screens_asked "$1"/tasks/*/prompt.md
 }
 
 # One line per feature that is on, from the plan files (what the run will do).
@@ -862,15 +881,15 @@ do_plan() {
   local PLAN="${1:?plan needs a plan dir}"; shift
   local PF_NAME="" PF_NONE=0 PF_QT=0
   forge_profile_precheck "$PLAN" "$@"
-  local REPO="" D_ANY="" D_HI="" D_MD="" D_LO="" Q_ANY="" Q_HI="" Q_MD="" Q_LO=""
-  local AGENT_FLAGS=()
+  local REPO="" REPOS=() D_ANY="" D_HI="" D_MD="" D_LO="" Q_ANY="" Q_HI="" Q_MD="" Q_LO=""
+  local AGENT_FLAGS=() one_repo home
   PP_INFRA_FALLBACK=""
   local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL="" REVIEW_FIXES=""
   local FAST_GIVEN=0 FAST_PARSED=""
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
   local COLLAPSE=0 COLLAPSED_NOW=0 FEAT_ERR="" GRP_SRC="" GRP_REVIEW=0 GRP_MAX="" GRP_DIFF=""
-  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_ACC="" CHAIN_MOVE=0
+  local CHAIN_PREV="" CHAIN_NAME=() CHAIN_BASE=() CHAIN_ACC=() CHAIN_MOVE=() CHAIN_WT=()
   local SPLIT_DEPTH="" SPLIT_CHILDREN="" SPLIT_NODES="" DECOMPOSE_LINES=""
   # The retro, brief and summaries choices, settled before anything is written: a refusal
   # (a bad value, no model, a spec that does not resolve) leaves the plan dir as it was.
@@ -885,7 +904,7 @@ do_plan() {
   forge_groups_flags_early "$@"
   while [ $# -gt 0 ]; do
     case "$1" in
-      --repo)         REPO="${2:?}"; shift 2 ;;
+      --repo)         REPOS+=("${2:?}"); REPO="${REPOS[0]}"; shift 2 ;;
       --after)        [ -n "${2:-}" ] || die "--after needs a plan directory" 2; shift 2 ;;
       --at)           [ -n "${2:-}" ] || die "--at needs a commit" 2; shift 2 ;;
       --planner)      PLANNER="${2:?}"; shift 2 ;;
@@ -1076,28 +1095,46 @@ do_plan() {
   printf '%s\n' "$EXPLORE" > "$PLAN/explore"
   if awk -v v="$EXPLORE" 'BEGIN { exit !(v + 0 == 0) }'; then EXPLORE=""; fi
 
-  # repo: from flag on first plan, remembered afterwards
+  # repo: from flag on first plan, remembered afterwards. More than one: a run in several repositories (forge_repos.py).
   if [ -n "$REPO" ]; then
-    [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-    forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
-    # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
-    forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
+    local hosts=() repos_said="" repos_rc=0
+    for one_repo in "${REPOS[@]}"; do
+      [ -d "$one_repo" ] || die "--repo '$one_repo' is not a directory"
+      forge_need_repo "$one_repo" ". Decomposed runs need worktrees, and there is no honest fallback without them."
+      # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
+      hosts+=("$(forge_host_path "$(cd "$one_repo" && pwd)")")
+    done
+    if [ "${#hosts[@]}" -gt 1 ] || repos_several "$PLAN"; then
+      repos_said="$(python3 "$SKILL_DIR/scripts/forge_repos.py" set "$PLAN" "${hosts[@]}" 2>&1)" || repos_rc=$?
+      [ "$repos_rc" = 0 ] || die "$repos_said"
+      [ -z "$repos_said" ] || note "$repos_said"
+    else
+      printf '%s\n' "${hosts[0]}" > "$PLAN/repo"
+    fi
   fi
   [ -s "$PLAN/repo" ] || die "plan needs --repo the first time"
   REPO="$(cat "$PLAN/repo")"
+  repos_check "$PLAN"
   # The repository the checkout belongs to, recorded once: a plan that has none gets one now.
-  forge_repo_identity "$REPO" "$PLAN"
+  for one_repo in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$one_repo")"
+    forge_repo_identity "$(cat "$home/repo")" "$home"
+  done
   # And the chat that starts it. A sub-plan (#153) has the one of the plan it belongs to.
   forge_is_sub_plan "$PLAN" || forge_note_origin "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
-  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$REPO" "$PLAN"
+  [ "$JEV_OPTS" = 1 ] && repos_decide_env "$PLAN" "$REPO"
   [ -s "$PLAN/run_id" ] || plans_name_take "$PLAN" "$REPO"
+  repos_share_name "$PLAN"
   # Every plan, --ui or not: forge-ui's view of this repo's runs reads the registry. A sub-plan (#153)
   # is reached through the plan it belongs to.
   forge_is_sub_plan "$PLAN" || forge_ui_register "$PLAN"
   [ "${FORGE_RIPWIRE:-}" != off ] || touch "$PLAN/no_ripwire"
   # Persist plan choices for later run and retry processes.
-  { [ "$NOMEM" = 1 ] || forge_repo_memory_off "$REPO"; } && : > "$PLAN/no_memory"
+  for one_repo in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$one_repo")"
+    { [ "$NOMEM" = 1 ] || forge_repo_memory_off "$(cat "$home/repo")"; } && : > "$home/no_memory"
+  done
   [ -n "$PLANNER" ] && printf '%s\n' "$PLANNER" > "$PLAN/planner"
   # dwarf-routing.json; a plan made before 0.23 kept these pools under another name, read once here.
   python3 - "$PLAN/dwarf-routing.json" "$(forge_pools_file "$PLAN")" "$D_ANY" "$D_LO" "$D_MD" "$D_HI" <<'PY'
@@ -1127,15 +1164,19 @@ PY
   # Uncommitted work is invisible to every dwarf, because worktrees branch from a
   # commit. That is the likeliest way to get a confusingly wrong result, so it is
   # stated loudly rather than left for the user to deduce from an odd diff.
-  if [ ! -s "$PLAN/after" ] && [ -z "${CHAIN_PREV:-}" ] && [ -n "$(user_tree_changes "$REPO")" ]; then
-    note "WARNING: '$REPO' has uncommitted changes. Task worktrees branch from HEAD,"
-    note "         so those edits will NOT be visible to any dwarf. Commit or stash first"
-    note "         if the tasks depend on them."
-  fi
   # What a commit hook checks goes unchecked, so it is said while there is still time to add it to the checks.
-  local hooks=""
-  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || hooks="$(forge_commit_hooks "$REPO" | awk '{ printf "%s%s", sep, $0; sep = ", " }')"
-  [ -z "$hooks" ] || note "'$REPO' has commit hooks ($hooks). forge's own commits do not run them: what they check belongs in the check command (--verify)"
+  local hooks="" repo_path
+  for one_repo in $(repos_each "$PLAN"); do
+    repo_path="$(cat "$(repos_home "$PLAN" "$one_repo")/repo")"
+    if [ ! -s "$PLAN/after" ] && [ -z "${CHAIN_PREV:-}" ] && [ -n "$(user_tree_changes "$repo_path")" ]; then
+      note "WARNING: '$repo_path' has uncommitted changes. Task worktrees branch from HEAD,"
+      note "         so those edits will NOT be visible to any dwarf. Commit or stash first"
+      note "         if the tasks depend on them."
+    fi
+    hooks=""
+    [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || hooks="$(forge_commit_hooks "$repo_path" | awk '{ printf "%s%s", sep, $0; sep = ", " }')"
+    [ -z "$hooks" ] || note "'$repo_path' has commit hooks ($hooks). forge's own commits do not run them: what they check belongs in the check command (--verify)"
+  done
 
   # --- jev: plan-time gates ------------------------------------------------------
   # Prompt adequacy and drift: warnings about the task text and its declared files. Drift
@@ -1344,7 +1385,7 @@ EOF
 
   compute_waves "$PLAN"
   # Only once tasks.tsv has passed its checks: a refused plan leaves no after, integration.base or branch.
-  plans_chain_store "$PLAN" "$REPO" "$(cat "$PLAN/run_id")"
+  plans_chain_store "$PLAN" "$(cat "$PLAN/run_id")"
 
   # --- jev: forward dependency ----------------------------------------------------
   # Wave order is structural, but it cannot see an earlier-wave task written against
@@ -1470,7 +1511,7 @@ compute_waves() {
     local next_remaining=""
     for id in $remaining; do
       deps="$(field "$T" "$id" deps)"
-      files="$(field "$T" "$id" files)"
+      files="$(repos_files "$PLAN" "$id" "$(field "$T" "$id" files)")"
       ok=1
       if [ "$deps" != "-" ]; then
         for d in $(printf '%s' "$deps" | tr ',' ' '); do
@@ -1555,7 +1596,15 @@ render_table() {
   local run_id; run_id="$(cat "$PLAN/run_id")"
   local n; n="$(all_ids "$T" | wc -l | tr -d ' ')"
   local waves; waves="$(awk -F'\t' '{print $1}' "$W" | sort -u | wc -l | tr -d ' ')"
-  echo "run forge/$run_id   repo $(cat "$PLAN/repo")"
+  if repos_several "$PLAN"; then
+    echo "run forge/$run_id   $(repos_each "$PLAN" | wc -l | tr -d ' ') repositories"
+    local r_name r_w; r_w="$(repos_each "$PLAN" | awk '{ if (length($0) > w) w = length($0) } END { print w + 0 }')"
+    for r_name in $(repos_each "$PLAN"); do
+      printf '  %-*s  %s  (%s)\n' "$r_w" "$r_name" "$(cat "$(repos_home "$PLAN" "$r_name")/repo")" "$(repos_tasks_words "$PLAN" "$r_name")"
+    done
+  else
+    echo "run forge/$run_id   repo $(cat "$PLAN/repo")"
+  fi
   plans_chain_line "$PLAN"
   [ -s "$PLAN/goal.txt" ] && echo "goal: $(head -1 "$PLAN/goal.txt")"
   # A scripted task runs tasks/<id>/run: no implementer dispatch. Its review still counts.
@@ -1595,19 +1644,26 @@ EOF
     echo "shadow review: $(cat "$PLAN/shadow_qa") on a sampled $rate of reviewed attempts" \
       "(about $(awk -v n="$n" -v r="$rate" 'BEGIN { x = n * r; printf "%d", (x == int(x)) ? x : int(x) + 1 }') extra reviews; recorded, never changes a result)"
   fi
+  local r_one r_repo
   if [ -f "$PLAN/fail_first" ]; then
-    if [ -s "$(cat "$PLAN/repo")/.forge/verify-subset" ]; then
-      echo "fail-first: each task's new tests also run without its change (advice for the reviewer; never changes a result)"
-    else
-      echo "fail-first: on, but $(cat "$PLAN/repo")/.forge/verify-subset (a test command with {files}) is missing, so nothing will run"
-    fi
+    for r_one in $(repos_each "$PLAN"); do
+      r_repo="$(cat "$(repos_home "$PLAN" "$r_one")/repo")"
+      if [ -s "$r_repo/.forge/verify-subset" ]; then
+        echo "$(repos_label "$r_one")fail-first: each task's new tests also run without its change (advice for the reviewer; never changes a result)"
+      else
+        echo "$(repos_label "$r_one")fail-first: on, but $r_repo/.forge/verify-subset (a test command with {files}) is missing, so nothing will run"
+      fi
+    done
   fi
   if [ -f "$PLAN/pre_review_tests" ]; then
-    if [ -s "$(cat "$PLAN/repo")/.forge/verify-subset" ]; then
-      echo "pre-review tests: on — each attempt's affected tests run before its review; a red attempt goes back to its implementer unreviewed"
-    else
-      echo "pre-review tests: on, but $(cat "$PLAN/repo")/.forge/verify-subset (a test command with {files} or {changed}) is missing, so nothing will run"
-    fi
+    for r_one in $(repos_each "$PLAN"); do
+      r_repo="$(cat "$(repos_home "$PLAN" "$r_one")/repo")"
+      if [ -s "$r_repo/.forge/verify-subset" ]; then
+        echo "$(repos_label "$r_one")pre-review tests: on — each attempt's affected tests run before its review; a red attempt goes back to its implementer unreviewed"
+      else
+        echo "$(repos_label "$r_one")pre-review tests: on, but $r_repo/.forge/verify-subset (a test command with {files} or {changed}) is missing, so nothing will run"
+      fi
+    done
   fi
   if [ -f "$PLAN/review_fixes" ]; then
     echo "review fixes: on — a reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task"
@@ -1656,19 +1712,27 @@ EOF
   for w in $(awk -F'\t' '{print $1}' "$W" | sort -un); do
     local cnt; cnt="$(awk -F'\t' -v w="$w" '$1==w' "$W" | wc -l | tr -d ' ')"
     echo "wave $w ($cnt parallel)"
-    printf '  %-*s %-7s %-24s %-14s %s\n' "$id_w" id diff dwarf qa files
+    if [ -n "${r_w:-}" ]; then printf '  %-*s %-*s %-7s %-24s %-14s %s\n' "$id_w" id "$((r_w > 4 ? r_w : 4))" repo diff dwarf qa files
+    else printf '  %-*s %-7s %-24s %-14s %s\n' "$id_w" id diff dwarf qa files; fi
     for id in $(awk -F'\t' -v w="$w" '$1==w {print $2}' "$W"); do
       dws="$(field "$T" "$id" dwarf)"
       if [ -s "$PLAN/tasks/$id/route.explored" ] && [ "$(cat "$PLAN/tasks/$id/route.explored")" = "$dws" ]; then
         dws="$dws*"; starred=1
       fi
-      printf '  %-*s %-7s %-24s %-14s %s\n' \
-        "$id_w" "$id" "$(field "$T" "$id" difficulty)" "$dws" \
-        "$(field "$T" "$id" qa)" "$(field "$T" "$id" files)"
+      if [ -n "${r_w:-}" ]; then
+        printf '  %-*s %-*s %-7s %-24s %-14s %s\n' \
+          "$id_w" "$id" "$((r_w > 4 ? r_w : 4))" "$(repos_of_task "$PLAN" "$id")" "$(field "$T" "$id" difficulty)" "$dws" \
+          "$(field "$T" "$id" qa)" "$(field "$T" "$id" files)"
+      else
+        printf '  %-*s %-7s %-24s %-14s %s\n' \
+          "$id_w" "$id" "$(field "$T" "$id" difficulty)" "$dws" \
+          "$(field "$T" "$id" qa)" "$(field "$T" "$id" files)"
+      fi
       # The approach is shown here because this gate is the only moment a human can
       # change the plan for free. After dispatch, changing it costs a whole run.
       if [ -s "$PLAN/tasks/$id/approach.md" ]; then
-        sed "s/^/${pad}| /" "$PLAN/tasks/$id/approach.md"
+        # awk ends the last line also where the file does not: with GNU sed the next task stood behind it.
+        awk -v pad="$pad| " '{ print pad $0 }' "$PLAN/tasks/$id/approach.md"
       fi
     done
     echo
@@ -1692,8 +1756,11 @@ EOF
       echo "collapsed a sequential plan of ${shape_note#collapsed } tasks into one (tasks.precollapse.tsv keeps the original)"
       echo ;;
     chain\ *)
-      echo "this plan runs sequentially: ${shape_note#chain } tasks, at most 1 in parallel; each pays its own implementation and review. One task would run once: re-plan with --collapse-chains"
-      echo ;;
+      # A chain from one repository to the next cannot be one task.
+      if [ "$(repos_worked "$PLAN")" -le 1 ]; then
+        echo "this plan runs sequentially: ${shape_note#chain } tasks, at most 1 in parallel; each pays its own implementation and review. One task would run once: re-plan with --collapse-chains"
+        echo
+      fi ;;
   esac
   if [ "$starred" = 1 ]; then
     echo "* picked by exploratory routing (--explore $(cat "$PLAN/explore" 2>/dev/null)) instead of the pool's turn;"
@@ -1828,7 +1895,7 @@ write_capsule() { # write_capsule <plan> <id> <role>
   # $PLAN/capsule.md is a race: each task overwrites it and then reads back
   # whichever sibling wrote last. That silently hands a dwarf someone else's task
   # description — observed in testing before this was split per task.
-  local out="$PLAN/tasks/$me/capsule.md" id st
+  local out="$PLAN/tasks/$me/capsule.md" id st home mine; mine="$(repos_of_task "$PLAN" "$me")"; home="$(repos_home "$PLAN" "$mine")"
   # A run of one task has no other tasks to place it among: only what the task itself does not say is left.
   if [ "$n" = 1 ]; then
     {
@@ -1837,7 +1904,8 @@ write_capsule() { # write_capsule <plan> <id> <role>
       fi
       [ "$(field "$T" "$me" files)" = . ] || echo "Files this task owns: $(field "$T" "$me" files)"
       capsule_submodules "$PLAN/tasks/$me/submodules.txt"
-      capsule_sparse "$(cat "$PLAN/wt_root")/$me"
+      capsule_sparse "$(cat "$home/wt_root")/$me"
+      capsule_repos "$PLAN" "$mine"
     } > "$out"
     echo "$out"
     return 0
@@ -1856,27 +1924,57 @@ write_capsule() { # write_capsule <plan> <id> <role>
     fi
     echo "$me — $(field "$T" "$me" title)   (difficulty: $(field "$T" "$me" difficulty))"
     echo "Files this task owns: $(field "$T" "$me" files)"
+    capsule_repos "$PLAN" "$mine"
     echo
     echo "## Run status"
-    local id_w
+    local id_w other=""
     id_w="$(id_col_width "$T")"
-    printf '%-*s %-7s %-11s %s\n' "$id_w" id diff status files
+    [ "$mine" = . ] || other=" repository/files"
+    printf '%-*s %-7s %-11s %s\n' "$id_w" id diff status "${other:+repository/}files"
     for id in $(all_ids "$T"); do
       if [ "$id" = "$me" ]; then st="THIS ONE"
-      elif [ -s "$PLAN/tasks/$id/reviewed.commit" ] && git -C "$(cat "$PLAN/repo")" merge-base --is-ancestor "$(cat "$PLAN/tasks/$id/reviewed.commit")" "$(cat "$PLAN/tasks/$me/base_ref")"; then st=MERGED
+      elif [ -n "$other" ] && [ "$(repos_of_task "$PLAN" "$id")" != "$mine" ]; then
+        if [ -f "$PLAN/tasks/$id/merged" ]; then st="MERGED THERE"; else st="NOT YET"; fi
+      elif [ -s "$PLAN/tasks/$id/reviewed.commit" ] && git -C "$(cat "$home/repo")" merge-base --is-ancestor "$(cat "$PLAN/tasks/$id/reviewed.commit")" "$(cat "$PLAN/tasks/$me/base_ref")"; then st=MERGED
       else st="NOT IN BASE"; fi
-      printf '%-*s %-7s %-11s %s\n' "$id_w" "$id" "$(field "$T" "$id" difficulty)" "$st" "$(field "$T" "$id" files)"
+      printf '%-*s %-7s %-11s %s\n' "$id_w" "$id" "$(field "$T" "$id" difficulty)" "$st" "$(repos_files "$PLAN" "$id" "$(field "$T" "$id" files)")"
     done
     echo
     echo "## Ground rules"
     echo "- Your branch already contains every MERGED task's work. Do not reimplement it."
     echo "- MERGED means present in this task's pinned baseline; later merges are not included."
+    [ -z "$other" ] || echo "- MERGED THERE means that the work is in the checkout of the task's own repository, which is named above."
     echo "- The review diff is only this task's work against that baseline."
     echo "- Implementation must respect other tasks' ownership; report necessary scope changes."
     capsule_submodules "$PLAN/tasks/$me/submodules.txt"
-    capsule_sparse "$(cat "$PLAN/wt_root")/$me"
+    capsule_sparse "$(cat "$home/wt_root")/$me"
   } > "$out"
   echo "$out"
+}
+
+# A run in several repositories: which one the task is in, and where to read what the run has of the others by now. Nothing else
+# tells an agent that they are there, and a change that spans them fits only where each side was read.
+capsule_repos() { # capsule_repos <plan> <the task's repository>
+  local PLAN mine name home folder links other=""
+  repos_where "$1" "$2"; PLAN="$REPOS_PLAN" mine="$REPOS_NAME"
+  [ "$mine" != . ] || return 0
+  links="$(python3 "$SKILL_DIR/scripts/forge_repos.py" links "$PLAN" "$mine" 2>/dev/null)"
+  echo
+  echo "## Repositories"
+  echo "This run works in several repositories at once. This task changes \`$mine\` alone: your working directory is a checkout of it."
+  for name in $(repos_each "$PLAN"); do
+    [ "$name" != "$mine" ] || continue
+    home="$(repos_home "$PLAN" "$name")"; other="${other:-$name}"
+    folder="$(printf '%s\n' "$links" | awk -F'\t' -v name="$name" '{ sub(/\r$/, "", $2) } $2 == name { print $1; exit }')"
+    if [ "$(repos_task_count "$PLAN" "$name")" = 0 ]; then
+      echo "- \`$name\`: $(cat "$home/repo") (no task of this run changes it)"
+    else
+      echo "- \`$name\`: $(repos_int_wt "$home") has all that this run has merged there by now$([ -z "$folder" ] || echo ", and \`../$folder\` leads to it")"
+    fi
+  done
+  echo "Read the others where this work has to fit them (an endpoint, a type, a file format, a version), and go by what is there, not by"
+  echo "a guess. They are for reading only: change nothing in them, commit nothing in them. Another task does what they need. Where you"
+  echo "name a file of another one, put its name in front (\`$other/path/of/file\`); a path of \`$mine\` starts at the top of it."
 }
 
 capsule_submodules() { # capsule_submodules <submodules.txt>
@@ -1994,8 +2092,9 @@ add_task_worktree() { # add_task_worktree <repo> <wt> <br> <base>: on <br> when 
 
 ensure_worktree() { # ensure_worktree <repo> <wt> <br> <base> <tdir> <plan> <id>
   local REPO="$1" wt="$2" br="$3" base="$4" tdir="$5" PLAN="$6" id="$7"
+  local rhome; rhome="$(repos_task_home "$PLAN" "$id")"      # its own set-up command
   if [ -e "$wt/.git" ] && ! forge_worktree_half "$REPO" "$wt"; then
-    [ ! -e "$tdir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$wt" "$tdir" "$id"
+    [ ! -e "$tdir/setup.unfinished" ] || run_worktree_setup "$rhome" "$REPO" "$wt" "$tdir" "$id"
     return 0
   fi
   rm -f "$tdir/setup.before"; : > "$tdir/setup.unfinished"
@@ -2007,7 +2106,7 @@ ensure_worktree() { # ensure_worktree <repo> <wt> <br> <base> <tdir> <plan> <id>
     add_task_worktree "$REPO" "$wt" "$br" "$base" >>"$tdir/worktree.out" 2>&1
   } || return 1
   forge_worktree_event created "$PLAN" "$REPO" "$wt" "$br" task "$id"
-  run_worktree_setup "$PLAN" "$REPO" "$wt" "$tdir" "$id"
+  run_worktree_setup "$rhome" "$REPO" "$wt" "$tdir" "$id"
 }
 
 dispatch_duration() { # dispatch_duration <tdir> <role>
@@ -2069,6 +2168,10 @@ drop_owned_drift() { # drop_owned_drift <tasks.tsv> <id> <tdir> <wt> <base>
   local T="$1" id="$2" tdir="$3" wt="$4" base="$5" owners declared f d covered owner o of w
   rm -f "$tdir/drift.dropped"
   owners="$(dependent_files "$T" "$id")"
+  if [ -n "$owners" ] && repos_several "${T%/tasks.tsv}"; then      # a file of that name in another repository is another file
+    owners="$(printf '%s\n' "$owners" | while IFS="$(printf '\t')" read -r o of; do
+      [ "$(repos_of_task "${T%/tasks.tsv}" "$o")" != "$(repos_of_task "${T%/tasks.tsv}" "$id")" ] || printf '%s\t%s\n' "$o" "$of"; done)"
+  fi
   [ -n "$owners" ] || return 0
   declared="$(field "$T" "$id" files)"
   while IFS= read -r f; do
@@ -2416,17 +2519,19 @@ do_task_body() (
   local PLAN="${1:?}" id="${2:?}"
   local T="$PLAN/tasks.tsv" REPO run_id base wt br tdir attempt resume=""
   local reviewed review source_fp review_fp
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  # The repository that this task changes, and where the run keeps its state (forge-lib-repos.sh): in a plan for one it is the plan's.
+  local rname rhome; rname="$(repos_of_task "$PLAN" "$id")"; rhome="$(repos_home "$PLAN" "$rname")"
+  REPO="$(cat "$rhome/repo")"; run_id="$(cat "$PLAN/run_id")"
   tdir="$PLAN/tasks/$id"; mkdir -p "$tdir"
   forge_metric_begin "$tdir" task
   dependencies_ready "$PLAN" "$id" || return 1
   echo RUNNING > "$tdir/status"
   rm -f "$tdir/noretry"
-  [ -f "$PLAN/no_memory" ] && export FORGE_MEMORY=off
+  [ -f "$rhome/no_memory" ] && export FORGE_MEMORY=off
   FORGE_CACHE_TTL="$(session_cache_ttl "$PLAN")"; export FORGE_CACHE_TTL
   # --timeout given to run/retry is kept in the plan and wins over the environment.
   [ -s "$PLAN/timeout" ] && export FORGE_TIMEOUT="$(cat "$PLAN/timeout")"
-  wt="$(cat "$PLAN/wt_root")/$id"
+  wt="$(cat "$rhome/wt_root")/$id"
   br="forge/$run_id/$id"
   # A member of a review=group group (#140) stops at IMPLEMENTED: its group is reviewed once, later.
   # Looked up once. A task in no group, or in a review=task group, takes the path below unchanged,
@@ -2467,7 +2572,7 @@ do_task_body() (
   if [ -s "$tdir/base_ref" ]; then
     base="$(cat "$tdir/base_ref")"
   else
-    base="$(git -C "$(cat "$PLAN/wt_root")/_integration" rev-parse HEAD)"; printf '%s\n' "$base" > "$tdir/base_ref"
+    base="$(git -C "$(cat "$rhome/wt_root")/_integration" rev-parse HEAD)"; printf '%s\n' "$base" > "$tdir/base_ref"
   fi
 
   local dw qa yd yq rc ft_dwarf ft_qa qa_thr
@@ -2483,8 +2588,11 @@ do_task_body() (
   # A task that owns the whole repository is told nothing about files outside it and, where it starts from a repository
   # that holds no program and describes no service, that it asks for a whole program.
   local whole=""
-  [ "$(field "$T" "$id" files)" != . ] \
-    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
+  if [ "$(field "$T" "$id" files)" = . ]; then
+    whole="$(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
+    repos_where "$PLAN" "$rname"
+    [ "$REPOS_NAME" != . ] || whole="--whole-repo $whole"       # in a run of several there are still the files of the others
+  fi
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
@@ -2541,7 +2649,7 @@ do_task_body() (
     # A UI task's capture round (#272): offered only with a ## Screens section, somebody who can take the
     # pictures, and an implementer whose session forge can continue (claude, openclaude).
     rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
-    if forge_screens_here "$PLAN" "$wt"; then
+    if forge_screens_here "$PLAN" "$wt" "$rname"; then
       python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
     fi
     if [ -s "$tdir/dwarf.capture.offer" ]; then
@@ -2569,7 +2677,7 @@ do_task_body() (
       [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
-        $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
+        $([ -z "$(verify_source_for "$rhome" "$REPO" "$(cat "$rhome/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
         $whole
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
       echo; /bin/bash "$MEMORY" note dwarf
@@ -2815,6 +2923,7 @@ do_task_body() (
       for stale in "$tdir"/review-*; do forge_drop_snapshot "$stale"; done
       FORGE_REVIEW_SNAPSHOT="$review"
       forge_review_snapshot "$wt" "$base" "$reviewed" "$review" || { echo ERROR > "$tdir/status"; return 1; }
+      repos_links_beside "$PLAN" "$rname" "$review"
       if ! forge_pre_review "$review" "$tdir" "$REPO" "$PLAN"; then
         : > "$tdir/prereview.failed"
         rm -f "$tdir/qa.last"
@@ -2842,6 +2951,7 @@ do_task_body() (
   forge_review_snapshot "$wt" "$base" "$reviewed" "$review" || { echo ERROR > "$tdir/status"; return 1; }
   forge_review_deps "$wt" "$review" "$tdir/review.deps"
   forge_review_submodules "$wt" "$review" "$tdir/review.deps"
+  repos_links_beside "$PLAN" "$rname" "$review"
   # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
   local qa_kind=task
   [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
@@ -2903,7 +3013,7 @@ do_task_body() (
   # repo's .forge/screenshots, for the reviewer to see, with what stood out on the page.
   local qa_images=()
   : > "$tdir/qa-screens.txt"
-  if forge_screens_here "$PLAN" "$wt" || [ -e "$tdir/qa-screens" ]; then
+  if forge_screens_here "$PLAN" "$wt" "$rname" || [ -e "$tdir/qa-screens" ]; then
     python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
   fi
@@ -3212,10 +3322,11 @@ do_task() {
 # Merge one passing task onto the integration branch. Shared by `run` and `retry`
 # so a retried task lands exactly the way a first-attempt task does.
 merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
-  local PLAN="$1" id="$2" REPO run_id int_wt
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
-  int_wt="$(cat "$PLAN/wt_root")/_integration"
-  if [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$PLAN/accepted.integration")" ]; then
+  local PLAN="$1" id="$2" REPO run_id int_wt rname rhome
+  rname="$(repos_of_task "$PLAN" "$id")"; rhome="$(repos_home "$PLAN" "$rname")"
+  REPO="$(cat "$rhome/repo")"; run_id="$(cat "$PLAN/run_id")"
+  int_wt="$(cat "$rhome/wt_root")/_integration"
+  if [ -s "$rhome/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$rhome/accepted.integration")" ]; then
     echo INVALIDATED > "$PLAN/tasks/$id/status"
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=INVALIDATED --set reason=integration-moved
     note "$id: the integration branch moved outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\""
@@ -3229,7 +3340,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
   local tdir="$PLAN/tasks/$id" reviewed wt
   dependencies_ready "$PLAN" "$id" || return 1
   reviewed="$(cat "$tdir/reviewed.commit")" || return 1
-  wt="$(cat "$PLAN/wt_root")/$id"
+  wt="$(cat "$rhome/wt_root")/$id"
   if [ "$(forge_fingerprint "$wt")" != "$(cat "$tdir/source.fingerprint")" ] ||
      [ "$(git -C "$REPO" rev-parse "forge/$run_id/$id")" != "$reviewed" ]; then
     echo INVALIDATED > "$tdir/status"
@@ -3239,8 +3350,8 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
   if forge_merge "$int_wt" --no-ff -m "forge: merge $id" "$reviewed" >"$tdir/merge.out" 2>&1; then
     local integration
     integration="$(git -C "$int_wt" rev-parse HEAD)"
-    printf '%s\n' "$integration" > "$PLAN/accepted.integration"
-    mark_verification_stale "$PLAN" "$integration"
+    printf '%s\n' "$integration" > "$rhome/accepted.integration"
+    repos_mark_stale "$PLAN" "$rname" "$integration"
     touch "$PLAN/tasks/$id/merged"
     rm -f "$tdir/conflict.files"
     # Which of a sweep task's findings its reviewer marked fixed: what `forge issues` leaves out.
@@ -3249,7 +3360,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
       --set integration="$integration"
     # Screenshots of a UI task on the merged commit (#267). Detached, so the scheduler never waits; a failure is a
     # warning, never a status.
-    ! forge_screens_here "$PLAN" "$int_wt" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
+    ! forge_screens_here "$PLAN" "$int_wt" "$rname" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort
@@ -3412,8 +3523,8 @@ do_retry() {
                 [ -s "$ANSWER_FILE" ] || die "retry: --answer-file '$ANSWER_FILE' is empty or missing" ;;
       --yolo-dwarf) touch "$PLAN/yolo_dwarf"; shift ;;
       --yolo-qa)    touch "$PLAN/yolo_qa"; shift ;;
-      --verify)     printf '%s' "${2:?--verify needs a command}" > "$PLAN/verify_cmd"; rm -rf "$PLAN/verify.d"; PP_LANES_FRESH=0; shift 2 ;;
-      --setup)      printf '%s' "${2:?--setup needs a command}" > "$PLAN/setup_cmd"; shift 2 ;;
+      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"; pp_verify "$REPOS_AT" "$REPOS_CMD"; shift 2 ;;
+      --setup)      repos_command "$PLAN" "$1" "${2:?--setup needs a command}"; printf '%s' "$REPOS_CMD" > "$REPOS_AT/setup_cmd"; shift 2 ;;
       *)
         # `case` is not a loop, so `continue` here belongs to the enclosing while.
         if forge_pp_flag retry "$PLAN" "$@"; then shift "$PP_SHIFT"; continue; fi
@@ -3432,7 +3543,7 @@ do_retry() {
   forge_profile_run_values "$PLAN"
   [ "$JEV_OPTS" = 1 ] && forge_jev_settle "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
-  [ "$JEV_OPTS" = 1 ] && [ -s "$PLAN/repo" ] && forge_decide_env "$(cat "$PLAN/repo")" "$PLAN"
+  [ "$JEV_OPTS" = 1 ] && [ -s "$PLAN/repo" ] && repos_decide_env "$PLAN" "$(cat "$PLAN/repo")"
   case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; esac
   export FORGE_OUTPUT="$OUTPUT"
   local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id"
@@ -3516,9 +3627,11 @@ do_retry() {
   [ "${FORGE_RIPWIRE:-}" != off ] || touch "$PLAN/no_ripwire"
   # --no-dispatch leaves the dependencies to the `run` that dispatches it: one can merge in that same run.
   [ "$NO_DISPATCH" = 1 ] || dependencies_ready "$PLAN" "$id" || { write_results "$PLAN"; return 5; }
-  local vrepo vcheckout; vrepo="$(cat "$PLAN/repo" 2>/dev/null)"; vcheckout="$(cat "$PLAN/wt_root")/_integration"
+  repos_share_choices "$PLAN"; repos_links_all "$PLAN"
+  local vrepo vcheckout rhome; rhome="$(repos_task_home "$PLAN" "$id")"
+  vrepo="$(cat "$rhome/repo" 2>/dev/null)"; vcheckout="$(cat "$rhome/wt_root")/_integration"
   [ -d "$vcheckout" ] || vcheckout="$vrepo"
-  verify_lanes_check "$PLAN" "$vrepo" "$vcheckout"
+  verify_lanes_check "$rhome" "$vrepo" "$vcheckout"
   [ ! -f "$PLAN/no_ripwire" ] || export FORGE_RIPWIRE=off
   preflight_plan "$PLAN" || return $?
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
@@ -3604,6 +3717,8 @@ do_retry() {
     note "$PLAN is the sub-plan of a split task: forge-parallel.sh run $(forge_decompose_py root "$PLAN" 2>/dev/null) brings its merged subtasks into the task and reviews it"
   elif [ -n "$left" ]; then
     note "verification deferred: tasks still to run ($left); the next run, or integrate, verifies the integration branch"
+  elif repos_several "$PLAN"; then
+    ( verify_repos "$PLAN" changed ) || { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
   elif ! nothing_merged "$PLAN" "$(cat "$PLAN/wt_root")/_integration"; then
     verify_result "$PLAN" "$(cat "$PLAN/wt_root")/_integration" "$PLAN" || { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
   fi
@@ -3744,6 +3859,64 @@ nothing_merged() { # nothing_merged <plan> <integration checkout>
 
 verify_result() ( verify_result_body "$@" ) # plan, checkout, artifact directory[, fixed source]
 
+# Nothing of the run has merged in this one of its repositories.
+repos_untouched() { # repos_untouched <plan> <name>
+  local home base; home="$(repos_home "$1" "$2")"
+  base="$(head -1 "$home/integration.base" 2>/dev/null)"
+  [ -z "$base" ] || [ "$(git -C "$(repos_int_wt "$home")" rev-parse HEAD 2>/dev/null)" = "$base" ]
+}
+
+# A run before this one left work in this repository, which this run's branch there has as well: a plan that follows another starts
+# where that one ended, and one merge brings what all of them did. In a run of several this one may not have touched it.
+repos_inherited() { # repos_inherited <plan> <name>
+  local at="$1" home root n=0
+  home="$(repos_home "$1" "$2")"
+  [ -s "$at/after" ] || return 1
+  root="$(plans_repo_root "$(head -1 "$home/repo")" "$home")"
+  while [ -s "$at/after" ] && [ "$n" -lt 64 ]; do
+    at="$(head -1 "$at/after")"; n=$((n + 1))
+    home="$(plans_home_of "$at" "$root")"; home="${home#*$'\t'}"
+    [ -n "$home" ] || return 1
+    [ ! -s "$home/accepted.integration" ] || [ "$(head -1 "$home/accepted.integration")" = "$(head -1 "$home/integration.base" 2>/dev/null)" ] || return 0
+  done
+  return 1
+}
+
+# The checks of a run in several repositories: of each one where something has merged, one after another, each with the commands and
+# the results of its own, and then of the plan, joined (forge_repos.py). In a shell of its own. `changed` leaves out one that passed
+# as it is now: a retry changes a single one. 0 where each passed, 130 stopped, else 1.
+verify_repos() { # verify_repos <plan> [changed]
+  local plan="$1" name home wt checks rc=0 run_rc=0 child="" stop=0 any=0
+  [ "${FORGE_RUN_STOPPABLE:-0}" != 1 ] || trap 'stop=1; [ -z "$child" ] || kill -TERM "$child" 2>/dev/null' HUP TERM INT
+  for name in $(repos_each "$plan"); do
+    [ "$stop" = 0 ] || break
+    home="$(repos_home "$plan" "$name")"; wt="$(repos_int_wt "$home")"; checks="$(repos_results "$plan" "$name")"
+    if repos_untouched "$plan" "$name"; then
+      rm -rf "${checks:?}"/verification.*
+      [ "$(repos_task_count "$plan" "$name")" = 0 ] || note "$name: verification skipped: no task has merged there, so the code is as it was"
+      continue
+    fi
+    any=1
+    if [ "${2:-}" = changed ] && [ "$(cat "$checks/verification.status" 2>/dev/null)" = PASS ] &&
+       [ "$(cat "$checks/verification.commit" 2>/dev/null)" = "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" ]; then continue; fi
+    mkdir -p "$checks"
+    note "$name: running its checks"
+    if [ "${FORGE_RUN_STOPPABLE:-0}" = 1 ]; then
+      ( verify_result_body "$home" "$wt" "$checks" ) <&0 &
+      child=$!
+      [ "$stop" = 0 ] || kill -TERM "$child" 2>/dev/null
+      run_wait "$child"; child=""
+    else      # in front, as in an ordinary retry: Ctrl-C reaches the command itself
+      run_rc=0; ( verify_result_body "$home" "$wt" "$checks" ) || run_rc=$?
+    fi
+    case "$run_rc" in 0) ;; 130) rc=130; break ;; *) rc=1 ;; esac
+  done
+  [ "$any" = 1 ] || note "verification skipped: no task has merged, so the code is as it was"
+  repos_join "$plan"
+  [ "$stop" = 0 ] || rc=130
+  return "$rc"
+}
+
 # The body is a function of its own so `run` can start it as `( verify_result_body ... ) &`:
 # that one subshell is the background job, the home of the signal handler above and of
 # forge_metric_begin's EXIT trap.
@@ -3817,25 +3990,23 @@ verify_result_body() { # plan, checkout, artifact directory[, fixed source]
   local stale_status="" stale_reason="" setup_cmd_now=""
   setup_cmd_now="$(worktree_setup_command "$plan" "$repo")"
   if [ -n "$setup_cmd_now" ]; then
-    local stale_out="" setup_commit_arg=""
+    local stale_out="" setup_commit_arg="" setup_at="$out"
+    [ ! -d "$out/tasks/_integration" ] || setup_at="$out/tasks/_integration"
     # The integration worktree's record, only for that checkout: integrate's candidate and
     # attribute's scratch have their own setup (or none), read from their git-dir marker.
     if [ -s "$plan/tasks/_integration/setup.commit" ] && [ -s "$plan/wt_root" ] \
        && [ "$wt" -ef "$(cat "$plan/wt_root")/_integration" ]; then
-      setup_commit_arg="$plan/tasks/_integration/setup.commit"
+      setup_commit_arg="$plan/tasks/_integration/setup.commit" setup_at="$plan/tasks/_integration"
     fi
     stale_out="$(python3 "$SKILL_DIR/scripts/forge-setup-stale.py" check "$plan" "$wt" "$repo" ${setup_commit_arg:+--setup-commit "$setup_commit_arg"} 2>/dev/null || true)"
     stale_status="${stale_out%%$'\t'*}"
     stale_reason="${stale_out#*$'\t'}"
     if [ "$stale_status" = RERUN ]; then
       note "setup: re-running before verification ($stale_reason)"
-      local setup_log="$out/setup.verify.out"
-      [ -d "$out/tasks/_integration" ] && setup_log="$out/tasks/_integration/setup.verify.out"
+      local setup_log="$setup_at/setup.verify.out"
       if worktree_setup_exec "$wt" "$setup_cmd_now" "$setup_log"; then
         note "setup before verification ok"
-        local commit_out="$out/setup.commit"
-        [ -d "$out/tasks/_integration" ] && commit_out="$out/tasks/_integration/setup.commit"
-        python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$commit_out" 2>/dev/null || true
+        python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$setup_at/setup.commit" 2>/dev/null || true
       else
         note "setup before verification failed (continuing) — see $setup_log"
       fi
@@ -4220,6 +4391,91 @@ PY
   return 0
 }
 
+# The last lines of a run: what is outside forge's own branches now, which is its memory of the project at most.
+report_untouched() { # report_untouched <repo> <plan>
+  local REPO="$1" mem_home=""
+  [ -f "$2/no_memory" ] || mem_home="$(/bin/bash "$MEMORY" where "$REPO" 2>/dev/null)"
+  if [ -n "$mem_home" ] && [ -s "$mem_home/.forge/memory.md" ]; then
+    if [ "$(forge_host_path "$mem_home")" = "$(forge_host_path "$REPO")" ]; then
+      echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in .forge/ —"
+      echo "  uncommitted, and the only thing forge wrote outside its own branches."
+      echo
+      echo "Your branch and working tree were not touched, apart from .forge/ above."
+    else
+      # #159: a linked worktree's learnings live in the main checkout, so removing it loses none.
+      echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in $mem_home/.forge/ —"
+      echo "  the main checkout's, since $REPO is a linked worktree: removing that worktree loses none of them."
+      echo "  Uncommitted, and the only thing forge wrote outside its own branches."
+      echo
+      echo "Your branch and working tree were not touched."
+    fi
+  else
+    echo "Your branch and working tree were not touched."
+  fi
+}
+report_untouched_all() { # report_untouched_all <plan>: the same of a run in several repositories
+  local name home mem_home some=""
+  for name in $(repos_each "$1"); do
+    home="$(repos_home "$1" "$name")"
+    [ ! -f "$home/no_memory" ] || continue
+    mem_home="$(/bin/bash "$MEMORY" where "$(cat "$home/repo")" 2>/dev/null)"
+    [ -n "$mem_home" ] && [ -s "$mem_home/.forge/memory.md" ] || continue
+    echo "project memory of $name: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in $mem_home/.forge/"
+    some=1
+  done
+  [ -z "$some" ] || printf '  Uncommitted, and the only thing forge wrote outside its own branches.\n\n'
+  echo "Your branches and working trees were not touched${some:+, apart from .forge/ above}."
+}
+
+# Each repository of the run made ready for its tasks: an integration branch, a worktree of it, set up, and beside that the way to
+# the others. What can be refused comes first, in all of them, and the worktrees are all there before a set-up looks for `../api`.
+run_repos_ready() { # run_repos_ready <plan> <run id>
+  local PLAN="$1" run_id="$2" int_br="forge/$2-integration" name home REPO int_wt int_dir int_start which
+  # A branch named exactly forge/<run-id> would occupy refs/heads/forge/<run-id> as a
+  # file and make every task branch below it impossible to create. Catch it here with
+  # an actionable message rather than letting all N tasks fail identically at dispatch.
+  for name in $(repos_each "$PLAN"); do
+    REPO="$(cat "$(repos_home "$PLAN" "$name")/repo")"
+    if (cd "$REPO" && git rev-parse --verify --quiet "forge/$run_id" >/dev/null 2>&1); then
+      die "$(repos_label "$name")branch 'forge/$run_id' blocks task branches 'forge/$run_id/<task>' (git refs are files, so a ref cannot also be a directory). Delete or rename it: git branch -D forge/$run_id" 3
+    fi
+    (cd "$REPO" && git rev-parse --verify "$int_br" >/dev/null 2>&1) || [ -s "$PLAN/after" ] || has_a_commit "$REPO"
+  done
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; REPO="$(cat "$home/repo")"; int_wt="$(repos_int_wt "$home")"
+    if ! (cd "$REPO" && git rev-parse --verify "$int_br" >/dev/null 2>&1); then
+      # A chained plan starts where the plan it follows ended, not at HEAD, even when its branch is gone.
+      int_start=HEAD
+      [ ! -s "$PLAN/after" ] || [ ! -s "$home/integration.base" ] || int_start="$(head -1 "$home/integration.base")"
+      [ "$int_start" != HEAD ] || has_a_commit "$REPO"
+      (cd "$REPO" && git branch "$int_br" "$int_start") || die "$(repos_label "$name")could not create $int_br" 3
+      # Where the integration branch started, so a whole-run review can diff exactly what
+      # this run added. Plans created before this file existed fall back to a merge-base.
+      git -C "$REPO" rev-parse "$int_start" > "$home/integration.base"
+    fi
+    int_dir="$home/tasks/_integration"
+    if [ ! -d "$int_wt" ] || forge_worktree_half "$REPO" "$int_wt"; then
+      mkdir -p "$int_dir" "${int_wt%/*}"; rm -f "$int_dir/setup.before"; : > "$int_dir/setup.unfinished"
+      forge_worktree_add "$REPO" "$int_wt" "$int_br" >"$int_dir/worktree.out" 2>&1 \
+        || die "$(repos_label "$name")could not create integration worktree: $(forge_worktree_why "$int_dir/worktree.out")" 3
+      forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
+    fi
+  done
+  repos_links_all "$PLAN"
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; REPO="$(cat "$home/repo")"; int_wt="$(repos_int_wt "$home")"; int_dir="$home/tasks/_integration"
+    # The integration worktree is where a merged result gets validated, so it needs
+    # the same setup the task worktrees get. Without it, the one checkout holding
+    # every task's merged work is the one checkout that cannot build or test it.
+    [ ! -e "$int_dir/setup.unfinished" ] || run_worktree_setup "$home" "$REPO" "$int_wt" "$int_dir" "$(repos_label "$name")_integration"
+    if [ -s "$home/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$home/accepted.integration")" ]; then
+      which=""; [ "$name" = . ] || which=" --repo $name"
+      die "$(repos_label "$name")integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN$which --head --reason \"...\"" 3
+    fi
+    git -C "$int_wt" rev-parse HEAD > "$home/accepted.integration"
+  done
+}
+
 do_run() {
   local run_child="" run_stop=0 run_phase=pre run_rc=0 interrupted=0 vstopped=0
   FORGE_RUN_STOPPABLE=1
@@ -4241,8 +4497,8 @@ do_run() {
       --max-parallel) MAXP="${2:?}"; shift 2 ;;
       --yolo-dwarf)   touch "$PLAN/yolo_dwarf"; shift ;;
       --yolo-qa)      touch "$PLAN/yolo_qa"; shift ;;
-      --verify)     printf '%s' "${2:?--verify needs a command}" > "$PLAN/verify_cmd"; rm -rf "$PLAN/verify.d"; PP_LANES_FRESH=0; shift 2 ;;
-      --setup)        printf '%s' "${2:?--setup needs a command}" > "$PLAN/setup_cmd"; shift 2 ;;
+      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"; pp_verify "$REPOS_AT" "$REPOS_CMD"; shift 2 ;;
+      --setup)      repos_command "$PLAN" "$1" "${2:?--setup needs a command}"; printf '%s' "$REPOS_CMD" > "$REPOS_AT/setup_cmd"; shift 2 ;;
       --dry-run)      DRY=1; shift ;;
       *)
         # `case` is not a loop, so `continue` here belongs to the enclosing while.
@@ -4292,16 +4548,21 @@ do_run() {
   fi
 
   compute_waves "$PLAN"
-  local REPO run_id wt_root int_wt int_br
+  local REPO run_id wt_root int_wt int_br name home begun=0
   REPO="$(cat "$PLAN/repo")"
-  [ -d "$REPO" ] || die "the repository '$REPO' is not there any more." 3
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"
+    [ -d "$(cat "$home/repo")" ] || die "the repository '$(cat "$home/repo")' is not there any more." 3
+    if [ -s "$home/integration.base" ] || [ -s "$home/accepted.integration" ]; then begun=1; fi
+  done
+  repos_share_choices "$PLAN"
   # Of two plans with one name, both made before either ran, the second one to run gets a name of its own.
-  [ -s "$PLAN/integration.base" ] || [ -s "$PLAN/accepted.integration" ] || plans_name_take "$PLAN" "$REPO"
+  [ "$begun" = 1 ] || plans_name_take "$PLAN" "$REPO"
   run_id="$(cat "$PLAN/run_id")"
   # A plan made with --after: the plan it follows must still end where this one starts (#143).
-  plans_chain_run_check "$PLAN" "$REPO"
+  plans_chain_run_check "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
-  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$REPO" "$PLAN"
+  [ "$JEV_OPTS" = 1 ] && repos_decide_env "$PLAN" "$REPO"
   if [ "$DRY" != 1 ]; then
     # The concurrency limit this run was given, for forge-ui to draw; a later run rewrites it.
     printf '%s\n' "$MAXP" > "$PLAN/max_parallel"
@@ -4313,7 +4574,11 @@ do_run() {
     fi
   fi
   wt_root="$(forge_host_path "$(plans_wt_root_for "$REPO" "$run_id")")"
-  echo "$wt_root" > "$PLAN/wt_root"
+  # The worktrees of a further repository stand in a folder of that one, so what the run has on the disk is in one place.
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"
+    if [ "$home" = "$PLAN" ]; then echo "$wt_root" > "$PLAN/wt_root"; else echo "$wt_root/_repo-$name" > "$home/wt_root"; fi
+  done
   # Sibling, not parent: git refs are files, so a branch `forge/<run>` makes
   # `forge/<run>/<task>` impossible ("cannot lock ref ... exists; cannot create").
   int_br="forge/$run_id-integration"; int_wt="$wt_root/_integration"
@@ -4321,21 +4586,22 @@ do_run() {
   if [ "$DRY" = 1 ]; then
     echo "worktree root: $wt_root"
     echo "integration:   $int_br"
-    local id
+    local id at
     for id in $(awk -F'\t' '{print $2}' "$W"); do
       if [ "$(field "$T" "$id" dwarf)" = external ]; then
         echo "  $id: external step, done outside forge (forge control done $PLAN $id --evidence ...)"
         continue
       fi
-      echo "  $id -> $wt_root/$id  (branch forge/$run_id/$id)"
-      echo "      dwarf: $DISPATCH dwarf $(field "$T" "$id" dwarf) --repo $wt_root/$id"
-      echo "      qa   : $DISPATCH qa    $(field "$T" "$id" qa) --repo $wt_root/$id"
+      at="$(cat "$(repos_task_home "$PLAN" "$id")/wt_root")/$id"
+      echo "  $id -> $at  (branch forge/$run_id/$id)"
+      echo "      dwarf: $DISPATCH dwarf $(field "$T" "$id" dwarf) --repo $at"
+      echo "      qa   : $DISPATCH qa    $(field "$T" "$id" qa) --repo $at"
     done
     echo "(dry run — nothing created or dispatched)"
     return 0
   fi
 
-  forge_need_writing_for "$PLAN"
+  for name in $(repos_each "$PLAN"); do forge_need_writing_for "$(repos_home "$PLAN" "$name")"; done
   forge_need_writing "$wt_root"
   # run.flags.json describes this run of the plan, not a choice a split or rerun copies.
   forge_run_flags_write "$PLAN" "$MAXP" ${run_argv[@]+"${run_argv[@]}"}
@@ -4366,45 +4632,19 @@ do_run() {
   # Who looks for them looks beside the project first.
   [ -e "$int_wt" ] || [ "$wt_root/.." -ef "$(cd "$REPO/.." && pwd)/.forge-worktrees" ] ||
     note "no folder can be made beside $REPO: this run's worktrees are in $wt_root"
-  # A branch named exactly forge/<run-id> would occupy refs/heads/forge/<run-id> as a
-  # file and make every task branch below it impossible to create. Catch it here with
-  # an actionable message rather than letting all N tasks fail identically at dispatch.
-  if (cd "$REPO" && git rev-parse --verify --quiet "forge/$run_id" >/dev/null 2>&1); then
-    die "branch 'forge/$run_id' blocks task branches 'forge/$run_id/<task>' (git refs are files, so a ref cannot also be a directory). Delete or rename it: git branch -D forge/$run_id" 3
-  fi
-  if ! (cd "$REPO" && git rev-parse --verify "$int_br" >/dev/null 2>&1); then
-    # A chained plan starts where the plan it follows ended, not at HEAD, even when its branch is gone.
-    local int_start=HEAD
-    [ ! -s "$PLAN/after" ] || [ ! -s "$PLAN/integration.base" ] || int_start="$(head -1 "$PLAN/integration.base")"
-    [ "$int_start" != HEAD ] || has_a_commit "$REPO"
-    (cd "$REPO" && git branch "$int_br" "$int_start") || die "could not create $int_br" 3
-    # Where the integration branch started, so a whole-run review can diff exactly what
-    # this run added. Plans created before this file existed fall back to a merge-base.
-    git -C "$REPO" rev-parse "$int_start" > "$PLAN/integration.base"
-  fi
-  local int_dir="$PLAN/tasks/_integration"
-  if [ ! -d "$int_wt" ] || forge_worktree_half "$REPO" "$int_wt"; then
-    mkdir -p "$int_dir"; rm -f "$int_dir/setup.before"; : > "$int_dir/setup.unfinished"
-    forge_worktree_add "$REPO" "$int_wt" "$int_br" >"$int_dir/worktree.out" 2>&1 \
-      || die "could not create integration worktree: $(forge_worktree_why "$int_dir/worktree.out")" 3
-    forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
-  fi
-  # The integration worktree is where a merged result gets validated, so it needs
-  # the same setup the task worktrees get. Without it, the one checkout holding
-  # every task's merged work is the one checkout that cannot build or test it.
-  [ ! -e "$int_dir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$int_wt" "$int_dir" _integration
-
-  if [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$PLAN/accepted.integration")" ]; then
-    die "integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3
-  fi
-  git -C "$int_wt" rev-parse HEAD > "$PLAN/accepted.integration"
+  run_repos_ready "$PLAN" "$run_id"
   local id failed=0
   # Also before any model is paid for: what this plan is likely to cost, and which tasks
   # history says may bounce. Advisory, budgeted and silent without history; it never stops a run.
   forecast_print "$PLAN"
   # Invalid verification lanes stop the run here, before any model is paid for, so before the question writer below.
   # A sub-plan (#153) has no verification of its own: its task's review and the root plan's verification judge it.
-  [ "$is_sub" = 1 ] || verify_lanes_check "$PLAN" "$REPO" "$int_wt"
+  if [ "$is_sub" = 0 ]; then
+    for name in $(repos_each "$PLAN"); do
+      home="$(repos_home "$PLAN" "$name")"
+      verify_lanes_check "$home" "$(cat "$home/repo")" "$(repos_int_wt "$home")"
+    done
+  fi
   # Brief mode (#135), when the plan has it on. Strict asks first and refuses to start while a question of a
   # task that has not started is unanswered; advisory and gated write the questions beside the scheduler.
   local brief_level
@@ -4414,7 +4654,14 @@ do_run() {
     advisory|gated) forge_brief_start "$PLAN" ;;
   esac
   # Say now, before any model is paid for, which suites the verify command will not run.
-  [ "$is_sub" = 1 ] || verify_coverage_report "$REPO" "$(verify_command_for "$PLAN" "$REPO" "$int_wt")" "$PLAN/verification.coverage.txt"
+  if [ "$is_sub" = 0 ]; then
+    for name in $(repos_each "$PLAN"); do
+      home="$(repos_home "$PLAN" "$name")"
+      [ "$name" = . ] || [ "$(repos_task_count "$PLAN" "$name")" != 0 ] || continue
+      verify_coverage_report "$(cat "$home/repo")" "$(verify_command_for "$home" "$(cat "$home/repo")" "$(repos_int_wt "$home")")" \
+        "$(repos_results "$PLAN" "$name")/verification.coverage.txt"
+    done
+  fi
   # What a split task's own run of its subtasks takes from this run (#153): the budgets, and one
   # --max-parallel for the whole tree, counted in the root plan.
   export FORGE_RUN_RETRY_FAILED="$PP_RETRY_FAILED" FORGE_RUN_INFRA_RETRIES="$PP_INFRA_RETRIES"
@@ -4458,9 +4705,10 @@ do_run() {
   # verifying; the next `run` resumes and verifies at its end. An interrupted run has
   # merged only part of its work: a verification of that is not worth its minutes, and it
   # would run again as the rerun if it were killed.
-  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ] && ! nothing_merged "$PLAN" "$int_wt"; then
+  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ] && { repos_several "$PLAN" || ! nothing_merged "$PLAN" "$int_wt"; }; then
     run_phase=verification
-    ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
+    if repos_several "$PLAN"; then ( verify_repos "$PLAN" ) <&0 &
+    else ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 & fi
     run_child=$!
     [ "$run_stop" = 1 ] && run_tell
     run_wait "$run_child"
@@ -4476,15 +4724,20 @@ do_run() {
   # of it has been written and read back. A failed task keeps its worktree and
   # branch so there is something to inspect and retry from.
   if [ -s "$PLAN/results.tsv" ]; then
+    local at at_repo
     for id in $(awk -F'\t' '$2=="MERGED" {print $1}' "$PLAN/results.tsv"); do
-      [ -e "$wt_root/$id" ] || continue
-      forge_worktree_remove "$REPO" --force "$wt_root/$id" >/dev/null 2>&1 \
-        && forge_worktree_event removed "$PLAN" "$REPO" "$wt_root/$id" "forge/$run_id/$id" task "$id"
+      home="$(repos_task_home "$PLAN" "$id")"; at="$(cat "$home/wt_root")/$id"; at_repo="$(cat "$home/repo")"
+      [ -e "$at" ] || continue
+      forge_worktree_remove "$at_repo" --force "$at" >/dev/null 2>&1 \
+        && forge_worktree_event removed "$PLAN" "$at_repo" "$at" "forge/$run_id/$id" task "$id"
     done
     # What the one review of a group read. The integration branch has it now.
     for id in "$PLAN"/groups/*/merged; do
       id="${id%/merged}"; id="${id##*/}"
-      [ ! -e "$wt_root/_group-$id" ] || group_candidate_remove "$PLAN" "$REPO" "$wt_root/_group-$id"
+      for name in $(repos_each "$PLAN"); do
+        home="$(repos_home "$PLAN" "$name")"; at="$(cat "$home/wt_root")/_group-$id"
+        [ ! -e "$at" ] || group_candidate_remove "$PLAN" "$(cat "$home/repo")" "$at"
+      done
     done
   fi
 
@@ -4495,7 +4748,7 @@ do_run() {
 
   echo
   report_one_task "$PLAN"
-  echo "results (integration branch: $int_br)"
+  echo "results (integration branch$(! repos_several "$PLAN" || echo " in each repository"): $int_br)"
   echo "artifacts: $PLAN/tasks/<id>/{dwarf,qa}.{last,log}; results: $PLAN/results.tsv"
   # 14 covers NEEDS_DECISION; 9 pushes the branch column out for IMPLEMENTED (11) too.
   render_results_table "$PLAN"
@@ -4604,7 +4857,11 @@ do_run() {
     echo
   fi
   if [ "$failed" = 1 ] && [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$(cat "$PLAN/verification.status" 2>/dev/null)" = FAIL ]; then
-    echo "combined verification failed: see $PLAN/verification.log"
+    if repos_several "$PLAN"; then
+      for name in $(repos_each "$PLAN"); do
+        [ "$(cat "$(repos_results "$PLAN" "$name")/verification.status" 2>/dev/null)" != FAIL ] || echo "the checks of $name failed: see $(repos_results "$PLAN" "$name")/verification.log"
+      done
+    else echo "combined verification failed: see $PLAN/verification.log"; fi
     if [ -s "$PLAN/verification.stale_setup" ]; then
       echo "warning: stale setup — generated files may predate merged setup inputs ($(cat "$PLAN/verification.stale_setup")); rerun with --setup-before-verify or prepend setup to the verify command"
     fi
@@ -4625,31 +4882,16 @@ do_run() {
     fi
   fi
 
-  if [ ! -f "$PLAN/no_memory" ]; then
-    /bin/bash "$MEMORY" spend "$REPO" --run "$run_id" 2>/dev/null | sed 's/^/  /'
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"
+    [ ! -f "$home/no_memory" ] || continue
+    [ "$name" = . ] || echo "$name:"
+    /bin/bash "$MEMORY" spend "$(cat "$home/repo")" --run "$run_id" 2>/dev/null | sed 's/^/  /'
     echo
-  fi
+  done
   # A goal larger than this plan (#153): once this stage has merged, the next one can be planned.
   [ "$failed" = 1 ] || [ "$interrupted" = 1 ] || [ "$paused" = 1 ] || report_later "$PLAN"
-  local mem_home=""
-  [ -f "$PLAN/no_memory" ] || mem_home="$(/bin/bash "$MEMORY" where "$REPO" 2>/dev/null)"
-  if [ -n "$mem_home" ] && [ -s "$mem_home/.forge/memory.md" ]; then
-    if [ "$(forge_host_path "$mem_home")" = "$(forge_host_path "$REPO")" ]; then
-      echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in .forge/ —"
-      echo "  uncommitted, and the only thing forge wrote outside its own branches."
-      echo
-      echo "Your branch and working tree were not touched, apart from .forge/ above."
-    else
-      # #159: a linked worktree's learnings live in the main checkout, so removing it loses none.
-      echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in $mem_home/.forge/ —"
-      echo "  the main checkout's, since $REPO is a linked worktree: removing that worktree loses none of them."
-      echo "  Uncommitted, and the only thing forge wrote outside its own branches."
-      echo
-      echo "Your branch and working tree were not touched."
-    fi
-  else
-    echo "Your branch and working tree were not touched."
-  fi
+  if repos_several "$PLAN"; then report_untouched_all "$PLAN"; else report_untouched "$REPO" "$PLAN"; fi
   [ "$interrupted" = 1 ] && return 130
   [ "$paused" = 1 ] && return 8
   [ "$failed" = 1 ] && return 5
@@ -4689,12 +4931,17 @@ do_verify() {
   [ -s "$PLAN/tasks.tsv" ] || die "no tasks.tsv in '$PLAN'" 3
   [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/repo" ] && [ -s "$PLAN/accepted.integration" ] \
     || die "this plan has never been run, so it has no integration branch to verify" 3
-  local REPO int_wt
-  REPO="$(cat "$PLAN/repo")"; int_wt="$(cat "$PLAN/wt_root")/_integration"
-  [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing" 3
-  [ "$(git -C "$int_wt" rev-parse HEAD 2>/dev/null)" = "$(cat "$PLAN/accepted.integration")" ] \
-    || die "integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3
-  verify_lanes_check "$PLAN" "$REPO" "$int_wt"
+  local int_wt name home which
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; int_wt="$(repos_int_wt "$home")"
+    [ -e "$int_wt/.git" ] || die "the integration worktree $int_wt is missing" 3
+    which=""; [ "$name" = . ] || which=" --repo $name"
+    [ "$(git -C "$int_wt" rev-parse HEAD 2>/dev/null)" = "$(cat "$home/accepted.integration" 2>/dev/null)" ] \
+      || die "$(repos_label "$name")integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN$which --head --reason \"...\"" 3
+    verify_lanes_check "$home" "$(cat "$home/repo")" "$int_wt"
+  done
+  repos_share_choices "$PLAN"; repos_links_all "$PLAN"
+  int_wt="$(repos_int_wt "$PLAN")"
   local left="" lid
   for lid in $(all_ids "$PLAN/tasks.tsv"); do
     case "$(task_status "$PLAN" "$lid")" in PENDING|BLOCKED|RUNNING) left="${left:+$left }$lid" ;; esac
@@ -4705,7 +4952,8 @@ do_verify() {
   local rc=0 run_rc=0 verify_job="" verify_stop=0
   FORGE_RUN_STOPPABLE=1
   trap 'forge_reads_no_more; verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' HUP TERM INT
-  ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
+  if repos_several "$PLAN"; then ( verify_repos "$PLAN" ) <&0 &
+  else ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 & fi
   verify_job=$!
   [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
   run_wait "$verify_job"; rc=$run_rc
@@ -4717,7 +4965,13 @@ do_verify() {
   fi
   write_results "$PLAN"
   report_verify_notes "$PLAN"
-  echo "verification of $(git -C "$int_wt" rev-parse --short HEAD 2>/dev/null): $(cat "$PLAN/verification.status" 2>/dev/null || echo UNVERIFIED)"
+  if repos_several "$PLAN"; then
+    for name in $(repos_each "$PLAN"); do
+      [ -s "$(repos_results "$PLAN" "$name")/verification.status" ] || continue
+      echo "$name: verification of $(git -C "$(repos_int_wt "$(repos_home "$PLAN" "$name")")" rev-parse --short HEAD 2>/dev/null): $(cat "$(repos_results "$PLAN" "$name")/verification.status")"
+    done
+  fi
+  echo "verification$(repos_several "$PLAN" || echo " of $(git -C "$int_wt" rev-parse --short HEAD 2>/dev/null)"): $(cat "$PLAN/verification.status" 2>/dev/null || echo UNVERIFIED)"
   case "$rc" in 0) return 0 ;; 130) return 130 ;; *) return 5 ;; esac
 }
 
@@ -4735,8 +4989,10 @@ integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent
   { echo "state=$2"; echo "branch=$3"; echo "parent=$4"; echo "target=$5"; [ -z "${6:-}" ] || echo "commit=$6"; echo "at=$(date +%s)"; } \
     > "$1/.integrate.result.tmp" 2>/dev/null && mv -f "$1/.integrate.result.tmp" "$1/integrate.result" 2>/dev/null ||
     note "could not record how the integrate stands in $1"
-  [ "$2" != merged ] || { cp "$1/integrate.result" "$PLAN/.integrated.tmp" 2>/dev/null &&
-    mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
+}
+integrate_keep() { # integrate_keep <integrate.result> <folder that `integrated` goes into>
+  cp "$1" "$2/.integrated.tmp" 2>/dev/null && mv -f "$2/.integrated.tmp" "$2/integrated" 2>/dev/null ||
+    note "could not record in $2 that the run is integrated"
 }
 
 # The last step: the user's branch goes forward to the merged work. A git that holds the repository's index (an editor
@@ -4771,6 +5027,55 @@ integrate_put_back() { # integrate_put_back <repo> <commit it is at> <commit it 
   return 1
 }
 
+# A run in several repositories is taken in by all of them or by none, and one of these is at work for all: I_NAME (its name, `.`
+# in an ordinary plan), I_REPO, I_HOME, I_CUR (the branch), I_PARENT (where it is), I_TARGET (the run's commit), I_OUT (what came of
+# it here), I_CAND (the worktree to try it in) and I_SHA (the merge), one entry for each repository that has work of the run.
+
+# How it stands with one of them (or `all`), written in its own folder. The commit is told where there is one to look at: that of a
+# merge that failed its checks or its review, or that went in.
+integrate_state() { # integrate_state <index|all> <state>
+  local i sha=""
+  if [ "$1" = all ]; then for i in ${!I_NAME[@]}; do integrate_state "$i" "$2"; done; return 0; fi
+  # `held` has it as well once all the merges were made: what failed beside it is mended in a plan that starts from all of them.
+  case "$2" in checks|review|merged|held) sha="${I_SHA[$1]:-}" ;; esac
+  integrate_record "${I_OUT[$1]}" "$2" "${I_CUR[$1]}" "${I_PARENT[$1]}" "${I_TARGET[$1]}" ${sha:+"$sha"}
+}
+# And with the whole, in the integrate's folder: `repos` are those that take in work, and `repo` the one that stopped it. The others,
+# with which nothing was wrong, are `held` by it. An ordinary plan's one repository is the whole.
+integrate_whole() { # integrate_whole <state> [<index of the one that stopped it>]
+  local at="${2:-0}" i names="" sha=""
+  [ "${I_NAME[0]}" != . ] || return 0
+  for i in ${!I_NAME[@]}; do
+    names="${names:+$names }${I_NAME[$i]}"
+    [ -z "${2:-}" ] || [ "$i" = "$at" ] || [ "$(sed -n 's/^state=//p' "${I_OUT[$i]}/integrate.result" 2>/dev/null)" != trying ] || integrate_state "$i" held
+  done
+  case "$1" in checks|merged) sha="${I_SHA[$at]:-}" ;; esac
+  integrate_record "$out" "$1" "${I_CUR[$at]}" "${I_PARENT[$at]}" "${I_TARGET[$at]}" ${sha:+"$sha"}
+  { echo "repos=$names"; [ -z "${2:-}" ] || echo "repo=${I_NAME[$at]}"; } >> "$out/integrate.result" 2>/dev/null
+}
+
+# The branches that have moved already go back to where they were, once a later one of the run's repositories could not take its
+# work in. Each stood at a commit that the person had, with nothing changed, a moment ago; what they have done since stays.
+integrate_undo() { # integrate_undo <how many>
+  local i rc=0
+  for ((i = $1 - 1; i >= 0; i--)); do
+    if [ "$(git -C "${I_REPO[$i]}" rev-parse HEAD)" = "${I_SHA[$i]}" ] && [ "$(git -C "${I_REPO[$i]}" rev-parse --abbrev-ref HEAD)" = "${I_CUR[$i]}" ] &&
+       git -C "${I_REPO[$i]}" reset -q --keep "${I_PARENT[$i]}" >> "${I_OUT[$i]}/merge.log" 2>&1; then
+      note "${I_NAME[$i]}: ${I_CUR[$i]} is back where it was"
+      integrate_state "$i" held
+    else
+      rc=1
+      note "${I_NAME[$i]}: ${I_CUR[$i]} has the run's work and could not be put back. The next integrate goes on with the repositories that are left"
+      integrate_state "$i" merged
+      integrate_keep "${I_OUT[$i]}/integrate.result" "$(repos_results "$PLAN" "${I_NAME[$i]}")"
+    fi
+  done
+  return "$rc"
+}
+
+# Ctrl-C in a command that a person waits for.
+stop_says() { trap 'forge_reads_no_more; note "$CMD: stopped"; exit 130' INT; }
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -4780,66 +5085,115 @@ do_integrate() {
       *) if forge_pp_flag integrate "$PLAN" "$@"; then shift "$PP_SHIFT"; else die "integrate: unknown option '$1'"; fi ;;
     esac
   done
-  [ "$APPROVED" = 1 ] || die "integrate needs --approved: it merges forge's work into YOUR current branch"
+  local several=0; ! repos_several "$PLAN" || several=1
+  [ "$APPROVED" = 1 ] || die "integrate needs --approved: it merges forge's work into YOUR current branch$([ "$several" = 0 ] || echo ", in each of the run's repositories")"
   ! forge_is_sub_plan "$PLAN" || die "integrate: '$PLAN' is the sub-plan of a split task; its work merges into that task. Integrate the plan it belongs to: $(forge_decompose_py root "$PLAN" 2>/dev/null)" 3
   report_unmerged "$PLAN"
-  local REPO run_id int_br cur
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"; int_br="forge/$run_id-integration"
-  cur="$(cd "$REPO" && git rev-parse --abbrev-ref HEAD)"
-  [ "$cur" = HEAD ] && die "integration requires a checked-out user branch" 3
-  [ "$cur" = "$int_br" ] && die "you are already on $int_br"
-  local dirty begun from to; dirty="$(user_tree_in_the_way "$REPO" "$int_br")"
-  if [ -n "$dirty" ]; then
-    # They may be those of an earlier integrate that was cut off, as by a power cut, or that could not put everything back.
-    for begun in "$PLAN"/integrate-*/merging; do
-      from='' to=''; [ ! -s "$begun" ] || read -r from to < "$begun"
-      [ -z "$to" ] || [ "$from" != "$(git -C "$REPO" rev-parse HEAD)" ] || integrate_put_back "$REPO" "$from" "$to"
+  local REPO run_id int_br cur name home label out i n why="" dirty
+  local I_NAME=() I_REPO=() I_HOME=() I_CUR=() I_PARENT=() I_TARGET=() I_OUT=() I_CAND=() I_SHA=()
+  run_id="$(cat "$PLAN/run_id")"; int_br="forge/$run_id-integration"
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; REPO="$(cat "$home/repo")"; label="$(repos_label "$name")"
+    if [ "$name" != . ]; then
+      # Nothing of the run is in this one, nor of one before it that waits to be taken in: its branch is left alone, whatever is
+      # checked out there.
+      if repos_untouched "$PLAN" "$name" &&
+         { ! repos_inherited "$PLAN" "$name" || git -C "$REPO" merge-base --is-ancestor "$int_br" HEAD 2>/dev/null; }; then continue; fi
+      # An integrate before this one brought it in, and not all the others.
+      if git -C "$REPO" merge-base --is-ancestor "$int_br" HEAD 2>/dev/null; then
+        note "$name: its branch has the work of this run already"
+        integrate_settle "$PLAN" "$name"
+        continue
+      fi
+    fi
+    cur="$(cd "$REPO" && git rev-parse --abbrev-ref HEAD)"
+    [ "$cur" = HEAD ] && die "${label}integration requires a checked-out user branch" 3
+    [ "$cur" = "$int_br" ] && die "${label}you are already on $int_br"
+    # Changes of the person's that the work of the run would meet. Those of all repositories are told at once.
+    dirty="$(integrate_dirty "$REPO" "$int_br" "$name")"
+    case "$dirty" in
+      '') ;;
+      '??'*) why="${why:+$why
+}${label}new files of yours are in the way: the run brings files with the same names. Commit, move or remove yours before integrating:
+$dirty" ;;
+      *) why="${why:+$why
+}${label}working tree is dirty — commit or stash before integrating (new files that the run does not bring, and forge's own .forge/memory.md and .forge/ledger.tsv, do not count):
+$dirty" ;;
+    esac
+    local target parent; target="$(git -C "$REPO" rev-parse "$int_br")" && parent="$(git -C "$REPO" rev-parse HEAD)" || return 3
+    [ -s "$home/accepted.integration" ] && [ "$target" = "$(cat "$home/accepted.integration")" ] || die "${label}integration revision does not match the accepted run" 3
+    I_NAME+=("$name"); I_REPO+=("$REPO"); I_HOME+=("$home"); I_CUR+=("$cur"); I_TARGET+=("$target"); I_PARENT+=("$parent")
+  done
+  [ -z "$why" ] || die "$why"
+  n=${#I_NAME[@]}
+  if [ "$n" = 0 ]; then
+    for name in $(repos_each "$PLAN"); do
+      ! repos_untouched "$PLAN" "$name" || continue
+      # The integrate that brought the last one in may have been cut off before it had said so.
+      [ -e "$PLAN/integrated" ] || cp "$(repos_results "$PLAN" "$name")/integrated" "$PLAN/integrated"
+      echo "every repository of this run has its work already: nothing to do"; return 0
     done
-    dirty="$(user_tree_in_the_way "$REPO" "$int_br")"
+    die "integrate: no task has merged in any repository of this run, so there is nothing to bring in" 3
   fi
-  case "$dirty" in
-    '') ;;
-    '??'*) die "new files of yours are in the way: the run brings files with the same names. Commit, move or remove yours before integrating:
-$(printf '%s\n' "$dirty" | head -10)" ;;
-    *) die "working tree is dirty — commit or stash before integrating (new files that the run does not bring, and forge's own .forge/memory.md and .forge/ledger.tsv, do not count):
-$(printf '%s\n' "$dirty" | head -10)" ;;
-  esac
   # Verify the actual combined candidate, including changes on the user's branch.
-  local parent target candidate candidate_sha out
-  parent="$(git -C "$REPO" rev-parse HEAD)" || return 3
-  target="$(git -C "$REPO" rev-parse "$int_br")" || return 3
-  [ -s "$PLAN/accepted.integration" ] && [ "$target" = "$(cat "$PLAN/accepted.integration")" ] || die "integration revision does not match the accepted run" 3
   # The branch holds the work of every plan it follows: one merge brings them all.
   [ ! -s "$PLAN/after" ] || echo "this brings plans $(plans_chain_names "$PLAN")"
   out="$PLAN/integrate-$(date +%s)-$$"; mkdir -p "$out"
-  candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
-  forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 \
-    || die "could not create the worktree to try the merge in: $(forge_worktree_why "$out/setup.log")" 3
-  forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
-  integrate_record "$out" trying "$cur" "$parent" "$target"
+  for i in ${!I_NAME[@]}; do
+    I_OUT[$i]="$out"; [ "$several" = 0 ] || { I_OUT[$i]="$out/repos/${I_NAME[$i]}"; mkdir -p "${I_OUT[$i]}"; }
+    I_CAND[$i]="$(cat "${I_HOME[$i]}/wt_root")/_candidate-$$"
+    forge_worktree_add "${I_REPO[$i]}" "${I_CAND[$i]}" --detach "${I_PARENT[$i]}" > "${I_OUT[$i]}/setup.log" 2>&1 || {
+      why="$(forge_worktree_why "${I_OUT[$i]}/setup.log")"
+      for ((n = 0; n < i; n++)); do forge_worktree_remove "${I_REPO[$n]}" --force "${I_CAND[$n]}" >/dev/null 2>&1; done
+      die "$(repos_label "${I_NAME[$i]}")could not create the worktree to try the merge in: $why" 3; }
+    forge_worktree_event created "$PLAN" "${I_REPO[$i]}" "${I_CAND[$i]}" - candidate
+    integrate_state "$i" trying
+  done
+  integrate_whole trying
   # This merge is the user's, on their own branch: signed when they sign their commits, and refused where they take in only
-  # what is signed, for forge's commits are not.
-  local own=()
-  [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || own+=(-S)
-  [ "$(git -C "$REPO" config --bool --get merge.verifySignatures 2>/dev/null)" != true ] || own+=(--verify-signatures)
-  if ! forge_merge "$candidate" ${own[@]+"${own[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
-    git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
-    if [ ! -s "$out/conflict.files" ]; then
-      integrate_record "$out" refused "$cur" "$parent" "$target"
-      note "git did not make the merge, though no file conflicts; your branch is as it was. Inspect $candidate and $out/merge.log"; return 6
+  # what is signed, for forge's commits are not. All of them are tried, so one integrate tells all that is in the way.
+  local own stopped=""      # by what: files that conflict before anything else, for that is what a person can do something about
+  for i in ${!I_NAME[@]}; do
+    label="$(repos_label "${I_NAME[$i]}")"; own=()
+    [ "$(git -C "${I_REPO[$i]}" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || own+=(-S)
+    [ "$(git -C "${I_REPO[$i]}" config --bool --get merge.verifySignatures 2>/dev/null)" != true ] || own+=(--verify-signatures)
+    if ! forge_merge "${I_CAND[$i]}" ${own[@]+"${own[@]}"} --no-ff -m "forge: integrate run $run_id" "${I_TARGET[$i]}" > "${I_OUT[$i]}/merge.log" 2>&1; then
+      git -C "${I_CAND[$i]}" diff --name-only --diff-filter=U > "${I_OUT[$i]}/conflict.files" 2>/dev/null
+      if [ ! -s "${I_OUT[$i]}/conflict.files" ]; then
+        integrate_state "$i" refused; [ -n "$stopped" ] || { stopped=refused; integrate_whole refused "$i"; }
+        note "${label}git did not make the merge, though no file conflicts; your branch is as it was. Inspect ${I_CAND[$i]} and ${I_OUT[$i]}/merge.log"
+        continue
+      fi
+      integrate_state "$i" conflict; [ "$stopped" = conflict ] || { stopped=conflict; integrate_whole conflict "$i"; }
+      forge_dataset_event integrate_conflict --dir "$PLAN" --repo "${I_REPO[$i]}" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
+        --set target="${I_TARGET[$i]}" --set conflicts="$(git -C "${I_CAND[$i]}" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
+        --file merge_log="${I_OUT[$i]}/merge.log"
+      note "${label}candidate merge conflicted; inspect ${I_CAND[$i]} and ${I_OUT[$i]}/merge.log"
     fi
-    integrate_record "$out" conflict "$cur" "$parent" "$target"
-    forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
-      --set target="$target" --set conflicts="$(git -C "$candidate" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
-      --file merge_log="$out/merge.log"
-    note "candidate merge conflicted; inspect $candidate and $out/merge.log"; return 6
-  fi
-  run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
-  verify_result "$PLAN" "$candidate" "$out" || {
-    integrate_record "$out" checks "$cur" "$parent" "$target" "$(git -C "$candidate" rev-parse HEAD 2>/dev/null)"
-    report_verify_notes "$out"; return 5; }
-  candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
-  report_verify_notes "$out"
+  done
+  [ -z "$stopped" ] || return 6
+  for i in ${!I_NAME[@]}; do I_SHA[$i]="$(git -C "${I_CAND[$i]}" rev-parse HEAD)" || return 3; done
+  # Each beside the others, as they will be: what is written there as ../api is the api with the run's work in it.
+  local beside=(); for i in ${!I_NAME[@]}; do beside+=("${I_NAME[$i]}=${I_CAND[$i]}"); done
+  [ "$several" = 0 ] || repos_links_all "$PLAN" "${beside[@]}"
+  local checked=0 said
+  for i in ${!I_NAME[@]}; do
+    run_worktree_setup "${I_HOME[$i]}" "${I_REPO[$i]}" "${I_CAND[$i]}" "${I_OUT[$i]}" "$(repos_label "${I_NAME[$i]}")integration-candidate"
+  done
+  for i in ${!I_NAME[@]}; do
+    [ "$several" = 0 ] || note "${I_NAME[$i]}: running its checks"
+    verify_result "${I_HOME[$i]}" "${I_CAND[$i]}" "${I_OUT[$i]}" && continue
+    integrate_state "$i" checks; [ "$checked" != 0 ] || integrate_whole checks "$i"
+    checked=1
+  done
+  if [ "$several" = 1 ]; then
+    python3 "$SKILL_DIR/scripts/forge_repos.py" join "$PLAN" "$out" >/dev/null || note "could not put the checks of the repositories together in $out"
+    repos_links_all "$PLAN"
+    for i in ${!I_NAME[@]}; do
+      said="$(report_verify_notes "${I_OUT[$i]}")"; [ -z "$said" ] || printf '%s:\n%s\n\n' "${I_NAME[$i]}" "$said"
+    done
+  else report_verify_notes "$out"; fi
+  [ "$checked" = 0 ] || return 5
   report_known_issues "$PLAN"
   # Opt-in whole-run review of the combined candidate, after verification and before the
   # user's branch moves. Per-task review only ever saw one slice at a time.
@@ -4858,39 +5212,99 @@ $(printf '%s\n' "$dirty" | head -10)" ;;
   fi
   if [ -n "$PP_FINAL_REVIEW" ]; then
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
-    local frc=0
-    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
-    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target" "$candidate_sha"; return "$frc"; }
+    local frc=0 whole
+    if [ "$several" = 1 ]; then
+      integrate_parts > "$out/parts.tsv"
+      if whole="$(python3 "$SKILL_DIR/scripts/forge_repos.py" whole "$PLAN" < "$out/parts.tsv")"; then
+        local w_src w_base w_tip; IFS=$'\t' read -r w_src w_base w_tip <<< "${whole%$'\r'}"
+        final_review_for_integrate "$PLAN" "$w_base" "$w_tip" "$w_src" "$out" "$PP_FINAL_REVIEW" "$out/parts.tsv" || frc=$?
+      else frc=3; fi
+    else
+      final_review_for_integrate "$PLAN" "${I_PARENT[0]}" "${I_SHA[0]}" "${I_CAND[0]}" "$out" "$PP_FINAL_REVIEW" || frc=$?
+    fi
+    [ "$frc" = 0 ] || { integrate_state all review; integrate_whole review; return "$frc"; }
   fi
-  [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
-    [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
-    [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_in_the_way "$REPO" "$candidate_sha")" ] || {
-      integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
+  for i in ${!I_NAME[@]}; do
+    [ "$(git -C "${I_REPO[$i]}" rev-parse --abbrev-ref HEAD)" = "${I_CUR[$i]}" ] &&
+      [ "$(git -C "${I_REPO[$i]}" rev-parse HEAD)" = "${I_PARENT[$i]}" ] &&
+      [ "$(git -C "${I_REPO[$i]}" rev-parse "$int_br")" = "${I_TARGET[$i]}" ] &&
+      [ -z "$(user_tree_in_the_way "${I_REPO[$i]}" "${I_SHA[$i]}")" ] || {
+        integrate_state "$i" moved; integrate_whole moved "$i"; die "$(repos_label "${I_NAME[$i]}")branch or working tree changed during verification" 3; }
+  done
   # From here on `forge control stop --now` leaves it alone. The two commits are for an integrate after this one, should this one be
   # cut off. Where even this line does not fit on the disk, git would not come far either.
-  echo "$parent $candidate_sha" > "$out/merging" 2>/dev/null
-  if [ ! -s "$out/merging" ]; then
-    integrate_record "$out" refused "$cur" "$parent" "$target"
-    note "forge cannot write in $out: is the disk full? Your branch is as it was"; return 6
-  fi
-  if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then
-    if [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ]; then
-      integrate_record "$out" refused "$cur" "$parent" "$target"
-      note "git did not move $cur to the merged work; your branch is as it was. Inspect $candidate and $out/merge.log"
-      integrate_put_back "$REPO" "$parent" "$candidate_sha" "$out/merge.log"
-    else integrate_record "$out" moved "$cur" "$parent" "$target"; fi
+  for i in ${!I_NAME[@]}; do
+    echo "${I_PARENT[$i]} ${I_SHA[$i]}" > "${I_OUT[$i]}/merging" 2>/dev/null
+    if [ ! -s "${I_OUT[$i]}/merging" ]; then
+      integrate_state "$i" refused; integrate_whole refused "$i"
+      note "forge cannot write in ${I_OUT[$i]}: is the disk full? Your branch is as it was"; return 6
+    fi
+  done
+  # Several branches move one after another. A stop in between would leave some of them moved: it waits for that moment.
+  [ "$several" = 0 ] || { : > "$out/merging"; trap '' HUP INT TERM; }
+  for i in ${!I_NAME[@]}; do
+    integrate_forward "${I_REPO[$i]}" "${I_PARENT[$i]}" "${I_SHA[$i]}" "${I_OUT[$i]}/merge.log" && continue
+    label="$(repos_label "${I_NAME[$i]}")"
+    if [ "$(git -C "${I_REPO[$i]}" rev-parse HEAD)" = "${I_PARENT[$i]}" ]; then
+      integrate_state "$i" refused; integrate_whole refused "$i"
+      note "${label}git did not move ${I_CUR[$i]} to the merged work; your branch is as it was. Inspect ${I_CAND[$i]} and ${I_OUT[$i]}/merge.log"
+      integrate_put_back "${I_REPO[$i]}" "${I_PARENT[$i]}" "${I_SHA[$i]}" "${I_OUT[$i]}/merge.log"
+    else integrate_state "$i" moved; integrate_whole moved "$i"; fi
+    [ "$i" = 0 ] || integrate_undo "$i"
+    [ "$several" = 0 ] || { trap - HUP TERM; stop_says; }
     return 6
-  fi
-  integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
+  done
+  integrate_state all merged; integrate_whole merged
+  for i in ${!I_NAME[@]}; do [ "$several" = 0 ] || integrate_keep "${I_OUT[$i]}/integrate.result" "$(repos_results "$PLAN" "${I_NAME[$i]}")"; done
+  integrate_keep "$out/integrate.result" "$PLAN"
+  [ "$several" = 0 ] || { trap - HUP TERM; stop_says; }      # ignored longer, a stop would not reach what is started from here on
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
-  forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
-    --set candidate="$candidate_sha" --set target="$target" --set verification="$(cat "$out/verification.status" 2>/dev/null)"
-  forge_worktree_remove "$REPO" "$candidate" || return 3
-  forge_worktree_event removed "$PLAN" "$REPO" "$candidate" - candidate
-  echo "merged candidate of $int_br into $cur (verification: $(cat "$out/verification.status"))"
+  for i in ${!I_NAME[@]}; do
+    forge_dataset_event integrate_advanced --dir "$PLAN" --repo "${I_REPO[$i]}" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
+      --set candidate="${I_SHA[$i]}" --set target="${I_TARGET[$i]}" --set verification="$(cat "${I_OUT[$i]}/verification.status" 2>/dev/null)"
+  done
+  for i in ${!I_NAME[@]}; do
+    forge_worktree_remove "${I_REPO[$i]}" "${I_CAND[$i]}" || return 3
+    forge_worktree_event removed "$PLAN" "${I_REPO[$i]}" "${I_CAND[$i]}" - candidate
+    echo "$(repos_label "${I_NAME[$i]}")merged candidate of $int_br into ${I_CUR[$i]} (verification: $(cat "${I_OUT[$i]}/verification.status"))"
+  done
   return 0
+}
+
+# What of the person's stands in the way of the run's work in their checkout, as user_tree_in_the_way says it.
+integrate_dirty() { # integrate_dirty <repo> <integration branch> <name>
+  local dirty begun from to where=""
+  dirty="$(user_tree_in_the_way "$1" "$2")"
+  if [ -n "$dirty" ]; then
+    # They may be those of an earlier integrate that was cut off, as by a power cut, or that could not put everything back.
+    [ "$3" = . ] || where="repos/$3/"
+    for begun in "$PLAN"/integrate-*/"$where"merging; do
+      from='' to=''; [ ! -s "$begun" ] || read -r from to < "$begun"
+      [ -z "$to" ] || [ "$from" != "$(git -C "$1" rev-parse HEAD)" ] || integrate_put_back "$1" "$from" "$to"
+    done
+    dirty="$(user_tree_in_the_way "$1" "$2")"
+  fi
+  printf '%s\n' "$dirty" | head -10
+}
+
+# What the final review of an integrate reads of each repository: those that take in work as they will be, the others as they are.
+integrate_parts() {
+  local name home i at
+  for name in $(repos_each "$PLAN"); do
+    home="$(repos_home "$PLAN" "$name")"; at=""
+    for i in ${!I_NAME[@]}; do [ "${I_NAME[$i]}" != "$name" ] || at=$i; done
+    if [ -n "$at" ]; then printf '%s\t%s\t%s\t%s\n' "$name" "${I_PARENT[$at]}" "${I_SHA[$at]}" "${I_CAND[$at]}"
+    else i="$(git -C "$(cat "$home/repo")" rev-parse HEAD)"; printf '%s\t%s\t%s\t%s\n' "$name" "$i" "$i" "$(repos_int_wt "$home")"; fi
+  done
+}
+
+# A repository's branch has the run's work, and nothing says so: the integrate that brought it in was cut off, or the person did it.
+integrate_settle() { # integrate_settle <plan> <name>
+  local home repo to; home="$(repos_home "$1" "$2")"; repo="$(cat "$home/repo")"; to="$(repos_results "$1" "$2")/integrated"
+  [ "$(sed -n 's/^target=//p' "$to" 2>/dev/null)" != "$(cat "$home/accepted.integration" 2>/dev/null)" ] || return 0
+  { echo state=merged; echo "branch=$(git -C "$repo" rev-parse --abbrev-ref HEAD)"; echo "parent="; echo "target=$(cat "$home/accepted.integration")"
+    echo "at=$(date +%s)"; } > "$to"
 }
 
 # --- auto (#87, #88) -----------------------------------------------------------------
@@ -4948,18 +5362,26 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
-forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <repo> <spec> <fast-option-or-empty>
-  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0 reads="$2"
+forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-empty> <repo>...
+  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at repos; shift 3
+  repos=("$@")
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
-  [ -z "${CHAIN_PREV:-}" ] || reads="$(plans_chain_tree "$plan" "$repo")" || exit $?
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees "$plan" "${repos[@]}"
+  # It is started in the first repository and reads the others where they are.
+  for name in $(repos_each "$plan"); do
+    at="$(plans_chain_tree_at "$plan" "$name")"
+    [ -d "$at" ] || at="$1"
+    if [ "${#reads[@]}" = 0 ]; then reads=(--repo "$at"); else reads+=(--also "$at"); fi
+    shift
+  done
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
   # this call's flags will turn it on. Off appends nothing, so the file stays as written.
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
-  bash "$DISPATCH" planner "$spec" --repo "$reads" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
+  bash "$DISPATCH" planner "$spec" "${reads[@]}" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
-  [ "$reads" = "$repo" ] || plans_chain_tree_drop "$plan" "$repo"
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees_drop "$plan" "${repos[@]}"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
@@ -4981,12 +5403,12 @@ do_auto() {
   local PLAN="${1:-}"
   [ -n "$PLAN" ] && [ "${PLAN#-}" = "$PLAN" ] || die "auto needs a plan dir: forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE ..."
   shift
-  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
+  local REPO="" REPOS=() GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
   local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg
   while [ $# -gt 0 ]; do
     case "$1" in
       --)             shift; RUN_ARGS=("$@"); break ;;
-      --repo)         [ $# -ge 2 ] || die "--repo needs a directory"; REPO="$2"; shift 2 ;;
+      --repo)         [ $# -ge 2 ] || die "--repo needs a directory"; REPOS+=("$2"); shift 2 ;;
       --goal-file)    [ $# -ge 2 ] || die "--goal-file needs a file"; GOAL="$2"; shift 2 ;;
       --planner)      [ -n "${2:-}" ] || die "--planner needs a spec"; PLANNER="$2"; PLAN_ARGS+=("$1" "$2"); shift 2 ;;
       --decompose-level)
@@ -5012,19 +5434,31 @@ do_auto() {
   done
   # A level asks for a split, so it asks for a plan, unless --plan says otherwise.
   [ -n "$GATE" ] || { if [ -n "$DLEVEL" ]; then GATE=always; else GATE=auto; fi; }
-  [ -n "$REPO" ] || die "auto needs --repo DIR"
-  [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-  REPO="$(cd "$REPO" && pwd)"
+  [ "${#REPOS[@]}" -gt 0 ] || die "auto needs --repo DIR"
+  local at
+  for at in ${!REPOS[@]}; do
+    [ -n "${REPOS[$at]}" ] && [ -d "${REPOS[$at]}" ] || die "--repo '${REPOS[$at]}' is not a directory"
+    REPOS[$at]="$(cd "${REPOS[$at]}" && pwd)"
+  done
+  REPO="${REPOS[0]}"
   [ -n "$GOAL" ] || die "auto needs --goal-file FILE"
   [ -f "$GOAL" ] && [ -r "$GOAL" ] || die "--goal-file '$GOAL' is not a readable file"
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
-  forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
-  has_a_commit "$REPO"          # before the planner is paid for
+  for at in "${REPOS[@]}"; do
+    forge_need_repo "$at" ". Decomposed runs need worktrees, and there is no honest fallback without them."
+    has_a_commit "$at"          # before the planner is paid for
+  done
   plans_name_check "$PLAN"
   forge_need_writing "$PLAN"
-  forge_need_writing_for "$REPO"
+  for at in "${REPOS[@]}"; do forge_need_writing_for "$at"; done
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
+  # Which repositories: the planner is told of them, and its reply names one for each task.
+  if [ "${#REPOS[@]}" -gt 1 ]; then
+    local said; said="$(python3 "$SKILL_DIR/scripts/forge_repos.py" set "$PLAN" "${REPOS[@]}" 2>&1)" || die "$said"
+    REPOS=(); for at in $(repos_each "$PLAN"); do REPOS+=("$(cat "$(repos_home "$PLAN" "$at")/repo")"); done
+    REPO="${REPOS[0]}"
+  fi
 
   # The request, verbatim, and who started this plan.
   if ! [ "$GOAL" -ef "$PLAN/request.md" ]; then
@@ -5035,11 +5469,19 @@ do_auto() {
   # the request's first non-empty line, a heading's marks dropped, a long one cut. One the user wrote stays.
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
   [ -s "$PLAN/goal.txt" ] || python3 "$PLANNER_PY" title --plan "$PLAN" --goal-file "$REQUEST" || die "could not write $PLAN/goal.txt" 3
-  PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
+  local several=() STARTS=() READS=()
+  for at in "${REPOS[@]}"; do several+=(--repo "$at"); done
+  PLAN_ARGS=("${several[@]}" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
   # Whether there is a program yet is asked of the code the plan starts from.
-  local STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"})
+  if repos_several "$PLAN"; then
+    [ "$GATE" != never ] || die "--plan never: a run in several repositories needs a planner, which divides the request over them: one task changes one repository"
+    for at in ${!CHAIN_NAME[@]}; do
+      STARTS+=(--at "${CHAIN_NAME[$at]}=${CHAIN_BASE[$at]}")
+      READS+=(--reads "${CHAIN_NAME[$at]}=$(plans_chain_tree_at "$PLAN" "${CHAIN_NAME[$at]}")")
+    done
+  else STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"}); fi
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 
@@ -5055,7 +5497,7 @@ do_auto() {
 
   if [ "$decision" = one-task ]; then
     # 2. One task, no planner.
-    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
   else
     # 3. The planner: its spec, its preflight, its dispatch, its reply.
     local key val profile_planner="" profile_fast="" profile_action="" profile_lines
@@ -5098,8 +5540,8 @@ AUTO_PROFILE
     done
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
-    forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
@@ -5111,9 +5553,9 @@ AUTO_PROFILE
       note "auto: the planner's reply was refused; asking the planner once more with the reason"
       cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
       cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
-      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} \
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} \
         --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
-      forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+      forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
       if [ "$AUTO_RC" -ne 0 ]; then
         forge_auto_record_planner "$PLAN"
         exit "$AUTO_RC"
@@ -5142,13 +5584,13 @@ AUTO_PROFILE
     cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
     cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
     forge_auto_unparse "$PLAN"
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     {
       printf '\n\n## Your plan was sent back\n\n'
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'
       cat "$PLAN/plan.sendback.md"
     } >> "$PLAN/planner.prompt"
-    forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
@@ -5226,7 +5668,7 @@ case "$CMD" in
 esac
 # Ctrl-C also reaches the model that one of these waits for. Then it ends with the word and the code of a stop: as a planner that
 # failed, or a review that says no, it would ask for something that nobody has to do. The others have a handler of their own.
-case "$CMD" in plan|auto|next|review|integrate) trap 'forge_reads_no_more; note "$CMD: stopped"; exit 130' INT ;; esac
+case "$CMD" in plan|auto|next|review|integrate) stop_says ;; esac
 # Subcommands implemented in the optional libraries fail clearly if the library is absent.
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,

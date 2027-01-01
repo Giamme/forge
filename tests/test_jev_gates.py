@@ -304,6 +304,27 @@ class ScorePlanTests(unittest.TestCase):
         self.prompt_fixture(0.80)
         self.assertEqual(self.score(), (0, 'a1\tprompt_adequacy\t-\n'))
 
+    def test_a_task_is_asked_about_in_its_own_repository_with_the_files_of_the_others_named(self):
+        api = self.repo.with_name('api')
+        (api / 'src').mkdir(parents=True)
+        (api / 'src' / 'limit.py').write_text('x = 1\n')
+        subprocess.run(['git', 'init', '-q', str(api)], check=True)
+        subprocess.run(['git', '-C', str(api), 'add', '-A'], check=True)
+        (self.plan / 'repos.tsv').write_text(f'repo\t{self.repo}\napi\t{api}\n')
+        row = '%s\t-\tlow\t%s\t-\t-\tEdit %s\n'
+        (self.plan / 'tasks.tsv').write_text(row % ('a1', 'src/a.py', 'a') + row % ('b1', 'src/limit.py', 'b'))
+        (self.plan / 'tasks' / 'b1').mkdir(parents=True)
+        (self.plan / 'tasks' / 'b1' / 'repo.name').write_text('api\n')
+        asked, drifts = [], []
+        with patch.object(gates, 'prompt_adequacy', side_effect=lambda repo, **told: asked.append((repo, told)) or 0.9), \
+                patch.object(gates, 'predict_drift', side_effect=lambda repo, **told: drifts.append((repo, told['declared'])) or []), \
+                patch.object(cli, 'register_run_dir') as registered:
+            self.assertEqual(self.score()[0], 0)
+        self.assertEqual([(Path(repo), told['files'], [task['files'] for task in told['siblings']]) for repo, told in asked],
+                         [(self.repo, 'src/a.py', ['src/a.py', 'api/src/limit.py']), (api, 'src/limit.py', ['repo/src/a.py', 'src/limit.py'])])
+        self.assertEqual([(Path(repo), files) for repo, files in drifts], [(self.repo, 'src/a.py'), (api, 'src/limit.py')])
+        registered.assert_not_called()          # each of them was told of the plan when it was made
+
     def test_drift_is_printed_when_prompt_adequacy_is_not_configured(self):
         # jev-prompt on a provider with no credentials is not ready; jev-drift still is.
         config = forge_jev.load_config()

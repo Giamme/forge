@@ -298,6 +298,21 @@ class RecordTests(PlanCase):
         self.assertEqual(json.loads((self.plan / 'tasks' / 'core' / 'retro.json').read_text(encoding='utf-8')),
                          stored)
 
+    def test_the_inbox_of_a_task_in_another_repository_is_in_the_worktree_there(self):
+        (self.plan / 'repos.tsv').write_text('repo\t%s\napi\t%s\n' % (self.repo, self.root / 'api'), encoding='utf-8')
+        for task, name in (('core', 'repo'), ('spec', 'api')):
+            (self.plan / 'tasks' / task).mkdir(parents=True)
+            (self.plan / 'tasks' / task / 'repo.name').write_text(name + '\n', encoding='utf-8')
+        first = self.derived_inbox('core')
+        second = first.parents[2] / '_repo-api' / 'spec' / '.forge' / first.name
+        second.parent.mkdir(parents=True)
+        (self.dispatch / 'dwarf.resolved').write_text('role=dwarf\nalias=grok\nharness=grok\n', encoding='utf-8')
+        for task, inbox in (('core', first), ('spec', second)):
+            inbox.write_text(json.dumps({'type': 'sandbox', 'summary': 'said by ' + task}) + '\n', encoding='utf-8')
+            stored = forge_retro.record(self.plan, 'dwarf', self.dispatch, task=task)
+            self.assertEqual([note['summary'] for note in stored], ['said by ' + task])
+            self.assertFalse(inbox.exists())
+
     def test_an_inbox_object_keeps_a_marker_mentioned_in_a_string(self):
         # The inbox is one JSON object per line. Quoting the protocol marker inside
         # a string is part of the note; it is not a prefix that starts a new payload.

@@ -8,7 +8,7 @@ import type { RunDetail, RunLanding } from '@/lib/forge'
 import type { Act } from '@/lib/next'
 import { showRunLooks } from '@/lib/run-looks'
 import { useCommands, useSelection } from '@/workbench/context'
-import { commitByHand, mergeByHand, pullByHand, signIn } from '@/workbench/by-hand'
+import { catchUpByHand, commitByHand, mergeByHand, signIn } from '@/workbench/by-hand'
 import { useGoOnFrom, usePlanStage } from './use-next-run'
 
 export function useAct() {
@@ -34,7 +34,7 @@ export function useAct() {
       case 'by-hand':
         return void mergeByHand(commands, run)
       case 'catch-up':
-        return landing?.branch ? void pullByHand(commands, run.repo, landing.branch, landing.remote) : undefined
+        return landing ? void catchUpByHand(commands, run, landing) : undefined
       case 'commit':
         return landing ? void commitByHand(commands, run, landing) : undefined
       case 'sign-in':

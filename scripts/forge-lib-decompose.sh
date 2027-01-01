@@ -245,7 +245,7 @@ forge_tree_slot() { # forge_tree_slot <task dir>
 run_split_task() { # run_split_task <plan> <id> <tdir> <wt> <base> <attempt>
   local PLAN="$1" id="$2" tdir="$3" wt="$4" base="$5" attempt="$6"
   local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace retry infra
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  REPO="$(cat "$(repos_task_home "$PLAN" "$id")/repo")"; run_id="$(cat "$PLAN/run_id")"
   sub_run="$(cat "$sub/run_id")"; sub_br="forge/$sub_run-integration"
   rm -f "$tdir/sub.waiting" "$tdir/sub.infra"
   if ! git -C "$REPO" rev-parse --verify --quiet "$sub_br" >/dev/null 2>&1; then
@@ -351,10 +351,11 @@ forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <
 }
 
 forge_split_dispatch() { # forge_split_dispatch <plan> <id> <keep|fresh> <spec>
-  local PLAN="$1" id="$2" start="$3" spec="$4" tdir="$1/tasks/$2" where rc=0 tier out
-  where="$(cat "$PLAN/wt_root" 2>/dev/null)/$id"
+  local PLAN="$1" id="$2" start="$3" spec="$4" tdir="$1/tasks/$2" where rc=0 tier out home
+  home="$(repos_task_home "$PLAN" "$id")"
+  where="$(cat "$home/wt_root" 2>/dev/null)/$id"
   # The planner reads the task's work so far when the subtasks will build on it.
-  if [ "$start" = fresh ] || [ ! -d "$where" ]; then where="$(cat "$PLAN/repo")"; fi
+  if [ "$start" = fresh ] || [ ! -d "$where" ]; then where="$(cat "$home/repo")"; fi
   tier="$(forge_fast_tier "$PLAN" planner)"
   python3 "$SKILL_DIR/scripts/forge-planner.py" node-prompt --plan "$PLAN" --task "$id" --start "$start" >/dev/null || return 4
   mkdir -p "$tdir/split" && cp "$tdir/split.prompt" "$tdir/split/planner.prompt" || return 4
@@ -374,7 +375,7 @@ forge_split_dispatch() { # forge_split_dispatch <plan> <id> <keep|fresh> <spec>
 # answer goes to tasks/<id>/split/, where no run looks for one to apply.
 forge_split_ask() { # forge_split_ask <plan> <id> <keep|fresh> <spec>
   local tdir="$1/tasks/$2"
-  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$(cat "$1/repo")" "$1"
+  [ "$JEV_OPTS" = 1 ] && repos_decide_env "$1" "$(cat "$(repos_task_home "$1" "$2")/repo")"
   rm -f "$tdir/split/split.proposal.json" "$tdir/split.refused"
   forge_split_ask_planner "$@" || return $?
   mv -f "$tdir/split.proposal.json" "$tdir/split/split.proposal.json"
@@ -486,7 +487,7 @@ forge_auto_split() { # forge_auto_split <plan> <id>
 # as it is now. It stops at the table: every plan of a chain is approved on its own.
 do_next() {
   local PLAN="${1:?next needs a plan dir}"; shift
-  local NEW="" PLANNER="" EXTRA=() out new repo f key value pools=()
+  local NEW="" PLANNER="" EXTRA=() out new repo f key value pools=() repos=() name
   if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then NEW="$1"; shift; fi
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -499,8 +500,11 @@ do_next() {
   forge_refuse_fractal_run "$PLAN" next
   [ -n "$PLANNER" ] || PLANNER="$(head -1 "$PLAN/planner" 2>/dev/null || true)"
   [ -n "$PLANNER" ] || die "next needs a planner for the new plan: --planner SPEC" 2
-  repo="$(cat "$PLAN/repo" 2>/dev/null)"
-  [ -n "$repo" ] && [ -d "$repo" ] || die "'$PLAN' has no repository to plan in" 3
+  for name in $(repos_each "$PLAN"); do
+    repo="$(cat "$(repos_home "$PLAN" "$name")/repo" 2>/dev/null)"
+    [ -n "$repo" ] && [ -d "$repo" ] || die "$(repos_label "$name")'$PLAN' has no repository to plan in" 3
+    repos+=(--repo "$repo")
+  done
   out="$(forge_decompose_py next "$PLAN" ${NEW:+--dir "$NEW"} 2>&1)" || die "next: ${out#refused: }" 3
   new="$out"
   forge_note_origin "$new" "$PLAN"
@@ -512,6 +516,7 @@ do_next() {
     [ ! -f "$PLAN/$f" ] || cp -p "$PLAN/$f" "$new/$f" || die "could not write $new/$f" 3
   done
   [ ! -d "$PLAN/verify.d" ] || cp -Rp "$PLAN/verify.d" "$new/verify.d" || die "could not write $new/verify.d" 3
+  repos_choices_copy "$PLAN" "$new"
   while IFS="$(printf '\t')" read -r key value; do
     value="${value%$'\r'}"
     [ -n "$key" ] && [ -n "$value" ] || continue
@@ -539,6 +544,6 @@ PY
 )
 FORGE_POOLS
   note "next: planning stage $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("stage", "?"))' "$new/chain.json" 2>/dev/null) in $new, from the integration branch of $PLAN"
-  FORGE_HEARD_BY=0 /bin/bash "$SELF" auto "$new" --repo "$repo" --goal-file "$new/request.md" --plan always --planner "$PLANNER" \
+  FORGE_HEARD_BY=0 /bin/bash "$SELF" auto "$new" "${repos[@]}" --goal-file "$new/request.md" --plan always --planner "$PLANNER" \
     --after "$PLAN" ${pools[@]+"${pools[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
 }

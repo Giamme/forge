@@ -21,7 +21,7 @@ exit "${GH_EXIT:-0}"
 '''
 
 
-class PrTests(unittest.TestCase):
+class PrCase(unittest.TestCase):
     """`forge pr`: a PR description from a finished run. Never calls the real gh or the network."""
 
     def setUp(self):
@@ -67,6 +67,8 @@ class PrTests(unittest.TestCase):
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done.stdout, done.stderr
 
+
+class PrTests(PrCase):
     def test_the_body_describes_the_run_and_leaves_private_text_out(self):
         out, err = self.forge_pr(str(self.run))
         self.assertIn('Add retries to repo/api', out)                      # the goal, its path cut to a name
@@ -183,6 +185,111 @@ class PrTests(unittest.TestCase):
         path = str(tools) + (':/usr/bin' if sys.platform == 'cygwin' else '')
         _, err = self.forge_pr(str(self.run), '--create', code=2, env=dict(self.env, PATH=path))
         self.assertIn('needs the gh CLI', err)
+
+
+FAKE_GH_EACH = '''#!/bin/sh
+# as FAKE_GH, for a pull request in each of several repositories: a log, a body and an address of its own
+name="${PWD##*/}"
+printf '%s\\n' "$@" > "$GH_LOG.$name"
+while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$GH_LOG.$name.body"; shift; done
+[ "$name" != "${GH_REFUSES:-}" ] || exit 1
+echo "https://github.com/o/$name/pull/9"
+'''
+
+
+class SeveralTests(PrCase):
+    """A run in several repositories: a description for each one that it changed."""
+
+    def setUp(self):
+        super().setUp()
+        (self.bin / 'gh').write_text(FAKE_GH_EACH)
+        self.repos = {'web': self.repo}
+        for name in ('api', 'docs'):
+            self.repos[name] = self.base / 'src' / name
+            self.git('init', '-q', str(self.repos[name]))
+        self.write({'repos.tsv': ''.join(f'{name}\t{path}\n' for name, path in self.repos.items()),
+                    'goal.txt': 'Send gift cards from %s\n' % self.repos['api'],
+                    'tasks/t2/repo.name': 'api\n', 'tasks/t2/status': 'MERGED\n', 'accepted.integration': 'a' * 40 + '\n',
+                    'repos/api/repo': str(self.repos['api']) + '\n', 'repos/api/integration.base': 'b' * 40 + '\n',
+                    'repos/api/accepted.integration': 'c' * 40 + '\n', 'repos/web/verification.status': 'PASS\n', 'repos/api/verification.status': 'FAIL\n',
+                    'repos/docs/repo': str(self.repos['docs']) + '\n', 'repos/docs/integration.base': 'd' * 40 + '\n', 'repos/docs/accepted.integration': 'd' * 40 + '\n',
+                    'final-review-1-1/qa.last': '- [P2][CONFIRMED] web/src/b.ts:2 — Smaller thing.\n- [P1][CONFIRMED] api/codes.py:1 — Broken thing.\n'})
+
+    def write(self, files):
+        for name, text in files.items():
+            (self.run / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.run / name).write_text(text)
+
+    def pushed_in(self, *names):
+        for name in names:
+            repo, remote = self.repos[name], self.base / f'{name}.git'
+            self.git('commit', '-q', '--allow-empty', '-m', 'x', cwd=repo)
+            self.git('branch', 'forge/r1-integration', cwd=repo)
+            self.git('init', '-q', '--bare', str(remote))
+            self.git('remote', 'add', 'origin', str(remote), cwd=repo)
+            self.git('push', '-q', '-u', 'origin', 'forge/r1-integration', cwd=repo)
+
+    def called(self):
+        return sorted(name for name in self.repos if Path(f'{self.gh_log}.{name}').exists())
+
+    def test_each_one_that_the_run_changed_has_its_own(self):
+        out, err = self.forge_pr(str(self.run))
+        marks = [line for line in out.splitlines() if line.startswith('<!--')]
+        self.assertEqual(marks, ['<!-- forge pr: web, repo -->', '<!-- forge pr: api, api -->'])        # none for docs: nothing changed there
+        web, api = out.split(marks[1])
+        self.assertIn('Send gift cards from api', web); self.assertIn('Send gift cards from api', api)
+        self.assertIn('Built by forge run `r1`: 1 of 1 tasks in this repository merged.', web)
+        self.assertIn('| t1 | Add retry helper |', web); self.assertNotIn('Wire it', web)
+        self.assertIn('| t2 | Wire it \\| in |', api); self.assertNotIn('retry helper', api)
+        # What the others are, and that they belong together.
+        self.assertIn('- `api`, branch `forge/r1-integration`: 1 of 1 tasks merged, verification FAIL', web)
+        self.assertIn('- `web`, branch `forge/r1-integration`: 1 of 1 tasks merged, verification PASS', api)
+        self.assertNotIn('`docs`', out)
+        self.assertIn('- Verification: PASS', web); self.assertIn('- Verification: FAIL', api)
+        self.assertIn('- Final review of all of it: PASS', web)
+        # A finding goes where its file is, by the name that it has there.
+        self.assertIn('- **P2** `src/b.ts:2` Smaller thing.', web); self.assertNotIn('Broken', web)
+        self.assertIn('- **P1** `codes.py:1` Broken thing.', api); self.assertNotIn('Smaller', api)
+        self.assertIn('- Forked from: `abc123456789`', web); self.assertIn('- Forked from: `bbbbbbbbbbbb`', api)
+        self.assertNotIn(str(self.base), out)
+        self.assertIn('in each of web and api, or --repo for one of them', err)
+        self.assertEqual(self.called(), [])
+
+    def test_one_of_them_by_its_folder_its_name_or_from_inside_it(self):
+        both = self.forge_pr(str(self.run))[0]
+        api = both.split('<!-- forge pr: api, api -->\n')[1]
+        for one in ('api', str(self.repos['api'])):
+            out, err = self.forge_pr(str(self.run), '--repo', one, '--out', str(self.base / 'pr.md'))
+            self.assertEqual((out, (self.base / 'pr.md').read_text()), (api, api))
+            self.assertIn(f'the run changed web too: forge pr {self.run} is for them all', err)
+        with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': self.env['XDG_CONFIG_HOME']}):
+            for repo in self.repos.values():
+                forge_registry.register_run_dir(repo, self.run)
+        self.assertEqual(self.forge_pr(cwd=self.repos['api'])[0], api)
+        self.assertEqual(self.forge_pr('--repo', str(self.repos['api']))[0], api)
+        for args, said in (((str(self.run), '--repo', 'docs'), 'the run changed nothing in docs'),
+                           ((str(self.run), '--repo', str(self.base)), 'the run works in web, api and docs, not in'),
+                           ((str(self.run), '--out', str(self.base / 'pr.md')), 'a description for each of web and api: pick one with --repo')):
+            self.assertIn(said, self.forge_pr(*args, code=2)[1].replace('\n', ' '))
+
+    def test_create_opens_one_in_each_once_all_of_them_can_be(self):
+        self.pushed_in('web')
+        self.git('commit', '-q', '--allow-empty', '-m', 'x', cwd=self.repos['api'])
+        self.git('branch', 'forge/r1-integration', cwd=self.repos['api'])
+        _, err = self.forge_pr(str(self.run), '--create', code=2)
+        self.assertIn(f'git -C {self.repos["api"]} push -u origin forge/r1-integration', err)
+        self.assertEqual(self.called(), [])         # not one alone
+        self.git('branch', '-D', 'forge/r1-integration', cwd=self.repos['api'])
+        self.pushed_in('api')
+        _, err = self.forge_pr(str(self.run), '--create', code=1, env=dict(self.env, GH_REFUSES='api'))
+        self.assertIn(f'there is a draft in web, and none in api: go on with forge pr {self.run} --repo api --create', err)
+        out, _ = self.forge_pr(str(self.run), '--create', '--base', 'dev')
+        self.assertEqual(out.splitlines(), ['https://github.com/o/repo/pull/9', 'https://github.com/o/api/pull/9'])
+        args = Path(f'{self.gh_log}.api').read_text().splitlines()
+        self.assertEqual([args[args.index(flag) + 1] for flag in ('--head', '--base', '--title')], ['forge/r1-integration', 'dev', 'Send gift cards from api'])
+        # The later one leads to the one before it, whose own page then says so.
+        self.assertIn('- `web` (https://github.com/o/repo/pull/9): 1 of 1 tasks merged', Path(f'{self.gh_log}.api.body').read_text())
+        self.assertIn('- `api`, branch `forge/r1-integration`', Path(f'{self.gh_log}.repo.body').read_text())
 
 
 if __name__ == '__main__':

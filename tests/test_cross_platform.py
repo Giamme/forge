@@ -145,6 +145,18 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {", ".join(sorted(its))}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
 
+    def test_no_read_makes_its_text_while_an_ifs_of_its_own_holds(self):
+        """In `IFS=, read -r a b <<< "$(names)"`, and with `< <(names)`, bash 3.2 has that IFS in force while `names` runs: a
+        `for x in $list` in there gets one word for all of them. The text goes into a variable first. These two split nothing."""
+        split_nothing = {'forge_groups_py', 'review_session_decide'}
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh'))):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                for made in re.finditer(r'\bIFS=\S*\s+read\b[^;|]*?(?:<<<\s*"?\$\(|<\s*<\()\s*(\w+)', line):
+                    if not line.lstrip().startswith('#') and made[1] not in split_nothing:
+                        wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
     def test_no_pipe_is_left_early_by_a_grep_that_only_answers(self):
         """`grep -q` ends at the first line it looks for. Who still writes into the pipe then is ended by SIGPIPE, and
         under pipefail the answer is no though the line is there: at times only, on a busy machine. A text in a variable

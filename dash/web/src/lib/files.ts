@@ -50,7 +50,7 @@ const ListedReview = obj('listed review', {
 export const RunFindings = obj('RunFindings', {
   run: str,
   available: bool,
-  tasks: arr(obj('task findings', { id: str, reviews: arr(ListedReview) })),
+  tasks: arr(obj('task findings', { id: str, repo: optional(str), reviews: arr(ListedReview) })),
   final_reviews: arr(
     obj('final review findings', {
       name: str,
@@ -112,14 +112,19 @@ export function pathOfLocation(location: string | null): string | null {
 const RANK: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 }
 
 // findingsByFile counts every review's findings by the file each names: each attempt's reviews of each
-// task, and the final reviews.
+// task, and the final reviews. In a run of several repositories a task's names it from the top of its own one, and a file
+// of the run has that one's name in front.
 export function findingsByFile(findings: RunFindings | undefined): Map<string, { count: number; worst: string | null }> {
   const out = new Map<string, { count: number; worst: string | null }>()
   if (!findings) return out
-  const all = [...findings.tasks.flatMap((t) => t.reviews.flatMap((r) => r.findings)), ...findings.final_reviews.flatMap((r) => r.findings)]
-  for (const finding of all) {
-    const path = pathOfLocation(finding.location)
-    if (!path) continue
+  const all = [
+    ...findings.tasks.flatMap(({ repo, reviews }) => reviews.flatMap((r) => r.findings.map((finding) => ({ finding, repo })))),
+    ...findings.final_reviews.flatMap((r) => r.findings.map((finding) => ({ finding, repo: undefined }))),
+  ]
+  for (const { finding, repo } of all) {
+    const named = pathOfLocation(finding.location)
+    if (!named) continue
+    const path = repo ? `${repo}/${named}` : named
     const seen = out.get(path) ?? { count: 0, worst: null }
     seen.count += 1
     if (finding.severity && finding.severity in RANK && (seen.worst === null || RANK[finding.severity] < RANK[seen.worst])) seen.worst = finding.severity

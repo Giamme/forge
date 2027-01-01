@@ -1,13 +1,13 @@
 // The Tasks panel (E5): the picked run's tasks in the grid, the State column, the bank of states, summaries,
 // the decomposition tree, the selection it drives, and a live update that changes a row without losing the
 // user's place.
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DecompositionNode, RunDetail } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail, task } from '@/test/runs'
+import { inTwo, runDetail, task } from '@/test/runs'
 import TasksPanel from './tasks'
 
 afterEach(() => {
@@ -54,6 +54,15 @@ describe('Tasks', () => {
     expect(row('docs')).toHaveTextContent('Waits for tests')
     expect(row('token-model')).toHaveTextContent('Token table, hashing and expiry')
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
+  })
+
+  it('says of each task where it works, in a run of several repositories alone', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', threeTasks())
+    expect(within(grid()).queryByRole('columnheader', { name: /Repository/ })).toBeNull()
+    m.send('run:k1', { ...threeTasks(), ...inTwo(), tasks: [task({ id: 'page', repo: 'web' }), task({ id: 'codes', repo: 'api' })] })
+    await waitFor(() => expect(row('codes')).toHaveTextContent('api'))
+    expect(row('page')).toHaveTextContent('web')
   })
 
   it('leaves out a title that only says the name of its task again', async () => {

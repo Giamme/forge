@@ -22,20 +22,20 @@
 # what its branch and worktree hold, and it is not a member of a review=group group (whose conflict is its
 # group's).
 remerge_eligible() { # remerge_eligible <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" reviewed wt gid="" grev=""
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" reviewed wt gid="" grev="" rhome; rhome="$(repos_task_home "$1" "$2")"
   [ "$(task_status "$PLAN" "$id")" = CONFLICT ] || return 1
   [ "$(awk -F'\t' 'NF >= 3 { s = $3 } END { print s }' "$tdir/attempts.tsv" 2>/dev/null)" = PASS ] || return 1
   reviewed="$(cat "$tdir/reviewed.commit" 2>/dev/null)"
   [ -n "$reviewed" ] && [ -s "$tdir/base_ref" ] && [ -s "$tdir/source.fingerprint" ] || return 1
-  [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
+  [ -s "$rhome/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$rhome/repo" ] || return 1
   if [ -f "$PLAN/groups.tsv" ]; then
     IFS=$'\t' read -r gid grev _ < <(forge_groups_py of "$PLAN" "$id" 2>/dev/null) || true
     [ -z "$gid" ] || [ "$grev" != group ] || return 1
   fi
-  wt="$(cat "$PLAN/wt_root")/$id"
+  wt="$(cat "$rhome/wt_root")/$id"
   [ -e "$wt/.git" ] || return 1
   [ "$(git -C "$wt" rev-parse HEAD 2>/dev/null)" = "$reviewed" ] || return 1
-  [ "$(git -C "$(cat "$PLAN/repo")" rev-parse "forge/$(cat "$PLAN/run_id")/$id" 2>/dev/null)" = "$reviewed" ] || return 1
+  [ "$(git -C "$(cat "$rhome/repo")" rev-parse "forge/$(cat "$PLAN/run_id")/$id" 2>/dev/null)" = "$reviewed" ] || return 1
   [ "$(forge_fingerprint "$wt")" = "$(cat "$tdir/source.fingerprint")" ]
 }
 
@@ -92,9 +92,10 @@ remerge_settle() { # remerge_settle <wt> <tdir> <head> <new> <status>
 # Runs the armed re-merge. 0 when the task is PASS (its caller merges it, as after any attempt), 1 otherwise.
 remerge_task() ( # remerge_task <plan> <id>
   local PLAN="$1" id="$2" tdir="$1/tasks/$2" REPO wt int_wt reviewed old_base head new rc f
-  local rd="$1/tasks/$2/remerge.d" yd="" yq="" dw qa thr verdict review left="" files=()
-  REPO="$(cat "$PLAN/repo")"
-  wt="$(cat "$PLAN/wt_root")/$id"; int_wt="$(cat "$PLAN/wt_root")/_integration"
+  local rd="$1/tasks/$2/remerge.d" yd="" yq="" dw qa thr verdict review left="" files=() rname rhome
+  rname="$(repos_of_task "$PLAN" "$id")"; rhome="$(repos_home "$PLAN" "$rname")"
+  REPO="$(cat "$rhome/repo")"
+  wt="$(cat "$rhome/wt_root")/$id"; int_wt="$(cat "$rhome/wt_root")/_integration"
   reviewed="$(cat "$tdir/remerge")"; old_base="$(cat "$tdir/base_ref")"
   rm -f "$tdir/remerge"
   echo RUNNING > "$tdir/status"
@@ -114,7 +115,8 @@ remerge_task() ( # remerge_task <plan> <id>
     note "$id: its reviewed commit re-based cleanly on the integration branch — no model dispatched"
     if [ -s "$REPO/.forge/verify-subset" ]; then
       review="$rd/review-$$"
-      if forge_review_snapshot "$wt" "$head" "$new" "$review" && ! forge_pre_review "$review" "$rd" "$REPO" "$PLAN"; then
+      if forge_review_snapshot "$wt" "$head" "$new" "$review" && repos_links_beside "$PLAN" "$rname" "$review" &&
+         ! forge_pre_review "$review" "$rd" "$REPO" "$PLAN"; then
         forge_drop_snapshot "$review"
         cp "$rd/prereview.md" "$tdir/prereview.md"; : > "$tdir/prereview.failed"; rm -f "$tdir/qa.last"
         remerge_settle "$wt" "$tdir" "$head" "$new" FAIL || { echo ERROR > "$tdir/status"; return 1; }
@@ -203,6 +205,7 @@ remerge_task() ( # remerge_task <plan> <id>
   # The reviewer can run the tests on the merged result, as in a task's own review.
   forge_review_deps "$wt" "$review" "$rd/review.deps"
   forge_review_submodules "$wt" "$review" "$rd/review.deps"
+  repos_links_beside "$PLAN" "$rname" "$review"
   thr="$(qa_threshold_for "$PLAN" "$id")"
   {
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind task
@@ -274,17 +277,17 @@ remerge_task() ( # remerge_task <plan> <id>
 # 1, with everything as it was, when a blocking finding names no file that has changed since, or when what came in does
 # not merge with the task's work (overtaken.why says so, for decision.md).
 overtaken_task() { # overtaken_task <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" wt head reviewed new files gid="" grev=""
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" wt head reviewed new files gid="" grev="" rhome; rhome="$(repos_task_home "$1" "$2")"
   rm -f "$tdir/overtaken.why"
   [ "$(outside_report "$PLAN" "$id")" = overtaken ] || return 1
   if [ -f "$PLAN/groups.tsv" ]; then     # a member of a review=group group has no review of its own to make again
     IFS=$'\t' read -r gid grev _ < <(forge_groups_py of "$PLAN" "$id" 2>/dev/null) || true
     [ -z "$gid" ] || [ "$grev" != group ] || return 1
   fi
-  wt="$(cat "$PLAN/wt_root")/$id"
+  wt="$(cat "$rhome/wt_root")/$id"
   reviewed_state_matches "$tdir" "$wt" || return 1
   reviewed="$(cat "$tdir/reviewed.commit")"
-  head="$(git -C "$(cat "$PLAN/wt_root")/_integration" rev-parse HEAD 2>/dev/null)" || return 1
+  head="$(git -C "$(cat "$rhome/wt_root")/_integration" rev-parse HEAD 2>/dev/null)" || return 1
   if ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-ff --no-edit \
        -m "forge($id): re-base on the integration branch at ${head:0:12}" "$head" > "$tdir/overtaken.out" 2>&1; then
     files="$(git -C "$wt" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
@@ -316,9 +319,13 @@ overtaken_task() { # overtaken_task <plan> <id>
 # Prevention (#271): the drift files another task of the run declares, one `  - <file>: declared by <task>`
 # line each. Told to the reviewer, and noted, so a likely merge conflict is named before the merge.
 drift_owners() { # drift_owners <plan> <id> <drift.txt>
+  local others=" " id
   [ -s "$3" ] || return 0
-  awk -F'\t' -v self="$2" 'NR == FNR { if (NF) d[$0] = 1; next }
-    !/^#/ && NF && $1 != self { n = split($4, fs, ",")
+  if repos_several "$1"; then      # a file of that name in another repository is another file
+    for id in $(all_ids "$1/tasks.tsv"); do [ "$(repos_of_task "$1" "$id")" = "$(repos_of_task "$1" "$2")" ] || others="$others$id "; done
+  fi
+  awk -F'\t' -v self="$2" -v others="$others" 'NR == FNR { if (NF) d[$0] = 1; next }
+    !/^#/ && NF && $1 != self && !index(others, " " $1 " ") { n = split($4, fs, ",")
       for (f in d) for (i = 1; i <= n; i++) { p = fs[i]; sub(/\/+$/, "", p)
         if (p == "" || p == "-") continue
         if (p == "." || f == p || index(f, p "/") == 1) { print "  - " f ": declared by " $1; break } } }' \
