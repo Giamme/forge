@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
+import { PlanGroup, PlanStage, repoOf, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
@@ -47,6 +47,7 @@ export const Plan = obj('plan', {
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
   // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
   follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int), at: optional(nullable(str)) }))),
+  origin: optional(nullable(RunOrigin)), // what it was started from: a planning chat, an agent's session, or by hand
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -283,10 +284,17 @@ export interface Newest {
   commit: string
 }
 
+// Of is the planning chat that a goal comes from, and the number of the goal's message in it.
+export interface Of {
+  key: string
+  goal?: number
+}
+
 export interface Draft {
   goal: string
   repo: string
   after: After | null
+  chat: Of | null
   branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
   newest: Newest | null // the commit that has it, likewise
   profile: string // '': the default profile
@@ -298,7 +306,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, chat: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -308,6 +316,7 @@ export function readDraft(value: unknown): Draft {
   const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
   const after = v.after as Partial<After> | null | undefined
   const newest = v.newest as Partial<Newest> | null | undefined
+  const chat = v.chat as Partial<Of> | null | undefined
   const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
@@ -316,6 +325,7 @@ export function readDraft(value: unknown): Draft {
     goal: text('goal'),
     repo: text('repo'),
     after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title, ...(typeof after.at === 'string' ? { at: after.at } : {}) } : null,
+    chat: typeof chat?.key === 'string' ? { key: chat.key, ...(typeof chat.goal === 'number' ? { goal: chat.goal } : {}) } : null,
     branch: text('branch'),
     newest: typeof newest?.branch === 'string' && typeof newest.commit === 'string' ? { branch: newest.branch, commit: newest.commit } : null,
     profile: text('profile'),
@@ -363,7 +373,7 @@ class DraftStore {
     // Work to go on from is in its own repository, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
-    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -389,9 +399,15 @@ function draftStore(prefs: PrefsStore): DraftStore {
 }
 
 // writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
-// run it goes on from, when it is one that does, and branch and newest what has all that it is about.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, { after = null, branch = '', newest = null }: Partial<Pick<Draft, 'after' | 'branch' | 'newest'>> = {}) {
-  draftStore(prefs).change({ goal, after, branch, newest, ...(repo ? { repo } : {}) })
+// run it goes on from, when it is one that does, chat the planning chat that it comes from, and branch and newest what
+// has all that it is about.
+export function writeGoal(
+  prefs: PrefsStore,
+  goal: string,
+  repo?: string,
+  { after = null, chat = null, branch = '', newest = null }: Partial<Pick<Draft, 'after' | 'chat' | 'branch' | 'newest'>> = {},
+) {
+  draftStore(prefs).change({ goal, after, chat, branch, newest, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -447,6 +463,11 @@ export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
   return follows ? { key: follows.key, title: follows.goal?.trim() || 'an earlier run', ...(follows.at ? { at: follows.at } : {}) } : null
 }
 
+// ofPlan is the planning chat that a plan's goal comes from, as a draft of its goal names it.
+export function ofPlan({ origin }: Pick<Plan, 'origin'>): Of | null {
+  return origin?.kind === 'chat' ? { key: origin.key, ...(origin.message ? { goal: origin.message } : {}) } : null
+}
+
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
 // when it is given and has any.
 export function earlierGoals(runs: readonly RunSummary[], repo: string, most: number): RunSummary[] {
@@ -490,6 +511,7 @@ export function planRequest(draft: Draft) {
     repo: draft.repo.trim(),
     goal: draft.goal,
     ...(draft.after ? { after: draft.after.key, ...(draft.after.at ? { at: draft.after.at } : {}) } : {}),
+    ...(draft.chat ? { chat: draft.chat.key, ...(draft.chat.goal ? { chat_goal: draft.chat.goal } : {}) } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
     ...(gateOf(draft) !== 'auto' ? { gate: gateOf(draft) } : {}),
     ...howOf(draft),

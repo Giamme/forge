@@ -1760,7 +1760,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
-| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |

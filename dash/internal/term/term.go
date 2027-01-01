@@ -599,7 +599,7 @@ func newSession(m *Manager, spec spec, prog program, scrollback int) *Session {
 	return &Session{
 		front:    prog.Pid(),
 		m:        m,
-		id:       newID(),
+		id:       spec.id,
 		title:    spec.title,
 		command:  spec.argv,
 		dir:      spec.dir,

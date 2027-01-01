@@ -180,6 +180,29 @@ describe('runs.get and runs.follow', () => {
   })
 })
 
+describe('the chat that started a run', () => {
+  it('is the person’s own: no extension is told of it', async () => {
+    const origin = { kind: 'chat', key: 'c1', title: 'What we pay for ads', message: 3 } as const
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary({ origin })] } : runDetail({ origin }) }))
+        return () => {}
+      },
+    } as unknown as Socket
+    const methods = frameMethods({ ...env('/work/shop').value, data: new ForgeData(socket) })
+    const told: unknown[] = []
+    const follow = { signal: new AbortController().signal, emit: (_: string, event: unknown) => told.push(event), keep: () => {} } as never
+    told.push(await methods['runs.list']({}, call), await methods['runs.get']({ run: 'k1' }, call))
+    methods['runs.follow']({}, follow)
+    methods['runs.follow']({ run: 'k1' }, follow)
+    await vi.waitFor(() => expect(told).toHaveLength(4))
+    for (const answer of told) {
+      expect(JSON.stringify(answer)).toContain('"key":"k1"')
+      expect(JSON.stringify(answer)).not.toMatch(/origin|c1|ads/)
+    }
+  })
+})
+
 describe('runs.control', () => {
   it('asks in the confirm dialog with the app’s own command, naming the extension', async () => {
     const { value } = env('/work/shop')

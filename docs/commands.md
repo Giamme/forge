@@ -61,7 +61,8 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--chat CHAT_DIR [--chat-goal N]]
+               [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
@@ -89,7 +90,10 @@ forge run discard PLAN_DIR
   merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
   planner reads, whether or not that work is in your branch yet. `--at COMMIT` starts it from a commit that has that
   work in it instead, such as the merge of your branch and the run whose checks failed (`commit` in the
-  `integrate.result` of that try), so that what fails there can be put right there.
+  `integrate.result` of that try), so that what fails there can be put right there. `--chat` names the
+  [planning chat](#forge-run-chat) that the goal comes from and `--chat-goal` the number of the goal's message in it.
+  The plan keeps that as its [origin](artifacts.md#the-chat-that-started-a-run), so that the dashboard app can show the chat
+  on the run's page; without `--chat` it is the session of the agent in whose shell `plan` runs, where there is one.
 - **`next`** plans the next stage of a goal that PLAN_DIR's planner found
   [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
   `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
@@ -131,7 +135,8 @@ forge run discard PLAN_DIR
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
 `state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
 for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage, at}`, where `stage` is the
-number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), and by state:
+number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), `origin` (what started it, as
+its [`origin.json`](artifacts.md#the-chat-that-started-a-run) says; `null` for a plan of an older forge), and by state:
 
 | `state` | When | Also |
 |---|---|---|
@@ -211,7 +216,8 @@ forge run chat rm CHAT_DIR
   [What that means for each harness](../references/harnesses.md#an-agent-that-only-reads). Given to `say`, a
   setup takes the place of the chat's own from that message on.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
-  a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
+  a message of kind `goal` and in `<chat dir>/goal.md`, for
+  `forge run plan --goal-file <chat dir>/goal.md --chat <chat dir>`.
 - **`retry`** has the model do the last thing again after it failed or was stopped: answer your last message, or
   draft the goal. What failed leaves the chat, and its files stay in `turns/<n>/`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last

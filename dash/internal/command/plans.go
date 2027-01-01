@@ -21,7 +21,8 @@ import (
 //	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO --goal-file - --detach
 //	               decompose_level?, gate?,           [--replace PLAN_DIR] [--planner SPEC] [--profile NAME]
 //	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR [--at COMMIT]]
-//	               replaces?, after?, at?             [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
+//	               replaces?, after?, at?,            [--chat CHAT_DIR [--chat-goal N]]
+//	               chat?, chat_goal?                  [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
 //	run.next       plan, planner?,                  forge run next PLAN_DIR --detach [--replace PLAN_DIR]
 //	               decompose_level?,                  [--planner SPEC] [--decompose-level L]
 //	               max_parallel?, timeout?,           [-- [--max-parallel N] [--timeout S]]
@@ -41,8 +42,9 @@ import (
 //
 // plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So are replaces, the plan that failed or
 // was not approved and that the new one takes the place of, and after, the run whose work it goes on from: at a commit
-// that has that work in it, where at names one (the merge with the user's branch that failed its checks). run.next
-// plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
+// that has that work in it, where at names one (the merge with the user's branch that failed its checks). chat is the key of
+// the planning chat that the goal comes from and chat_goal the number of the goal's message in it: the run's page has that
+// chat. run.next plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
 // dialog that shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started
 // from. The yes to `run split` is the decision about its task, one of the plan's or a part of one that was split, by its
 // path in the run (cart/cart-code): a planner is asked to split it, and the run goes on with the parts.
@@ -56,6 +58,12 @@ type Plans interface {
 	Ended(kind, key string, state State) string
 }
 
+// Chats finds the planning chat that a goal comes from (internal/chats).
+type Chats interface {
+	// Dir is the folder of the chat with this key, empty when there is none any more.
+	Dir(ctx context.Context, key string) (string, error)
+}
+
 const (
 	planTimeout = 2 * time.Minute // `forge run plan --detach` and `forge run start` return once it started
 	maxGoal     = 32000           // characters: a goal is a paragraph or a short spec
@@ -64,7 +72,7 @@ const (
 )
 
 var runKinds = map[string][]string{
-	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after", "at"},
+	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after", "at", "chat", "chat_goal"},
 	"run.next":       {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
 	"run.start":      {"plan", "max_parallel", "timeout"},
 	"run.discard":    {"plan"},
@@ -94,6 +102,8 @@ type runRequest struct {
 	Replaces       string   `json:"replaces"`
 	After          string   `json:"after"`
 	At             string   `json:"at"`
+	Chat           string   `json:"chat"`
+	ChatGoal       int      `json:"chat_goal"`
 	Plan           string   `json:"plan"`
 	Retry          []string `json:"retry"`
 	TakeOver       bool     `json:"take_over"`
@@ -177,6 +187,9 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 		}
 		if q.At != "" {
 			args = append(args, "--at", q.At)
+		}
+		if args, err = r.withChat(ctx, args, q.Chat, q.ChatGoal); err != nil {
+			return State{}, err
 		}
 		if args, err = withSpec(args, "--planner", "planner", q.Planner); err != nil {
 			return State{}, err
@@ -302,6 +315,28 @@ func (r *Runner) withPlan(ctx context.Context, args []string, flag, field, key s
 		return nil, "", err
 	}
 	return append(args, flag, dir), dir, nil
+}
+
+// withChat adds the planning chat that the goal comes from. A goal outlives its chat: of one that was removed nothing is said.
+func (r *Runner) withChat(ctx context.Context, args []string, key string, goal int) ([]string, error) {
+	if key == "" && goal == 0 {
+		return args, nil
+	}
+	if !runKey.MatchString(key) || goal < 0 {
+		return nil, invalid("chat is not a chat's key, or chat_goal not the number of a goal in it")
+	}
+	if r.opts.Chats == nil {
+		return nil, &Unavailable{Detail: "the app has no chats here"}
+	}
+	dir, err := r.opts.Chats.Dir(ctx, key)
+	if err != nil || dir == "" {
+		return args, err
+	}
+	args = append(args, "--chat", dir)
+	if goal > 0 {
+		args = append(args, "--chat-goal", strconv.Itoa(goal))
+	}
+	return args, nil
 }
 
 // withLevel adds how finely the planner splits the goal, when the request says so.

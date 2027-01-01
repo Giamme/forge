@@ -81,6 +81,9 @@ func TestTheCatalogueRefusesWhatItCannotStandBehind(t *testing.T) {
 		{"an empty claim", func(c map[string]any) {
 			harnessAt(c, 2)["maker"].(map[string]any)["text"] = ""
 		}, "openclaude: maker is empty"},
+		{"words for a session and no page that says them", func(c map[string]any) {
+			harnessAt(c, 0)["resume"].(map[string]any)["source"] = ""
+		}, "codex: resume: source"},
 		{"an offer the side-by-side table cannot show", func(c map[string]any) {
 			harnessAt(c, 0)["offers"].(map[string]any)["fast_tier"].(map[string]any)["value"] = "maybe"
 		}, `fast_tier is "maybe"`},

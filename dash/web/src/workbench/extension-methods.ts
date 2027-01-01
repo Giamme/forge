@@ -205,6 +205,10 @@ function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortS
   })
 }
 
+// What started a run is a chat of the person's own: an extension that is told of the run is not told which.
+const untold = <T extends { origin?: unknown }>({ origin: _chat, ...run }: T): Omit<T, 'origin'> => run
+const listUntold = (list: RunList) => ({ ...list, runs: list.runs.map(untold) })
+
 function runKey(params: Params, name = 'run'): string {
   const run = params[name]
   if (typeof run !== 'string' || !RUN_KEY.test(run)) throw new BridgeError('invalid', `${name} is a run's key, as runs.list gives it`)
@@ -326,9 +330,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     hello: () => helloParams(env),
 
-    'runs.list': (_params, call) => live(env.data, 'runs', RunList, call.signal),
+    'runs.list': async (_params, call) => listUntold(await live(env.data, 'runs', RunList, call.signal)),
 
-    'runs.get': (params, call) => live(env.data, `run:${runKey(params)}`, RunDetail, call.signal),
+    'runs.get': async (params, call) => untold(await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal)),
 
     'runs.follow': (params, call: CallContext) => {
       const run = params.run === undefined || params.run === null ? null : runKey(params)
@@ -346,7 +350,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
         const now = env.data.answer(topic)
         if (now?.value === undefined || now.value === last) return
         last = now.value
-        call.emit('runs.changed', run ? { run, detail: now.value } : { runs: (now.value as RunList).runs })
+        call.emit('runs.changed', run ? { run, detail: untold(now.value as RunDetail) } : { runs: listUntold(now.value as RunList).runs })
       }
       call.keep(`follow:${topic}`, env.data.watch(topic, (run ? RunDetail : RunList) as Shape<unknown>, send))
       send()

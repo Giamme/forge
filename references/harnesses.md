@@ -534,6 +534,8 @@ Note codex reports line numbers relative to the frontmatter body, i.e. excluding
    working directory, the non-yolo containment for each role, the yolo bypass, and how the
    prompt is delivered.
 4. Add it to `known_harness()` and to `doctor()`.
-5. Prove it end to end before trusting it — a dwarf that really edits a scratch repo and a
+5. Teach `forge_origin.py` how a command in its shell knows its session, and `ui/forge_ui/origins.py` to read that
+   session.
+6. Prove it end to end before trusting it — a dwarf that really edits a scratch repo and a
    QA that really finds a planted bug. Every trap documented above was found this way and
    none of them were visible from `--help`.

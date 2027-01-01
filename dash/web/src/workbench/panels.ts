@@ -602,6 +602,15 @@ export const PANELS = [
     summary: "What the picked task's dwarf or reviewer said and did, event by event: filter it, search it, go from error to error.",
     load: () => import('@/panels/conversation'),
   }),
+  panel({
+    id: 'run-chat',
+    title: 'Chat of the run',
+    icon: 'chat',
+    role: 'main',
+    needsRun: true,
+    summary: 'The chat that started the selected run, a planning chat or an agent in a terminal: read it, open it, go on with it.',
+    load: () => import('@/panels/run-chat'),
+  }),
 ]
 
 export type PanelId = (typeof PANELS)[number]['id']

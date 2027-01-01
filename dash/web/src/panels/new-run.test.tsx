@@ -711,6 +711,21 @@ describe('Approval', () => {
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', after: { key: 'k0', title: 'Carts that remember' } }), { timeout: 2000 })
   })
 
+  it('says which chat it was planned from, and keeps that when the goal is changed', async () => {
+    const planned = plan({ origin: { kind: 'chat', key: 'c1', title: 'A faster search', message: 3 } })
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: planned } })
+    expect(await screen.findByRole('link', { name: 'A faster search' })).toHaveAttribute('href', '#/new/chat?chat=c1')
+    await userEvent.click(screen.getByRole('button', { name: 'Edit the goal' }))
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', chat: { key: 'c1', goal: 3 } }), { timeout: 2000 })
+  })
+
+  it('says which agent’s chat it was planned in, once its run can be read', async () => {
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: waiting })
+    await screen.findByText('Paginate the product search')
+    h.send('run:p1', { ...detail(), origin: { kind: 'session', harness: 'claude', session: 's-1' } })
+    expect(await screen.findByRole('link', { name: 'a chat with Claude' })).toHaveAttribute('href', '#/runs/p1/chat')
+  })
+
   it('says which part of its goal it is, and what is planned after it', async () => {
     const later = [{ title: 'Orders from a cart.', goal: '' }, { title: 'Receipts', goal: '' }]
     await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ later }) } })

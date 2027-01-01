@@ -23,3 +23,19 @@ export function useOnScreen(ref: RefObject<Element | null>): boolean {
   }, [ref])
   return seen
 }
+
+// useCameOnScreen is whether an element could be seen by now. A page builds the panels behind its other tabs too: what is
+// dear to read is left until somebody opens the tab.
+export function useCameOnScreen(ref: RefObject<Element | null>): boolean {
+  const [came, setCame] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const element = ref.current
+    if (came || !element) return
+    const sight = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setCame(true)
+    })
+    sight.observe(element)
+    return () => sight.disconnect()
+  }, [ref, came])
+  return came
+}

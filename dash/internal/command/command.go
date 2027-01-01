@@ -136,6 +136,8 @@ type Options struct {
 	// Plans finds the plans of the New run commands (plans.go) and is told how each ended; nil: the app
 	// starts no run.
 	Plans Plans
+	// Chats finds the planning chats that a goal can come from; nil: there are none.
+	Chats Chats
 	// Library finds the projects and worktrees the library commands act on (library.go); nil: forge's
 	// data cannot be read, and those commands are refused.
 	Library Library

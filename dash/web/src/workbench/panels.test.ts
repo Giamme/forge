@@ -100,6 +100,7 @@ describe('the panel registry', () => {
       'files',
       'verification',
       'conversation',
+      'run-chat',
     ])
     for (const panel of written) {
       const module = await panel.load!()

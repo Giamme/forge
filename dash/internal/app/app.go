@@ -316,7 +316,7 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// Every change the app makes is a command the user saw first.
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, talks, locked, extensionActs{installed}, poller.Again)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -514,7 +514,7 @@ func looksFolder(stateDir string) string {
 
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
-	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
+	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans, talks command.Chats,
 	locked func() bool, acts command.Extensions, ended func()) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
@@ -524,7 +524,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	opts := command.Options{
 		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
-		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
+		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned, Chats: talks,
 		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Looks: looksFolder(stateDir), Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 		Ended: ended,

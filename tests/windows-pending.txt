@@ -104,6 +104,7 @@ forge:test_ripwire
 forge:test_setup_stale.SetupStaleRunTests
 forge:test_run_front_door
 forge:test_run_names
+forge:test_run_origin
 forge:test_run_chat
 forge:test_run_flags
 forge:test_run_split

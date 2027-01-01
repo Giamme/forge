@@ -403,6 +403,17 @@ func TestASessionGetsItsFolderAndEnvironment(t *testing.T) {
 	}
 }
 
+// A run that starts in a terminal of the app says in which one, by the id its page knows it by.
+func TestASessionTellsItsProgramsWhichOneItIs(t *testing.T) {
+	m := newTestManager(t, Options{Env: append(os.Environ(), IDVariable+"=another-apps")})
+	s := open(t, m, OpenRequest{Command: script(`echo "[$FORGE_DASH_TERMINAL]"`, `echo [%FORGE_DASH_TERMINAL%]`)})
+	p, _ := attach(t, s, -1)
+	p.waitExit()
+	if out := p.out.String(); !strings.Contains(out, "["+s.ID()+"]") {
+		t.Fatalf("%q, want the id %s", out, s.ID())
+	}
+}
+
 func TestTheEnvironmentDropsAnotherTerminalsVariables(t *testing.T) {
 	env := sessionEnv([]string{"PATH=/bin", "TMUX=x", "COLUMNS=80", "TERM=screen", "FORGE_DASH_TOKEN=secret", "=C:=C:\\"},
 		map[string]string{"EXTRA": "1"}, "linux", "0.1")

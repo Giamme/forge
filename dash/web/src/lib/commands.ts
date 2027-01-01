@@ -69,6 +69,8 @@ export type CommandRequest =
       replaces?: string // the plan it takes the place of, one that failed
       after?: string // the run whose work it goes on from, taken in or not
       at?: string // with after: the merge of that work with the user's branch to start from
+      chat?: string // the planning chat that the goal comes from, by its key
+      chat_goal?: number // with chat: the number of the goal's message in it
     }
   // The next stage of the goal of plan, which its planner found larger than one plan.
   | { kind: 'run.next'; plan: string; planner?: string; decompose_level?: 'low' | 'medium' | 'high'; max_parallel?: number; timeout?: number; replaces?: string }

@@ -328,6 +328,14 @@ func (m *Manager) show(ctx context.Context, key, dir string, mine bool, logLines
 			fields["follows"], _ = json.Marshal(follows)
 		}
 	}
+	// So has the planning chat that its goal comes from.
+	var origin map[string]any
+	if json.Unmarshal(fields["origin"], &origin) == nil {
+		if dir, ok := origin["chat"].(string); ok {
+			origin["key"] = Key(dir)
+			fields["origin"], _ = json.Marshal(origin)
+		}
+	}
 	return json.Marshal(fields)
 }
 

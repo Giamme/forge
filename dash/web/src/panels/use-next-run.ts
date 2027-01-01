@@ -11,7 +11,7 @@ import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
 import { repoOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
 import { lastTry, type Fix } from '@/lib/next'
-import { afterOf, draftProblem, gateOf, goalOf, keepGoal, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
+import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useRepoToStart } from '@/lib/repos'
 import { runTitle } from '@/lib/runview'
@@ -71,7 +71,7 @@ export function usePlanOnce(plan: Plan, request?: string | null): ((options: Pla
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const readOnly = useAppStatus()?.read_only ?? false
-  const whole = { ...draft, goal: goalOf(prefs, plan, request), repo: plan.repo ?? '', after: afterOf(plan) }
+  const whole = { ...draft, goal: goalOf(prefs, plan, request), repo: plan.repo ?? '', after: afterOf(plan), chat: ofPlan(plan) }
   if (readOnly || draftProblem(whole) !== null) return null
   return (options) => planIt(whole, { ...options, ...(plan.follows?.stage ? { request: stageRequest(plan.follows.key, draft) } : {}) })
 }
@@ -130,7 +130,7 @@ export function useDiscardPlan() {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const store = useCommands()
-  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'state' | 'request' | 'follows'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) => {
+  return (plan: Pick<Plan, 'key' | 'goal' | 'repo' | 'state' | 'request' | 'follows' | 'origin'>, { request, label = 'Discard' }: { request?: string | null; label?: string } = {}) => {
     // A stage is planned from the run before it, which has its goal.
     const stage = !!plan.follows?.stage
     ask({
@@ -142,7 +142,7 @@ export function useDiscardPlan() {
       request: { kind: 'run.discard', plan: plan.key },
       onDone: () => {
         const shown = store.leavePlan(plan.key)
-        if (!stage) giveBack(prefs, { goal: goalOf(prefs, plan, request), repo: plan.repo, after: afterOf(plan) }, shown)
+        if (!stage) giveBack(prefs, { goal: goalOf(prefs, plan, request), repo: plan.repo, after: afterOf(plan), chat: ofPlan(plan) }, shown)
       },
     })
   }
@@ -158,7 +158,7 @@ export function useNextRun() {
 
   // clear empties the composer: its goal went out, and the next one starts anew.
   const clear = () => {
-    change({ goal: '', after: null })
+    change({ goal: '', after: null, chat: null })
     clearDesk(NEW_RUN)
   }
 

@@ -32,6 +32,7 @@ A solo run also records, for forge-ui and for you:
 <run-dir>/
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
   request.md          with --request: the request as it was given
+  origin.json         the chat that started the run (below)
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
   pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
@@ -66,6 +67,7 @@ A decomposed run adds:
 ```
 <plan-dir>/
   goal.txt
+  origin.json                          the chat that started the run (below)
   tasks.tsv
   waves.tsv, deferrals.txt
   tasks/<id>/{capsule.md,prompt.md,dwarf.*,qa.*,changes.diff,status}
@@ -223,3 +225,19 @@ next start). See [live controls](decomposed-runs.md#changing-a-run-while-it-work
 
 The worktree root is a **sibling of the repo, never `TMPDIR`**. Isolated worktrees are never
 pushed, so a temp root that gets cleaned takes the only copy of that work with it.
+
+## The chat that started a run
+
+`origin.json` in a run directory says what started the run. forge writes it once, while it makes the directory, because only then
+can anybody tell; the dashboard app [opens the chat](dashboard.md#the-chat-that-started-it) from it. It has one of three `kind`s:
+
+- `chat`: a planning chat, `forge run plan --chat`: `chat` is its folder, `title` its title and `message` the number of the goal in it.
+- `session`: an agent that ran forge in the shell of its own session. `harness` is which one, and `session` the id of its session,
+  where the harness tells its shell: Claude Code and Codex do; openclaude, opencode, Grok Build and Antigravity do not. `dir` is the
+  folder it was in, and `home` the harness's own folder when that is not the usual one.
+- `hand`: a person, in a terminal.
+
+`at` is when, in seconds since 1970, and `terminal` names the app's terminal that it happened in. Codex can run the commands of all its
+terminals from one background process, which knows only the first of them: then there is no `terminal`. A run that goes on from another
+one, `--after` or `next`, has the origin of that one, unless an agent's session starts it. Nothing of the chat itself is copied, and
+the file stays on your computer: it is in no export and no dataset.

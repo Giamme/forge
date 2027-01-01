@@ -41,6 +41,7 @@ import {
   BAR_AREAS,
   buildPage,
   canonical,
+  chatHref,
   clearAll,
   defaultOf,
   ensureRegion,
@@ -2443,11 +2444,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there.
-  openInTerminals(info: TerminalInfo) {
+  // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there. launch is how it was
+  // started, where that says more than the terminal does.
+  openInTerminals(info: TerminalInfo, launch?: TerminalLaunch) {
     noteOpened(info)
     if (!this.resolved?.page.tiles) this.goArea('terminals')
-    this.openTile(info)
+    this.openTile(info, { launch })
   }
 
   // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
@@ -3002,7 +3004,7 @@ export class WorkbenchStore {
 
   // openChat shows a planning chat in New run; null, a new one.
   openChat(key: string | null) {
-    this.go(key ? `#/new/chat?chat=${encodeURIComponent(key)}` : '#/new/chat')
+    this.go(key ? chatHref(key) : '#/new/chat')
   }
 
   // openProject shows a project's page.
