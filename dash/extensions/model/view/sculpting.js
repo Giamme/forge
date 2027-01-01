@@ -416,15 +416,20 @@ export class Sculpting {
     return svg`${this.others(at, radius).map((spots) => svg`<path class="ring far" d=${line(spots)}/>`)}<path class="ring halo" d=${own_}/><path class="ring ${tone}" d=${own_}/><path class="ring in ${tone}" d=${inner}/>${spot ? svg`<circle class="ring-dot ${tone}" cx=${spot[0]} cy=${spot[1]} r="1.75"/>` : nothing}`
   }
 
-  // sheet is the rim of a print as it would lie there, with a mark at its upper side.
+  // sheet is the rim of a print as it would lie there, with a mark at its upper side, and that of each on another side.
   sheet(hit, stroke) {
-    const spots = this.seen(hit.copy, this.cloth(hit, stroke?.radius ?? this.radius(hit), stroke?.turn ?? this.own.turned), false)
-    const rim = RIM.map((n) => spots[n]).filter(Boolean)
-    if (rim.length < 3) return nothing
-    const line = `M${rim.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`
+    const how = [stroke?.radius ?? this.radius(hit), stroke?.turn ?? this.own.turned]
+    const rimOf = (spots) => {
+      const rim = RIM.map((n) => spots[n]).filter(Boolean)
+      return rim.length < 3 ? null : `M${rim.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`
+    }
+    const spots = this.seen(hit.copy, this.cloth(hit, ...how), false)
+    const line = rimOf(spots)
+    if (!line) return nothing
+    const others = this.mirroredCloths(hit, ...how).map((cloth) => rimOf(this.seen(hit.copy, cloth))).filter(Boolean)
     const tone = this.less ? 'less' : 'more'
     const top = spots[TOP]
-    return svg`<path class="ring halo" d=${line}/><path class="ring ${tone}" d=${line}/>${top ? svg`<circle class="ring-dot ${tone}" cx=${top[0]} cy=${top[1]} r="3"/>` : nothing}`
+    return svg`${others.map((one) => svg`<path class="ring far" d=${one}/>`)}<path class="ring halo" d=${line}/><path class="ring ${tone}" d=${line}/>${top ? svg`<circle class="ring-dot ${tone}" cx=${top[0]} cy=${top[1]} r="3"/>` : nothing}`
   }
 
   // calm is a place of the body with where all of it looks that lies under a print there.
@@ -440,9 +445,34 @@ export class Sculpting {
     const key = [hit.at, hit.looks, radius, turn, picture?.width, picture?.height, held.key].join()
     if (this.lies?.key !== key) {
       const flat = this.calm(hit, radius)
-      this.lies = { key, cloth: this.laid({ ...flat, ...laidAt(flat, turn) }, radius) }
+      const way = { ...flat, ...laidAt(flat, turn) }
+      this.lies = { key, way, cloth: this.laid(way, radius), others: null }
     }
     return this.lies.cloth
+  }
+
+  // mirroredCloths are those of the same print on the sides that the brush is mirrored to, left for right, as it comes out there.
+  mirroredCloths(hit, radius, turn) {
+    if (!this.own.mirror.length) return []
+    this.cloth(hit, radius, turn)
+    const { lies } = this
+    const sides = this.own.mirror.join()
+    if (lies.others?.sides !== sides) {
+      const list = this.signs().flatMap((sign) => {
+        const over = (way) => way.map((n, k) => n * sign[k])
+        const near = this.near(over(lies.way.at), radius)
+        if (!near) return []
+        const { at, looks } = this.calm(near, radius)
+        return [this.laid({ at, looks, right: tangent(over(lies.way.right), looks), up: tangent(over(lies.way.up), looks) }, radius)]
+      })
+      lies.others = { sides, list }
+    }
+    return lies.others.list
+  }
+
+  // signs are the sides that the brush is mirrored to, each as what a place is multiplied by to be there.
+  signs() {
+    return this.own.mirror.reduce((all, axis) => [...all, ...all.map((one) => one.map((n, k) => ('xyz'[k] === axis ? -n : n)))], [[1, 1, 1]]).slice(1)
   }
 
   laid({ at, looks, right, up }, radius) {
@@ -467,9 +497,12 @@ export class Sculpting {
     const { copy, waiting = [] } = this.stroke ?? this.late ?? {}
     const all = waiting.map((print) => ({ copy, cloth: this.waits(print) }))
     // Along a drag the next one does not come where the pointer is, but where there is room for it.
-    if (at && !(this.stroke && own.along)) all.push({ copy: at.copy, cloth: this.cloth(at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned) })
+    if (at && !(this.stroke && own.along)) {
+      const how = [at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned]
+      all.push({ copy: at.copy, cloth: this.cloth(...how) }, ...this.mirroredCloths(...how).map((cloth) => ({ copy: at.copy, cloth, isFaint: true })))
+    }
     const { width, height } = this.stage
-    const seen = all.length ? dyed(all.map((one) => ({ spots: this.seen(one.copy, one.cloth), face })), { width, height }) : null
+    const seen = all.length ? dyed(all.map((one) => ({ spots: this.seen(one.copy, one.cloth), face: one.isFaint ? faintOf(face) : face })), { width, height }) : null
     if (!seen) return nothing
     this.canvas ??= Object.assign(document.createElement('canvas'), { className: 'stamp-face' })
     const { x, y, data } = seen
@@ -496,9 +529,8 @@ export class Sculpting {
 
   // others are the rings on the sides that the brush is mirrored to.
   others(at, radius) {
-    const { held, own } = this
-    const signs = own.mirror.reduce((all, axis) => [...all, ...all.map((one) => one.map((n, k) => ('xyz'[k] === axis ? -n : n)))], [[1, 1, 1]]).slice(1)
-    return signs.flatMap((sign) => {
+    const { held } = this
+    return this.signs().flatMap((sign) => {
       const near = held.touch.near(at.at.map((n, k) => n * sign[k]), radius)
       return near ? [held.ring({ ...near, copy: at.copy }, radius, 32)] : []
     })
@@ -522,6 +554,13 @@ function halfOf(picture) {
   const { width = 1, height = 1 } = picture ?? {}
   const long = Math.max(width, height)
   return [width / long, height / long]
+}
+
+const FAINT = 0.55 // of how strongly a print shows that is being laid: one on another side, which comes of itself
+const faints = new WeakMap() // what shows a picture -> the same, fainter
+function faintOf(face) {
+  if (!faints.has(face)) faints.set(face, face.map((n, i) => (i % 4 === 3 ? n * FAINT : n)))
+  return faints.get(face)
 }
 
 const faces = new WeakMap() // a picture -> what shows it, by its ground

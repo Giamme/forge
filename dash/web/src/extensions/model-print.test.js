@@ -14,6 +14,7 @@ import { RAD, cross, dot, tangent, unit } from '../../../extensions/model/geo/ve
 import { ACROSS, FACE, calmed, drapedOver, dyed } from '../../../extensions/model/view/draped.js'
 import { Shown } from '../../../extensions/model/geo/shown.js'
 import { Touch } from '../../../extensions/model/view/touch.js'
+import { html, render } from '../../../internal/extensions/kit/html.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
 import { letter, picture, pngOf } from './model-picture-kit.js'
@@ -237,6 +238,27 @@ describe('in the view', () => {
     expect([...ways.held.state.points]).toEqual(points)
   })
 
+  it('one that is mirrored shows on the other side too before it is pressed in, left for right as it comes out there', async () => {
+    const { ways } = await view()
+    const { hand } = ways
+    ways.change({ along: false, mirror: ['x'], turned: 20 })
+    ways.point({ x: 470, y: 260 })
+    const how = [hand.at, 0.1, 20]
+    const own = hand.cloth(...how)
+    const [other, ...more] = hand.mirroredCloths(...how)
+    expect(more).toEqual([])
+    expect(hand.mirroredCloths(...how)[0]).toBe(other) // it is laid once, and not anew for each picture of the view
+    const off = own.at.map((n, i) => Math.abs((i % 3 ? n : -n) - other.at[i]))
+    expect(hand.at.at[0]).toBeGreaterThan(0.1)
+    expect(Math.max(...off)).toBeLessThan(0.004)
+    const over = document.createElement('div')
+    render(html`<svg>${hand.over()}</svg>`, over)
+    expect(over.querySelectorAll('.ring.far')).toHaveLength(1)
+    ways.change({ mirror: [] })
+    render(html`<svg>${hand.over()}</svg>`, over)
+    expect(over.querySelectorAll('.ring.far')).toHaveLength(0)
+  })
+
   it('what comes next has them pressed in first, and Escape takes all of them back', async () => {
     const { ways, drag, rest, strokes, key, own, studio } = await view()
     drag(WAY)
@@ -312,7 +334,7 @@ describe('in the view', () => {
 
   it('the body stays to be seen where a print did nothing, and why is said', async () => {
     const { ways, drag, frame, rest, own, stage, studio } = await view()
-    studio.edit('Mask', (scene) => change(scene, 'Ball', { modifiers: [...own().modifiers, { kind: 'mark', select: { near: [0, 0, 0.5], radius: 0.4 } }] }))
+    studio.edit('Mask', (scene) => change(scene, 'Ball', { modifiers: [...own().modifiers, { kind: 'mark', select: { near: [0, 0, 0.5], radius: 0.6 } }] }))
     await rest()
     ways.held.ready(true)
     ways.change({ along: false })
