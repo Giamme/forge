@@ -12,6 +12,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { findModel } from '@/test/pick-model'
+import { runSummary } from '@/test/runs'
 import { focusPanel } from '@/workbench/panel-focus'
 import ChatPanel from './chat'
 import { Composer } from './chat-parts'
@@ -251,11 +252,31 @@ describe('Chat', () => {
     expect(within(card).getByRole('heading', { name: 'Paginate the search' })).toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: /Plan it/ }))
     expect(await screen.findByText('Plan this run?')).toBeInTheDocument()
-    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal }])
+    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal, chat: 'c1', chat_goal: 3 }]) // the run will know its chat
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Plan it' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     h.event('command:c1', { ...prepared({ kind: 'x' }), state: 'done', exit: 0, plan: 'p1' })
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p1'))
+  })
+
+  it('lists the runs that were planned from a goal below it, and edits the goal as one of this chat', async () => {
+    const goal = (n: number, text: string) => ({ n, role: 'assistant', kind: 'goal', text, at: NOW, model: 'opus:high' }) as const
+    const talk = chat({ messages: [...chat().messages, goal(3, '# Paginate the search'), goal(4, '# Paginate the search by cursor')] })
+    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    const cards = (await screen.findAllByText('The goal for the planner')).map((card) => card.closest<HTMLElement>('[data-n]')!)
+    const plans = () => cards.map((card) => within(card).getByRole('button', { name: 'Plan it' }))
+    const looks = plans().map((key) => key.className)
+    expect(looks[0]).toBe(looks[1])
+    const from = (key: string, message: number, over = {}) => runSummary({ key, goal: `The run ${key}`, origin: { kind: 'chat', key: 'c1', message }, ...over })
+    h.send('runs', { runs: [from('k1', 3), from('k2', 3, { counts: {}, planning: { state: 'waiting' } }), runSummary({ key: 'k3' })] })
+    expect(within(cards[0]).getAllByRole('link').map((link) => link.textContent)).toEqual(['The run k1', 'The run k2'])
+    expect(within(cards[1]).queryByRole('link')).toBeNull()
+    // It can be planned again, but that is not what comes next: its key is a quiet one now.
+    expect(plans()[0].className).not.toBe(looks[0])
+    expect(plans()[1].className).toBe(looks[1])
+
+    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Edit the goal' }))
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '# Paginate the search by cursor', repo: '/src/shop', chat: { key: 'c1', goal: 4 } }), { timeout: 2000 })
   })
 
   // What failed, or was stopped, after the user's last message.

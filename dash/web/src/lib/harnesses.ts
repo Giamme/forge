@@ -10,8 +10,8 @@ import { useOnScreen } from './onscreen'
 import { usePrefsStore } from './prefs'
 import type { TerminalInfo } from './terminals'
 
-// forge's six harnesses, in forge's order (forge doctor's).
-export const HARNESS_IDS = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'] as const
+// forge's eight harnesses, in forge's order (forge doctor's).
+export const HARNESS_IDS = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'] as const
 
 // ready: forge finds it (forge doctor's "found"); off-path: installed in a known folder, not on PATH.
 export type FoundState = 'ready' | 'off-path' | 'missing'
@@ -179,6 +179,7 @@ export interface CatalogueEntry {
   licence: Claim
   efforts: Claim
   model_flag: Claim
+  resume?: Claim // the word before the id of a session that it goes on with
   skill: { how: string; folder: string; text: string; source: string }
   offers: Offers
   docs: { title: string; url: string }
@@ -252,11 +253,14 @@ export interface OpenHarness {
   dir?: string
   model?: string // a registry alias; none: the harness's own default
   typed?: string // a first message typed in once it started, for the user to send (one line)
+  session?: string // one that it goes on with, by its id
+  home?: string // the harness's own folder, where that session is kept in another than the usual one
   cols?: number
   rows?: number
 }
 
-// openHarness starts a harness in a terminal of the app, in dir, with the model an alias names.
+// openHarness starts a harness in a terminal of the app, in dir, with the model an alias names, or has it go on with one of
+// its sessions.
 export function openHarness(id: string, request: OpenHarness): Promise<TerminalInfo> {
   return api.post<TerminalInfo>(`/app/harnesses/${encodeURIComponent(id)}/sessions`, request)
 }

@@ -213,6 +213,26 @@ func TestAPlanThatGoesOnFromAnotherNamesItsPage(t *testing.T) {
 	}
 }
 
+func TestAPlanNamesTheChatItComesFrom(t *testing.T) {
+	base := t.TempDir()
+	chat, planned, session := mkdir(t, base, "chat"), mkdir(t, base, "planned"), mkdir(t, base, "session")
+	said, _ := json.Marshal(map[string]any{"state": "waiting", "origin": map[string]any{"kind": "chat", "chat": chat, "message": 4}})
+	m, _ := newManager(t, "", &fakeForge{states: map[string]string{
+		planned: string(said), session: `{"state":"waiting","origin":{"kind":"session","harness":"claude"}}`}}, nil)
+	for dir, want := range map[string]string{
+		planned: fmt.Sprintf(`{"chat":%s,"key":%q,"kind":"chat","message":4}`, quoted(chat), Key(chat)),
+		session: `{"kind":"session","harness":"claude"}`,
+	} {
+		var shown struct {
+			Origin json.RawMessage `json:"origin"`
+		}
+		body, err := m.Show(context.Background(), m.Remember(dir), 0, 0)
+		if err != nil || json.Unmarshal(body, &shown) != nil || string(shown.Origin) != want {
+			t.Errorf("%s comes from %s (%v), want %s", filepath.Base(dir), shown.Origin, err, want)
+		}
+	}
+}
+
 func quoted(text string) string {
 	body, _ := json.Marshal(text)
 	return string(body)

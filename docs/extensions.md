@@ -2212,7 +2212,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
-| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.pictures` | runs | the page | The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages |
 | `runs.picture` | runs | the page | One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer |

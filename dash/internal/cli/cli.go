@@ -18,9 +18,11 @@ import (
 	"github.com/Giamme/forge/dash/internal/app"
 	"github.com/Giamme/forge/dash/internal/buildinfo"
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	harnesses "github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/proc"
+	"github.com/Giamme/forge/dash/internal/term"
 )
 
 const usage = `usage: forge dash <command> [options]
@@ -451,6 +453,14 @@ func asker(in *os.File, stderr io.Writer) func(string) bool {
 	}
 }
 
+// leaveSession takes out of the environment what says that an agent's session, or a terminal of another app, started this one:
+// a run that is planned in the app, or in a terminal of it, would be taken for that session's own.
+func leaveSession() {
+	for _, name := range append([]string{term.IDVariable}, harnesses.ShellVariables...) {
+		_ = os.Unsetenv(name)
+	}
+}
+
 // serve is the server process. The launcher starts it detached with the launch's token in
 // FORGE_DASH_TOKEN; run by hand (development), it makes a token and prints the link.
 func serve(args []string, stdout, stderr io.Writer) int {
@@ -486,6 +496,7 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg.Token = os.Getenv("FORGE_DASH_TOKEN")
 	_ = os.Unsetenv("FORGE_DASH_TOKEN") // nothing the app starts may inherit it
+	leaveSession()
 	if cfg.Token == "" {
 		if cfg.Token, err = launcher.NewToken(); err != nil {
 			fmt.Fprintf(stderr, "forge dash: error: %v\n", err)

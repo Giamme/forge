@@ -116,6 +116,35 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 	}
 }
 
+// fakeChats knows the folders of the chats a test gives it.
+type fakeChats map[string]string
+
+func (f fakeChats) Dir(_ context.Context, key string) (string, error) { return f[key], nil }
+
+func TestARunIsPlannedFromTheChatItsGoalComesFrom(t *testing.T) {
+	repo := t.TempDir()
+	h := newHarness(t, "echo", func(o *Options) {
+		o.Plans, o.Chats = &fakePlans{}, fakeChats{"0a1b2c3d4e5f": "/data/chats/shop-20261231-181500"}
+	})
+	line := "forge run plan --repo " + Quote(repo) + " --goal-file - --detach"
+	for fields, want := range map[string]string{
+		`"chat":"0a1b2c3d4e5f","chat_goal":4,"planner":"opus"`: line + " --chat /data/chats/shop-20261231-181500 --chat-goal 4 --planner opus",
+		`"chat":"0a1b2c3d4e5f"`:                                line + " --chat /data/chats/shop-20261231-181500",
+		`"chat":"ffffffffffff","chat_goal":4`:                  line, // it was removed: its goal can be planned all the same
+	} {
+		if state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x",` + fields + `}`); state.Line != want {
+			t.Errorf("%s\n got  %s\n want %s", fields, state.Line, want)
+		}
+	}
+	for _, fields := range []string{`"chat":"/data/chats/x"`, `"chat_goal":4`, `"chat":"0a1b2c3d4e5f","chat_goal":-1`} {
+		_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"run.plan","repo":`+quoteJSON(repo)+`,"goal":"x",`+fields+`}`))
+		var bad *Invalid
+		if !errors.As(err, &bad) || !strings.Contains(bad.Detail, "chat is not a chat's key") {
+			t.Errorf("%s: %v", fields, err)
+		}
+	}
+}
+
 func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 	repo := t.TempDir()
 	file := filepath.Join(repo, "README.md")

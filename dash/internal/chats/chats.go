@@ -218,6 +218,15 @@ func (m *Manager) dir(ctx context.Context, key string) (string, error) {
 	return "", ErrUnknown
 }
 
+// Dir is the folder of the chat with this key, empty when there is none any more: for the run that is planned from its goal.
+func (m *Manager) Dir(ctx context.Context, key string) (string, error) {
+	dir, err := m.dir(ctx, key)
+	if errors.Is(err, ErrUnknown) {
+		return "", nil
+	}
+	return dir, err
+}
+
 // drop forgets the list, and the one that is being read: the next List reads it again.
 func (m *Manager) drop() {
 	m.mu.Lock()

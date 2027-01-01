@@ -53,3 +53,21 @@ func TestNobodyIsAskedWithoutATerminal(t *testing.T) {
 		}
 	}
 }
+
+// An agent can start the app, to show a run in it. What is started from the app then is not that agent's.
+func TestTheAppBelongsToNoAgentsSession(t *testing.T) {
+	const kept = "CLAUDE_CONFIG_DIR" // where the person keeps their sessions, and nothing of any one
+	names := []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_CI", "CODEX_THREAD_ID", "FORGE_DASH_TERMINAL"}
+	for _, name := range append(names, kept) {
+		t.Setenv(name, "x")
+	}
+	leaveSession()
+	for _, name := range names {
+		if value, ok := os.LookupEnv(name); ok {
+			t.Errorf("%s is still %q", name, value)
+		}
+	}
+	if os.Getenv(kept) != "x" {
+		t.Errorf("%s is gone", kept)
+	}
+}

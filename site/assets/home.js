@@ -134,10 +134,12 @@ const LADDERS = {
   openclaude: ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'],
   antigravity: ['low', 'medium', 'high'],
   grok: ['low', 'medium', 'high', 'xhigh', 'max'],
+  pi: ['low', 'medium', 'high', 'xhigh', 'max'],
+  kimi: ['low', 'medium', 'high', 'xhigh', 'max'],
   opencode: null,
 };
-const HARNESSES = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'];
-const BINARY = { codex: 'codex', claude: 'claude', openclaude: 'openclaude', opencode: 'opencode', antigravity: 'agy', grok: 'grok' };
+const HARNESSES = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'];
+const BINARY = { codex: 'codex', claude: 'claude', openclaude: 'openclaude', opencode: 'opencode', antigravity: 'agy', grok: 'grok', pi: 'pi', kimi: 'kimi' };
 const ROLE_DEFAULT = { dwarf: 'medium', qa: 'high' };
 
 function resolveEffort(row, want) {

@@ -198,7 +198,7 @@ function SkillList({
   const base = useId().replace(/:/g, '')
   const optionId = (e: Skill) => `${base}-skill-${skillKey(e).replace(/[^A-Za-z0-9_-]/g, '_')}`
   // The harnesses are columns where there is room for them beside the name, else a line under it.
-  const wide = harnesses.length > 3 ? WIDE.many : WIDE.few
+  const wide = harnesses.length > 6 ? WIDE.all : harnesses.length > 3 ? WIDE.many : WIDE.few
   const index = current ? order.indexOf(current) : -1
   const activeId = current ? optionId(current) : undefined
   useEffect(() => {
@@ -321,7 +321,7 @@ interface Layout {
   wideHidden: string
   wideBegins: string // in a column of its own the word begins with a capital
 }
-const WIDE: Record<'few' | 'many', Layout> = {
+const WIDE: Record<'few' | 'many' | 'all', Layout> = {
   few: {
     head: 'hidden items-center @min-[560px]:grid @min-[560px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
     row: '@min-[560px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
@@ -339,6 +339,15 @@ const WIDE: Record<'few' | 'many', Layout> = {
     wideOnly: 'hidden @min-[860px]:inline',
     wideHidden: '@min-[860px]:sr-only',
     wideBegins: '@min-[860px]:first-letter:uppercase',
+  },
+  all: {
+    head: 'hidden items-center @min-[1060px]:grid @min-[1060px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    row: '@min-[1060px]:grid-cols-[minmax(0,1fr)_repeat(var(--harnesses),84px)]',
+    cells: '@min-[1060px]:contents',
+    group: '@min-[1060px]:top-7',
+    wideOnly: 'hidden @min-[1060px]:inline',
+    wideHidden: '@min-[1060px]:sr-only',
+    wideBegins: '@min-[1060px]:first-letter:uppercase',
   },
 }
 

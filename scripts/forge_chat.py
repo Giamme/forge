@@ -21,7 +21,7 @@ and with what, for a program that keeps a chat of its own (the dashboard app doe
    servers: [{name, command: [...], call: [...], env: {...}, tools: [{name, title, description, input}]}],
    commands: "any" | "read", about}
 brief stands in the place of the planning brief. The agent's skills load for this chat alone. Each server
-is an MCP program the harness starts for it (grok calls its tools from the shell, with `call`; antigravity
+is an MCP program the harness starts for it (grok and kimi call its tools from the shell, with `call`; antigravity
 cannot have one, so a chat with servers fails there). about is kept and shown as it is. The model still
 changes nothing in the repository: what it may change is what the servers let it. commands says which
 commands it may run: any (the default), or read, only those its harness knows to change nothing, for an
@@ -497,8 +497,8 @@ def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
     def add(kind, title, text='', event=None, **more):
         line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
         for root in (str(folder), str(repo or '')):
-            if root:
-                line = line.replace(root + os.sep, '')
+            for end in {os.sep, '/'} if root else ():       # on Windows an agent may write either
+                line = line.replace(root + end, '')
         step = dict(kind=kind, title=title, text=line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else ''), **more)
         if event and event.get('error'):
             step['error'] = True

@@ -1087,6 +1087,8 @@ do_plan() {
   REPO="$(cat "$PLAN/repo")"
   # The repository the checkout belongs to, recorded once: a plan that has none gets one now.
   forge_repo_identity "$REPO" "$PLAN"
+  # And the chat that starts it. A sub-plan (#153) has the one of the plan it belongs to.
+  forge_is_sub_plan "$PLAN" || forge_note_origin "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
   [ "$JEV_OPTS" = 1 ] && forge_decide_env "$REPO" "$PLAN"
   [ -s "$PLAN/run_id" ] || plans_name_take "$PLAN" "$REPO"

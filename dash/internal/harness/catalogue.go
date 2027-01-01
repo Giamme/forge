@@ -1,5 +1,5 @@
 // Package harness is the app's view of the agent harnesses on this machine (G1 to G5, F4): which of
-// forge's six are installed, where, at which version, how each was installed and whether forge is
+// forge's eight are installed, where, at which version, how each was installed and whether forge is
 // linked into it (find.go); the newest version each one's own channel offers (check.go); the commands
 // that install, update and link them, which run through the command runner like every change the app
 // makes (plan.go); what uses a harness now (usage.go); and a history of what the app did (history.go).
@@ -18,8 +18,8 @@ import (
 	"strings"
 )
 
-// IDs are forge's six harnesses, in forge's order (forge-dispatch.sh doctor).
-var IDs = []string{"codex", "claude", "openclaude", "opencode", "antigravity", "grok"}
+// IDs are forge's eight harnesses, in forge's order (forge-dispatch.sh doctor).
+var IDs = []string{"codex", "claude", "openclaude", "opencode", "antigravity", "grok", "pi", "kimi"}
 
 // Claim is one fact about a harness and the page it was read from.
 type Claim struct {
@@ -115,17 +115,20 @@ type Channel struct {
 
 // Entry is a harness as the catalogue describes it.
 type Entry struct {
-	ID        string    `json:"id"`
-	Binary    string    `json:"binary"`
-	Pitch     Claim     `json:"pitch"`
-	Maker     Claim     `json:"maker"`
-	Licence   Claim     `json:"licence"`
-	Efforts   Claim     `json:"efforts"`
-	ModelFlag Claim     `json:"model_flag"`
-	Skill     Skill     `json:"skill"`
-	Offers    Offers    `json:"offers"`
-	Docs      Link      `json:"docs"`
-	Channels  []Channel `json:"channels"`
+	ID        string `json:"id"`
+	Binary    string `json:"binary"`
+	Pitch     Claim  `json:"pitch"`
+	Maker     Claim  `json:"maker"`
+	Licence   Claim  `json:"licence"`
+	Efforts   Claim  `json:"efforts"`
+	ModelFlag Claim  `json:"model_flag"`
+	// Resume is the word a harness takes before the id of a session that it goes on with, where that id can be known: a
+	// run's own chat has it (scripts/forge_origin.py). None of the others says it to the commands that it runs.
+	Resume   *Claim    `json:"resume,omitempty"`
+	Skill    Skill     `json:"skill"`
+	Offers   Offers    `json:"offers"`
+	Docs     Link      `json:"docs"`
+	Channels []Channel `json:"channels"`
 }
 
 // Catalogue is catalogue.json.
@@ -248,6 +251,14 @@ func (c *Catalogue) validate() error {
 			}
 			if err := source(claim.Source); err != nil {
 				return fmt.Errorf("%s: %s: %w", h.ID, name, err)
+			}
+		}
+		if h.Resume != nil {
+			if h.Resume.Text == "" {
+				return fmt.Errorf("%s: resume is empty", h.ID)
+			}
+			if err := source(h.Resume.Source); err != nil {
+				return fmt.Errorf("%s: resume: %w", h.ID, err)
 			}
 		}
 		if !slices.Contains(skillHows, h.Skill.How) || h.Skill.Folder == "" || h.Skill.Text == "" {

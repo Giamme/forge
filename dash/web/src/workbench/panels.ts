@@ -236,7 +236,7 @@ export const PANELS = [
     title: 'Marketplace',
     icon: 'blocks',
     role: 'main',
-    summary: 'The six harnesses forge works with, installed or not: what each offers with forge, and its sources.',
+    summary: 'The eight harnesses forge works with, installed or not: what each offers with forge, and its sources.',
     load: () => import('@/panels/marketplace'),
   }),
   panel({
@@ -601,6 +601,15 @@ export const PANELS = [
     needsRun: true,
     summary: "What the picked task's dwarf or reviewer said and did, event by event: filter it, search it, go from error to error.",
     load: () => import('@/panels/conversation'),
+  }),
+  panel({
+    id: 'run-chat',
+    title: 'Chat of the run',
+    icon: 'chat',
+    role: 'main',
+    needsRun: true,
+    summary: 'The chat that started the selected run, a planning chat or an agent in a terminal: read it, open it, go on with it.',
+    load: () => import('@/panels/run-chat'),
   }),
 ]
 

@@ -12,10 +12,11 @@ function toEnd(box: HTMLElement) {
   box.scrollTop = box.scrollHeight
 }
 
-// useFollowEnd follows the end of box: name is the log's, news changes with what it shows, and on says
-// whether it follows at all (a conversation does only while it runs). log goes on the box.
-export function useFollowEnd(box: RefObject<HTMLElement | null>, name: string, news: unknown, on = true) {
-  const [wants, setFollow] = useKept(`follow:${name}`, true)
+// useFollowEnd follows the end of box: name is the log's, news changes with what it shows, on says
+// whether it follows at all (a conversation does only while it runs), and first whether it does from the
+// start (not one that opens at another place, lib/opens-at.ts). log goes on the box.
+export function useFollowEnd(box: RefObject<HTMLElement | null>, name: string, news: unknown, on = true, first = true) {
+  const [wants, setFollow] = useKept(`follow:${name}`, first)
   const follow = on && wants
   useLayoutEffect(() => {
     if (follow && box.current) toEnd(box.current)

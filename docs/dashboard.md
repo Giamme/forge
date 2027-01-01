@@ -413,7 +413,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 |---|---|
 | **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place or put aside; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
 | **Runs: All runs** | Table (every run in rows, or as blocks) and Cloud; the selected run and the filters in the detail pane |
-| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
+| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation, Chat (the one that started it) and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
 | **New run** | the steps Describe (the form, or talk it over first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: all of them** | a table: what each one does now, how its last runs ended, its open findings, its memory and its last run |
 | **Projects: a project** | a strip with the folder, the branch, a terminal in that folder and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; what you pick there in full beside it; triage; terminals |
@@ -608,6 +608,28 @@ work, and steps to the next. The line under it talks to the task: a word while i
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
 next try, and the app says so when there was none. What you told a task holds for all its later tries.
 
+### The chat that started it
+
+A run notes the chat it comes from: the [talk in the app](#talk-it-over-first) whose goal was planned, or the session of an
+agent that ran forge in a terminal, in the app or elsewhere. The run's header names it after **from**; the run's facts, **Its chat**
+in the menu of its row, and the page of its plan lead to it too. The run's tab **Chat** shows it.
+
+A talk in the app opens at the goal that the run was planned from, and goes on right there. A goal lists the runs that were
+planned from it.
+
+An agent's session opens at the message in which the run began, **This run started here**, with what was said before and after
+a press away. It is there to read, and to go on with in a terminal. **Go to its terminal** leads to the one of the app that it is
+open in. When it is in none, **Open in a terminal** opens it in a new one, as its harness does (`claude --resume`,
+`codex resume`). When another terminal has it, outside the app, the app asks first, for both would then write to the same chat.
+
+The app reads the sessions of Claude Code, openclaude, Codex, Pi and Kimi Code. It cannot read those of opencode, Grok Build and
+Antigravity, and these do not say which of their sessions ran forge: the tab then says which agent it was, and opens that one in
+its folder. A session that its harness has cleared up is gone here too: Claude Code keeps one for 30 days, unless its settings
+say otherwise.
+
+For a run from before forge noted this, the app looks for the chat once you open the tab: a talk whose goal the run has, else the
+first session that names the run. A run that you started yourself, with **Plan it** or with a command, has no chat, and the tab says so.
+
 ### A run of one task
 
 `/forge` in an agent's session runs a single task without a plan
@@ -689,7 +711,8 @@ and **What it said** opens the end of its log.
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
 The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
-first), and **Edit the goal** puts it in the box of New run to change. **Plan it** beside the chat box
+first), and **Edit the goal** puts it in the box of New run to change. The run then has [this chat](#the-chat-that-started-it)
+as a tab of its page, and the card lists the runs that were planned from it. **Plan it** beside the chat box
 skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
@@ -751,8 +774,8 @@ when you open it again.
 
 ## Harnesses
 
-**Harnesses**, in the Library, lists forge's six agent CLIs (claude, codex, openclaude, opencode,
-antigravity and grok): where each is, its version, whether forge's skill is in it, and whether a newer
+**Harnesses**, in the Library, lists forge's eight agent CLIs (claude, codex, openclaude, opencode,
+antigravity, grok, pi and kimi): where each is, its version, whether forge's skill is in it, and whether a newer
 version is out. **Open** on its row starts a session with it, in the folder and with the model you pick.
 The app checks for new versions once a day (Settings, Harness defaults), and updates a harness only through
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;
@@ -1005,7 +1028,9 @@ from another host. It has no account and sends no telemetry. What leaves your ma
   profile signs in to nothing. The desktop window loads only the app.
 
 A run that you exported is a file of its own. Opened in a browser, it loads three.js from `cdn.jsdelivr.net` for its 3D map,
-and sends nothing of the run there. Without a network it shows the run in 2D.
+and sends nothing of the run there. Without a network it shows the run in 2D. [The chat that started the run](#the-chat-that-started-it)
+is not in it, and no extension is told of that chat: the app reads an agent's session where its harness keeps it, once you open the
+tab, and changes nothing there.
 
 Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
 has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
@@ -1081,6 +1106,7 @@ in, except the parts the last column names, and so is the gallery of a task's pi
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
 | New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
 | New: a run taken to its end and gone on from, with no agent session | what comes next: Go on, Take it into your branch, Plan a fix, a follow-up or the next stage | ✓ |
+| New: the chat that started a run, to read and to go on with | A run's Chat | ✓ |
 | New: terminals inside the app | Terminals | ✓ |
 | New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
 | New: areas on a bar, an address for every page, panels you move with Undo, workspaces of your own | the bar, the sidebar, the page header and Workspaces | ✓ |

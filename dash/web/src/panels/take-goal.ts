@@ -3,13 +3,14 @@
 // comes back with Undo.
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt, NEW_RUN } from '@/lib/chat-desk'
-import { draftNow, writeGoal, type After, type Newest } from '@/lib/plans'
+import { draftNow, writeGoal, type After, type Newest, type Of } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 
 export interface Goal {
   goal: string
   repo?: string | null
   after?: After | null // the run whose work it goes on from
+  chat?: Of | null // the planning chat that it comes from
   branch?: string // the branch that has what it is about
   newest?: Newest | null // the commit that has it
 }

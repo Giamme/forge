@@ -17,7 +17,7 @@ also installs forge and drives its optional tools.
 | `forge setup [--defaults \| --from FILE]` / `forge setup show [--json]` / `forge setup export` / `forge setup set KEY VALUE` | what a first run needs, asked once and saved as defaults: models (the default profile), review threshold and shadow review, `--sweep`, `--file-issues` and `--reviewer-session` defaults, brief, summaries and retro with their models, forge-ui (ask, always or never; read-only or with controls), this repository's memory (commit, local or off), decision models, storage, the update check and Ripwire. On a terminal only (`--defaults` and `--from` never prompt; without a terminal plain `forge setup` exits 2). `show` lists every answer, where it is stored and the command that changes it; `export` prints them as JSON for `--from` on another machine. Never calls a model; nothing is downloaded or sent unless an answer says so. See [setup](../references/setup.md) |
 | `forge ripwire status [--check]` / `install` / `update [--version TAG]` | the optional Ripwire context engine: the installed and latest release (`--check` asks GitHub now), install the latest release, or replace the copy forge installed in `~/.local/bin`; see [Ripwire](../references/ripwire.md) |
 | `forge doctor [--spec SPEC [--role R] [--service-tier fast]]` | without `--spec`: the agent harnesses on `PATH`, Ripwire, the skill catalogue and the agents, and which harnesses run additive and isolated agents; with `--spec`, the preflight of one spec (see [forge-dispatch.sh](#scriptsforge-dispatchsh)). No model is called |
-| `forge models [--json] [--all] [--latest] [--harness H] [--scan \| --refresh]` | the models this machine can run: each model in the registry with the harnesses on `PATH` that serve it, the efforts forge accepts there and the spec a profile names it by (the alias, or `alias:effort:harness` when its first harness is missing), the models of the providers in opencode's own config (such as a local Ollama), and what the harnesses themselves list. `--scan` asks them (codex through `codex app-server`, `opencode models`, `grok models`, `agy models`) at the same time, and keeps the answers in `~/.config/forge/models.json`, with the reason of a harness that could not answer; a model only a harness knows is named `id:medium:harness`, and a registry model its harness did not list is marked. `--refresh` also has opencode update its list from models.dev. Each model has a family and a version read from its id; `--latest` keeps the newest of each family on each harness. `--all` lists the ones no harness here runs too. On `PATH` is not signed in; listing calls no model |
+| `forge models [--json] [--all] [--latest] [--harness H] [--scan \| --refresh]` | the models this machine can run: each model in the registry with the harnesses on `PATH` that serve it, the efforts forge accepts there and the spec a profile names it by (the alias, or `alias:effort:harness` when its first harness is missing), the models of the providers in opencode's own config (such as a local Ollama), and what the harnesses themselves list. `--scan` asks them (codex through `codex app-server`, `opencode models`, `grok models`, `agy models`, `pi --list-models`, `kimi provider list`) at the same time, and keeps the answers in `~/.config/forge/models.json`, with the reason of a harness that could not answer; a model only a harness knows is named `id:medium:harness`, and a registry model its harness did not list is marked. `--refresh` also has opencode update its list from models.dev. Each model has a family and a version read from its id; `--latest` keeps the newest of each family on each harness. `--all` lists the ones no harness here runs too. On `PATH` is not signed in; listing calls no model |
 | `forge skills scan\|list\|show\|doctor` | the agent skills installed on this machine and which harnesses load them, under what name; `--json` on each. See [skills and agents](skills-and-agents.md#the-catalogue-forge-skills) |
 | `forge skills search\|install\|update\|remove` | the skills marketplace ([Giamme/forge-skills](https://github.com/Giamme/forge-skills)): find a skill, install it from its pinned commit into the harnesses that load it (`--dry-run` shows the source, version, license and folders first), update installed ones to the index's versions, remove them. Never replaces a folder installed by hand without asking. See [the marketplace](skills-and-agents.md#the-marketplace). With `--extension ID`, the skill that an [extension of the app](skills-and-agents.md#the-skills-of-the-apps-extensions) brings |
 | `forge agents list\|show\|create\|edit\|remove\|check` | named agents: sets of skills from the catalogue, with a mode (`isolated` or `additive`), roles, a fallback and optional instructions, kept for the user or in the repository's `.forge/agents/`. `list --json` (with `--check`, each agent's check; `--no-project` for yours only) and `create`/`edit`/`remove --json` are what forge-ui's Agents screen calls. See [named agents](skills-and-agents.md#named-agents-forge-agents) |
@@ -62,7 +62,8 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--chat CHAT_DIR [--chat-goal N]]
+               [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
@@ -90,7 +91,10 @@ forge run discard PLAN_DIR
   merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
   planner reads, whether or not that work is in your branch yet. `--at COMMIT` starts it from a commit that has that
   work in it instead, such as the merge of your branch and the run whose checks failed (`commit` in the
-  `integrate.result` of that try), so that what fails there can be put right there.
+  `integrate.result` of that try), so that what fails there can be put right there. `--chat` names the
+  [planning chat](#forge-run-chat) that the goal comes from and `--chat-goal` the number of the goal's message in it.
+  The plan keeps that as its [origin](artifacts.md#the-chat-that-started-a-run), so that the dashboard app can show the chat
+  on the run's page; without `--chat` it is the session of the agent in whose shell `plan` runs, where there is one.
 - **`next`** plans the next stage of a goal that PLAN_DIR's planner found
   [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
   `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
@@ -132,7 +136,8 @@ forge run discard PLAN_DIR
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
 `state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
 for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage, at}`, where `stage` is the
-number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), and by state:
+number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), `origin` (what started it, as
+its [`origin.json`](artifacts.md#the-chat-that-started-a-run) says; `null` for a plan of an older forge), and by state:
 
 | `state` | When | Also |
 |---|---|---|
@@ -212,7 +217,8 @@ forge run chat rm CHAT_DIR
   [What that means for each harness](../references/harnesses.md#an-agent-that-only-reads). Given to `say`, a
   setup takes the place of the chat's own from that message on.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
-  a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
+  a message of kind `goal` and in `<chat dir>/goal.md`, for
+  `forge run plan --goal-file <chat dir>/goal.md --chat <chat dir>`.
 - **`retry`** has the model do the last thing again after it failed or was stopped: answer your last message, or
   draft the goal. What failed leaves the chat, and its files stay in `turns/<n>/`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
@@ -1021,7 +1027,7 @@ second, and its task says `RUNNING` until the next `run` or `retry`. What was to
 
 **Log clock.** Beside the log, `<role>.clock` records when it grew (one `<epoch> <bytes>` line for
 each second it did), so forge-ui can time the commands of a harness that logs no times (codex,
-grok). It never changes a dispatch's outcome; `FORGE_LOG_CLOCK=off` turns it off.
+grok, kimi). It never changes a dispatch's outcome; `FORGE_LOG_CLOCK=off` turns it off.
 
 ```bash
 # what would this actually run?
@@ -1379,7 +1385,7 @@ stays at standard speed, exits 0, and forge prints `forge: claude ran at standar
 On a Claude plan and the Claude API `opus` (Opus 5.6) has no fast mode at all: name `opus-5.5` for a fast role.
 Codex can do the same when the tier is unsupported (EU data residency for GPT-6 models,
 for example): it continues at the default tier, exits 0, and forge prints one note. The
-note never changes the exit. openclaude, opencode, antigravity and grok are refused,
+note never changes the exit. openclaude, opencode, antigravity, grok, pi and kimi are refused,
 exit 3, before anything runs. A whole-run review still asks.
 `auto` forwards `--fast` to `plan`, and the planner dispatch uses the tier when `planner`
 is a fast role. The per-harness command lines are in

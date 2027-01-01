@@ -111,6 +111,8 @@ def family(model: str) -> str:
         return 'gemini'
     if m.startswith('grok'):
         return 'grok'
+    if m.startswith(('kimi', 'k3')):
+        return 'kimi'
     return m
 
 

@@ -160,7 +160,7 @@ func TestTheHarnessesAreLookedAtAndCheckedOnRequest(t *testing.T) {
 
 	var catalogue harness.Catalogue
 	r.json(t, "GET", "/app/harnesses/catalogue", nil, 200, &catalogue)
-	if len(catalogue.Harnesses) != 6 || catalogue.Harnesses[4].Binary != "agy" {
+	if len(catalogue.Harnesses) != 8 || catalogue.Harnesses[4].Binary != "agy" {
 		t.Errorf("the catalogue: %d harnesses", len(catalogue.Harnesses))
 	}
 	var history struct {
@@ -194,6 +194,26 @@ func TestAHarnessOpensInATerminalWithItsModel(t *testing.T) {
 	readOnly := newHarnessRig(t, true)
 	readOnly.manager.Scan(context.Background())
 	readOnly.json(t, "POST", "/app/harnesses/codex/sessions", map[string]any{}, 403, nil)
+}
+
+// The chat that started a run is gone on with in a terminal, by the id its harness knows it by.
+func TestASessionOfAHarnessIsGoneOnWith(t *testing.T) {
+	r := newHarnessRig(t, false)
+	r.manager.Scan(context.Background())
+	dir, home := t.TempDir(), t.TempDir()
+	const session = "01a2cd6d-1874-76e3-91ad-2e6882839c9d"
+	var info term.Info
+	r.json(t, "POST", "/app/harnesses/codex/sessions", map[string]any{"dir": dir, "session": session, "home": home}, 201, &info)
+	if !slices.Equal(info.Command, []string{r.codex, "resume", session}) || info.Harness != "codex" || info.Dir != dir || info.Title != "codex · "+filepath.Base(dir) {
+		t.Errorf("session %+v", info)
+	}
+	for _, refused := range []map[string]any{
+		{"session": "--dangerously-bypass-approvals-and-sandbox"}, {"session": "../x"}, {"session": strings.Repeat("a", 201)},
+		{"session": session, "home": filepath.Join(home, "gone")}, {"session": session, "home": "relative"},
+	} {
+		r.json(t, "POST", "/app/harnesses/codex/sessions", refused, 400, nil)
+	}
+	r.json(t, "POST", "/app/harnesses/claude/sessions", map[string]any{"session": session}, 400, nil) // not installed
 }
 
 func TestAnUpdateWaitsForTheSessionsUsingItsHarness(t *testing.T) {

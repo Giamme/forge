@@ -71,7 +71,7 @@ func TestTheCatalogueRefusesWhatItCannotStandBehind(t *testing.T) {
 		}, `harness 1 is "claude", forge's is "codex"`},
 		{"a harness missing", func(c map[string]any) {
 			c["harnesses"] = c["harnesses"].([]any)[:5]
-		}, "it lists 5 harnesses, forge has 6"},
+		}, "it lists 5 harnesses, forge has 8"},
 		{"a claim with no source", func(c map[string]any) {
 			harnessAt(c, 0)["pitch"].(map[string]any)["source"] = ""
 		}, "codex: pitch: source"},
@@ -81,6 +81,9 @@ func TestTheCatalogueRefusesWhatItCannotStandBehind(t *testing.T) {
 		{"an empty claim", func(c map[string]any) {
 			harnessAt(c, 2)["maker"].(map[string]any)["text"] = ""
 		}, "openclaude: maker is empty"},
+		{"words for a session and no page that says them", func(c map[string]any) {
+			harnessAt(c, 0)["resume"].(map[string]any)["source"] = ""
+		}, "codex: resume: source"},
 		{"an offer the side-by-side table cannot show", func(c map[string]any) {
 			harnessAt(c, 0)["offers"].(map[string]any)["fast_tier"].(map[string]any)["value"] = "maybe"
 		}, `fast_tier is "maybe"`},
@@ -228,8 +231,10 @@ func TestAProgramIsToldAsTheHarnessItIs(t *testing.T) {
 		`C:\Users\me\.local\bin\claude.exe`:                    "claude",
 		`C:\Program Files\opencode\resources\opencode-cli.exe`: "opencode",
 		"/opt/homebrew/bin/grok":                               "grok",
-		"/bin/bash":                                            "",
-		"/usr/bin/codex-helper":                                "",
+		"/home/me/.pi/agent/bin/pi":                            "pi",
+		`C:\Users\me\AppData\Roaming\npm\kimi.cmd`:             "kimi",
+		"/bin/bash":             "",
+		"/usr/bin/codex-helper": "",
 	} {
 		if got := cat.HarnessOf(path); got != want {
 			t.Errorf("HarnessOf(%q) = %q, want %q", path, got, want)
