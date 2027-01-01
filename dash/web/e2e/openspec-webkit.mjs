@@ -54,11 +54,14 @@ export async function openspec({ webkit, app, box, env, config, root, go, look, 
   await webkit.type('Until which hour?')
   await webkit.chord(CTRL, ENTER)
   const first = await until(() => said().length === 1 && said()[0])
+  // further is the arrow with Shift. Safari's driver calls it \x1d there, where a keyboard says ArrowRight, so on a Mac the
+  // page hears of this one key from here.
+  const further = () => (process.platform === 'darwin' ? ask(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true, bubbles: true, cancelable: true }))`) : webkit.chord(SHIFT, RIGHT))
   // With the keys alone, from where that left them: M, an arrow goes on a word, with Shift it takes one more, and Enter.
   await until(() => ask(`return !document.getElementById('comment') && !!document.activeElement?.closest('.req')`))
   await webkit.type('m')
   await webkit.type(RIGHT)
-  await webkit.chord(SHIFT, RIGHT)
+  await further()
   const marked = await until(() => ask('return String(getSelection()).trim()'))
   await webkit.type(ENTER)
   await until(isCard)

@@ -34,7 +34,8 @@ export async function review({ page, frame, chat, at, read, plays, picture, step
   const money = frame.locator(`.req[data-requirement="${MONEY}"]`)
   const marked = () => frame.evaluate(() => String(getSelection()).replace(/\s+/g, ' '))
   // marks has the mouse go over some words with its button down, as often as it takes: a busy browser gives a press that comes
-  // right after something moved to the app under the page (pressOn in hands.mjs).
+  // right after something moved to the app under the page (pressOn in hands.mjs). The key for a comment goes to the words a
+  // moment after that, and it can stand beside others until then.
   const marks = (words) => until(async () => {
     const places = await money.evaluate(placesOf, words)
     const { x, y, width, height } = await (await frame.frameElement()).boundingBox()
@@ -43,11 +44,11 @@ export async function review({ page, frame, chat, at, read, plays, picture, step
     await page.mouse.down()
     await page.mouse.move(...to, { steps: 5 })
     await page.mouse.up()
-    return (await marked()) === words
+    return (await marked()) === words && until(() => frame.evaluate((words) => window.page.spot?.words === words, words), 10)
   })
-  // says writes what is in the card for a comment, and keeps it.
+  // says writes what is in the card for a comment, and keeps it. It answers what is wrong with the card.
   const says = async (text) => {
-    await until(() => frame.evaluate(() => document.activeElement?.id === 'comment'))
+    if (!(await until(() => frame.evaluate(() => document.activeElement?.id === 'comment')))) return ['there is no card to write in']
     await page.keyboard.type(text)
     const wrong = await serious(frame, axe)
     await page.keyboard.press(SEND)
@@ -64,7 +65,7 @@ export async function review({ page, frame, chat, at, read, plays, picture, step
   for (const key of ['m', 'ArrowDown', 'Shift+ArrowRight', 'Shift+ArrowRight']) await page.keyboard.press(key)
   const byKeys = await marked()
   await page.keyboard.press('Enter')
-  await says('Is a code the only discount?')
+  wrong.push(...(await says('Is a code the only discount?')))
   let list = await beside('Comments', () => document.querySelectorAll('.comment').length === 2)
   const both = await shown(list.locator('#said'), /On “less their part of a discount” Round it once, at the end\. .*On “.+” Is a code the only discount\?/)
   const kept = comments().map(({ words, text, sent }) => [words, text, !!sent])
@@ -86,8 +87,10 @@ export async function review({ page, frame, chat, at, read, plays, picture, step
   const found = [...(await serious(frame, axe)), ...(await serious(list, axe))]
   await picture('since')
   for (const n of [1, 2]) {
-    await pressOn(page, list.locator('.comment', { has: list.locator(`#show-${n}`) }).getByRole('button', { name: 'It is done', exact: true }))
-    await until(() => comments().find((one) => one.n === n)?.done)
+    const one = list.locator('.comment', { has: list.locator(`#show-${n}`) })
+    await pressOn(page, one.getByRole('button', { name: 'It is done', exact: true }))
+    await until(() => comments().find((said) => said.n === n)?.done)
+    await one.waitFor({ state: 'detached' }) // the next one moves up into its place a moment after the file says so
   }
   const over = await shown(list.locator('#said'), /^Show the 2 that are done$/)
   if (!answered || !under || !stays || !since || !only || !/and round the sum once, to cents/.test(words) || !over || found.length) fail(`the Writer’s answers: ${answered}, ${under}, the list stays ${stays}; since then ${since} ${only}, new “${words}”; done ${over}; axe ${found.join('; ')}`)
