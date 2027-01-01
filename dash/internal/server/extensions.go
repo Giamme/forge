@@ -272,8 +272,11 @@ func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
 	return true
 }
 
-// The most a call may carry: the bridge's message limit, and room for the rest.
-const maxCall = 1<<20 + 64<<10
+// MaxFields is the most the fields of a call may hold, all together: the bridge's message limit.
+const MaxFields = 1 << 20
+
+// The most a call may carry: that, and room for the rest.
+const maxCall = MaxFields + 64<<10
 
 func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
 	sent, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
