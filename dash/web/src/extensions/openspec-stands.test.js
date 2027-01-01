@@ -111,6 +111,26 @@ describe('which change a run is about', () => {
     expect(asked).toHaveLength(5)
     expect(asked[0]).toBe(all[0].key)
   })
+
+  it('says when those that sound like a change are known, and keeps what it found on the way', async () => {
+    const { bridge } = fakeBridge()
+    const all = Array.from({ length: 90 }, (_, i) => run({ goal: i % 9 ? 'Mend the footer' : 'Add discount codes' }))
+    const asked = []
+    bridge.runs = { get: async ({ run: key }) => (asked.push(key), { run: { request: 'Build openspec/changes/add-discount-codes' } }) }
+    const ties = new Ties()
+    ties.take(all, ROOT)
+    const first = []
+    const kept = []
+    const update = bridge.store.update.bind(bridge.store)
+    bridge.store.update = async (...one) => {
+      const value = await update(...one)
+      kept.push(Object.keys((await bridge.store.get({ key: 'ties', scope: 'project' })).value).length)
+      return value
+    }
+    await ties.look(bridge, { names: [], titles: ['Add discount codes'] }, { sure: () => first.push(...asked) })
+    expect(first.toSorted()).toEqual(all.filter(({ goal }) => goal === 'Add discount codes').map(({ key }) => key).toSorted())
+    expect([asked.length, kept.length > 2, kept.at(-1)]).toEqual([90, true, 90])
+  })
 })
 
 describe('where a change stands', () => {

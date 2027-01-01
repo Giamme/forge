@@ -72,6 +72,39 @@ describe('the folder', () => {
     expect(desk.changes.get('save-several-addresses')).toBe(before)
     world.put('openspec/changes/add-gift-cards/proposal.md', text)
   })
+
+  // A project with a hundred changes has hundreds of files, and a call for each takes a second.
+  it('reads many files in one go where git has them as they are here, and the others one by one', async () => {
+    const mine = shopWorld()
+    const pathOf = (name) => `changes/${name}/proposal.md`
+    const textOf = (name) => `# ${name}\n\n## Why\nSomebody asked for it: “${name}”.\n\n- [ ] One\n`
+    const names = Array.from({ length: 60 }, (_, i) => `plan-${i}`)
+    for (const name of names) mine.put(`openspec/${pathOf(name)}`, textOf(name))
+    mine.git('add', 'openspec/changes')
+    mine.git('commit', '-q', '-m', 'Many plans')
+    mine.git('config', 'core.autocrlf', 'true')
+    mine.put(`openspec/${pathOf('plan-1')}`, textOf('plan-1').replace('[ ]', '[x]')) // as long as before
+    mine.put(`openspec/${pathOf('plan-2')}`, textOf('plan-2').replaceAll('\n', '\r\n')) // nothing new to git
+    mine.put(`openspec/${pathOf('plan-new')}`, textOf('plan-new'))
+    mine.git('add', '--renormalize', `openspec/${pathOf('plan-2')}`)
+    expect(mine.git('status', '--porcelain', '--', 'openspec/changes/plan-2')).toBe('')
+    const desk = await opened(mine)
+    expect(mine.read.toSorted()).toEqual([pathOf('plan-1'), pathOf('plan-2'), pathOf('plan-new')])
+    const wrong = [...names, 'plan-new'].filter((name) => desk.folder.text(pathOf(name)) !== mine.text(`openspec/${pathOf(name)}`))
+    expect(wrong).toEqual([])
+    expect(desk.changes.size).toBe(67)
+    // The next look asks for none of them again.
+    mine.read.length = mine.asked.length = 0
+    await desk.look()
+    expect([mine.read, mine.asked.filter(([action]) => action === 'texts')]).toEqual([[], []])
+    // Without git it reads them all the same.
+    mine.bridge.act = async () => {
+      throw Object.assign(new Error('there is no git'), { kind: 'unavailable' })
+    }
+    const other = await opened(mine)
+    expect([other.changes.size, mine.read.length > 90]).toEqual([67, true])
+    mine.end()
+  })
 })
 
 describe('the project', () => {

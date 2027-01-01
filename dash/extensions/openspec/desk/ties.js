@@ -1,12 +1,14 @@
 // ties.js: which change each of forge's runs is about. A run says so itself: its goal names the change, whoever wrote it,
 // the page or a person. The list of runs has only the first line of a goal, so each run is looked at once, and what it said
 // is kept with the project. One that goes on from another is about the same change.
+import { each } from './folder.js'
 import { runsIn } from './runs.js'
 
 const NAMED = /openspec[\\/]+changes[\\/]+(?!archive[\\/])([A-Za-z0-9][\w.-]*)/g
 const KEY = 'ties'
 const MOST = 3000 // runs that are kept
 const AT_ONCE = 4
+const KEPT_EACH = 40 // runs: a page that closes before it has looked at all of them has most of it kept
 
 // changeIn is the name of the change that a goal is about, '' where it is about none: the first whose folder it names, or
 // one of names that stands in it as a word, as in "/opsx:apply add-discount-codes". A name of one word, such as "search",
@@ -57,19 +59,31 @@ export class Ties {
   runsOf = (change) => this.runs.filter((run) => this.nameOf(run) === change)
 
   // look asks for the goals of runs that nobody has looked at. changes are the names of all changes, with the titles of the
-  // open ones: {names, titles}. Those runs come first whose first line sounds like one; of the others the newest are looked
-  // at. told hears each time that one was about a change.
-  async look(forge, { names, titles }, { most = 200, told = () => {}, goes = () => true } = {}) {
+  // open ones: {names, titles}. Those runs come first whose first line sounds like one, and sure hears once they are known;
+  // of the others the newest are looked at. told hears each time that one was about a change.
+  async look(forge, { names, titles }, { most = 200, told = () => {}, sure = () => {}, goes = () => true } = {}) {
     const called = new Set(titles.map(plain))
-    const likely = ({ goal }) => called.has(plain(goal)) || /openspec|opsx|archive/i.test(goal ?? '') || !!changeIn(goal, names)
+    const isLikely = ({ goal }) => called.has(plain(goal)) || /openspec|opsx|archive/i.test(goal ?? '') || !!changeIn(goal, names)
     const open = this.runs.filter(({ key }) => !this.known.has(key))
-    const list = [...open.filter(likely), ...open.filter((run) => !likely(run))].slice(0, most)
-    const found = {}
-    const one = async () => {
-      for (let run = list.shift(); run && goes(); run = list.shift()) if ((found[run.key] = await this.ask(forge, run, names))) told()
+    const likely = open.filter(isLikely).slice(0, most)
+    const others = open.filter((run) => !isLikely(run)).slice(0, most - likely.length)
+    let found = {}
+    const keep = () => {
+      const now = found
+      found = {}
+      return this.keep(forge, now)
     }
-    await Promise.all(Array.from({ length: AT_ONCE }, one))
-    await this.keep(forge, found)
+    const ask = async (run) => {
+      if (!goes()) return
+      const name = await this.ask(forge, run, names)
+      found[run.key] = name
+      if (name) told()
+      if (Object.keys(found).length >= KEPT_EACH) await keep()
+    }
+    await each(likely, ask, AT_ONCE)
+    sure()
+    await each(others, ask, AT_ONCE)
+    await keep()
   }
 
   // lookAt finds out what one run is about with no look at the others: at itself, and at those that it goes on from.

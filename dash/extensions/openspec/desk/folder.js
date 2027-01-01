@@ -3,6 +3,7 @@
 
 export const FOLDER = 'openspec'
 const AT_ONCE = 6 // calls: the app takes eight of an extension's
+const MANY = 40 // files: from so many on, somebody is asked who has them in one go
 const TEXT = /\.(?:md|ya?ml|json)$/i
 const SPEC = /^specs\/(.+)\/spec\.md$/
 const OPEN = /^changes\/([^/]+)(?:\/(.+))?$/
@@ -78,10 +79,18 @@ export class Folder {
     return new Map(entries.filter(({ dir }) => !dir).map(({ path }) => [path.slice(from.length + 1), path]))
   }
 
-  // read reads those of some files that are new, or that somebody wrote since. One that cannot be read says why.
-  async read(paths) {
-    const isNew = (path) => TEXT.test(path) && this.texts.get(path)?.stamp !== this.stamps.get(path)
-    await each([...new Set(paths)].filter(isNew), async (path) => {
+  // read reads those of some files that are new, or that somebody wrote since. One that cannot be read says why. Where there
+  // are many, inOneGo is asked first: Map(path -> text) of those that it has, for Map(path -> bytes that the file has).
+  async read(paths, inOneGo = null) {
+    const wanted = [...new Set(paths)].filter((path) => TEXT.test(path))
+    const fresh = () => wanted.filter((path) => this.texts.get(path)?.stamp !== this.stamps.get(path))
+    const all = fresh()
+    if (inOneGo && all.length >= MANY) {
+      const stamps = new Map(all.map((path) => [path, this.stamps.get(path)]))
+      const texts = await inOneGo(new Map([...stamps].map(([path, stamp]) => [path, Number(stamp.split(' ')[1])])))
+      for (const [path, text] of texts) this.texts.set(path, { stamp: stamps.get(path), text, trouble: '' })
+    }
+    await each(fresh(), async (path) => {
       const stamp = this.stamps.get(path)
       const { text = null, trouble = '' } = await this.forge.files.read({ folder: FOLDER, path }).then(({ text }) => (typeof text === 'string' ? { text } : { trouble: 'It is no text.' }), (error) => {
         if (error.kind === 'cancelled') throw error

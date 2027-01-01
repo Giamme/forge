@@ -4,6 +4,8 @@ import { commitOf, read } from '../~kit/run-files.js'
 import { linesFor, testsIn } from './tests.js'
 
 const MANY = 300 // files that git is asked for at once: 64 KB of their names can go in
+const words = new TextDecoder()
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 // bytesOf is what an action printed, as bytes: git says of each file how many of them it has.
 async function bytesOf(forge, action, fields) {
@@ -11,10 +13,10 @@ async function bytesOf(forge, action, fields) {
   return said === null ? null : Uint8Array.from(atob(said), (letter) => letter.charCodeAt(0))
 }
 
-// split takes the answer of --batch apart, one file after the other, in the order in which they were asked for.
+// split takes the answer of --batch apart, one file after the other, in the order in which they were asked for: Map(name ->
+// bytes).
 function split(bytes, names) {
-  const words = new TextDecoder()
-  const texts = new Map()
+  const files = new Map()
   let at = 0
   for (const name of names) {
     const end = bytes.indexOf(10, at)
@@ -22,10 +24,10 @@ function split(bytes, names) {
     const [, kind, size] = /^\S+ (\S+) (\d+)$/.exec(words.decode(bytes.subarray(at, end))) ?? []
     at = end + 1
     if (!kind) continue // it says "missing", and nothing more
-    if (kind === 'blob') texts.set(name, words.decode(bytes.subarray(at, at + Number(size))))
+    if (kind === 'blob') files.set(name, bytes.subarray(at, at + Number(size)))
     at += Number(size) + 1
   }
-  return texts
+  return files
 }
 
 export class Git {
@@ -91,14 +93,39 @@ export class Git {
   // filesAt are the files of a folder as a commit holds them: Map(path in the folder -> text), empty where it is not there.
   filesAt = (commit, folder) => this.once(`files ${commit} ${folder}`, async () => {
     const paths = ((await read(this.forge, 'files', { commit, folder })) ?? '').split('\0').filter((path) => /\.(?:md|ya?ml)$/i.test(path) && !path.includes('\n'))
-    const texts = new Map()
+    return new Map([...(await this.holds(commit, paths))].map(([path, file]) => [path.slice(folder.length + 1), words.decode(file)]))
+  })
+
+  // holds has some files as a commit holds them, many in one go: Map(path -> bytes), without those that are not there.
+  async holds(commit, paths) {
+    const files = new Map()
     for (let i = 0; i < paths.length; i += MANY) {
       const names = paths.slice(i, i + MANY).map((path) => `${commit}:${path}`)
       const bytes = await bytesOf(this.forge, 'texts', { names: names.join('\n') })
-      for (const [name, text] of bytes ? split(bytes, names) : []) texts.set(name.slice(commit.length + 1 + folder.length + 1), text)
+      for (const [name, file] of bytes ? split(bytes, names) : []) files.set(name.slice(commit.length + 1), file)
+    }
+    return files
+  }
+
+  // here has the texts of files of openspec/ as they are now, of those that nobody touched since the last commit: the commit
+  // has the same, and one call brings hundreds. sizes is Map(path in it -> bytes that it has here): one that git writes here
+  // in another way, with other ends of its lines, is left out, and so is one that is no text.
+  async here(sizes) {
+    const now = await this.look() // after the sizes were taken: one that somebody writes in between is among those left
+    if (!now?.commit) return new Map()
+    const same = [...sizes.keys()].filter((path) => !now.left.has(path) && !path.includes('\n'))
+    const texts = new Map()
+    for (const [full, file] of await this.holds(now.commit, same.map((path) => `openspec/${path}`))) {
+      const path = full.slice('openspec/'.length)
+      if (file.length !== sizes.get(path)) continue
+      try {
+        texts.set(path, strict.decode(file))
+      } catch {
+        // it is no text
+      }
     }
     return texts
-  })
+  }
 
   // testsAt says for each name of a scenario which tests carry it at a commit, or in the files as they are now where commit
   // is null: Map(name -> [{path, line}]).

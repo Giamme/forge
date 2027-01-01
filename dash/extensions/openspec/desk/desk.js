@@ -13,7 +13,7 @@ import { Ties } from './ties.js'
 import { dateIn, DAY } from './words.js'
 import { workOn } from './work.js'
 
-const PATIENCE = 700 // ms that the first picture waits for what the runs are about
+const PATIENCE = 700 // ms that the first picture waits at most for what the runs are about
 const DELTA = /^specs\/(.+)\/spec\.md$/
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const countsOf = (faults) => ['error', 'blocks', 'warning'].map((level) => faults.filter((one) => one.level === level).length).join(' ')
@@ -80,7 +80,7 @@ export class Desk {
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder may come later
     await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft)])
     if (mine !== this.round) return
-    await Promise.race([this.tie(), wait(run ? PATIENCE * 4 : PATIENCE)])
+    await Promise.race([new Promise((sure, failed) => this.tie({ sure }).then(sure, failed)), wait(run ? PATIENCE * 4 : PATIENCE)])
     if (mine !== this.round) return
     this.ready = true
     this.turned()
@@ -122,7 +122,8 @@ export class Desk {
     const { folder, git } = this
     const there = async () => {
       const found = await folder.look()
-      if (!found.missing) await folder.read([...[...found.open.values()].flatMap(({ files }) => [...files.values()]), ...found.specs.values(), ...found.schemas, ...[found.config].filter(Boolean)])
+      const files = found.missing ? [] : [...[...found.open.values()].flatMap(({ files }) => [...files.values()]), ...found.specs.values(), ...found.schemas, ...[found.config].filter(Boolean)]
+      await folder.read(files, (sizes) => git.here(sizes).catch((error) => soft(error) ?? new Map()))
       return found
     }
     const [found, tree, branches] = await Promise.all([there(), git.look().catch(soft), git.branches().catch(soft)])
@@ -171,13 +172,13 @@ export class Desk {
     this.turned()
   }
 
-  // tie finds out which change each run is about, of those nobody has looked at. A page that is about one run asks for that
-  // one alone.
-  tie() {
+  // tie finds out which change each run is about, of those nobody has looked at; sure hears once it knows those that sound
+  // like one. A page that is about one run asks for that one alone.
+  tie({ sure } = {}) {
     const mine = this.round
     const told = () => mine === this.round && this.turned()
     if (this.only) return this.whatFor(this.only).then(told, soft)
-    return this.ties.look(this.forge, { names: this.names, titles: [...this.changes.values()].map(({ title }) => title) }, { told, goes: () => mine === this.round }).catch(soft)
+    return this.ties.look(this.forge, { names: this.names, titles: [...this.changes.values()].map(({ title }) => title) }, { told, sure, goes: () => mine === this.round }).catch(soft)
   }
   get names() {
     return [...this.changes.keys(), ...this.past.map(({ name }) => name)]
