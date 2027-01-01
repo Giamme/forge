@@ -363,7 +363,7 @@ open(out, 'wb').write({PNG!r} + frame.encode())
         seen, look = [], self.look
 
         def watch(way, repo, commit, files, dest, log, phase, name, run_dir, deps=(), extra_env=None):
-            seen.append((repo, name, [str(tree.relative_to(self.root)) for tree in deps]))
+            seen.append((repo, name, [tree.relative_to(self.root).as_posix() for tree in deps]))
             return look(way, repo, commit, files, dest, log, phase, name, run_dir, deps, extra_env)
         with mock.patch.object(self.shots, 'run_look', watch):
             tip = self.commit({'admin.html': '<p>two</p>'}, 'another look', [DEAD_NOTE])

@@ -122,6 +122,7 @@ class SummaryTests(Several):
         ended = self.commit('web', 'c.txt', 'more\n')
         self.git('web', 'checkout', '-q', 'main')
         self.write({'run_id': 'r2', 'repo': self.repos['web'], 'after': self.plan, 'integration.base': self.ended['web'],
+                    'repo.identity': {'root': str(self.repos['web']), 'worktree': None, 'branch': 'main'},
                     'accepted.integration': ended, 'tasks.tsv': 'c\t-\tlow\tc.txt\tluna\topus\tMore',
                     'tasks/c/status': 'MERGED', 'tasks/c/merged': '',
                     'integrated': f'state=merged\nbranch=main\ntarget={ended}\nat=1760600300'}, after)
@@ -418,7 +419,7 @@ class WorktreeTests(Several):
             ('api', '_repo-api/_group-w1'): ('candidate', None, 'finished'), ('api', '_repo-api/left'): ('task', 'left', 'unknown')})
         self.assertEqual({row['run'] for row in rows.values()}, {self.key})
         self.assertEqual([(group['key'], group['repos']) for group in found['runs']], [(self.key, [str(self.repos['web']), str(self.repos['api'])])])
-        self.assertEqual(found['repos'], sorted(str(repo) for repo in self.repos.values()))
+        self.assertEqual([Path(repo) for repo in found['repos']], sorted(self.repos.values()))
         # What an integrate of the api took in is not needed any more.
         history = dict(enabled=True, since=1.0, repos=[], attempts=[], events=[], integrated=[dict(repo_path=str(self.repos['api']), run_id='r1')])
         self.assertEqual(self.rows(history)[0]['api', '_repo-api/_integration']['status'], 'finished')

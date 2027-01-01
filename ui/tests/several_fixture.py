@@ -51,7 +51,12 @@ class Shop:
 
     def write(self, files, plan=None):
         for name, value in files.items():
-            F.write((plan or self.plan) / name, value if isinstance(value, (dict, list)) else f'{value}\n')
+            path = (plan or self.plan) / name
+            if isinstance(value, (dict, list)):
+                F.write(path, value)
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f'{value}\n'.encode('utf-8'))      # with the line ends that forge writes, on Windows too
 
     def merge(self, *names):
         for name in names:
