@@ -1,74 +1,117 @@
-// The programs that a graphics card has for Model's pictures: they stay for the next picture, and not for ever. The card is
-// a stand-in that takes and lets go of them as three.js does.
+// The programs that a graphics card has for Model's pictures: they stay for the next picture, and not for ever. three.js is the
+// real one here, as Model brings it. Only the card is a stand-in, which knows what it draws with.
 import { afterEach, expect, it, vi } from 'vitest'
+import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, WebGLRenderer } from '../../../extensions/model/vendor/three.js'
 import { Programs } from '../../../extensions/model/view/programs.js'
 
 afterEach(() => vi.useRealTimers())
 
-// card has take(key), as a material does before its first picture, and free(key), as it does when it goes. made is what was
-// made on it, one word for each.
-function card() {
-  const info = { programs: [] }
-  const made = []
-  const gone = []
-  const free = (one) => {
-    if (--one.usedTimes) return
-    info.programs.splice(info.programs.indexOf(one), 1)
-    one.destroy()
-  }
-  const take = (key) => {
-    const there = info.programs.find((one) => one.key === key)
-    if (there) there.usedTimes++
-    else {
-      made.push(key)
-      info.programs.push({ key, usedTimes: 1, destroy: () => gone.push(key) })
+// cardOf is a graphics card for three.js. drawn has for each thing that it drew whether there was a program for it, and gone
+// how many programs were taken off it.
+function cardOf() {
+  const seen = { drawn: [], gone: 0 }
+  const numbers = new Map()
+  const names = new Map()
+  const numberOf = (name) => {
+    if (!numbers.has(name)) {
+      numbers.set(name, numbers.size + 1)
+      names.set(numbers.size, name)
     }
-    return () => free(info.programs.find((one) => one.key === key))
+    return numbers.get(name)
   }
-  // picture draws a model of materials that need these, and lets go of it.
-  const picture = (programs, keys, most) => {
-    const held = keys.map(take)
+  let now = null
+  const says = {
+    getContextAttributes: () => ({ alpha: true, antialias: true, depth: true, stencil: false }),
+    getExtension: () => null,
+    getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
+    getParameter: (what) => {
+      const name = names.get(what) ?? ''
+      if (name === 'VERSION') return 'WebGL 2.0'
+      if (name === 'SHADING_LANGUAGE_VERSION') return 'WebGL GLSL ES 3.00'
+      return /BOX|VIEWPORT/.test(name) ? [0, 0, 8, 8] : 4096
+    },
+    getProgramParameter: (_, what) => (/ACTIVE/.test(names.get(what)) ? 0 : true),
+    getShaderParameter: () => true,
+    getProgramInfoLog: () => '',
+    getShaderInfoLog: () => '',
+    createProgram: () => ({ on: true }),
+    useProgram: (one) => (now = one),
+    deleteProgram: (one) => {
+      one.on = false
+      seen.gone++
+    },
+    drawArrays: () => seen.drawn.push(Boolean(now?.on)),
+  }
+  const gl = new Proxy({}, {
+    get: (_, name) => says[name] ?? (/^[A-Z0-9_]+$/.test(name) ? numberOf(name) : /^create/.test(name) ? () => ({}) : () => null),
+    has: () => true,
+  })
+  const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })
+  const renderer = new WebGLRenderer({ canvas, context: gl })
+  const form = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
+  // body has a material that needs a program of its own.
+  const body = (word) => Object.assign(new Mesh(form, Object.assign(new MeshBasicMaterial(), { defines: { [word]: '' } })), { frustumCulled: false })
+  const eye = new PerspectiveCamera()
+  // picture draws bodies of materials that need these, and lets go of them. It says for each whether it was drawn.
+  const picture = (programs, words, most) => {
+    const bodies = words.map(body)
+    const before = seen.drawn.length
+    renderer.render(new Scene().add(...bodies), eye)
     programs.keep(most)
-    for (const one of held) one()
+    for (const { material } of bodies) material.dispose()
+    return seen.drawn.slice(before)
   }
-  return { info, made, gone, take, picture }
+  const there = () => renderer.info.programs.map((one) => one.cacheKey.match(/LIGHT\d+|GROUND|SOLID|GLASS/)?.[0]).filter(Boolean).sort()
+  return { renderer, seen, body, eye, picture, there }
 }
 
 it('has a small picture use what was made for the one before it', () => {
-  const { info, made, gone, picture } = card()
-  const programs = new Programs(info)
-  picture(programs, ['ground', 'solid'])
-  picture(programs, ['ground', 'solid', 'glass'])
-  picture(programs, ['ground', 'solid'])
-  expect(made).toEqual(['ground', 'solid', 'glass'])
-  expect([programs.made, gone]).toEqual([3, []])
-  expect(info.programs.map((one) => one.usedTimes)).toEqual([1, 1, 1])
+  const { renderer, seen, picture, there } = cardOf()
+  const programs = new Programs(renderer)
+  picture(programs, ['GROUND', 'SOLID'])
+  picture(programs, ['GROUND', 'SOLID', 'GLASS'])
+  expect(picture(programs, ['GROUND', 'SOLID'])).toEqual([true, true])
+  expect(there()).toEqual(['GLASS', 'GROUND', 'SOLID'])
+  expect([programs.made, seen.gone]).toEqual([3, 0])
+  expect(renderer.info.programs.map((one) => one.usedTimes)).toEqual([1, 1, 1])
 })
 
 it('lets go of what was not needed for longest once there are many, and never of what a model still needs', () => {
-  const { info, made, gone, take, picture } = card()
-  const programs = new Programs(info)
-  const model = ['ground', 'solid'].map(take) // the open one
-  for (let i = 0; i < 6; i++) picture(programs, ['ground', `light ${i}`], 4)
-  expect(gone).toEqual(['light 0', 'light 1', 'light 2', 'light 3'])
-  expect(info.programs.map(({ key }) => key).sort()).toEqual(['ground', 'light 4', 'light 5', 'solid'])
+  const { renderer, body, eye, picture, there } = cardOf()
+  const programs = new Programs(renderer)
+  const model = new Scene().add(body('GROUND'), body('SOLID')) // the open one
+  renderer.render(model, eye)
+  for (let i = 0; i < 6; i++) picture(programs, ['GROUND', `LIGHT${i}`], 4)
+  expect(there()).toEqual(['GROUND', 'LIGHT4', 'LIGHT5', 'SOLID'])
   // What is needed again meanwhile stays, and another goes.
-  picture(programs, ['light 4'], 4)
-  picture(programs, ['light 6'], 4)
-  expect(gone.at(-1)).toBe('light 5')
-  expect(programs.made).toBe(made.length)
-  for (const free of model) free()
-  picture(programs, ['light 7', 'light 8', 'light 9'], 4)
-  expect(info.programs).toHaveLength(4)
+  picture(programs, ['LIGHT4'], 4)
+  picture(programs, ['LIGHT6'], 4)
+  expect(there()).toEqual(['GROUND', 'LIGHT4', 'LIGHT6', 'SOLID'])
+  for (const { material } of model.children) material.dispose()
+  picture(programs, ['LIGHT7', 'LIGHT8', 'LIGHT9'], 4)
+  picture(programs, ['LIGHT7'], 4)
+  expect(there()).toHaveLength(4)
+})
+
+it('draws what needs a program again that it had let go of', () => {
+  const { renderer, seen, picture, there } = cardOf()
+  const programs = new Programs(renderer)
+  for (let i = 0; i < 8; i++) picture(programs, [`LIGHT${i}`], 3)
+  expect(there()).toEqual(['LIGHT5', 'LIGHT6', 'LIGHT7'])
+  expect(seen.gone).toBeGreaterThanOrEqual(5)
+  const before = programs.made
+  expect(picture(programs, ['LIGHT0', 'LIGHT1', 'LIGHT7'], 3)).toEqual([true, true, true])
+  expect(there()).toEqual(['LIGHT0', 'LIGHT1', 'LIGHT7'])
+  expect(programs.made - before).toBe(2)
+  expect(seen.drawn.every(Boolean)).toBe(true)
 })
 
 it('waits for what the browser makes beside the page, and not for ever', async () => {
   vi.useFakeTimers()
-  const { info } = card()
-  const programs = new Programs(info)
+  const programs = new Programs({ info: { programs: [] } })
   await programs.ready() // there is nothing to wait for
   let made = false
-  info.programs.push({ isReady: () => true }, { isReady: () => made })
+  programs.all.push({ isReady: () => true }, { isReady: () => made })
   const waited = vi.fn()
   const waiting = programs.ready().then(waited)
   await vi.advanceTimersByTimeAsync(300)
@@ -84,10 +127,11 @@ it('waits for what the browser makes beside the page, and not for ever', async (
 })
 
 it('begins anew when the card was taken away and is back', () => {
-  const { info, gone, picture } = card()
-  const programs = new Programs(info)
-  picture(programs, ['ground', 'solid'])
-  info.programs = [] // three.js makes another list then
-  picture(programs, ['ground', 'solid'])
-  expect([programs.made, programs.kept.size, gone]).toEqual([4, 2, []])
+  const { renderer, seen, picture } = cardOf()
+  const programs = new Programs(renderer)
+  picture(programs, ['GROUND', 'SOLID'])
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'))
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'))
+  expect(picture(programs, ['GROUND', 'SOLID'])).toEqual([true, true])
+  expect([programs.made, programs.kept.size, seen.gone]).toEqual([4, 2, 0])
 })

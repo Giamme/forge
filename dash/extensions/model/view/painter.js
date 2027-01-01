@@ -273,7 +273,7 @@ export class Painter {
     this.skies = new Map()
     this.taken = 0
     this.pace = new Pace(gl)
-    this.card = new Programs(this.renderer.info)
+    this.card = new Programs(this.renderer)
 
     this.rig = new Group()
     this.key = new DirectionalLight('#ffffff', 1)
