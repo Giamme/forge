@@ -53,7 +53,7 @@ it('in the view what is printed stays, and the field is named that makes room', 
   ways.change({ brush: 'stamp', file: 'textures/letter.png', along: true, size: 16 })
   await vi.waitFor(() => expect(ways.hand.picture).toBeTruthy())
   await rest()
-  for (let y = 170; y < 440 && !ways.told; y += 40) {
+  for (let y = 170; y < 440 && !/no room/.test(ways.told); y += 40) {
     drag(Array.from({ length: 12 }, (_, i) => [170 + i * 42, y]))
     await rest()
     ways.held.ready(true)

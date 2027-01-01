@@ -118,8 +118,11 @@ describe('what is kept', () => {
     expect([bodies(scene, builder), load.mock.calls.length, join.mock.calls.length]).toEqual([1030, 1000, 30])
   })
 
-  it('are not all that an object ever was, where that is large', async () => {
-    const load = vi.fn(async () => ({ ...TRIANGLE, normals: new Float32Array(24 * 2 ** 20) })) // 96 MB each, and there is room for 360
+  it.each([
+    ['a large one', { normals: new Float32Array(24 * 2 ** 20), index: new Uint32Array(300_000) }], // 96 MB each, and there is room for 360
+    ['a small one', { normals: new Float32Array(8 * 2 ** 20) }], // 32 MB each, and there is room for 128
+  ])('are not all that an object ever was, and more of %s', async (_, its) => {
+    const load = vi.fn(async () => ({ ...TRIANGLE, ...its }))
     const builder = new Builder({ load })
     const sized = (size) => builder.ready(sceneFor([file('Rock', { size })]))
     for (const size of [1, 2, 3, 4, 5]) await sized(size)

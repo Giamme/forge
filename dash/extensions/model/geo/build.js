@@ -49,8 +49,9 @@ export function copiesOf(object) {
 // ---- meshes --------------------------------------------------------------------------------------------------
 
 const KEPT = 400 // meshes kept for what comes back: an undo, a second object of the same form
-const ROOM = 360 * 1024 * 1024 // bytes that they take at the most: one of a million faces takes a third of it
-const LARGE = 100_000 // faces of a body from which on what was made of its mesh goes when the object has another one
+const ROOM = 128 * 1024 * 1024 // bytes that they take at the most,
+const WIDE = 360 * 1024 * 1024 // and while a large one is among them: one of a million faces takes a third of it
+const LARGE = 100_000 // faces of such a one, of which what was made of its mesh goes when the object has another one
 const MORE = 1.25 // times as many before it looks again what can go
 
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
@@ -64,10 +65,11 @@ export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, 
 // isWorked says whether something is done to a body that make.js does.
 const isWorked = (object) => (object.shape && object.shape !== 'file' ? isHeavy(object) : Boolean(object.modifiers || object.forms || object.skin))
 
+const isLarge = ({ packed, mesh }) => (packed ? packed.starts.length : mesh.index.length / 3) >= LARGE
+
 // lighter lets go of the lists that were made of a large body for whoever asked for them, which is done again when somebody does.
 function lighter(made) {
-  if (!made.packed || made.packed.starts.length < LARGE) return
-  for (const key of ['body', 'edged', 'seams']) delete made[key]
+  if (made.packed && isLarge(made)) for (const key of ['body', 'edged', 'seams']) delete made[key]
 }
 
 const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
@@ -110,11 +112,12 @@ export class Builder {
   // may have more parts than are kept else.
   tidy() {
     const now = new Set(this.last.values())
+    const room = [...this.known.values()].some(isLarge) ? WIDE : ROOM
     for (const [key, made] of this.known) {
-      if (this.known.size <= KEPT && this.bytes <= ROOM) break
+      if (this.known.size <= KEPT && this.bytes <= room) break
       if (!now.has(made)) this.drop(key)
     }
-    this.most = { many: Math.max(KEPT, this.known.size * MORE), bytes: Math.max(ROOM, this.bytes * MORE) }
+    this.most = { many: Math.max(KEPT, this.known.size * MORE), bytes: Math.max(room, this.bytes * MORE) }
   }
 
   drop(key) {
@@ -122,9 +125,9 @@ export class Builder {
     if (this.known.delete(key)) this.bytes -= bytesOf(made)
   }
 
-  // of is what an object is made of: { mesh, box, open, error, note, lacks, key, waiting }; error says why it has no body, note what
-  // of a file is left out, and lacks which pictures that are pressed into it are not there: [{ file, why }]. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera
-  // have none.
+  // of is what an object is made of: { mesh, box, open, error, late, note, lacks, key, waiting }; error says why it has no body, late
+  // that it took too long, note what of a file is left out, and lacks which pictures that are pressed into it are not there:
+  // [{ file, why }]. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera have none.
   of(object, scene, slot = object.name) {
     const kind = kindOf(object)
     if (['shape', 'join', 'file'].includes(kind) && isWorked(object)) return this.worked(object, scene, slot)
@@ -265,7 +268,7 @@ export class Builder {
         .then(
           // What make.js made stands where it has to; a mesh alone does not yet.
           (made) => (made.mesh ? { ...made, key } : { ...settled(made, object.origin), open: made.open ?? false, looks: made.looks, parts: made.parts, note: made.note, ...(made.flesh ? { flesh: made.flesh } : {}), key }),
-          (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` }),
+          (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}`, ...(error.late ? { late: true } : {}) }),
         )
         .then((made) => {
           if (this.waiting.get(key) !== promise) return // a file changed meanwhile, and it is read anew
@@ -306,6 +309,13 @@ export class Builder {
     this.last.clear()
     this.wanted.clear()
     this.forget()
+  }
+
+  // again lets go of bodies that took too long, but for those that an object has now: whoever asks for such a one once more has it tried once
+  // more, since the computer may only have been busy.
+  again() {
+    const now = new Set(this.last.values())
+    for (const [key, made] of this.known) if (made.late && !now.has(made)) this.drop(key)
   }
 
   // ready waits until nothing is being made for a scene, also what is made of what was made.

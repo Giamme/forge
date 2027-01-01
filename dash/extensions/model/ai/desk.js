@@ -151,6 +151,7 @@ export class Bench {
     if (doc.problem && !broken) throw new Error(brokenSay(doc))
     if (!reads) this.last.set(this.by, model.path)
     await this.made(doc.scene)
+    this.builder.again()
     return doc
   }
 

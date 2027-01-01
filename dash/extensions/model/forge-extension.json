@@ -85,6 +85,7 @@
       "title": "Read a model",
       "description": "A line for each object, what lies in a group under it: its shape and fields, its material, and where it stands in the scene. Or the objects as JSON, as add and create take them; the materials and the light; the movements with their keys; or the whole file.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -109,12 +110,14 @@
     "selection": {
       "title": "Read what the user has before them",
       "description": "The model or the 3D file the user has open, the objects they picked in it with their JSON, the material and the movement they are at, the layer or the mask and the map they have before them in the Texture workspace, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
-      "handler": "page"
+      "handler": "page",
+      "timeout": 300
     },
     "look": {
       "title": "Look at a model",
       "description": "A picture. Left out how: from a corner, the front, the right and the top, on one sheet. Or from sides you name, from any angle, of some objects only, with their names beside them, or of some moments of a movement. Near: at a place, so many metres wide. Cut open (inside), to see walls and hollows. With what a choice means lit up (choose), before mesh or sculpt use it. With numbered places on the surface (marks), whose coordinates the answer has: take those rather than guess any. Beside a picture that it is made after (beside), with how far the outlines are apart, or beside how it was some steps ago (before). The answer says where each picture is on the sheet and from where it was taken; probe tells what is at a dot of it. Judge a model by it, never by its numbers.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -200,6 +203,7 @@
       "title": "Measure objects",
       "description": "How large objects are, where they stand, what they turn about, whether they are closed, what they hold, how much surface and how many faces they have, and how far they are from one another: the gap between their surfaces, or whether they touch.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -226,6 +230,7 @@
       "title": "Check a model",
       "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -425,6 +430,7 @@
       "description": "Puts objects into another group, or out of theirs, or elsewhere in the list. They stay where they stand in the scene.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -484,6 +490,7 @@
       "description": "Takes objects out of a model with all that lies in them and their movements; materials; movements; or, with whole, deletes the model. undo brings it back.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -524,6 +531,7 @@
       "description": "Gives an object, a material, a movement or the model itself another name. All that says the old name says the new one.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -760,6 +768,7 @@
       "description": "Takes back what you did last, in one model or in any. What the user did stays.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -772,6 +781,7 @@
       "title": "Show the user something",
       "description": "Brings a model before the user, with some of its objects picked, from a side, or with a movement that plays. With material, layer, mask or map it opens the Texture workspace on that layer, its mask, or one map alone.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -969,6 +979,7 @@
       "title": "Ask what is at a place",
       "description": "Points at a model and says what is there: at a dot of the picture you got last, at a place, where a ray goes, or what a choice means. Of a place: the object, the point of its surface, where that looks, its face with its corners, material, tags and marks, the uv, the nearest edge, how thick the body is there and how it bends, and of its texture the colour, roughness and metalness, and, asked alone, how much of each layer lies there. Of a choice: how many faces, edges and points, their box, middle, area and way, the lines round them, whether they are one piece and touch an open edge. And a line to pass on to mesh or sculpt. Point first, then change. Several questions in one call.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {

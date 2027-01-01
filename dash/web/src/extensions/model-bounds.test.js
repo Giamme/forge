@@ -1,11 +1,13 @@
 // @vitest-environment node
 // Where a body of an unusual kind once made something run away, take for ever or lose what it had: a stroke on two sides that are
 // not the same, parts that only touch, tiny faces beside large ones, more pictures than are kept, and a hundred thousand loose leaves.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { filled } from '../../../extensions/model/doc/fields.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { finish, pack } from '../../../extensions/model/geo/body.js'
 import { begin, dab, start, stroke } from '../../../extensions/model/geo/brush.js'
+import { Bench } from '../../../extensions/model/geo/bench.js'
 import { Builder } from '../../../extensions/model/geo/build.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { largeOf } from '../../../extensions/model/geo/large.js'
@@ -116,6 +118,58 @@ describe('pictures that a body is made with', () => {
     expect([...all.keys()]).toEqual(['1', '4'])
     fitted(all, 0, new Set(['4']))
     expect([...all.keys()]).toEqual(['4'])
+  })
+})
+
+describe('a body that takes too long', () => {
+  const MINUTES = 60_000
+  const box = (edge) => ({ name: 'Box', shape: 'box', modifiers: [{ kind: 'remesh', edge }] })
+  const sceneFor = (object) => readScene(JSON.stringify({ forge_model: 1, objects: [object] })).scene
+
+  it('is given up before the time of a tool is over, whichever tool asks for it, and says which body it is', async () => {
+    vi.useFakeTimers()
+    try {
+      const builder = new Builder({ make: (name, order) => new Bench(() => ({ postMessage() {}, terminate() {} })).make(name, order) })
+      const scene = sceneFor(box(0.1))
+      builder.ready(scene)
+      // The guide and the list of models open none.
+      const { models: _, guide: _g, ...tools } = JSON.parse(readFileSync(new URL('../../../extensions/model/forge-extension.json', import.meta.url), 'utf8')).tools
+      const shortest = Math.min(...Object.values(tools).map(({ timeout = 120 }) => timeout))
+      await vi.advanceTimersByTimeAsync((shortest - 30) * 1000)
+      expect(builder.of(scene.objects[0], scene).error).toBe('Box: what is done to it takes too long: have it work on fewer faces')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is tried once more when somebody asks for it again, unless an object has it', async () => {
+    vi.useFakeTimers()
+    try {
+      let isBusy = true
+      const ball = finish(make('sphere'))
+      const make_ = vi.fn((name, order) => new Bench(() => ({ postMessage() {}, terminate() {} })).make(name, order))
+      const builder = new Builder({ make: (name, order) => (isBusy && order.changes[0].edge < 0.05 ? make_(name, order) : Promise.resolve({ mesh: ball, packed: pack(make('sphere')), box: { min: [0, 0, 0], max: [1, 1, 1] } })) })
+      const [was, next] = [sceneFor(box(0.1)), sceneFor(box(0.01))]
+      const has = async (scene) => {
+        const ready = builder.ready(scene)
+        await vi.advanceTimersByTimeAsync(5 * MINUTES)
+        await ready
+        return builder.of(scene.objects[0], scene).error ?? 'there'
+      }
+      expect(await has(was)).toBe('there')
+      expect(await has(next)).toContain('takes too long')
+      // The object has it: each picture of it would take minutes else.
+      builder.again()
+      expect(await has(next)).toContain('takes too long')
+      expect(make_).toHaveBeenCalledTimes(1)
+      // It was only tried: the computer was busy.
+      expect(await has(was)).toBe('there')
+      builder.again()
+      isBusy = false
+      expect(await has(next)).toBe('there')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

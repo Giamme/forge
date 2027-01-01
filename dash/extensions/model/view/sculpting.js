@@ -36,6 +36,9 @@ const AWAY = 9 // px that a print is dragged before that turns and sizes it
 const FULL = `The body has nearly the ${LARGEST.toLocaleString('en')} faces that one may have, and there is no room for more. A larger Detail, in More about the brush, takes fewer of them`
 const WORK = 11 // ms of a picture that brushing may take before it is drawn
 
+// lackSay tells of a print on a mesh that is too coarse for its picture (lackOf in geo/picture.js), on a body of so many faces.
+const lackSay = ({ shows, needs, faces }, has) => `Only about ${Math.round(shows * 100)} % of what goes up and down in the picture shows, as the mesh is too coarse for it. ${has + faces < LARGEST ? `A Detail of ${Number(needs.toPrecision(2))} m, in More about the brush, shows all of it` : 'All of it takes more faces than one may have: make the print larger, or take a picture with less in it'}`
+
 // LABELS are what the brushes are called.
 export const LABELS = { draw: 'Draw', clay: 'Clay', inflate: 'Inflate', layer: 'Layer', crease: 'Crease', pinch: 'Pinch', smooth: 'Smooth', flatten: 'Flatten', scrape: 'Scrape', fill: 'Fill', pattern: 'Pattern', stamp: 'Stamp', grab: 'Grab', snake: 'Pull out', twist: 'Twist', grow: 'Grow', mask: 'Mask' }
 
@@ -709,7 +712,7 @@ class Stroke {
     }
     const { stroke: record, full, lacks } = held.end()
     if (full) sculpting.ways.says(FULL)
-    else if (lacks) sculpting.ways.says(`Only about ${Math.round(lacks.shows * 100)} % of what goes up and down in the picture shows, as the mesh is too coarse for it. A Detail of ${Number(lacks.needs.toPrecision(2))} m, in More about the brush, shows all of it`)
+    else if (lacks) sculpting.ways.says(lackSay(lacks, held.state.whole))
     else if (deepOf(record) >= this.thick) sculpting.ways.says(`It goes deeper than the wall, which is ${Number((this.thick * this.copy.size).toPrecision(2))} m thick there, and comes out on the other side`)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
     held.kept()

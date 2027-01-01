@@ -55,7 +55,7 @@ export class Bench {
     const [[id, { order, late }]] = this.orders
     this.worker ??= this.begin()
     this.worker.postMessage({ id, ...order })
-    this.timer = setTimeout(() => this.end(id, new Error(late)), LONGEST)
+    this.timer = setTimeout(() => this.end(id, Object.assign(new Error(late), { late: true })), LONGEST)
   }
 
   begin() {

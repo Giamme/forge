@@ -313,6 +313,7 @@ export class Studio {
     if (this.clip && !doc.scene.clips[this.clip]) this.showClip(Object.keys(doc.scene.clips)[0] ?? null)
     if (there.length !== this.picked.length) this.pick(there)
     this.stage?.update()
+    this.builder.again()
   }
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
