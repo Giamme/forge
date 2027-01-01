@@ -2584,28 +2584,26 @@ def parser():
 
 
 def skills_argv(argv):
-    """`forge control skills PLAN TASK -docx`: a -S after the task is a skill to block, not an option. So is an extension's -ID."""
+    """`forge control skills PLAN TASK -docx`: a -S after the task is a skill to block, not an option. So is an extension's -ID.
+
+    The options go last: Python 3.9's argparse takes no more of the items once an option stood before them (--clear +S)."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] not in ('skills', 'extensions'):
         return argv
     known = {'--role', '--json', '--actor', '--clear', '--block', '-h', '--help'}
-    out, skip, positional = [], False, 0
+    words, options, skip = [], [], False
     for item in argv:
         if skip:
-            out.append(item)
+            options.append(item)
             skip = False
-            continue
-        if item in ('--role', '--actor', '--block'):
-            out.append(item)
+        elif item in ('--role', '--actor', '--block'):
+            options.append(item)
             skip = True
-            continue
-        if item.startswith('-') and item.split('=', 1)[0] not in known and positional >= 3 and len(item) > 1:
-            out.append('--block=' + item[1:])
-            continue
-        if not item.startswith('-'):
-            positional += 1
-        out.append(item)
-    return out
+        elif item.startswith('-') and item.split('=', 1)[0] not in known and len(words) >= 3 and len(item) > 1:
+            options.append('--block=' + item[1:])
+        else:
+            (options if item.startswith('-') else words).append(item)
+    return words + options
 
 
 def main(argv=None) -> int:
