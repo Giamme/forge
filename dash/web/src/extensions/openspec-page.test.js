@@ -1,74 +1,12 @@
 // The page of the OpenSpec extension from its own main.js, on the made-up shop: what it shows, what a person does on it, and
 // what it asks the app for.
-import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import '../../../internal/extensions/kit/controls.js'
+import { describe, expect, it, vi } from 'vitest'
 import { today } from '../../../extensions/openspec/desk/words.js'
-import { shopWorld } from './openspec-world.js'
-import { $, $$, app, button, drawn, emit, forge, item, key, nameless, press, stage, type, until, words } from './page-app.js'
+import { again, asked, change, facts, find, groups, heading, onShop, open, rows, settled, show, tab, tabs, typed, world } from './openspec-hands.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, nameless, press, until, words } from './page-app.js'
 
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
-
-let world
-let n = 0
-const ui = () => world.bridge.ui
-const asked = (name) => ui()[name].mock.calls.map(([what]) => what)
-const typed = () => forge.terminal.open.mock.calls.map(([what]) => what)
-const settled = () => until(() => {
-  const { page, desk } = window
-  if (!desk.ready || desk.looking || page.archiving || $$('.wait').some((el) => !el.closest('[hidden]'))) throw new Error('still reading')
-})
-// open has the page take up a shop of its own, changed by before, with what it was opened for.
-async function open({ before, context = null, ...options } = {}) {
-  world?.end()
-  app.shop = world = shopWorld(options)
-  world.project = { ...world.project, id: `shop-${++n}` }
-  await before?.(world)
-  Object.assign(window.page.kept, { folded: {}, after: false })
-  await (context ? emit('opened', { context, from: null }) : emit('project.changed', world.project))
-  await settled()
-}
-const again = async () => {
-  emit('files.changed', { folder: 'openspec' })
-  await new Promise((done) => setTimeout(done, 200)) // the page lets a few changes come together
-  await settled()
-}
-const show = async (one, how) => {
-  window.page.open(one, how)
-  await drawn()
-  await settled()
-}
-const change = (name, how) => show({ kind: 'change', name }, how)
-const heading = () => words($('#pane h1'))
-const column = () => words($('#reading .column'))
-const facts = () => Object.fromEntries($$('#reading .facts section').map((el) => [words($('h3', el)), words($('h3 + div', el))]))
-const rows = () => $$('#rows .row').map((el) => [words($('.row-title b', el)), words($('.row-end', el)), words($('.row-by', el))].filter(Boolean).join(' | '))
-const groups = () => $$('#rows .group').map(words)
-const tabs = () => $$('.tabs [role="tab"]').map(words)
-const tab = async (name) => {
-  press($$('.tabs [role="tab"]').find((el) => words(el).startsWith(name)))
-  await drawn()
-  await settled()
-}
-const find = async (text) => {
-  await type($('#find input'), text)
-  await drawn()
-}
-
-beforeAll(async () => {
-  stage('openspec', readFileSync('../extensions/openspec/index.html', 'utf8'))
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  app.shop = world = shopWorld()
-  world.project = null
-  await import('../../../extensions/openspec/main.js')
-})
-beforeEach(() => {
-  app.menu = null
-  forge.terminal.open.mockClear()
-  forge.selection.pick.mockClear()
-  document.activeElement?.blur()
-})
-afterAll(() => world.end())
+onShop()
 
 describe('the open changes', () => {
   it('are listed by what waits for whom, each with its specs and how far it is', async () => {

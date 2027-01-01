@@ -57,13 +57,11 @@ export class Writer {
     return { talk, asks: this.asksOf(change), works: !!talk && this.going.has(talk) }
   }
 
-  // open are the talks about changes that have no name yet, while the Writer answers there or asks something:
-  // [{talk, words, at, asks, works}].
+  // unnamed is how a talk stands about a change that has no name yet: {talk, words, asks, works}. open are those in which
+  // the Writer answers, or asks something.
+  unnamed = ({ talk, words }) => ({ talk, words, asks: this.asks.filter((ask) => ask.talk === talk && !ask.done), works: this.going.has(talk) })
   get open() {
-    return Object.entries(this.begun).flatMap(([talk, { words, at }]) => {
-      const [asks, works] = [this.asks.filter((ask) => ask.talk === talk && !ask.done), this.going.has(talk)]
-      return asks.length || works ? [{ talk, words, at, asks, works }] : []
-    })
+    return Object.entries(this.begun).map(([talk, { words }]) => this.unnamed({ talk, words })).filter(({ asks, works }) => asks.length || works)
   }
 
   // ---- what is new
@@ -80,6 +78,15 @@ export class Writer {
       return true
     })
   }
+
+  // forget is for a change that begins: what was said and asked about one of that name before, which is gone, is not about it.
+  forget = (change) =>
+    this.change((kept) => {
+      const asks = kept.asks.filter((ask) => ask.change === change && !ask.done)
+      if (!asks.length && !kept.talks[change]) return false
+      for (const ask of asks) ask.done = Date.now()
+      return delete kept.talks[change]
+    })
 
   begin = (talk, words) => this.change((kept) => void (kept.begun[talk] = { words: words.trim().slice(0, 400), at: Date.now() }))
 

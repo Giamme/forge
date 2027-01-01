@@ -1,12 +1,11 @@
 // writer.js: what shows of the Writer in what is read: what it asks, where the answer matters, and that it is at work; and
 // what stands in place of a change that has no name yet.
 import { html, nothing } from '../~kit/html.js'
-import { lackOf } from '../desk/stands.js'
+import { lackOf, unnamedStand } from '../desk/stands.js'
 import { lower } from '../desk/words.js'
-import { bare, key, link, tool } from './bits.js'
-import { headRow, reading } from './head.js'
+import { bare, key, link, pill, tool } from './bits.js'
+import { headRow, reading, steps } from './head.js'
 import { said } from './said.js'
-import { first } from './writing.js'
 
 // question is a line that waits for an answer. It leads to the chat, which has the answers to press.
 const question = (page, ask, { question: words }) => html`<div class="asks">
@@ -24,13 +23,15 @@ export function asksIn(page, change, spec = null) {
 // atWork says that it writes, and what comes next, at the place where that will stand.
 export const atWork = (page, change) => (page.desk.writer.on(change.name).works ? html`<div class="asks" data-works role="status">${bare('amber')}<p>The Writer is at work on it. ${lackOf(change)}</p></div>` : nothing)
 
-// begunPane stands in place of a change that somebody asked for, until the Writer has given it a name.
+// begunPane stands in place of a change that somebody asked for, until the Writer has given it a name. It looks as the
+// change will, so that nothing jumps then.
 export function begunPane(page, { talk, words }) {
-  const { writer } = page.desk
-  const asks = writer.asks.filter((ask) => ask.talk === talk && !ask.done)
-  const works = writer.going.has(talk)
-  const [state, says] = asks.length ? ['hollow-red', 'The Writer asks you something before it begins.'] : works ? ['amber', 'The Writer reads your specs and the code. The change shows here once it has a name.'] : ['off', 'The Writer has answered in the chat, and began no change so far.']
-  return html`${headRow(page, 'scroll-text', 'A new change', key('Open the chat', () => page.chat('open', { talk }), { icon: 'sparkles', small: false }))}
-    <div class="top"><h1>${first(words)}</h1><div class="top-line"><p>${bare(state)} ${says}</p></div></div>
-    ${reading(html`<div class="lead">${said(words)}</div>${asks.flatMap((ask) => ask.questions.map((one) => question(page, ask, one)))}`)}`
+  const one = page.desk.writer.unnamed({ talk, words })
+  const { asks } = one
+  const stand = unnamedStand(one)
+  const open = key(asks.length ? 'Answer it' : 'Open the chat', () => page.chat('open', { talk }), { icon: asks.length ? 'message-circle' : 'sparkles', variant: asks.length ? 'primary' : undefined, small: false, id: 'main-key' })
+  return html`${headRow(page, 'scroll-text', 'no name yet', open)}
+    <div class="top"><h1>A new change</h1><div class="top-line">${pill(stand.lamp, stand.word)}<p>${stand.says}</p></div></div>
+    ${steps(stand)}
+    ${reading(html`<section class="in-words"><h2>In your words</h2><div class="lead">${said(words)}</div></section>${asks.flatMap((ask) => ask.questions.map((one) => question(page, ask, one)))}`)}`
 }

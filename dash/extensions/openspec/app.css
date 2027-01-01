@@ -453,6 +453,11 @@ button.project > fd-icon {
 .column > .fd-caption {
   margin: 0;
 }
+.in-words > h2 {
+  margin: 0 0 4px;
+  color: var(--fd-ink-2);
+  font: 600 12px / 22px var(--fd-font-sans);
+}
 .of-spec > header {
   display: flex;
   flex-wrap: wrap;

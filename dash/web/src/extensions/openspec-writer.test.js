@@ -283,6 +283,16 @@ describe('a question', () => {
 })
 
 describe('which talk belongs to which change', () => {
+  it('and its questions are forgotten once a change of the same name begins anew', async () => {
+    const writer = new Writer(world.bridge)
+    await writer.tie('mail-when-sent', 't1')
+    await writer.ask({ talk: 't1', change: 'mail-when-sent', questions: [{ question: 'To whom?', options: [] }] })
+    expect(writer.asksOf('mail-when-sent')).toHaveLength(1)
+    await use('write', { change: 'mail-when-sent', file: 'proposal.md', text: '## Why\n\nPeople ask where their order is.\n' }, as('t2'))
+    await writer.read()
+    expect([writer.talkOf('mail-when-sent'), writer.asksOf('mail-when-sent')]).toEqual(['t2', []])
+  })
+
   it('is the one where the Writer wrote to it last, and not what was only taken for it', async () => {
     const writer = await kept()
     await writer.tie('add-gift-cards', 't1', { sure: false })

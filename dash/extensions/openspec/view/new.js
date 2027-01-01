@@ -5,6 +5,12 @@ import { html, live, nothing, render } from '../~kit/html.js'
 // openNew asks for it. page has askFor and beginEmpty (writing.js), and nameOf(words) is the name that the page would give.
 export function openNew(page, { words = '', nameOf }) {
   const has = { words, name: '', wrong: '', works: false }
+  // leave closes it once there is something new, which gets the keyboard: the key to the chat, where the Writer answers, or
+  // the first file of an empty change.
+  const leave = (next) => {
+    dialog.close()
+    page.goOnAt(next)
+  }
   const dialog = document.createElement('dialog')
   dialog.className = 'new-change'
   dialog.setAttribute('aria-labelledby', 'new-title')
@@ -13,7 +19,7 @@ export function openNew(page, { words = '', nameOf }) {
     if (!has.words.trim() || has.works) return
     has.works = true
     draw()
-    if (await page.askFor(has.words.trim())) return dialog.close()
+    if (await page.askFor(has.words.trim())) return leave({ key: true })
     has.works = false
     draw()
   }
@@ -22,7 +28,7 @@ export function openNew(page, { words = '', nameOf }) {
     has.works = true
     has.wrong = await page.beginEmpty(has.words, has.name.trim() || nameOf(has.words))
     has.works = false
-    if (!has.wrong) return dialog.close()
+    if (!has.wrong) return leave({ key: false })
     draw()
     dialog.querySelector('#new-name').focus()
   }

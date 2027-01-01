@@ -15,6 +15,7 @@ const ITEM = 2400 // letters of what is open that go with a message: the Writer 
 const MARKED = 1500
 const LATE = 15 * 60_000 // ms after which a talk that begins is none of a new change's any more
 const ASKED = 16 // questions that the chat takes
+const SOON = 2500 // ms in which a talk begins when nothing is in its way
 
 // first is the line by which the page calls a talk that has no change yet.
 export const first = (words) => clip(words.trim().split('\n')[0].replace(/\s+/g, ' '), 80)
@@ -23,7 +24,8 @@ export class Writing extends App {
   // startOver is for another project: it has steps of its own.
   startOver() {
     this.steps = new Steps(this.desk.forge, { folder: 'openspec' })
-    this.beginning = null // {words, at} of a new change whose talk has not begun yet
+    this.beginning = null // {words, at, shown, done} of a new change whose talk has not begun yet, and what was open then
+    this.toldChat = ''
   }
 
   // ---- the chat
@@ -39,10 +41,16 @@ export class Writing extends App {
   mend = (change) => this.talkTo(change, `OpenSpec would refuse the change “${change.title}” as it is. Mend what is wrong, and tell me what you changed.`)
   answer = (ask) => this.chat('open', { talk: ask.talk })
 
+  // isBeginning says that a new change was just asked for: what is open then has nothing to do with it.
+  get isBeginning() {
+    return !!this.beginning && this.beginning.shown === this.shown
+  }
+
   // about is what the chat is told of this page: what goes along with a message, the talk of what is open, and what the
   // Writer waits for, in whichever talk.
   get about() {
-    const { desk, shown, thing } = this
+    const { desk, shown, isBeginning } = this
+    const thing = isBeginning ? null : this.thing
     const { writer } = desk
     const items = []
     if (thing && shown.kind === 'change') items.push({ id: 'open', title: clip(thing.title, 60), icon: 'scroll-text', text: outlined(thing, desk.stand(thing), ITEM) })
@@ -50,8 +58,18 @@ export class Writing extends App {
     if (thing && shown.kind === 'old') items.push({ id: 'open', title: clip(calledBy(thing.name), 60), icon: 'archive', text: `The archived change ${thing.name}, in openspec/changes/archive/${thing.folder}.` })
     if (thing && this.marked) items.push({ id: 'marked', title: `“${clip(this.marked.text.replace(/\s+/g, ' '), 40)}”`, icon: 'text-cursor', text: `The person marked these words${this.marked.of ? ` in “${this.marked.of}”` : ''}:\n${this.marked.text.slice(0, MARKED)}` })
     const asks = writer.asks.filter(({ done }) => !done).reverse().flatMap(({ talk, questions }) => questions.map(({ question, about, options }) => ({ talk, title: question, ...(about && { text: about }), options: options.map((one) => ({ title: one.title, ...(one.about && { text: one.about }) })) })))
-    const talk = shown?.kind === 'change' ? writer.talkOf(shown.name) : shown?.kind === 'begun' ? shown.talk : undefined
+    const talk = isBeginning ? null : shown?.kind === 'change' ? writer.talkOf(shown.name) : shown?.kind === 'begun' ? shown.talk : undefined
     return { chat: CHAT, items, asks: asks.slice(0, ASKED), ...(talk !== undefined && { talk }) }
+  }
+  // tellChat tells it, unless it knows that already.
+  tellChat() {
+    const { about } = this
+    const text = JSON.stringify(about)
+    if (text !== this.toldChat) {
+      this.toldChat = text
+      this.telling = this.forge.chat.context(about).catch(() => {}) // the page is closing
+    }
+    return this.telling
   }
 
   // heard is for news of the chat. A talk that nobody knows is that of the new change that somebody just asked for, or else
@@ -60,11 +78,12 @@ export class Writing extends App {
     const { writer } = this.desk
     const { talk, running } = news
     if (running && !writer.changeOf(talk) && !writer.begun[talk]) {
-      const { beginning, shown } = this
+      const { beginning, isBeginning, shown } = this
       if (beginning && Date.now() - beginning.at < LATE) {
         this.beginning = null
         await writer.begin(talk, beginning.words)
-        this.open({ kind: 'begun', talk, words: beginning.words }, { list: true })
+        if (isBeginning) this.open({ kind: 'begun', talk, words: beginning.words }, { list: true }) // else they went elsewhere since
+        beginning.done()
       } else if (shown?.kind === 'change' && this.thing && !writer.talkOf(shown.name)) await writer.tie(shown.name, talk, { sure: false })
     }
     await writer.heard(news)
@@ -80,11 +99,14 @@ export class Writing extends App {
   }
   isTaken = (name) => this.desk.changes.has(name) || this.desk.past.some((one) => one.name === name)
 
-  // askFor has the Writer write one. It answers whether the words went out.
+  // askFor has the Writer write one. It answers whether the words went out, once the talk began, or a moment later where
+  // it does not: the words stand in the chat then, which says what is in the way.
   async askFor(words) {
-    this.beginning = { words, at: Date.now() }
+    const begins = new Promise((done) => (this.beginning = { words, at: Date.now(), shown: this.shown, done }))
     try {
+      await this.tellChat()
       await this.forge.chat.send({ chat: CHAT, text: words, talk: null })
+      await Promise.race([begins, new Promise((done) => setTimeout(done, SOON))])
       return true
     } catch (error) {
       this.beginning = null
@@ -107,6 +129,7 @@ export class Writing extends App {
     } catch (error) {
       return error.message
     }
+    await desk.writer.forget(name).catch(() => {}) // it begins all the same
     await desk.look()
     this.open({ kind: 'change', name }, { tab: paper.file, list: true })
     return ''

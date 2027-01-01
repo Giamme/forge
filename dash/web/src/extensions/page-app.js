@@ -18,9 +18,12 @@ const TAKES = {
   'ui.copy': { text: 1 << 20 },
   'terminal.open': { line: 1000, title: 80 },
   'chat.open': { text: 32_000 },
+  'chat.send': { text: 32_000 },
   'panel.set': { title: 120 },
 }
 const ABOUT = { id: 128, title: 200, text: 8000 } // each thing that goes with a message, of which there are eight at most
+const ASKS = { title: 300, text: 1000 } // each question of a chat's agent, sixteen at most, and each of its eight answers
+const ANSWERS = { title: 200, text: 600 }
 const refused = []
 afterEach(() => expect(refused.splice(0), 'what the app refuses').toEqual([]))
 const refuse = (what) => {
@@ -37,7 +40,7 @@ const plain = (list) => list.filter((entry) => entry !== undefined && entry !== 
 
 // app is what the page told the app, and what the app tells the page: shop is the GitHub its project is on
 // (github-world.js), hello what the page is opened with, scope what a tab on a run's page is about.
-export const app = { shop: null, hello: {}, scope: { scope: null }, openers: [], heard: {}, menu: null, title: null, badge: null, actions: [], commands: [], chat: [], state: null }
+export const app = { shop: null, hello: {}, scope: { scope: null }, openers: [], heard: {}, menu: null, title: null, badge: null, actions: [], commands: [], chat: [], about: null, state: null }
 export const emit = async (event, detail) => Promise.all((app.heard[event] ?? []).map((does) => does(detail)))
 
 const pass = (area) => new Proxy({}, { get: (_all, name) => (...args) => app.shop.bridge[area][name](...args) })
@@ -65,12 +68,20 @@ export const forge = {
   panel: { set: taken('panel.set', ({ title, badge = null }) => Object.assign(app, { title, badge })), actions: async ({ actions }) => (app.actions = actions) },
   commands: { set: async ({ commands }) => (app.commands = commands) },
   chat: {
-    context: async ({ items }) => {
-      if (items.length > 8) refuse(`chat.context: ${items.length} things, and it may have 8`)
+    context: async (about) => {
+      const { items, asks = [] } = about
+      if (items.length > 8 || asks.length > 16) refuse(`chat.context: ${items.length} things and ${asks.length} questions, and it may have 8 and 16`)
       for (const one of items) fits('chat.context', one, ABOUT)
+      for (const one of asks) {
+        fits('a question in chat.context', one, ASKS)
+        if (one.options.length > 8) refuse(`a question has ${one.options.length} answers, and may have 8`)
+        for (const answer of one.options) fits('an answer in chat.context', answer, ANSWERS)
+      }
       app.chat = items
+      app.about = about
     },
     open: vi.fn(taken('chat.open', () => {})),
+    send: vi.fn(taken('chat.send', () => {})),
   },
   terminal: { open: vi.fn(taken('terminal.open', () => {})) },
   selection: { pick: vi.fn(async () => {}) },

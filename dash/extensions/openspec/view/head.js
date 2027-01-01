@@ -1,5 +1,7 @@
-// head.js: what stands over a change, a spec or a change of the archive: the line with its keys, its name, and its tabs.
+// head.js: what stands over a change, a spec or a change of the archive: the line with its keys, its name, its way, and its
+// tabs.
 import { html, nothing } from '../~kit/html.js'
+import { stepsOf } from '../desk/stands.js'
 import { icon, tool } from './bits.js'
 
 // headRow is the line along the top, beside the key that puts the list away: the way back, what this is, and its keys.
@@ -7,6 +9,9 @@ export const headRow = (page, name, what, keys = nothing) => html`<div class="he
 
 // more is the key for the menu with all that can be done with it.
 export const more = (page, entries) => tool('ellipsis', 'More', (event) => page.forge.menu(event.currentTarget, entries()), { menu: true })
+
+// steps are the way of a change, and where it is on it.
+export const steps = (stand) => html`<ol class="steps" aria-label="Where it is">${stepsOf(stand).map(({ title, is, note }) => html`<li data-is=${is} data-works=${(is === 'now' && stand.lamp === 'amber') || nothing} aria-current=${is === 'now' ? 'step' : nothing}><b>${title}</b>${is === 'done' ? html`<fd-icon name="check" size="13" role="img" aria-label="done"></fd-icon>` : note ? html`<span>${note}</span>` : nothing}</li>`)}</ol>`
 
 // tabs are [{id, title, note, tip}], and now is the one that shows. What stands after them is at the end of the line.
 export const tabs = (page, all, now, after = nothing) => html`<div class="tab-row"><div class="tabs fd-no-scrollbar" role="tablist" aria-label="Its parts" @keydown=${(event) => page.alongTabs(event)}>

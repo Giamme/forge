@@ -3,13 +3,12 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { against } from '../read/against.js'
 import { deltasOf } from '../read/change.js'
-import { stepsOf } from '../desk/stands.js'
 import { proofOf } from '../desk/work.js'
 import { plural, saysOf } from '../desk/words.js'
 import { takesMore } from './app.js'
 import { willWrite } from './archiving.js'
 import { key, link, pill, tool, trouble, wait, when } from './bits.js'
-import { headRow, more, reading, tabs } from './head.js'
+import { headRow, more, reading, steps, tabs } from './head.js'
 import { calledPaper, paper, papersOf, tasks } from './papers.js'
 import { proof } from './proof.js'
 import { fault, requirement } from './requirement.js'
@@ -27,8 +26,6 @@ function back(page) {
   if (readOnly || (!undoes && !redoes)) return nothing
   return html`${tool('undo', undoes ? says('Undo', undoes) : 'Undo', () => page.turnBack(), { keys: 'Ctrl Z', disabled: !undoes })}${tool('redo', redoes ? says('Redo', redoes) : 'Redo', () => page.turnBack({ forth: true }), { keys: 'Ctrl Shift Z', disabled: !redoes })}`
 }
-
-const steps = (stand) => html`<ol class="steps" aria-label="Where it is">${stepsOf(stand).map(({ title, is, note }) => html`<li data-is=${is} data-works=${(is === 'now' && stand.lamp === 'amber') || nothing} aria-current=${is === 'now' ? 'step' : nothing}><b>${title}</b>${is === 'done' ? html`<fd-icon name="check" size="13" role="img" aria-label="done"></fd-icon>` : note ? html`<span>${note}</span>` : nothing}</li>`)}</ol>`
 
 // tabsOf are its tabs. The one for the tests comes once somebody works on it.
 function tabsOf(page, change, work) {

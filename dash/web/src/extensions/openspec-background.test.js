@@ -84,6 +84,20 @@ describe('the app’s own pages', () => {
   })
 })
 
+describe('the Writer’s questions', () => {
+  it('are answered once it goes on in that talk, also while nobody has the page open', async () => {
+    await begin()
+    const questions = [{ question: 'Who gets a mail for a gift?', options: [{ title: 'Who ordered it' }, { title: 'Who gets it' }] }]
+    for (const [talk, change] of [['t1', 'add-gift-cards'], ['t2', 'save-several-addresses']]) await tools.ask({ change, questions }, { ...world.bridge, talk, by: 'Writer' })
+    const waits = async () => (await world.bridge.store.get({ key: 'writer', scope: 'project' })).value.asks.filter(({ done }) => !done).map(({ change }) => change)
+    const began = { chat: 'writer', talk: 't1', running: true, at: Date.now() + 1000 }
+    await emit('chat.changed', { ...began, project: '/home/ada/another' })
+    expect(await waits()).toEqual(['add-gift-cards', 'save-several-addresses'])
+    await emit('chat.changed', { ...began, project: world.root })
+    expect(await waits()).toEqual(['save-several-addresses'])
+  })
+})
+
 describe('the tools for an AI', () => {
   it('are those of the manifest', () => expect(Object.keys(tools).sort()).toEqual(Object.keys(manifest.tools).sort()))
 

@@ -91,6 +91,14 @@ function unbuilt(change, { faults, writer }) {
   return { at: 'build', group: 'ready', lamp: 'off', word: 'Ready to build', next: '', note: 'to start', key: 'build', says: `${sizeOf(change)}.` }
 }
 
+// unnamedStand is where something stands that somebody asked the Writer for, and that has no name yet (writer.js).
+export function unnamedStand({ asks, works }) {
+  const way = { at: 'write', word: 'Being written' }
+  if (asks.length) return { ...way, group: 'waits', lamp: 'hollow-red', next: 'asks you', note: 'asks you', says: 'The Writer asks you something before it begins.' }
+  if (works) return { ...way, group: 'written', lamp: 'amber', next: 'at work', note: 'at work', says: 'The Writer reads your specs and the code. It gives the change a name when it begins to write.' }
+  return { ...way, group: 'written', lamp: '', next: '', note: 'to go on', says: 'The Writer has answered in the chat, and began no change so far.' }
+}
+
 // stepsOf are the steps of its way with how each stands: [{id, title, is: done, now or todo, note}].
 export function stepsOf({ at, note }) {
   const now = STEPS.findIndex(([id]) => id === at)

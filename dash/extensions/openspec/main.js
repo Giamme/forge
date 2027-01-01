@@ -85,12 +85,13 @@ function now() {
     // What is opened begins at its top, or at the requirement that it was opened for.
     const { shown, tab } = page
     const at = shown ? `${shown.kind} ${shown.name ?? shown.id ?? shown.folder ?? shown.talk} ${tab}` : page.section
-    if (at !== last) {
+    const isOther = at !== last && !page.isNamed
+    if (isOther) {
       for (const el of document.querySelectorAll('#reading, #pane > .void')) el.scrollTop = 0
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (last) arrive($('pane'))
     }
-    place.mend(paneOf(), at !== last)
+    place.mend(paneOf(), isOther)
     last = at
     growing.after()
     toWanted()
@@ -162,7 +163,7 @@ const wordOf = (value) => (typeof value === 'function' ? value() : value)
 const tell = soon(() => {
   const { title } = page
   once('title', { title: title && clip(title, 40) }, forge.panel.set)
-  if (desk.ready && page.canWrite) once('chat', page.about, forge.chat.context)
+  if (desk.ready && page.canWrite) page.tellChat()
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title: said }]) => ({ id, title: wordOf(said) })) }, forge.commands.set)
   keepSoon()
 }, 120)

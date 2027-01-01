@@ -1,7 +1,7 @@
 // list.js: the pane at the left: the open changes by what waits for whom, the specs, or what was archived.
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { calledBy, deltasOf } from '../read/change.js'
-import { GROUPS } from '../desk/stands.js'
+import { GROUPS, unnamedStand } from '../desk/stands.js'
 import { plural } from '../desk/words.js'
 import { blocks, counted, icon, key, lamp, link, onDay, tool, trouble, wait } from './bits.js'
 import { first } from './writing.js'
@@ -51,12 +51,15 @@ function changesOf(page, words) {
     const hit = isCalled ? null : hitIn(deltasOf(change), words)
     return isCalled || hit ? [{ id: `change-${change.name}`, one: { kind: 'change', name: change.name }, change, stand: desk.stand(change), hit }] : []
   })
-  // What somebody asked for and that has no name yet stands where its change will.
-  const open = desk.writer.open.filter((talk) => !words || has(talk.words, words)).map((talk) => ({ id: `begun-${talk.talk}`, one: { kind: 'begun', talk: talk.talk, words: talk.words }, talk, group: talk.asks.length ? 'waits' : 'written' }))
+  // What somebody asked for and that has no name yet stands where its change will. The one before them is always there.
+  const { shown } = page
+  const unnamed = desk.writer.open
+  if (shown?.kind === 'begun' && !unnamed.some(({ talk }) => talk === shown.talk)) unnamed.unshift(desk.writer.unnamed(shown))
+  const open = unnamed.filter((talk) => !words || has(talk.words, words)).map((talk) => ({ id: `begun-${talk.talk}`, one: { kind: 'begun', talk: talk.talk, words: talk.words }, talk, stand: unnamedStand(talk) }))
   return GROUPS.map(([id, title]) => ({
     id,
     title,
-    items: [...open.filter(({ group }) => group === id), ...ranked(items.filter(({ stand }) => stand.group === id))],
+    items: [...open.filter(({ stand }) => stand.group === id), ...ranked(items.filter(({ stand }) => stand.group === id))],
   }))
 }
 
@@ -111,8 +114,8 @@ function changeRow({ desk }, { change, stand, hit }) {
     <div class="row-meta">${hit ? found(hit) : html`<span class="row-by">${change.specs.map(({ spec }) => spec).join(', ') || 'no spec yet'}</span>`}${blocks(count, stand.word === 'Being built')}</div>`
 }
 
-const begunRow = ({ talk: { words, asks } }) => html`${lamp(asks.length ? { lamp: 'hollow-red', word: 'Asks you' } : { lamp: 'amber', word: 'At work' })}
-  <div class="row-title"><b>${first(words)}</b><span class="row-end">${asks.length ? 'asks you' : 'at work'}</span></div>
+const begunRow = ({ talk: { words }, stand }) => html`${lamp(stand)}
+  <div class="row-title"><b>${first(words)}</b><span class="row-end">${stand.next}</span></div>
   <div class="row-meta"><span class="row-by">no name yet</span></div>`
 
 function specRow({ desk }, { spec, hit }) {

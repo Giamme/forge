@@ -230,6 +230,7 @@ export function writingOf(desks) {
           return there.replace(old, () => text)
         },
       })
+      if (isNew) await desk.writer.forget(name)
       const said = isNew ? `A new change began: openspec/changes/${name}, with its ${path}.` : !step ? `${path} says that already.` : !text.trim() && old === undefined ? `${path} is gone.` : `${path} is written.`
       return [said, await after(desk, name, path, call)].filter(Boolean).join('\n')
     }),

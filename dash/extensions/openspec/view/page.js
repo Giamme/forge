@@ -46,6 +46,11 @@ export class Page extends Writing {
   focus(id) {
     this.draw(() => focusOn(document.getElementById(id)))
   }
+  // goOnAt gives the keyboard to what comes next after the person asked for something new: the key that does it, or what is
+  // there to read.
+  goOnAt({ key }) {
+    this.draw(() => focusOn((key && document.getElementById('main-key')) || readingOf()))
+  }
 
   get counts() {
     const { ready, changes, specs, past } = this.desk
@@ -66,7 +71,8 @@ export class Page extends Writing {
   settle() {
     const { desk } = this
     const named = this.shown?.kind === 'begun' && desk.writer.changeOf(this.shown.talk)
-    if (desk.ready && named && desk.changes.has(named)) this.shown = { kind: 'change', name: named }
+    this.isNamed = !!(desk.ready && named && desk.changes.has(named)) // the same one goes on under its name
+    if (this.isNamed) this.shown = { kind: 'change', name: named }
     if (!desk.ready || this.thing) return
     const old = this.shown?.kind === 'change' && desk.past.find(({ name }) => name === this.shown.name)
     if (old) {
