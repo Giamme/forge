@@ -1,0 +1,180 @@
+// Where each change stands on its way, by its files, forge's runs and git, and what a run is asked for: the OpenSpec
+// extension's desk/, with no page.
+import { describe, expect, it } from 'vitest'
+import { goalOf, goalOfTests } from '../../../extensions/openspec/desk/goal.js'
+import { standOf as runStands, workedOf } from '../../../extensions/openspec/desk/runs.js'
+import { isWhole, sizeOf, standOf, stepsOf } from '../../../extensions/openspec/desk/stands.js'
+import { changeIn, Ties } from '../../../extensions/openspec/desk/ties.js'
+import { ago, dateIn, fewOf, lasted, today } from '../../../extensions/openspec/desk/words.js'
+import { changeOf, deltasOf } from '../../../extensions/openspec/read/change.js'
+import { CHANGES, changeFiles } from '../../e2e/fixtures/openspec/shop.mjs'
+import { fakeBridge } from './fake-bridge.js'
+
+const NOW = Date.parse('2027-01-01T12:00:00Z')
+const ROOT = '/home/ada/shop'
+const codes = (done = 0) => changeOf('add-discount-codes', new Map(Object.entries(changeFiles(CHANGES['add-discount-codes'], done))))
+const gift = changeOf('add-gift-cards', new Map(Object.entries(changeFiles(CHANGES['add-gift-cards']))))
+
+// run is one of forge's as the app lists it: a plan with two tasks that are in, unless more says otherwise.
+let n = 0
+const run = (more = {}) => ({ key: `r${++n}`, kind: 'plan', run_id: `2027-${n}`, repo_root: ROOT, goal: 'Add discount codes', created: NOW / 1000 - 3600 + n, updated: NOW / 1000 - 600, task_count: 2, counts: { MERGED: 2 }, task_statuses: [{ id: 'a', status: 'MERGED' }, { id: 'b', status: 'MERGED' }], ...more })
+const working = () => run({ counts: { MERGED: 1, RUNNING: 1 }, worked: 100, at_work: { command: 'run', at: NOW / 1000 - 1000 } })
+const landed = (more) => run({ landed: { branch: 'main', at: NOW / 1000 - 7200, ...more } })
+
+describe('a run', () => {
+  it('stands as the app says it does', () => {
+    const stands = (more) => runStands(run(more))
+    expect(stands()).toBe('finished')
+    expect(stands({ counts: { MERGED: 1, RUNNING: 1 } })).toBe('running')
+    expect(stands({ counts: { MERGED: 1, NEEDS_DECISION: 1 } })).toBe('needs-you')
+    expect(stands({ counts: { PENDING: 2 }, approval: 'waiting' })).toBe('planned')
+    expect(stands({ counts: { PENDING: 2 }, approval: 'failed' })).toBe('failed')
+    expect(stands({ counts: { PENDING: 2 } })).toBe('stopped')
+    expect(stands({ counts: {}, task_count: 0 })).toBe('planned')
+    expect(stands({ counts: { MERGED: 1, FAIL: 1 } })).toBe('failed')
+    expect(stands({ counts: { MERGED: 1, PENDING: 1 } })).toBe('stopped')
+    expect(stands({ verification_status: 'FAIL' })).toBe('failed')
+    expect(stands({ verification_status: 'RUNNING' })).toBe('running')
+    expect(stands({ final_review: 'FAIL' })).toBe('failed')
+    expect(stands({ final_review: { verdict: 'FAIL' }, final_review_outdated: true })).toBe('finished')
+    expect(stands({ final_review: 'FAIL', landed: { branch: 'main' } })).toBe('finished')
+  })
+
+  it('has worked as long as its commands ran, and not in between', () => {
+    expect(workedOf(working(), NOW)).toBe(1100)
+    expect(workedOf(run({ worked: 90 }), NOW)).toBe(90)
+    expect(workedOf(run({ approval: 'waiting' }), NOW)).toBe(null)
+  })
+})
+
+describe('which change a run is about', () => {
+  it('is said by its goal, whoever wrote it', () => {
+    expect(changeIn('Build openspec/changes/add-codes now.')).toBe('add-codes')
+    expect(changeIn('Read openspec\\changes\\add-codes\\proposal.md and go on.')).toBe('add-codes')
+    expect(changeIn('After openspec/changes/archive/2026-12-03-old came openspec/changes/new-one.')).toBe('new-one')
+    expect(['openspec/changes/archive/2026-12-03-old', 'openspec/changes/', 'Fix the cart', undefined].map(changeIn)).toEqual(['', '', '', ''])
+    expect(changeIn(goalOf(codes()))).toBe('add-discount-codes')
+  })
+
+  it('is looked up once, and is what the run before it was about when it says nothing', async () => {
+    const [first, second, other, elsewhere] = [run(), run({ goal: 'Go on' }), run({ goal: 'Mend the cart' }), run({ repo_root: '/home/ada/other' })]
+    second.after = { key: first.key }
+    const asked = []
+    const { bridge } = fakeBridge()
+    const requests = { [first.key]: goalOf(codes()), [second.key]: 'Go on\n\nwith the rest', [other.key]: 'Mend the cart' }
+    bridge.runs = { get: async ({ run: key }) => (asked.push(key), { request: requests[key] }) }
+    const ties = new Ties()
+    ties.take([first, second, other, elsewhere], ROOT)
+    await ties.look(bridge, ['Add discount codes'])
+    expect(ties.runsOf('add-discount-codes').map(({ key }) => key)).toEqual([second.key, first.key])
+    expect(ties.nameOf(other)).toBe('')
+    expect(asked).toHaveLength(3)
+    // The next page that opens asks nothing again.
+    const later = new Ties()
+    later.take([first, second, other], ROOT)
+    await later.read(bridge)
+    await later.look(bridge, [])
+    expect(asked).toHaveLength(3)
+    expect(later.runsOf('add-discount-codes')).toHaveLength(2)
+  })
+
+  it('is asked first of those that sound like a change, and of no more than some', async () => {
+    const all = Array.from({ length: 12 }, (_, i) => run({ goal: i === 0 ? 'Add discount codes' : `Another ${i}` }))
+    const asked = []
+    const { bridge } = fakeBridge()
+    bridge.runs = { get: async ({ run: key }) => (asked.push(key), { request: '' }) }
+    const ties = new Ties()
+    ties.take(all, ROOT)
+    await ties.look(bridge, ['Add discount codes'], { most: 5 })
+    expect(asked).toHaveLength(5)
+    expect(asked[0]).toBe(all[0].key)
+  })
+})
+
+describe('where a change stands', () => {
+  const at = (change, more = {}) => standOf(change, { now: NOW, branch: 'main', ...more })
+  const short = (stand) => [stand.at, stand.group, stand.word, stand.next, stand.key]
+
+  it('is said by its files while no run is about it', () => {
+    expect(short(at(gift))).toEqual(['write', 'written', 'Being written', 'no tasks yet', 'write'])
+    expect(at(gift).says).toBe('Still to come: its tasks.')
+    expect(at(changeOf('new', new Map())).says).toBe('Still to come: a proposal, what it does to the specs and its tasks.')
+    expect(short(at(codes()))).toEqual(['build', 'ready', 'Ready to build', '', 'build'])
+    expect(at(codes()).says).toBe('3 requirements in 2 specs, 7 tasks.')
+    expect(short(at(codes(3)))).toEqual(['build', 'built', 'Begun', '3 of 7', 'build'])
+    expect(short(at(codes(7)))).toEqual(['archive', 'waits', 'Done', 'to archive', 'archive'])
+    expect(short(at(codes(), { asks: 2 }))).toEqual(['check', 'written', 'Being written', '2 comments', 'write'])
+    expect(short(at(codes(), { faults: [{ level: 'error' }, { level: 'warning' }] }))).toEqual(['check', 'written', 'To mend', '1 fault', 'write'])
+    expect(short(at(codes(), { faults: [{ level: 'blocks' }] }))).toEqual(['build', 'ready', 'Ready to build', '', 'build'])
+  })
+
+  it('is said by the run that is at work, or waits for somebody', () => {
+    expect(short(at(codes(), { runs: [working()] }))).toEqual(['build', 'built', 'Being built', '18m20s', 'follow'])
+    expect(short(at(codes(), { runs: [run({ counts: { PENDING: 2 }, approval: 'waiting' })] }))).toEqual(['build', 'waits', 'Plan waiting', 'to approve', 'plan'])
+    expect(short(at(codes(), { runs: [run({ counts: { NEEDS_INPUT: 1, MERGED: 1 } })] }))).toEqual(['build', 'waits', 'Needs you', 'to answer', 'answer'])
+    expect(short(at(codes(), { runs: [run({ counts: { MERGED: 1, FAIL: 1 } })] }))).toEqual(['build', 'waits', 'Failed', 'failed', 'see'])
+    expect(short(at(codes(), { runs: [run()] }))).toEqual(['take', 'waits', 'Built', 'to take in', 'take'])
+  })
+
+  it('is said by the newest one, unless the work of an older one is in already', () => {
+    const [failed, good] = [run({ counts: { MERGED: 1, FAIL: 1 } }), run()]
+    expect(short(at(codes(), { runs: [good, failed] }))[2]).toBe('Built')
+    expect(short(at(codes(), { runs: [failed, good] }))[2]).toBe('Failed')
+    expect(short(at(codes(), { runs: [failed, landed()] }))[2]).toBe('In main')
+    expect(short(at(codes(), { runs: [working(), landed()] }))[2]).toBe('Being built')
+  })
+
+  it('is to be archived once the work is in the branch that is checked out', () => {
+    const one = at(codes(7), { runs: [landed()] })
+    expect(short(one)).toEqual(['archive', 'waits', 'In main', 'to archive', 'archive'])
+    expect(one.says).toBe('Its work came into main 2 h ago. The specs do not say so yet.')
+    expect(at(codes(5), { runs: [landed()] }).says).toContain('2 of its 7 tasks are not ticked.')
+    expect(short(at(codes(7), { runs: [landed()], branch: 'fix/cart' }))).toEqual(['archive', 'waits', 'In main', 'to archive', 'switch'])
+    expect(short(at(codes(7), { runs: [landed({ branch: 'origin/main', remote: true })] }))).toEqual(['take', 'waits', 'On the server', 'to pull', 'pull'])
+  })
+
+  it('has five steps, and says at which it is', () => {
+    expect(stepsOf(at(codes())).map(({ id, is, note }) => [id, is, note])).toEqual([['write', 'done', ''], ['check', 'done', ''], ['build', 'now', 'to start'], ['take', 'todo', ''], ['archive', 'todo', '']])
+    expect([isWhole(codes()), isWhole(gift), isWhole({ ...codes(), lacks: ['a plan'] })]).toEqual([true, false, false])
+    expect(sizeOf(gift)).toBe('1 requirement in 1 spec')
+  })
+})
+
+describe('the goal of a run', () => {
+  it('names the change, its papers and when it is done', () => {
+    expect(goalOf(codes())).toBe(`Add discount codes
+
+Build the OpenSpec change in openspec/changes/add-discount-codes. Its proposal.md says why, design.md how, specs/ what has to be true afterwards, and tasks.md the steps.
+
+Tick each task in tasks.md once it is done. Write a test for every scenario, and give it the scenario’s name. Leave archiving the change to me.
+
+Done when the tests pass and openspec validate add-discount-codes finds nothing wrong.`)
+    expect(goalOf(codes(2), { command: false })).toContain('The ones that are ticked are done already.')
+    expect(goalOf(codes(), { command: false })).toMatch(/Done when the tests pass\.$/)
+  })
+
+  it('has only what there is, and papers of a project’s own by their names', () => {
+    const own = changeOf('one', new Map([['proposal.md', '## Why\nx'], ['plan.md', 'y']]))
+    expect(goalOf(own)).toBe('One\n\nBuild the OpenSpec change in openspec/changes/one. Its proposal.md says why. Read plan.md too.\n\nLeave archiving the change to me.\n\nDone when the tests pass and openspec validate one finds nothing wrong.')
+  })
+
+  it('can be to write the tests that are not there', () => {
+    const [valid] = deltasOf(codes())
+    const late = { spec: 'discounts', requirement: valid.name, scenario: valid.scenarios[1] }
+    const goal = goalOfTests(codes(), [late])
+    expect(goal).toMatch(/^Test “Code too late”\n/)
+    expect(goal).toContain('- Code too late (specs/discounts/spec.md, “Valid codes”): WHEN SPRING10 is entered the day after, THEN it is refused with “This code has expired”')
+    expect(goalOfTests(codes(), [late, late])).toMatch(/^Write 2 tests that Add discount codes lacks\n/)
+    expect(changeIn(goal)).toBe('add-discount-codes')
+  })
+})
+
+describe('words', () => {
+  it('say when, how long and how many', () => {
+    expect([20_000, 5 * 60_000, 3 * 3_600_000, 4 * 86_400_000, 40 * 86_400_000].map((past) => ago(NOW - past, NOW))).toEqual(['just now', '5 min ago', '3 h ago', '4 days ago', 'on 22 Nov 2026'])
+    expect([45, 461, 3720, 273_600].map(lasted)).toEqual(['45s', '7m41s', '1h02m', '3d04h'])
+    expect([fewOf(['a', 'b']), fewOf(['a', 'b', 'c', 'd']), fewOf(['a', 'b', 'c', 'd', 'e'])]).toEqual(['a and b', 'a, b, c and d', 'a, b, c and 2 more'])
+    expect([new Date(dateIn('2026-12-31-add-codes')).getDate(), dateIn('add-codes')]).toEqual([31, 0])
+    expect(today(new Date(2027, 0, 1, 0, 30).getTime())).toBe('2027-01-01')
+  })
+})
