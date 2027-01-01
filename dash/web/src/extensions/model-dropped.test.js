@@ -32,20 +32,27 @@ it('has the brush stamp a picture of the shelf, picked by its name, and one that
     return found
   })
   await until(() => expect(studio.stock.list('tips').some(({ name }) => name === 'Old scar')).toBe(true))
-  key.click()
-  menu.mock.lastCall[1].find((one) => one?.title === 'Old scar').run()
+  const opened = async () => {
+    menu.mockClear()
+    key.click()
+    await until(() => expect(menu).toHaveBeenCalled())
+    return menu.mock.lastCall[1]
+  }
+  ;(await opened()).find((one) => one?.title === 'Old scar').run()
   const own = studio.ways.set.sculpt
   expect([own.brush, own.file]).toEqual(['stamp', 'textures/scar.png'])
 
-  // One that comes into the project while the page is open can be chosen too, and one that went no more.
-  const titles = () => (key.click(), menu.mock.lastCall[1].map((one) => one?.title))
-  expect(titles()).not.toContain('textures/ring.png')
+  // One that comes into the project while the page is open can be chosen too, before the app has told of it, and one that went no more.
+  const titles = async () => (await opened()).map((one) => one?.title)
+  expect(await titles()).not.toContain('textures/ring.png')
   lab.put('textures/ring.png', pngOf(16, 16, letter))
-  await lab.emit('files.changed', { folder: '.', paths: ['textures/ring.png'] })
-  await until(() => expect(titles()).toContain('textures/ring.png'))
+  expect(await titles()).toContain('textures/ring.png')
   await lab.bridge.files.remove({ folder: '.', path: 'textures/ring.png' })
-  await lab.emit('files.changed', { folder: '.', paths: ['textures/ring.png'] })
-  await until(() => expect(titles()).not.toContain('textures/ring.png'))
+  expect(await titles()).not.toContain('textures/ring.png')
+  // Once the app tells of one, all that lists pictures has it.
+  lab.put('textures/dot.png', pngOf(16, 16, letter))
+  await lab.emit('files.changed', { folder: '.', paths: ['textures/dot.png'] })
+  await until(() => expect(studio.images).toContain('textures/dot.png'))
 
   // Let go of over the view while another brush is in the hand.
   studio.ways.change({ brush: 'clay' })

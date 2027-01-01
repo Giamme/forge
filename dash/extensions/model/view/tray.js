@@ -196,11 +196,15 @@ export class Tray {
   // stamped is the key that says which picture is pressed in, and opens the choice of it.
   stamped() {
     const { studio, own } = this
-    const open = ({ currentTarget }) => studio.bridge.menu(currentTarget, [
-      ...this.pictures().slice(0, 60).map(({ value, title }) => ({ title, checked: value === own.file, run: () => this.set({ file: value }) })),
-      null,
-      { title: 'Ask for a picture…', icon: 'sparkles', run: () => studio.ask('Make a picture of heights to stamp with, a .png of 16 bits with light for high: ') },
-    ])
+    // The pictures are looked up once more: one that somebody has just made is what they want to stamp with.
+    const open = async ({ currentTarget }) => {
+      await studio.findImages().catch(() => {})
+      return studio.bridge.menu(currentTarget, [
+        ...this.pictures().slice(0, 60).map(({ value, title }) => ({ title, checked: value === own.file, run: () => this.set({ file: value }) })),
+        null,
+        { title: 'Ask for a picture…', icon: 'sparkles', run: () => studio.ask('Make a picture of heights to stamp with, a .png of 16 bits with light for high: ') },
+      ])
+    }
     return html`<button type="button" class="fd-key tip-key" data-size="small" aria-haspopup="menu" aria-label=${own.file ? `Picture to stamp: ${stemOf(own.file)}` : 'Choose a picture to stamp'} data-tip="What it presses in" @click=${open}><fd-icon name="image" size="13"></fd-icon><span>${own.file ? stemOf(own.file) : 'Choose a picture'}</span></button>`
   }
 
@@ -297,11 +301,14 @@ export class Tray {
     const { studio, own } = this
     const { stock } = studio
     const name = nameOfTip(own.tip)
-    const open = ({ currentTarget }) => studio.bridge.menu(currentTarget, [
-      ...stock.list('tips').slice(0, 40).map((entry) => ({ title: entry.name, checked: stock.has(entry), run: () => studio.attempt(() => stock.use(entry)) })),
-      null,
-      { title: 'Ask for a tip…', icon: 'sparkles', run: () => studio.ask('Make a brush tip for the shelf: ') },
-    ])
+    const open = async ({ currentTarget }) => {
+      await studio.findImages().catch(() => {})
+      return studio.bridge.menu(currentTarget, [
+        ...stock.list('tips').slice(0, 40).map((entry) => ({ title: entry.name, checked: stock.has(entry), run: () => studio.attempt(() => stock.use(entry)) })),
+        null,
+        { title: 'Ask for a tip…', icon: 'sparkles', run: () => studio.ask('Make a brush tip for the shelf: ') },
+      ])
+    }
     return html`<button type="button" class="fd-key tip-key" data-size="small" aria-haspopup="menu" aria-label=${`Tip of the brush: ${name}`} data-tip="What the brush leaves" @click=${open}><fd-icon name="paintbrush" size="13"></fd-icon><span>${name}</span></button>${this.stencil()}`
   }
 
