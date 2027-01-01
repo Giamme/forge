@@ -80,3 +80,4 @@ aded83d12	fix(model): who works by hand sees what a brush goes through and what 
 f91a1aeeb	fix(model): the skills say what three agents had to find out for themselves, and a stamp where it lies
 5a848f1cd	fix(model): a wide grab no longer tears the rim of a plate that carries fine detail
 1a6083518	fix(model): a picture that comes into the project while the page is open can be chosen to stamp with
+99fd3fe51	fix(model): the menus of pictures to stamp with and of tips know one that has just been made
