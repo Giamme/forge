@@ -639,6 +639,10 @@ button.project > fd-icon {
     gap: 6px;
     padding: 0 10px 8px;
   }
+  /* As wide as what is in it, so that the choice beside it goes to a line of its own before a tab is cut. */
+  .tab-row > .tabs {
+    flex: 1 1 auto;
+  }
   .reading {
     flex-direction: column;
     gap: 22px;
@@ -741,4 +745,18 @@ button.project > fd-icon {
   background: var(--fd-key);
   color: var(--fd-ink);
   font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+/* ---- high contrast: the bar over each step is a picture and keeps its colour; the step a change is at says so in bold. */
+@media (forced-colors: active) {
+  .steps > li {
+    outline: none;
+  }
+  .steps > li::before {
+    opacity: 1;
+    forced-color-adjust: none;
+  }
+  .steps > li[data-is="now"]:not([data-works])::before {
+    background: Highlight;
+  }
 }

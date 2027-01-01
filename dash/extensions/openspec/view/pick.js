@@ -4,7 +4,7 @@ import { html, nothing, repeat } from '../~kit/html.js'
 import { deltasOf } from '../read/change.js'
 import { carried, cut, requirementText } from '../desk/told.js'
 import { clip, plural } from '../desk/words.js'
-import { icon, key, lamp, trouble, wait } from './bits.js'
+import { bare, icon, key, trouble, wait } from './bits.js'
 import { ranked } from './list.js'
 
 const MOST = 8 // things a message takes
@@ -29,7 +29,7 @@ export class Pick {
     const inside = ({ name, scenarios }) => fits(name) || scenarios.some((one) => fits(one.name))
     const changes = ranked([...desk.changes.values()].map((change) => ({ change, stand: desk.stand(change) })))
       .filter(({ change }) => !words || fits(change.title) || fits(change.name) || change.specs.some(({ spec }) => fits(spec)) || deltasOf(change).some(inside))
-      .map(({ change, stand }) => ({ id: `change ${change.name}`, title: change.title, mark: lamp(stand), says: change.specs.map(({ spec }) => spec).join(', ') || 'no spec yet', end: stand.word, icon: 'scroll-text', context: { change: change.name }, text: (room) => carried(change, stand, room) }))
+      .map(({ change, stand }) => ({ id: `change ${change.name}`, title: change.title, mark: bare(stand.lamp), says: change.specs.map(({ spec }) => spec).join(', ') || 'no spec yet', end: stand.word, icon: 'scroll-text', context: { change: change.name }, text: (room) => carried(change, stand, room) }))
     const requirements = [...desk.specs.values()].flatMap((spec) => spec.requirements.filter((one) => !words || fits(spec.id) || inside(one)).map((one) => {
       const path = `openspec/specs/${spec.id}/spec.md`
       return { id: `requirement ${spec.id} ${one.name}`, title: one.name, mark: icon('book-open', 14), says: spec.id, end: plural(one.scenarios.length, 'scenario'), icon: 'book-open', context: { spec: spec.id, requirement: one.name }, text: (room) => cut(requirementText(one, path), room, `The rest is in ${path}.`) }
