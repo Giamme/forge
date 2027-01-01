@@ -55,7 +55,7 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
   quarter of its radius: only that place gets finer. `sculpt` does it by itself when little is missing, and says so.
 - `crease` goes in above 0, and `draw` out: only a crease has its height the other way round.
 - `mirror: "x"` on the call does both sides. Leave it out once for a scar or a crooked smile.
-- A `radius` that is a list gets thin at the ends: a stroke of one width looks like a worm.
+- A `radius` that is a list has a stroke run out at its ends, in width and in height: one of a single width looks like a worm.
 - **Mend, do not pile up.** `change: [{ "at": 3, "set": { "height": 0.004 } }]` gives a stroke of the last change other
   numbers, `drop: [5]` takes one out, and all others are done anew. `mesh` does the same for older changes, with `stroke`.
 

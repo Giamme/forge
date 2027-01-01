@@ -8,7 +8,8 @@ import { hiding } from '../doc/pair.js'
 import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
-import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
+import { Tree } from '../geo/tree.js'
+import { NOTHING, RAD, boxCentre, clamp, dot, inverse, isNothing, moved, sub } from '../geo/vec.js'
 import { bodiesOf } from '../paint/coats.js'
 import { flatOf } from '../paint/flat.js'
 import { Vector3 } from '../vendor/three.js'
@@ -234,6 +235,22 @@ export function shownWith(scene, names) {
   // Without their lamps they would be in the dark.
   walk(scene, (object, parent) => void (kindOf(object) === 'light' && (!parent || keep.has(parent)) && keep.add(object)))
   return (object) => keep.has(object)
+}
+
+const HEAVY = 600_000 // triangles of a body that is not asked whether it stands before something
+
+// standsBetween says whether one of some bodies, as they are placed, stands between two places of the scene.
+export function standsBetween(parts) {
+  const trees = new Map()
+  const bodies = parts.flatMap(({ made, matrix }) => {
+    const back = made?.mesh.index.length && made.mesh.index.length / 3 <= HEAVY ? inverse(matrix) : null
+    return back ? [{ mesh: made.mesh, back }] : []
+  })
+  return (from, to) => bodies.some(({ mesh, back }) => {
+    if (!trees.has(mesh)) trees.set(mesh, new Tree(mesh.positions, mesh.index))
+    const [a, b] = [moved(back, from), moved(back, to)]
+    return trees.get(mesh).ray(...a, ...sub(b, a), 1)
+  })
 }
 
 // bared is a scene in which some objects show that are hidden in it, by themselves or by what they lie in: { scene, hid }, hid being

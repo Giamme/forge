@@ -6,15 +6,15 @@ import { sculptOf } from '../doc/pair.js'
 import { cleanName, find } from '../doc/scene.js'
 import { closed, areaVector, pointOf } from '../geo/body.js'
 import { STROKE } from '../geo/brush.js'
-import { bodyIn } from '../geo/build.js'
+import { bodyIn, placed } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { partsOf, rimsOf } from '../geo/draft.js'
 import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
-import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, tripleOf, unit } from '../geo/vec.js'
+import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, mul, sub, tripleOf, unit } from '../geo/vec.js'
 import { bent, pointsAs } from '../rig/bend.js'
-import { START, fitting } from '../view/eye.js'
-import { aloneIn, besideRest, claySay, isSlow, restSay } from './look.js'
+import { START, Eye, fitting } from '../view/eye.js'
+import { aloneIn, bared, besideRest, claySay, isSlow, restSay, standsBetween } from './look.js'
 import { frameFor, frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
 
@@ -48,10 +48,16 @@ export const meshTools = ({ desk, tell, known, nothing }) => ({
       const isClay = !isOver && isSlow(bench, scene, name)
       const how = isOver ? { mode: 'mesh' } : isClay ? { mode: 'clay' } : {}
       if (isClay) head.push(claySay(name))
-      if (own === null) return tell(bench, doc, done, { head, how, shots: aloneIn(scene, name, shotsOf(now, body, at, name)).map((one) => (isOver ? { ...one, alone: [name] } : one)) })
-      // A form is shown as it is when it is there wholly.
-      const formed = { ...now, points: pointsAs(bent(made, { forms: [[own, 1]] }), now) }
-      return tell(bench, doc, done, { head: [...head, restSay(own)], how, shots: aloneIn(scene, name, besideRest(scene, name, own, shotsOf(formed, now, at, name))) })
+      const parts = () => bench.space(doc).parts(name)
+      if (own === null) {
+        const around = isOver || bared(scene, [name]).hid.length ? parts() : placed(scene, bench.builder)
+        const shots = shotsOf(now, body, at, name, { hides: standsBetween(around), fresh: facesOf(now, { tag: NEW }) })
+        return tell(bench, doc, done, { head, how, shots: aloneIn(scene, name, shots).map((one) => (isOver ? { ...one, alone: [name] } : one)) })
+      }
+      // A form is shown as it is when it is there wholly. It makes no faces: those that are new are so since the last change of the body itself.
+      const formed = bent(made, { forms: [[own, 1]] })
+      const shots = shotsOf({ ...now, points: pointsAs(formed, now) }, now, at, name, { hides: standsBetween(parts().map((one) => (one.object.name === name ? { ...one, made: formed } : one))) })
+      return tell(bench, doc, done, { head: [...head, restSay(own)], how, shots: aloneIn(scene, name, besideRest(scene, name, own, shots)) })
     })
   },
 })
@@ -277,9 +283,13 @@ function formSay(name, form, { from }, { size }) {
 // ---- how it looks --------------------------------------------------------------------------------------------
 
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
+const ASKED = 32 // faces that have to be in the picture of what changed
+const ENOUGH = 0.5 // of them that are seen from the side where they look, for it to be taken from there
+const OTHERS = [0, 34, -34, 75, -75, 120, -120, 180].flatMap((turn) => [12, 50, -30].map((lift) => ({ turn, lift }))) // from which it is looked at else
 
-// shotsOf are two pictures: all of it, and what changed from nearer, from the side where it looks.
-function shotsOf(now, before, { toScene, wayToScene }, name) {
+// shotsOf are two pictures: all of it, and what changed from nearer, from the side where it looks, or from another one where something
+// stands before it. fresh are the faces that the last change made, and hides(from, to) says whether something stands between two places.
+function shotsOf(now, before, { toScene, wayToScene, size }, name, { hides, fresh = [] }) {
   const corner = { turn: 34, lift: 22 }
   const whole = { caption: 'from a corner', view: corner }
   const all = boxOf(now.points)
@@ -288,7 +298,6 @@ function shotsOf(now, before, { toScene, wayToScene }, name) {
   const ids = Array.from({ length: now.points.length / 3 }, (_, i) => i).filter((i) => !known.has(keyOf(now.points, i)))
   if (!ids.length) return [whole, { caption: 'front', view: { turn: 0, lift: 6 } }]
   const other = new Set(ids)
-  const fresh = facesOf(now, { tag: NEW })
   const faces = fresh.length ? fresh : now.faces.flatMap((face, f) => (face.some((i) => other.has(i)) ? [f] : []))
   const sum = faces.reduce((out, f) => add(out, areaVector(now.points, now.faces[f])), [0, 0, 0])
   const wide = faces.reduce((out, f) => out + length(areaVector(now.points, now.faces[f])), 0)
@@ -297,12 +306,29 @@ function shotsOf(now, before, { toScene, wayToScene }, name) {
   const half = boxSize(box).map((n, k) => Math.min(Math.max(n * 0.75, Math.max(...boxSize(all)) * 0.1), (all.max[k] - all.min[k]) / 2 + 1e-6))
   const middle = boxCentre(box).map((n, k) => clamp(n, all.min[k], all.max[k]))
   const points = Array.from({ length: 8 }, (_, i) => toScene(middle.map((n, k) => n + (i & (1 << k) ? half[k] : -half[k])))).flat()
-  let view = { turn: -28, lift: 26 }
+  let way = { turn: -28, lift: 26 }
   if (length(sum) > wide * 0.3) {
     const [x, y, z] = unit(wayToScene(unit(sum)))
     const steep = Math.asin(clamp(y, -1, 1)) / RAD
     // Not straight at it, where its depth does not show.
-    view = Math.abs(steep) > 70 ? { turn: 34, lift: 48 * Math.sign(steep) } : { turn: Math.atan2(x, z) / RAD + 32, lift: clamp(steep + 20, -60, 60) }
+    way = Math.abs(steep) > 70 ? { turn: 34, lift: 48 * Math.sign(steep) } : { turn: Math.atan2(x, z) / RAD + 32, lift: clamp(steep + 20, -60, 60) }
   }
-  return [whole, { caption: `nearer: what changed of ${name}`, view: fitting({ ...START, ...view }, points, SHAPE, 0.12) }]
+  const off = Math.max(...boxSize(all)) * size * 1e-3
+  const asked = Array.from({ length: Math.min(ASKED, faces.length) }, (_, n) => {
+    const face = now.faces[faces[Math.floor((n * faces.length) / Math.min(ASKED, faces.length))]]
+    const looks = unit(wayToScene(unit(areaVector(now.points, face))))
+    return { looks, at: add(toScene(middleOf(now, face)), mul(looks, off)) }
+  })
+  // from is the picture from a side, and how much of what changed is seen in it.
+  const from = (side) => {
+    const view = fitting({ ...START, ...side }, points, SHAPE, 0.12)
+    const eye = Eye.at(view)
+    return { view, part: asked.filter(({ looks, at }) => dot(unit(sub(eye, at)), looks) > 0.1 && !hides(at, eye)).length / asked.length }
+  }
+  let best = from(way)
+  if (best.part < ENOUGH) for (const side of OTHERS) {
+    const next = from(side)
+    if (next.part > best.part * 1.1) best = next
+  }
+  return [whole, { caption: `nearer: what changed of ${name}`, view: best.view }]
 }

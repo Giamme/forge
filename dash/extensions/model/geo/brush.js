@@ -90,7 +90,7 @@ export const BRUSHES = {
   draw: { about: 'raises the surface, or lowers it with a strength below 0', usual: 0.3, falloff: 'soft', high: true },
   clay: { about: 'puts on a flat layer of clay that fills what is lower first; below 0 it takes one off', usual: 0.16, falloff: 'flat', high: true },
   inflate: { about: 'blows up: each point goes out the way it looks itself', usual: 0.3, falloff: 'soft', high: true },
-  layer: { about: 'raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess', usual: 0.14, falloff: 'flat', high: true },
+  layer: { about: 'raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess', usual: 0.14, falloff: 'flat', high: true, even: true },
   crease: { about: 'cuts a sharp fold and draws its sides together: height is how deep it cuts, below 0 a sharp ridge stands out', usual: 0.25, falloff: 'sharp', high: true },
   pinch: { about: 'draws the surface together toward the stroke, so that an edge gets sharper; below 0 it spreads it', usual: 0.6, falloff: 'soft', most: 1 },
   smooth: { about: 'smooths out what is small against its radius, only where it goes: the modifier smooth does all of a body', usual: 1, falloff: 'soft', most: 1, least: 0 },
@@ -98,7 +98,7 @@ export const BRUSHES = {
   scrape: { about: 'takes off what stands out, down to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   fill: { about: 'fills what lies deep, up to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   pattern: { about: 'puts a pattern in it: pores, scales, bark, cracks, or a picture of yours that goes on and on', usual: 0.08, falloff: 'flat', high: true, finer: true },
-  stamp: { about: 'presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way', usual: 0.1, falloff: null, high: true, finer: true, prints: true },
+  stamp: { about: 'presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way', usual: 0.1, falloff: null, high: true, finer: true, prints: true, even: true },
   grab: { about: 'takes hold of what is under it and moves it along, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing', usual: 1, falloff: 'soft', holds: 'by' },
   snake: { about: 'pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place', usual: 1, falloff: 'flat', finer: true, moves: true },
   twist: { about: 'turns what is under it about the way that it looks there', usual: 1, falloff: 'soft', holds: 'angle' },
@@ -117,7 +117,7 @@ export const STROKE = {
   curve: { kind: 'flag', of: true, about: 'a path of three places or more is a curve through them; false goes straight from one to the next' },
   radius: { kind: 'lengths', of: null, needed: true, about: 'how far it reaches from its place, in metres, or one for each place of the path: a brow of 5 cm has about 0.02' },
   strength: { kind: 'factor', of: 1, min: -4, max: 4, about: `how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 ${Object.entries(BRUSHES).filter(([, one]) => one.high).map(([name, { usual }]) => `${name} goes ${usual}`).join(', ')} of its radius` },
-  height: { kind: 'offset', of: null, about: `how far it goes in its middle, in metres, in the place of strength, for ${named('high')}: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for ${named('plane')} how much further out the plane lies, or in below 0` },
+  height: { kind: 'offset', of: null, about: `how far it goes in its middle, in metres, in the place of strength, for ${named('high')}: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way. With a list of radii it goes so far where that is largest, and less where the stroke is thinner, but for ${named('even')}; for ${named('plane')} how much further out the plane lies, or in below 0` },
   by: { kind: 'point', of: null, about: 'for grab: how far and which way, such as [0, 0.1, 0]' },
   angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'for twist: how far it turns' },
   falloff: { kind: 'choice', of: null, from: Object.keys(FALLOFFS), about: `how it fades out toward its rim: flat works evenly nearly to there, sharp only in its middle. When left out ${Object.keys(FALLOFFS).map((one) => [one, Object.keys(BRUSHES).filter((name) => BRUSHES[name].falloff === one)]).filter(([, list]) => list.length).map(([one, list]) => `${one} for ${list.join(', ')}`).join('; ')}` },
@@ -212,6 +212,7 @@ class Live {
     if (strength === 0 && !p.height) throw new Error('strength 0 does nothing')
     if (own.high && p.height === 0) throw new Error('height 0 does nothing: say how far it goes, in metres')
     this.much = strength * own.usual
+    this.widest = own.high && !own.even && this.radii.length > 1 ? Math.max(...this.radii) : 0 // of a stroke that runs out where it gets thinner
     this.step = p.brush === 'smooth' ? STRIDE : STEP
     this.amount = p.brush === 'smooth' ? this.much : 1 // how much of its work a point has in its middle
     this.fall = FALLOFFS[p.falloff ?? own.falloff] ?? null
@@ -586,7 +587,7 @@ class Live {
     if (p.brush === 'crease' || p.brush === 'pinch') this.trail.push(...hits.map(({ at, from }) => [from, at]).filter(([a, b]) => farFrom(a, 0, b) > r * 1e-3))
     const { own, fall } = this
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
-    const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
+    const high = own.plane ? (p.height ?? 0) : (p.height ?? null) === null ? this.much * r : this.widest ? p.height * (r / this.widest) : p.height
     const moved = []
     const sides = hits.map((hit, g) => {
       const list = this.around(hit, r, lines[g])

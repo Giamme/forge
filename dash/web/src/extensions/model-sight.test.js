@@ -461,7 +461,9 @@ describe('the check of a mesh', () => {
   it('finds bits that came off, and corners that are not flat', async () => {
     const bit = CORNERS.map((p) => [p[0] * 0.02 + 1.2, p[1] * 0.02 + 1, p[2] * 0.02])
     const [found] = await only('bits', [mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])
-    expect(found.say).toMatch(/^A tiny piece of Crate hangs loose beside the rest, such as at \[1\.2, 1\.02, 0\]/)
+    expect(found.say).toMatch(/^A tiny piece of Crate hangs loose beside the rest, such as at \[1\.2, 1\.02, 0\]: delete it, chosen with part, unless it is meant, as bolts and letters are\.$/)
+    // A light version has the small parts that its sculpt has.
+    expect(await only('bits', [{ ...mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))]), looksOf: ['Other'] }, { name: 'Other', shape: 'box', hidden: true }])).toEqual([])
     // A lid of six corners, one of them up in the air; two halves of the crate are no bits.
     const six = [[1, 0, 0], [0.5, 0, 0.9], [-0.5, 0, 0.9], [-1, 0.5, 0], [-0.5, 0, -0.9], [0.5, 0, -0.9]]
     const [bent] = await only('bent', [mesh(six, [[0, 5, 4, 3, 2, 1]])])
@@ -672,6 +674,21 @@ describe('the tools', () => {
     await call('sculpt', { object: 'Face', form: 'smile', back: 1 })
     expect(drew).toHaveLength(6)
     expect(scene('house').objects[0].forms.blink.value).toBe(0.2)
+  })
+
+  it('what a mesh change did is looked at from where it is seen, and what a form moves, not what was new before', async () => {
+    // A shelf that is open to the front: what is done to its floor is under its roof.
+    const shelf = { name: 'Shelf', join: 'union', children: [box('Roof', { size: [1, 0.2, 1], position: [0, 0.5, 0] }), box('Back', { size: [1, 1, 0.2], position: [0, 0, -0.4] }), box('Floor', { size: [1, 0.2, 1], position: [0, -0.5, 0] })] }
+    const block = box('Block', { modifiers: [{ kind: 'extrude', select: { facing: 'up' }, by: 0.1 }], forms: { sags: { modifiers: [{ kind: 'move', select: { facing: 'down' }, by: [0, -0.1, 0] }] } } })
+    const { call } = desk({ forge_model: 1, objects: [shelf, { ...block, position: [3, 0, 0] }] })
+    drew.length = 0
+    expect(await call('mesh', { object: 'Shelf', ops: [{ kind: 'inset', select: { near: [0, -0.4, 0.1], radius: 0.05, facing: 'up' }, by: 0.1 }] })).toContain('nearer: what changed of Shelf')
+    const [x, y, z] = Eye.at(drew[1].eye)
+    const part = (0.4 - -0.4) / (y - -0.4) // of the way from the middle of the floor to the eye, where the roof begins
+    expect(part > 1 || part < 0 || Math.abs(x * part) > 0.5 || 0.1 + (z - 0.1) * part > 0.5).toBe(true)
+    drew.length = 0
+    await call('mesh', { object: 'Block', form: 'sags', ops: [{ kind: 'move', select: { facing: 'down' }, by: [0, -0.05, 0] }] })
+    expect(drew[1].eye.lift).toBeLessThan(0)
   })
 
   it('a picture of a form alone does not wait for paint, and what is done to the form of a large painted body is seen in clay', async () => {

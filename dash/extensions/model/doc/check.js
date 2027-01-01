@@ -165,7 +165,7 @@ export function check(scene, builder, missing = [], sign = undefined) {
     const shut = [...inside].filter(([, other]) => !isBright(material(other.material)))
     several('hidden', shut, ([one, other]) => ({ names: [one.name], text: `${one.name} lies wholly inside ${other.name}, where nobody sees it.` }), (list) => `${list.length} more lie wholly inside others.`)
     loose(all, groups, { whole, touch, ground, flies: flying(scene), several, say })
-    flicker(pairs, { long, ground, floor: whole.min[1], several, material })
+    flicker(pairs, { scene, long, ground, floor: whole.min[1], several, material })
   }
   meshes(shown, scene, builder, { long, several, highs })
 
@@ -346,7 +346,8 @@ function facesTold({ name, matrix }, { turned, none, bent }, { tell, there }, by
 
 // piecesTold tells of what does not hang together with the rest.
 function piecesTold({ name, object }, { bits, apart }, { tell, there }) {
-  if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
+  // A light version has the small parts of its sculpt.
+  if (bits && !object.looksOf) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part, unless ${bits.count === 1 ? 'it is' : 'they are'} meant, as bolts and letters are.`)
   // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
   if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
 }
@@ -471,7 +472,7 @@ export function nearest(some, others, { looks } = {}) {
 
 // flicker finds faces of two bodies that lie in the same place and look the same way: which of them is seen changes from
 // one point of the picture to the next.
-function flicker(pairs, { long, ground, floor, several, material }) {
+function flicker(pairs, { scene, long, ground, floor, several, material }) {
   const found = new Map()
   for (const [a, b] of pairs) {
     if (a.material === b.material || JSON.stringify(material(a.material)) === JSON.stringify(material(b.material))) continue
@@ -483,7 +484,14 @@ function flicker(pairs, { long, ground, floor, several, material }) {
       }
     }
   }
-  several('flicker', [...found.values()], ([a, b]) => ({ names: [a.name, b.name], text: `${a.name} and ${b.name} have a face in the same place, and it flickers between the two: move one a millimetre out, or make them one body.` }), (list) => `${list.length} more pairs have faces in the same place.`)
+  several('flicker', [...found.values()], ([a, b]) => ({ names: [a.name, b.name], text: flickerSay(scene, a.name, b.name) }), (list) => `${list.length} more pairs have faces in the same place.`)
+}
+
+// A light version lies where its sculpt does: then it is not the place of the one that is wrong.
+function flickerSay(scene, ...names) {
+  const isOf = (light, high) => find(scene, light)?.object.looksOf?.some((one) => one === high || find(scene, high)?.path.some(({ name }) => name === one))
+  const [light, high] = [names, names.toReversed()].find(([one, other]) => isOf(one, other)) ?? []
+  return light ? `${light} is the light version of ${high}, and both are seen, each in the place of the other: hide ${high}.` : `${names.join(' and ')} have a face in the same place, and it flickers between the two: move one a millimetre out, or make them one body.`
 }
 
 // shared is how much of a plane two faces in it both cover.

@@ -651,9 +651,24 @@ describe('the tool sculpt', () => {
 
   it('says of a fold that is deeper than half its radius that it comes out ragged', async () => {
     const { sculpt } = desk({ name: 'Ball', shape: 'icosphere', radius: 0.1, steps: 5 })
-    const fold = (height) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius: 0.02, height }] })
+    const fold = (height, radius = 0.02) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius, height }] })
     expect(await fold(0.006)).not.toContain('ragged')
-    expect(await fold(0.013)).toContain('Stroke 2, crease, is deeper than half its radius: a fold that steep comes out ragged')
+    // It is the second of them, and the first of that call.
+    expect(await fold(0.013)).toContain('Stroke 2 (number 1 of these), crease, is deeper than half its radius: a fold that steep comes out ragged')
+    expect(await fold(0.006, [0.011, 0.02])).not.toContain('ragged') // where it is thin it is not so deep
+  })
+
+  it('has a stroke run out in height too where it gets thinner, but a plate, which is as high all along', () => {
+    const sheet = slab()
+    const ends = (stroke) => {
+      const { points } = stroked(sheet, { path: [[-0.3, 0.1, 0], [0.3, 0.1, 0]], height: 0.03, ...stroke })
+      const near = (x) => Array.from({ length: points.length / 3 }, (_, i) => i).filter((i) => Math.abs(points[i * 3] - x) < 0.01)
+      return [-0.3, 0.3].map((x) => Math.max(...near(x).map((i) => points[i * 3 + 1])) - 0.1)
+    }
+    const [thin, wide] = ends({ brush: 'draw', radius: [0.05, 0.1] })
+    expect(wide).toBeCloseTo(0.03, 2)
+    expect(thin / wide).toBeCloseTo(0.5, 1)
+    for (const stroke of [{ brush: 'draw', radius: 0.08 }, { brush: 'layer', radius: [0.05, 0.1] }]) for (const high of ends(stroke)) expect(high, stroke.brush).toBeCloseTo(0.03, 3)
   })
 
   it('makes a head of three balls with forty strokes: closed, the same on both sides, with a nose, ears and sockets', async () => {

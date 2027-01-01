@@ -423,6 +423,8 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
     if (!done) return nothing
     await bench.seen(doc.scene)
     const stays = from.filter((one) => !find(doc.scene, one).object.hidden)
+    const asked = material?.trim()
+    if (asked && asked !== own) notes.unshift(`There is a material ${asked} already, with other pictures, so this one has a name of its own: two bodies are made of one only where they have one picture between them.`)
     return tellNear(bench, doc, done, { head: [`${name} is made of ${own} now.`, ...notes, ...(stays.length ? [`${listed(stays)} ${stays.length === 1 ? 'is' : 'are'} still there: hide or remove what is not wanted any more.`] : [])], look, name })
   }
 

@@ -11,12 +11,11 @@ import { step as stepped } from '../geo/change.js'
 import { LARGEST } from '../geo/limits.js'
 import { KINDS as PICTURES, isLost } from '../geo/picture.js'
 import { leanOf } from '../geo/stamp.js'
-import { Tree } from '../geo/tree.js'
-import { RAD, add, boxOf, boxSize, clamp, dot, inverse, length, moved, mul, round, sub, unit } from '../geo/vec.js'
+import { RAD, add, boxOf, boxSize, clamp, dot, length, mul, round, sub, unit } from '../geo/vec.js'
 import { thinSay } from './mesh.js'
 import { START, Eye, fitting } from '../view/eye.js'
 import { Touch } from '../view/touch.js'
-import { aloneIn, bared, besideRest, claySay, hidSay, isSlow, restSay } from './look.js'
+import { aloneIn, bared, besideRest, claySay, hidSay, isSlow, restSay, standsBetween } from './look.js'
 import { Space } from './place.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { count, plain, point } from './words.js'
@@ -206,7 +205,10 @@ class Sculpting {
     const { again, kept, said, last, finer, frame } = this
     const skipped = !again && this.modifiers === this.asIs ? kept.length : 0 // strokes of this change that stay as they are
     const isTouched = new Set(again ? [...kept.flatMap((one, i) => (last.includes(one) ? [] : [i])), ...said.map((_, i) => kept.length + i)] : said.map((_, i) => i))
-    this.work = (again ? [...kept, ...said] : said).map((one, n) => this.stroke(said.includes(one) ? this.upright(one) : one, skipped + n + 1, isTouched.has(n)))
+    this.work = (again ? [...kept, ...said] : said).map((one, n) => {
+      const own = said.indexOf(one) + 1
+      return this.stroke(own ? this.upright(one) : one, skipped + n + 1, isTouched.has(n), own)
+    })
     if (finer.length) this.notes.push(`The mesh was a little coarse for ${finer.length === 1 ? 'stroke' : 'strokes'} ${finer.map(([n]) => n).join(', ')}, so it is made finer there: detail ${[...new Set(finer.map(([, edge]) => plain(edge * frame.size)))].join(', ')} m. detail 0 with a stroke leaves it as it is.`)
   }
 
@@ -218,13 +220,13 @@ class Sculpting {
     return by ? { ...one, turn: round((typeof one.turn === 'number' ? one.turn : 0) + by, 1) } : one
   }
 
-  // stroke does the stroke of a number, and gives it as it was done.
-  stroke(asked, n, isTold) {
+  // stroke does the stroke of a number, and gives it as it was done. said is the number that it has in the call, or 0 for one that was there.
+  stroke(asked, n, isTold, said) {
     const { state, own, name, notes, frame, places } = this
     if (isLost(this.pictures, asked)) return asked
-    const which = `troke ${n}, ${asked.brush}`
+    const which = `troke ${n}${said && said !== n ? ` (number ${said} of these)` : ''}, ${asked.brush}`
     const one = this.walled(this.reached(this.fineFor(asked, n, which), which), which)
-    if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
+    if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.max(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
     try {
       const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
       const done = stroke(state, one, { form: own !== null, pictures: this.pictures })
@@ -444,7 +446,6 @@ function changeSay(old, state) {
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
 const SIDEWAYS = [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }, { caption: 'front', view: { turn: 0, lift: 6 } }] // where no stroke says from where
 const LOOKED = 32 // places of one stroke that have to be in a picture of it
-const HEAVY = 600_000 // triangles of a body that is not asked whether it stands before something
 const SIDES = [24, -24, 66, -66, 114, -114, 156, 180].flatMap((turn) => [{ turn, lift: 14 }, { turn, lift: 52 }]) // from which a stroke is looked at that has no side of its own
 
 // shotsOf are two pictures: all of the body, and nearer with all of where the strokes were, both from the side from which most
@@ -472,20 +473,6 @@ export function shotsOf(places, box, hides = () => false) {
   const side = { turn: Math.abs(turn) < 60 ? turn + (turn > 5 ? -28 : 28) : turn - Math.sign(turn) * 28, lift: clamp(lift * 0.8 + 12, -60, 70) }
   const whole = { target: mul(add(box.min, box.max), 0.5), fov: START.fov, ...side, far: (length(sub(box.max, box.min)) / 2 / Math.tan((START.fov * RAD) / 2)) * 1.12 }
   return near.far > whole.far * 0.8 ? [{ caption: 'all of it', view: whole }, { caption: 'straight on', view: { ...whole, turn, lift: lift * 0.9 } }] : [{ caption: 'all of it', view: whole }, { caption: 'nearer, where the strokes were', view: near }]
-}
-
-// standsBetween says whether one of some bodies, as they are placed, stands between two places of the scene.
-function standsBetween(parts) {
-  const trees = new Map()
-  const bodies = parts.flatMap(({ made, matrix }) => {
-    const back = made?.mesh.index.length && made.mesh.index.length / 3 <= HEAVY ? inverse(matrix) : null
-    return back ? [{ mesh: made.mesh, back }] : []
-  })
-  return (from, to) => bodies.some(({ mesh, back }) => {
-    if (!trees.has(mesh)) trees.set(mesh, new Tree(mesh.positions, mesh.index))
-    const [a, b] = [moved(back, from), moved(back, to)]
-    return trees.get(mesh).ray(...a, ...sub(b, a), 1)
-  })
 }
 
 const sampled = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.round((i * (list.length - 1)) / (most - 1))]))

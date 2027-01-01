@@ -765,7 +765,7 @@
     },
     "undo": {
       "title": "Undo your last steps",
-      "description": "Takes back what you did last, in one model or in any. What the user did stays.",
+      "description": "Takes back what you did last, in one model or in any. What the user did stays. An export is a step as well: the file that it wrote goes.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
