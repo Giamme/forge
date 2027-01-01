@@ -4,7 +4,7 @@ import { html, nothing } from '../~kit/html.js'
 import { calledBy, deltasOf, saysOf } from '../read/change.js'
 import { dayOf, plural } from '../desk/words.js'
 import { notCommitted } from './archiving.js'
-import { bare, icon, key, lamp, link, onDay, trouble, wait } from './bits.js'
+import { bare, icon, key, lamp, link, onDay, pill, trouble, wait } from './bits.js'
 import { fact, headRow, more, reading, tabs } from './head.js'
 import { requirement } from './requirement.js'
 import { blocksOf, inline, said } from './said.js'
@@ -26,32 +26,38 @@ export function specPane(page, spec) {
   const { id } = spec
   const past = desk.history(id)
   const at = desk.changedAt(id)
-  const tested = desk.tested(spec, page.turn)
+  const tested = desk.tested(spec)
   const all = [{ id: 'what', title: 'Requirements', note: String(spec.requirements.length || '') }, ...(desk.ofSpec(id).past.length || !desk.whole ? [{ id: 'past', title: 'What changed it', note: String(past.value?.length ?? '') }] : [])]
   const now = all.some((one) => one.id === page.tab) ? page.tab : 'what'
   const blocks = blocksOf(spec.purpose)
+  const left = page.leftOf((path) => path === `specs/${id}/spec.md`)
   const isShort = blocks.length === 1 && blocks[0].plain && blocks[0].text.length <= SHORT
   return html`${headRow(page, 'book-open', `specs/${id}/spec.md`, html`${page.hasMap ? key('See it on the map', () => page.openMap({ tab: 'specs' }), { icon: 'waypoints', small: false }) : nothing}${more(page, () => page.specEntries(spec))}`)}
     <div class="top">
       <h1>${id}</h1>
-      ${at || isShort ? html`<div class="top-line">${at ? html`<span class="pill">${bare(dayOf(at) === 'today' ? 'green' : 'off')}Changed ${onDay(at)}</span>` : nothing}${isShort ? html`<p>${inline(blocks[0].text)}</p>` : nothing}</div>` : nothing}
+      ${at || isShort ? html`<div class="top-line">${at ? html`${pill(dayOf(at) === 'today' ? 'green' : 'off', html`Changed ${onDay(at)}`)}` : nothing}${isShort ? html`<p>${inline(blocks[0].text)}</p>` : nothing}</div>` : nothing}
     </div>
     ${tabs(page, all, now)}
     ${reading(
       now === 'past' ? whatChanged(page, past, id) : requirements(page, spec, { history: past.value, tests: tested.value, lead: !isShort && blocks.length > 0 }),
-      html`${openOnes(page, spec, past.value)}${ofTests(spec, tested)}${itsFiles(page, 'Its file', `specs/${id}/spec.md`, page.leftOf((path) => path === `specs/${id}/spec.md`), `Spec: ${id}`)}`,
+      html`${openOnes(page, spec, past.value)}${ofTests(spec, tested)}${itsFiles(page, 'Its file', `specs/${id}/spec.md`, left, () => (isNew(page, spec) ? page.commitArchived() : page.commit(left, `Spec: ${id}`)))}`,
       all.find((one) => one.id === now).title,
     )}`
 }
 
+// isNew says that an archive wrote it, and nobody committed that yet.
+const isNew = (page, { id }) => !!page.archived?.files.includes(`specs/${id}/spec.md`)
+
 function requirements(page, spec, { history, tests, lead }) {
-  const isNew = page.archived.includes(`specs/${spec.id}/spec.md`)
-  return html`${isNew ? notCommitted(page) : nothing}
+  return html`${isNew(page, spec) ? notCommitted(page) : nothing}
     ${spec.trouble ? trouble(spec.trouble, { title: 'The file could not be read', again: () => page.refresh() }) : nothing}
     ${lead ? html`<div class="lead">${said(spec.purpose)}</div>` : nothing}
     ${spec.requirements.map((one) => requirement(one, { foot: foot(page, one, madeBy(history, one.name), tests) }))}
     ${!spec.requirements.length && !spec.trouble ? html`<p class="fd-caption">It has no requirement yet.</p>` : nothing}`
 }
+
+// testedOf says how many of some scenarios have a test.
+const testedOf = (have, all) => (all === 1 ? `Its scenario has ${have ? 'a' : 'no'} test` : have === all ? `${all === 2 ? 'Both' : `All ${all}`} scenarios have a test` : have ? `${have} of ${all} scenarios ${have === 1 ? 'has' : 'have'} a test` : `${all === 2 ? 'Neither' : 'None'} of its ${all} scenarios has a test`)
 
 // foot says which change made a requirement so, and how many of its scenarios have a test.
 function foot(page, { scenarios }, made, tests) {
@@ -60,7 +66,7 @@ function foot(page, { scenarios }, made, tests) {
   if (!made && !(tests && scenarios.length)) return nothing
   return html`<footer>
     ${made ? html`<span>${icon('scroll-text', 14)}<span>${link(calledBy(made.name), () => page.open({ kind: 'old', folder: made.folder }, { list: false }), { tip: 'Open the change that made it so' })}, ${onDay(made.at)}</span></span>` : nothing}
-    ${tests && scenarios.length ? html`<span>${bare(have === scenarios.length ? 'green' : 'hollow-amber')}${have} of ${plural(scenarios.length, 'scenario')} ${scenarios.length === 1 ? 'has' : 'have'} a test</span>` : nothing}
+    ${tests && scenarios.length ? html`<span>${bare(have === scenarios.length ? 'green' : 'hollow-amber')}${testedOf(have, scenarios.length)}</span>` : nothing}
     ${files.length ? html`<span class="mono" title=${files.join('\n')}>${files[0]}${files.length > 1 ? ` and ${files.length - 1} more` : ''}</span>` : nothing}
   </footer>`
 }
@@ -93,5 +99,5 @@ function ofTests({ requirements: all }, { value, trouble: failed }) {
   const names = all.flatMap(({ scenarios }) => scenarios.map(({ name }) => name))
   if (!names.length) return nothing
   const have = value ? names.filter((name) => value.get(name)?.length).length : 0
-  return fact('Tests', failed ? html`<p>They could not be looked for: ${failed.message}</p>` : html`<div class="line">${bare(!value ? 'off' : have === names.length ? 'green' : 'hollow-amber')}<span>${value ? `${have} of ${plural(names.length, 'scenario')} ${names.length === 1 ? 'has' : 'have'} one` : 'Looking for them'}</span></div>`)
+  return fact('Tests', failed ? html`<p>They could not be looked for: ${failed.message}</p>` : html`<div class="line">${bare(!value ? 'off' : have === names.length ? 'green' : 'hollow-amber')}<span>${value ? testedOf(have, names.length) : 'Looking for them'}</span></div>`)
 }

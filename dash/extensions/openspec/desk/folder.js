@@ -1,7 +1,7 @@
 // folder.js: the project's openspec/ folder through the app: what lies in it, and the text of each file, which is read once
 // for each time that somebody wrote it.
 
-const FOLDER = 'openspec'
+export const FOLDER = 'openspec'
 const AT_ONCE = 6 // calls: the app takes eight of an extension's
 const TEXT = /\.(?:md|ya?ml|json)$/i
 const SPEC = /^specs\/(.+)\/spec\.md$/

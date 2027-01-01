@@ -20,6 +20,21 @@ function ticksOf(changes) {
 export const scenariosOf = (change, specOf) => deltasOf(change).filter(({ kind }) => kind !== 'removed').flatMap((delta) =>
   against(delta, specOf(delta.spec)).scenarios.filter(({ how }) => how !== 'gone').map(({ how, old: _old, ...scenario }) => ({ spec: delta.spec, requirement: delta.name, kind: delta.kind, how, scenario })))
 
+// proofOf puts the tests beside them, by requirement: {groups: [{spec, requirement, kind, rows: [{scenario, places}]}], all, have, lacking}.
+export function proofOf(change, tests, specOf) {
+  const groups = []
+  for (const one of scenariosOf(change, specOf)) {
+    const { spec, requirement, kind, scenario } = one
+    const last = groups.at(-1)
+    const row = { ...one, scenario, places: tests.get(scenario.name) ?? [] }
+    if (last?.spec === spec && last.requirement === requirement) last.rows.push(row)
+    else groups.push({ spec, requirement, kind, rows: [row] })
+  }
+  const rows = groups.flatMap((group) => group.rows)
+  const lacking = rows.filter(({ places }) => !places.length)
+  return { groups, all: rows.length, have: rows.length - lacking.length, lacking }
+}
+
 // workOn reads it: {change, where, commits, tests}. where is branch or here, change is as it stands there, and tests are
 // Map(name of a scenario -> [{path, line}]). branches are those of forge's runs, here says that the work is in the files.
 export async function workOn(git, change, { run = null, branches = new Map(), here = false, way } = {}) {

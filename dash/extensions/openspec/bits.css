@@ -162,6 +162,53 @@ time {
   font-weight: 500;
 }
 
+/* ---- nothing to show: why, and what somebody can do about it */
+.void {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  max-width: 470px;
+  margin: auto;
+  padding: 32px 24px 72px;
+  text-align: center;
+}
+.void > .wait {
+  width: 260px;
+}
+.void-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  place-items: center;
+  border: 1px solid var(--fd-rule);
+  border-radius: 14px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
+}
+.void > h1 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 18px / 1.3 var(--fd-font-sans);
+}
+.void > p {
+  margin: 0;
+  text-wrap: balance;
+}
+.void > code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-ink) 9%, transparent);
+  color: var(--fd-ink);
+  font: 12.5px / 1.5 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.void > .keys {
+  justify-content: center;
+  margin-top: 8px;
+}
+
 /* ---- a requirement: its words, and what has to happen */
 .req {
   position: relative;
@@ -413,6 +460,7 @@ fd-badge[data-tone="gone"] {
   font: 600 14px / 1.4 var(--fd-font-sans);
 }
 .proof > header > .mono {
+  margin-left: auto;
   color: var(--fd-muted);
   font-size: 12px;
 }

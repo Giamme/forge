@@ -4,7 +4,8 @@
 import { html, nothing } from '../~kit/html.js'
 import { bare, icon, key, link, wait } from './bits.js'
 
-const empty = (name, title, says, keys = nothing, more = nothing) => html`<div class="void" role="status">
+// empty is an icon, a few words, and the keys that lead on.
+export const empty = (name, title, says, keys = nothing, more = nothing) => html`<div class="void" role="status">
   <span class="void-icon">${icon(name, 26)}</span>
   <h1>${title}</h1>
   ${says}

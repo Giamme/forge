@@ -133,6 +133,15 @@ func TestTheAppTellsWhichCommandsChangeSomething(t *testing.T) {
 		{"forge dash board shot {board} --pdf --out=- {frame}", VerbChanges},
 		{"forge dash board shot {board} {frame} --out=-", VerbChanges},
 		{"forge runs", VerbUnknown},
+
+		// openspec
+		{"openspec validate {change} --type change --json", VerbReads},
+		{"openspec --no-color list --specs", VerbReads},
+		{"openspec", VerbReads},
+		{"openspec archive {change} --yes --json", VerbChanges},
+		{"openspec context --code-workspace x", VerbChanges},
+		{"openspec config set telemetry.enabled true", VerbChanges},
+		{"openspec {verb}", VerbChanges},
 	}
 	for _, c := range cases {
 		got, words := Judge(strings.Fields(c.line))

@@ -4,12 +4,14 @@ import { html, live, nothing } from '../~kit/html.js'
 import { against } from '../read/against.js'
 import { deltasOf, saysOf } from '../read/change.js'
 import { stepsOf } from '../desk/stands.js'
+import { proofOf } from '../desk/work.js'
 import { plural } from '../desk/words.js'
+import { takesMore } from './app.js'
 import { willWrite } from './archiving.js'
 import { key, link, pill, trouble, wait, when } from './bits.js'
 import { headRow, more, reading, tabs } from './head.js'
 import { calledPaper, paper, papersOf, tasks } from './papers.js'
-import { proof, proofOf } from './proof.js'
+import { proof } from './proof.js'
 import { fault, requirement } from './requirement.js'
 import { blocksOf, said } from './said.js'
 import { alsoOn, checked, inTheCode, itsFiles, itsRun } from './side.js'
@@ -44,7 +46,7 @@ export function changePane(page, change) {
   return html`${headRow(page, 'scroll-text', change.name, html`${main ? keyed(main) : nothing}${more(page, () => page.changeEntries(change))}`)}
     <div class="top">
       <h1>${change.title}</h1>
-      <div class="top-line">${pill(stand)}<p>${stand.says} ${stand.run ? nothing : html`Written ${when(change.at)}.`}</p></div>
+      <div class="top-line">${pill(stand.lamp, stand.word)}<p>${stand.says} ${stand.run ? nothing : html`Written ${when(change.at)}.`}</p></div>
     </div>
     ${steps(stand)}
     ${tabs(page, all, now, how)}
@@ -54,7 +56,7 @@ export function changePane(page, change) {
         ${alsoOn(page, change)}
         ${inTheCode(page, change)}
         ${checked(page, change)}
-        ${itsFiles(page, 'Its folder', `changes/${change.name}`, page.leftOfChange(change), `Plan: ${change.title}`)}`,
+        ${itsFiles(page, 'Its folder', `changes/${change.name}`, page.leftOfChange(change), () => page.commit(page.leftOfChange(change), `Plan: ${change.title}`))}`,
       all.find(({ id }) => id === now).title,
     )}`
 }
@@ -113,7 +115,7 @@ function tests(page, change, work) {
   const stand = desk.stand(change)
   const all = proofOf(work.value.change, work.value.tests, desk.spec)
   // While its run works, a test that is lacking may still come.
-  const ask = page.readOnly || stand.at === 'build' ? null : (rows) => page.askForTests(change, rows, stand)
+  const ask = page.readOnly || !takesMore(stand.run) ? null : (rows) => page.askForTests(change, rows, stand.run)
   return html`<p class="lead">${all.have} of ${plural(all.all, 'scenario')} ${all.have === 1 ? 'has' : 'have'} a test with ${all.have === 1 ? 'its' : 'their'} name ${whereFrom(page, stand, work.value)}. Whether a test passes, the checks of the run say.</p>
     ${all.lacking.length > 1 && ask ? html`<div class="keys">${key(`Ask for the ${all.lacking.length} that are lacking`, () => ask(all.lacking), { icon: 'hammer', tip: 'Opens New run with the goal written' })}</div>` : nothing}
     ${proof(all, { ask })}`

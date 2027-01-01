@@ -1,26 +1,10 @@
 // proof.js: which test carries the name of which scenario: a table for each requirement of a change. Whether one of them
 // passes is nothing that the page knows: the checks of the run say that for all of them together.
 import { html, nothing } from '../~kit/html.js'
-import { scenariosOf } from '../desk/work.js'
 import { plural } from '../desk/words.js'
 import { badge } from './requirement.js'
 import { bare, link } from './bits.js'
 import { inline } from './said.js'
-
-// proofOf puts it together: {groups: [{spec, requirement, kind, rows: [{scenario, places}]}], all, have, lacking}.
-export function proofOf(change, tests, specOf) {
-  const groups = []
-  for (const one of scenariosOf(change, specOf)) {
-    const { spec, requirement, kind, scenario } = one
-    const last = groups.at(-1)
-    const row = { ...one, scenario, places: tests.get(scenario.name) ?? [] }
-    if (last?.spec === spec && last.requirement === requirement) last.rows.push(row)
-    else groups.push({ spec, requirement, kind, rows: [row] })
-  }
-  const rows = groups.flatMap((group) => group.rows)
-  const lacking = rows.filter(({ places }) => !places.length)
-  return { groups, all: rows.length, have: rows.length - lacking.length, lacking }
-}
 
 const placeOf = ({ path, line }) => `${path}:${line}`
 function places(all) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// What an action's command line does, as far as the app can tell from git's, gh's and glab's verbs
+// What an action's command line does, as far as the app can tell from the verbs of git, gh, glab and openspec
 // (Contract 3, mislabelled reads). An action that changes something must say "changes": true, so the
 // app asks before it runs; one the app cannot read the verb of counts as a change; and a command
 // that prints a sign-in token is never run for an extension, whatever it declares.
@@ -53,6 +53,8 @@ func Judge(run []string) (Verdict, string) {
 		return judgeHub(run, ghReads, ghReadWords, ghSecret)
 	case "glab":
 		return judgeHub(run, glabReads, glabReadWords, glabSecret)
+	case "openspec":
+		return judgeOpenSpec(run)
 	case "forge":
 		// Of forge's own commands the app knows those that its extensions run.
 		if len(run) > 2 && run[1] == "screens" && run[2] == "capture" {
@@ -67,6 +69,24 @@ func Judge(run []string) (Verdict, string) {
 		}
 	}
 	return VerbUnknown, run[0]
+}
+
+// openspec's verbs that only read. context can write a file, and config what it keeps for the user.
+var openspecReads = set("list", "show", "validate", "status", "instructions", "templates", "schemas", "version")
+
+func judgeOpenSpec(run []string) (Verdict, string) {
+	i := 1
+	for i < len(run) && run[i] == "--no-color" {
+		i++
+	}
+	if i == len(run) {
+		return VerbReads, "openspec"
+	}
+	words := "openspec " + run[i]
+	if openspecReads[run[i]] || run[i] == "--version" || run[i] == "--help" {
+		return VerbReads, words
+	}
+	return VerbChanges, words
 }
 
 func isField(arg string) bool { return strings.ContainsAny(arg, "{}") }

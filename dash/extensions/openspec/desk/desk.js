@@ -6,11 +6,11 @@ import { ofChange } from '../read/check.js'
 import { deltaOf, specOf } from '../read/spec.js'
 import { nameIn, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
 import { Command } from './command.js'
-import { each, Folder } from './folder.js'
+import { each, Folder, FOLDER } from './folder.js'
 import { Git } from './git.js'
 import { standOf } from './stands.js'
 import { Ties } from './ties.js'
-import { dateIn } from './words.js'
+import { dateIn, DAY } from './words.js'
 import { workOn } from './work.js'
 
 const PATIENCE = 700 // ms that the first picture waits for what the runs are about
@@ -55,6 +55,8 @@ export class Desk {
       trouble: null,
       ready: false,
       looking: null,
+      turn: 0, // another number at each look: the files of the code may be others too
+      only: null, // the key of the run that the page is about, where it is about one
     })
     this.turned()
   }
@@ -67,23 +69,34 @@ export class Desk {
     this.draw()
   }
 
-  // begin takes up a project. forge is the bridge for it, where somebody has that already.
-  async begin(project, forge = project && !project.missing ? this.app.for(project) : this.app) {
+  // begin takes up a project, and has the app tell of each change in its folder from here on: files.changed. forge is the
+  // bridge for it, where somebody has that already. run is the key of the run that a page is about: then it does not wait
+  // for what the others are about.
+  async begin(project, { forge = project && !project.missing ? this.app.for(project) : this.app, run = null } = {}) {
     const mine = ++this.round
     this.clear(project, forge)
     if (!project || project.missing) return
+    this.only = run
+    forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder may come later
     await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft)])
     if (mine !== this.round) return
-    await Promise.race([this.tie(), wait(PATIENCE)])
+    await Promise.race([this.tie(), wait(run ? PATIENCE * 4 : PATIENCE)])
     if (mine !== this.round) return
     this.ready = true
     this.turned()
+  }
+
+  // lend has it ask through another bridge for the same project from here on: that of a call which the app or an AI makes
+  // ends with its answer.
+  lend(forge) {
+    for (const one of [this, this.folder, this.git, this.command]) one.forge = forge
   }
 
   // ---- what lies in the project
 
   // look reads anew what may have changed. Who asks while it reads gets one more look after it.
   look() {
+    this.turn++
     if (this.looking) {
       this.again = true
       return this.looking
@@ -158,10 +171,46 @@ export class Desk {
     this.turned()
   }
 
-  // tie finds out which change each run is about, of those nobody has looked at.
+  // tie finds out which change each run is about, of those nobody has looked at. A page that is about one run asks for that
+  // one alone.
   tie() {
     const mine = this.round
-    return this.ties.look(this.forge, [...this.changes.values()].map(({ title }) => title), { told: () => mine === this.round && this.turned(), goes: () => mine === this.round }).catch(soft)
+    const told = () => mine === this.round && this.turned()
+    if (this.only) return this.whatFor(this.only).then(told, soft)
+    return this.ties.look(this.forge, { names: this.names, titles: [...this.changes.values()].map(({ title }) => title) }, { told, goes: () => mine === this.round }).catch(soft)
+  }
+  get names() {
+    return [...this.changes.keys(), ...this.past.map(({ name }) => name)]
+  }
+
+  // about has the page turn to another run, and answers once it is known what that is about.
+  about(run) {
+    this.only = run
+    return this.tie()
+  }
+
+  // whatFor finds out what one run is about with no look at the others, and answers as ofRun does.
+  async whatFor(key) {
+    const run = this.ties.byRun.get(key)
+    if (run && this.ties.nameOf(run) === undefined) await this.ties.lookAt(this.forge, run, this.names)
+    return this.ofRun(key)
+  }
+
+  // ofRun is the change that a run is about, wherever that is now: {run, name, change, old, trouble}. name is undefined
+  // while nobody knows, and '' where it is about none; old is its place in the archive, and change null while that is read.
+  // Of a change that is not here any more there is only what the run's own branch has. null: there is no such run.
+  ofRun(key) {
+    const run = this.ties.byRun.get(key)
+    if (!run) return null
+    const name = this.ties.nameOf(run)
+    if (!name) return { run, name, change: null, old: null }
+    const open = this.changes.get(name)
+    if (open) return { run, name, change: open, old: null }
+    const all = this.past.filter((one) => one.name === name)
+    const old = all.findLast(({ at, written }) => Math.max(at + DAY, written) >= (run.created ?? 0) * 1000) ?? all[0] ?? null
+    if (!old) return { run, name, change: { ...changeOf(name, new Map(), SPEC_DRIVEN), way: SPEC_DRIVEN, stamp: '', gone: true }, old }
+    const { value, trouble } = this.old(old.folder)
+    return { run, name, change: value, old, trouble }
   }
 
   // ran is for news of the runs: the branches that they work on have moved too.
@@ -237,17 +286,20 @@ export class Desk {
 
   // ---- what is read only once somebody wants to see it
 
-  // kept is such a thing: {value, trouble, work}, read again once its key is another. What it was stays until then.
+  // kept is such a thing: {value, trouble, work}, read again once its key is another. What it was stays until then. What
+  // went wrong is tried again with the next look, and what was called off once somebody asks for it again.
   kept(all, name, key, read) {
     const was = all.get(name)
-    if (was?.key === key) return was
-    const one = { key, value: was?.value ?? null, trouble: null }
+    if (was?.key === key && !(was.trouble && was.turn !== this.turn)) return was
+    const one = { key, turn: this.turn, value: was?.value ?? null, trouble: null }
     const mine = this.round
     all.set(name, one)
-    one.work = read().then((value) => (one.value = value), (error) => (one.trouble = error.kind === 'cancelled' ? null : error)).then(() => {
-      one.done = true
-      if (mine === this.round) this.turned()
-    })
+    const failed = (error) => {
+      if (error.kind === 'cancelled') all.delete(name)
+      else one.trouble = error
+      return error.kind !== 'cancelled'
+    }
+    one.work = read().then((value) => ((one.value = value), true), failed).then((isNew) => isNew && mine === this.round && this.turned())
     return one
   }
 
@@ -273,18 +325,18 @@ export class Desk {
   }
 
   // work is how far the work on a change is (work.js). One that landed, or that nobody gave to a run, is looked for in the
-  // files here, which change all the time: turn is another number each time that they are to be looked at again.
-  work(change, { run = null, turn = 0 } = {}) {
+  // files here.
+  work(change, { run = null } = {}) {
     const into = run?.landed
-    const here = !run || change.folder || (!!into && !into.remote && (!into.branch || into.branch === this.tree?.branch))
-    const tips = run && !here ? [...this.branches].filter(([name]) => name.startsWith(`forge/${run.run_id}`)).map(([, commit]) => commit).join(' ') : `here ${turn}`
+    const here = !run || change.folder || (!change.gone && !!into && !into.remote && (!into.branch || into.branch === this.tree?.branch))
+    const tips = run && !here ? [...this.branches].filter(([name]) => name.startsWith(`forge/${run.run_id}`)).map(([, commit]) => commit).join(' ') : `here ${this.turn}`
     return this.kept(this.works, `${change.folder ?? change.name} ${run?.key ?? ''}`, `${run?.key} ${tips} ${change.stamp}`, () => workOn(this.git, change, { run, here, branches: this.branches, way: change.way }))
   }
 
   // tested says which test here carries the name of which scenario of a spec: {value: Map(name -> [{path, line}])}.
-  tested(spec, turn = 0) {
+  tested(spec) {
     const names = [...new Set(spec.requirements.flatMap(({ scenarios }) => scenarios.map(({ name }) => name)))]
-    return this.kept(this.works, `spec ${spec.id}`, `${spec.stamp} ${turn}`, () => this.git.testsAt(null, names))
+    return this.kept(this.works, `spec ${spec.id}`, `${spec.stamp} ${this.turn}`, () => this.git.testsAt(null, names))
   }
 
   // there says which of some files of the code are in the commit that is checked out: a Set, or null while that is read.

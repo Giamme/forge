@@ -1,7 +1,7 @@
 // side.js: what stands beside a change, a spec or a change of the archive: its run, who else touches the same, which files
 // of the code it is about, what OpenSpec says of it, and whether its own files are committed.
 import { html, nothing } from '../~kit/html.js'
-import { dayOf, lasted, plural, upper } from '../desk/words.js'
+import { ago, dayOf, lasted, plural, upper } from '../desk/words.js'
 import { standOf, workedOf } from '../desk/runs.js'
 import { isRefused } from '../read/check.js'
 import { bare, icon, lamp, link } from './bits.js'
@@ -25,7 +25,7 @@ function wordsOf(run) {
   const { landed } = run
   if (!landed) return STATES[standOf(run)]
   const into = landed.branch ?? 'your branch'
-  return ['green', `In ${into}${landed.remote ? ' on the server' : ''}${landed.at ? `, ${dayOf(landed.at * 1000)}` : ''}`]
+  return ['green', `In ${into}${landed.remote ? ' on the server' : ''}${landed.at ? `, ${ago(landed.at * 1000)}` : ''}`]
 }
 
 export function itsRun(page, runs, run = runs[0]) {
@@ -86,9 +86,10 @@ export function checked(page, change) {
 
 // ---- its files
 
-// itsFiles says where they lie, and whether somebody committed them. left are those that nobody did.
-export function itsFiles(page, title, path, left, message) {
+// itsFiles says where they lie, and whether somebody committed them. left are those that nobody did, and commit() types the
+// line for it.
+export function itsFiles(page, title, path, left, commit) {
   const { tree } = page.desk
   return fact(title, html`<div class="line">${link(path, () => page.copy(`openspec/${path}`), { mono: true, tip: 'Copy its path' })}</div>
-    ${!tree ? line(bare('off'), 'No git repository') : left.length ? line(bare('hollow-amber'), left.length === 1 ? 'One file is not committed yet' : 'Not committed yet', page.readOnly ? nothing : html`<small>${link('Commit', () => page.commit(left, message), { tip: 'Types the line in a terminal' })}</small>`) : line(bare('green'), 'Committed')}`)
+    ${!tree ? line(bare('off'), 'No git repository') : left.length ? line(bare('hollow-amber'), 'Not committed yet', page.readOnly ? nothing : html`<small>${link('Commit', commit, { tip: 'Types the line in a terminal' })}</small>`) : line(bare('green'), 'Committed')}`)
 }

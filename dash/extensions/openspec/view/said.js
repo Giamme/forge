@@ -46,9 +46,14 @@ const block = ({ plain, text }) => (plain ? html`<p>${inline(text)}</p>` : html`
 export const said = (text) => blocksOf(text).map(block)
 
 const spaced = (text) => text.replace(/\s+/g, ' ').trim()
+// mark draws words in a mark, and the space before and after them beside it.
+function mark(text, draw) {
+  const [, before, words, after] = /^(\s*)(.*?)(\s*)$/s.exec(text)
+  return words ? html`${before}${draw(inline(words))}${after}` : text
+}
 // marked are the words of a block, or of a step, with those marked that are others than in the one before.
 export const marked = (before, after) =>
-  differences(spaced(before), spaced(after)).map(({ same, gone, come }) => (same !== undefined ? inline(same) : html`${gone ? html`<del>${inline(gone)}</del>` : nothing}${gone && come ? ' ' : nothing}${come ? html`<ins>${inline(come)}</ins>` : nothing}`))
+  differences(spaced(before), spaced(after)).map(({ same, gone, come }) => (same !== undefined ? inline(same) : html`${gone ? mark(gone, (words) => html`<del>${words}</del>`) : nothing}${gone && come && !/\s$/.test(gone) ? ' ' : nothing}${come ? mark(come, (words) => html`<ins>${words}</ins>`) : nothing}`))
 
 // pairsOf lays the blocks of two texts side by side, in the order in which somebody reads them: [[before, after]], null for
 // one that only the other side has.

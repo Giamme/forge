@@ -18,7 +18,7 @@ export function willWrite(page, change) {
   return html`<section class="archiving" aria-label="Archiving it">
     <p>${holds.length ? html`<b>OpenSpec would refuse to archive it as it is.</b> ${plural(holds.length, 'thing')} in it ${holds.length === 1 ? 'is' : 'are'} to be mended first, and ${holds.length === 1 ? 'stands' : 'stand'} below.` : 'Archiving it writes what is below into the specs and puts its folder away. The files are yours to commit.'}</p>
     ${holds.length ? nothing : html`<ul>
-      ${change.specs.filter(({ deltas }) => deltas.length).map(({ spec, deltas }) => (desk.spec(spec) ? row('file-pen', `specs/${spec}/spec.md`, saysOf(deltas)) : row('file-plus', `specs/${spec}/spec.md`, `new, ${plural(deltas.length, 'requirement')}`)))}
+      ${change.specs.filter(({ deltas }) => deltas.length).map(({ spec, deltas }) => (desk.spec(spec) ? row('file-diff', `specs/${spec}/spec.md`, saysOf(deltas)) : row('file-plus', `specs/${spec}/spec.md`, `new, ${plural(deltas.length, 'requirement')}`)))}
       ${row('archive', `changes/archive/${today()}-${change.name}`, 'its folder moves')}
     </ul>`}
   </section>`
@@ -27,6 +27,6 @@ export function willWrite(page, change) {
 // notCommitted says that an archive wrote files that nobody committed yet, with the key that types the line for it.
 export function notCommitted(page) {
   const { archived } = page
-  if (!archived.length) return nothing
-  return notice('hollow-amber', `Archived, and not committed yet: ${plural(archived.length, 'file')} in openspec/`, page.readOnly ? nothing : key('Commit them', () => page.commitArchived(), { icon: 'git-commit-horizontal', tip: 'Types the line in a terminal, for you to send' }))
+  if (!archived) return nothing
+  return notice('hollow-amber', `Archived, and not committed yet: ${plural(archived.wrote.length, 'file')} in openspec/`, page.readOnly ? nothing : key('Commit them', () => page.commitArchived(), { icon: 'git-commit-horizontal', tip: 'Types the line in a terminal, for you to send' }))
 }

@@ -66,6 +66,58 @@
     { "id": "project-section", "slot": "project.sections", "kind": "section", "title": "OpenSpec changes", "icon": "scroll-text", "page": "pieces.html", "state": true },
     { "id": "attach", "slot": "composer", "kind": "provider", "title": "From a change or a requirement", "icon": "scroll-text", "open": "pick" }
   ],
+  "skills": ["skills/forge-openspec"],
+  "tools": {
+    "changes": {
+      "title": "List the changes",
+      "description": "The project's open OpenSpec changes with where each stands: being written, ready to build, being built by a run of forge, built and to take in, in the branch and to archive. Then its specs and what was archived. Begin here when nothing was named.",
+      "handler": "page"
+    },
+    "change": {
+      "title": "Read a change",
+      "description": "One open change: where it stands and what is next, its run, why it is wanted, what OpenSpec would say against it, which other change touches the same requirement, its requirements by the letter, its tasks with those that are done, and which scenario has a test with its name.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": { "change": { "type": "string", "description": "The change, by its name or by words of it, such as add-discount-codes", "minLength": 1, "maxLength": 200 } },
+        "required": ["change"],
+        "additionalProperties": false
+      }
+    },
+    "run": {
+      "title": "See what a run did of its change",
+      "description": "For a run of forge that builds a change: which scenarios have a test with their name and where, which have none, and which tasks are ticked, as the run's own branch has it. Nothing is checked out for it. Say the run, or the change for its newest run.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string", "description": "The run, by its number, such as 20270101-002414-8551", "minLength": 4, "maxLength": 120 },
+          "change": { "type": "string", "description": "A change in place of it: its newest run", "minLength": 1, "maxLength": 200 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "selection": {
+      "title": "Read what the person has before them",
+      "description": "What is open in the OpenSpec page now: the change, the spec or the archived change, and the words that the person marked. Read it when they say \"this\", \"here\" or \"this requirement\".",
+      "handler": "page"
+    },
+    "show": {
+      "title": "Show the person something in the page",
+      "description": "Opens a change or a spec in the OpenSpec page that the person has before them, at one of its requirements. Use it when they ask to see something, or once you have written a change for them to read.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "A change, by its name", "minLength": 1, "maxLength": 200 },
+          "spec": { "type": "string", "description": "A spec, by its name, such as orders", "minLength": 1, "maxLength": 200 },
+          "requirement": { "type": "string", "description": "One of its requirements, by its name", "minLength": 1, "maxLength": 300 }
+        },
+        "additionalProperties": false
+      },
+      "changes": "document"
+    }
+  },
   "actions": {
     "status": {
       "title": "Read the branch, and what of openspec/ is not committed",

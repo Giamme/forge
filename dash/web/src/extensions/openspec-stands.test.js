@@ -52,8 +52,16 @@ describe('which change a run is about', () => {
     expect(changeIn('Build openspec/changes/add-codes now.')).toBe('add-codes')
     expect(changeIn('Read openspec\\changes\\add-codes\\proposal.md and go on.')).toBe('add-codes')
     expect(changeIn('After openspec/changes/archive/2026-12-03-old came openspec/changes/new-one.')).toBe('new-one')
-    expect(['openspec/changes/archive/2026-12-03-old', 'openspec/changes/', 'Fix the cart', undefined].map(changeIn)).toEqual(['', '', '', ''])
+    expect(['openspec/changes/archive/2026-12-03-old', 'openspec/changes/', 'Fix the cart', undefined].map((goal) => changeIn(goal))).toEqual(['', '', '', ''])
     expect(changeIn(goalOf(codes()))).toBe('add-discount-codes')
+  })
+
+  it('is said by the name of a change that is there, and by no part of another word', () => {
+    const names = ['search', 'add-codes', 'keep-cart']
+    expect(changeIn('/opsx:apply add-codes', names)).toBe('add-codes')
+    expect(changeIn('Build “keep-cart”.', names)).toBe('keep-cart')
+    expect(changeIn('Build openspec/changes/new-one, after add-codes.', names)).toBe('new-one')
+    for (const goal of ['add-codes-later', 're-add-codes', 'openspec/changes/archive/2026-12-03-add-codes', 'src/add-codes.ts', 'Make the search quicker']) expect([goal, changeIn(goal, names)]).toEqual([goal, ''])
   })
 
   it('is looked up once, and is what the run before it was about when it says nothing', async () => {
@@ -65,7 +73,7 @@ describe('which change a run is about', () => {
     bridge.runs = { get: async ({ run: key }) => (asked.push(key), { request: requests[key] }) }
     const ties = new Ties()
     ties.take([first, second, other, elsewhere], ROOT)
-    await ties.look(bridge, ['Add discount codes'])
+    await ties.look(bridge, { names: [], titles: ['Add discount codes'] })
     expect(ties.runsOf('add-discount-codes').map(({ key }) => key)).toEqual([second.key, first.key])
     expect(ties.nameOf(other)).toBe('')
     expect(asked).toHaveLength(3)
@@ -73,9 +81,23 @@ describe('which change a run is about', () => {
     const later = new Ties()
     later.take([first, second, other], ROOT)
     await later.read(bridge)
-    await later.look(bridge, [])
+    await later.look(bridge, { names: [], titles: [] })
     expect(asked).toHaveLength(3)
     expect(later.runsOf('add-discount-codes')).toHaveLength(2)
+  })
+
+  it('is asked for one run alone where a page is about that, and for those that it goes on from', async () => {
+    const [first, second, other] = [run(), run({ goal: 'Go on' }), run({ goal: 'Mend the cart' })]
+    second.after = { key: first.key }
+    const asked = []
+    const { bridge } = fakeBridge()
+    bridge.runs = { get: async ({ run: key }) => (asked.push(key), { request: key === first.key ? goalOf(codes()) : 'Go on' }) }
+    const ties = new Ties()
+    ties.take([first, second, other], ROOT)
+    await ties.lookAt(bridge, second, [])
+    expect([asked, ties.nameOf(second), ties.nameOf(other)]).toEqual([[second.key, first.key], 'add-discount-codes', undefined])
+    await ties.lookAt(bridge, second, [])
+    expect(asked).toHaveLength(2)
   })
 
   it('is asked first of those that sound like a change, and of no more than some', async () => {
@@ -85,7 +107,7 @@ describe('which change a run is about', () => {
     bridge.runs = { get: async ({ run: key }) => (asked.push(key), { request: '' }) }
     const ties = new Ties()
     ties.take(all, ROOT)
-    await ties.look(bridge, ['Add discount codes'], { most: 5 })
+    await ties.look(bridge, { names: [], titles: ['Add discount codes'] }, { most: 5 })
     expect(asked).toHaveLength(5)
     expect(asked[0]).toBe(all[0].key)
   })

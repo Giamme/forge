@@ -56,51 +56,6 @@
   min-height: 0;
   overflow: auto;
 }
-.void {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 10px;
-  max-width: 470px;
-  margin: auto;
-  padding: 32px 24px 72px;
-  text-align: center;
-}
-.void > .wait {
-  width: 260px;
-}
-.void-icon {
-  display: grid;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 4px;
-  place-items: center;
-  border: 1px solid var(--fd-rule);
-  border-radius: 14px;
-  background: var(--fd-module-2);
-  color: var(--fd-ink-2);
-}
-.void > h1 {
-  margin: 0;
-  color: var(--fd-ink-strong);
-  font: 600 18px / 1.3 var(--fd-font-sans);
-}
-.void > p {
-  margin: 0;
-  text-wrap: balance;
-}
-.void > code {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fd-ink) 9%, transparent);
-  color: var(--fd-ink);
-  font: 12.5px / 1.5 var(--fd-font-mono);
-  overflow-wrap: anywhere;
-}
-.void > .keys {
-  justify-content: center;
-  margin-top: 8px;
-}
 
 /* ---- the list */
 #left > .fd-pane-head {
@@ -725,15 +680,65 @@ button.project > fd-icon {
   }
 }
 
-/* ---- the keys, in a dialog */
-dialog.help {
-  width: min(620px, calc(100vw - 32px));
-  max-height: min(640px, calc(100vh - 32px));
+/* ---- the keys */
+.help {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 48px));
+  max-height: calc(100vh - 64px);
   padding: 0;
-  overflow: hidden;
   border: 1px solid var(--fd-rule-2);
-  border-radius: 12px;
+  border-radius: var(--fd-radius-panel);
   background: var(--fd-module);
-  box-shadow: var(--fd-shadow-float);
+  color: var(--fd-ink-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+.help::backdrop {
+  background: var(--fd-scrim);
+}
+.help > header {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.help h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 14px / 1 var(--fd-font-sans);
+}
+.help > .fd-scroll {
+  padding: 4px 18px 18px;
+}
+.help h3 {
+  margin: 14px 0 4px;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.5 var(--fd-font-sans);
+}
+.help dl {
+  margin: 0;
+}
+.help dl > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  align-items: center;
+  min-height: 28px;
+}
+.help dt {
+  display: flex;
+  gap: 4px;
+}
+.help dd {
+  margin: 0;
+}
+.help kbd,
+.help code {
+  padding: 2px 6px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 4px;
+  background: var(--fd-key);
   color: var(--fd-ink);
+  font: 11.5px / 1.4 var(--fd-font-mono);
 }

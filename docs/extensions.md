@@ -764,9 +764,10 @@ fields:
   action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders, the locale and where `gh`, `glab` and `git` keep your
-  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`), plus `LANGUAGE=en`, `NO_COLOR=1`,
-  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
+- The environment is your `PATH`, `HOME`, the XDG folders, the locale, where `gh`, `glab` and `git` keep your
+  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`) and what says that no program should count you
+  (`DO_NOT_TRACK`, `OPENSPEC_TELEMETRY`), plus `LANGUAGE=en`, `NO_COLOR=1`, `GH_PROMPT_DISABLED=1` and
+  `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
   language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
   (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
 
@@ -2097,7 +2098,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
-| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
+| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh, glab and openspec that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
 | `actions.{name}.cwd` | one of the values |  | `project`, `none` |  |
 | `actions.{name}.destructive` | boolean |  |  |  |
 | `actions.{name}.fields` | object |  | at most 16 |  |

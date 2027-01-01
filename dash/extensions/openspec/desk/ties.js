@@ -1,6 +1,6 @@
-// ties.js: which change each of forge's runs is about. A run says so itself: its goal names the change's folder, whoever
-// wrote it, the page or a person. The list of runs has only the first line of a goal, so each run is looked at once, and
-// what it said is kept with the project. One that goes on from another is about the same change.
+// ties.js: which change each of forge's runs is about. A run says so itself: its goal names the change, whoever wrote it,
+// the page or a person. The list of runs has only the first line of a goal, so each run is looked at once, and what it said
+// is kept with the project. One that goes on from another is about the same change.
 import { runsIn } from './runs.js'
 
 const NAMED = /openspec[\\/]+changes[\\/]+(?!archive[\\/])([A-Za-z0-9][\w.-]*)/g
@@ -8,13 +8,17 @@ const KEY = 'ties'
 const MOST = 3000 // runs that are kept
 const AT_ONCE = 4
 
-// changeIn is the name of the change that a goal is about: the first that it names, '' where it names none.
-export function changeIn(goal) {
-  for (const [, name] of (goal ?? '').matchAll(NAMED)) {
+// changeIn is the name of the change that a goal is about, '' where it is about none: the first whose folder it names, or
+// one of names that stands in it as a word, as in "/opsx:apply add-discount-codes". A name of one word, such as "search",
+// stands in many a goal that is about something else.
+export function changeIn(goal, names = []) {
+  const text = goal ?? ''
+  for (const [, name] of text.matchAll(NAMED)) {
     const own = name.replace(/\.+$/, '')
     if (own && own !== 'archive') return own
   }
-  return ''
+  const words = new Set(text.match(/(?<![\w/\\.-])[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)+(?![\w/\\-])/g))
+  return names.find((name) => words.has(name)) ?? ''
 }
 
 const plain = (text) => (text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -52,25 +56,43 @@ export class Ties {
 
   runsOf = (change) => this.runs.filter((run) => this.nameOf(run) === change)
 
-  // look asks for the goals of runs that nobody has looked at. Those come first whose first line sounds like a change;
-  // of the others the newest are looked at. told hears each time that one was about a change.
-  async look(forge, titles, { most = 200, told = () => {}, goes = () => true } = {}) {
-    const names = new Set(titles.map(plain))
-    const likely = ({ goal }) => names.has(plain(goal)) || /openspec|archive/i.test(goal ?? '')
+  // look asks for the goals of runs that nobody has looked at. changes are the names of all changes, with the titles of the
+  // open ones: {names, titles}. Those runs come first whose first line sounds like one; of the others the newest are looked
+  // at. told hears each time that one was about a change.
+  async look(forge, { names, titles }, { most = 200, told = () => {}, goes = () => true } = {}) {
+    const called = new Set(titles.map(plain))
+    const likely = ({ goal }) => called.has(plain(goal)) || /openspec|opsx|archive/i.test(goal ?? '') || !!changeIn(goal, names)
     const open = this.runs.filter(({ key }) => !this.known.has(key))
     const list = [...open.filter(likely), ...open.filter((run) => !likely(run))].slice(0, most)
     const found = {}
     const one = async () => {
-      for (let run = list.shift(); run && goes(); run = list.shift()) {
-        const said = await forge.runs.get({ run: run.key }).catch(() => null)
-        if (!said) continue
-        found[run.key] = changeIn((said.run && typeof said.run === 'object' ? said.run : said).request ?? run.goal)
-        this.known.set(run.key, found[run.key])
-        if (found[run.key]) told()
-      }
+      for (let run = list.shift(); run && goes(); run = list.shift()) if ((found[run.key] = await this.ask(forge, run, names))) told()
     }
     await Promise.all(Array.from({ length: AT_ONCE }, one))
-    if (!Object.keys(found).length) return
-    await forge.store.update({ key: KEY, scope: 'project' }, (was = {}) => Object.fromEntries(Object.entries({ ...was, ...found }).slice(-MOST)))
+    await this.keep(forge, found)
+  }
+
+  // lookAt finds out what one run is about with no look at the others: at itself, and at those that it goes on from.
+  async lookAt(forge, run, names) {
+    const found = {}
+    for (let one = run; one && !(one.key in found); one = this.byRun.get(one.after?.key)) {
+      found[one.key] = this.known.get(one.key) ?? (await this.ask(forge, one, names))
+      if (found[one.key] !== '') break
+    }
+    await this.keep(forge, found)
+  }
+
+  // ask reads the goal of a run: the name of its change, '' for none, or undefined where the app has no such run now.
+  async ask(forge, run, names) {
+    const said = await forge.runs.get({ run: run.key }).catch(() => null)
+    if (!said) return undefined
+    const name = changeIn((said.run && typeof said.run === 'object' ? said.run : said).request ?? run.goal, names)
+    this.known.set(run.key, name)
+    return name
+  }
+
+  async keep(forge, found) {
+    const own = Object.fromEntries(Object.entries(found).filter(([, name]) => name !== undefined))
+    if (Object.keys(own).length) await forge.store.update({ key: KEY, scope: 'project' }, (was = {}) => Object.fromEntries(Object.entries({ ...was, ...own }).slice(-MOST)))
   }
 }

@@ -1,13 +1,13 @@
 // page.js: what a person does on the page. The desk (desk/desk.js) has what the project says; here is what is open, folded
 // and typed, and what each key does.
-import { goalOf, goalOfTests } from '../desk/goal.js'
-import { commitLine, switchLine } from '../desk/line.js'
+import { goalOf } from '../desk/goal.js'
+import { commitLine } from '../desk/line.js'
 import { clip, plural } from '../desk/words.js'
 import { calledBy } from '../read/change.js'
+import { App } from './app.js'
 import { isShut, listOf } from './list.js'
 
 const SECTION = { change: 'changes', spec: 'specs', old: 'archive' }
-const INSTALL = 'npm install -g @fission-ai/openspec@latest'
 const keyOf = (one) => one && `${one.kind} ${one.name ?? one.id ?? one.folder}`
 
 // readingOf is the part of the page that shows what is open, where the arrows scroll.
@@ -15,11 +15,11 @@ export const readingOf = () => document.querySelector('#reading, .alone')
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
-export class Page {
+export class Page extends App {
   // kept is what the page has from last time: what is folded, and whether a change shows as it will read.
   constructor({ forge, desk, kept, readOnly = false, draw, keep }) {
-    Object.assign(this, { forge, desk, readOnly, kept: { folded: {}, after: false, ...kept }, draw, save: keep })
-    this.turn = 0 // another number each time that the files of the code are to be looked at again
+    super(forge)
+    Object.assign(this, { desk, readOnly, kept: { folded: {}, after: false, ...kept }, draw, save: keep })
     this.hasMap = false // whether the Architecture page is there
     this.clear()
   }
@@ -77,14 +77,15 @@ export class Page {
     this.tab = 'what'
   }
 
-  // open shows a change, a spec or one of the archive. requirement is the one of it that comes into sight.
-  open(one, { tab = 'what', requirement = null, back = true, list = back } = {}) {
+  // open shows a change, a spec or one of the archive. requirement is the one of it that comes into sight. What is open
+  // already keeps its tab, unless somebody asks for another.
+  open(one, { tab, requirement = null, back = true, list = back } = {}) {
     if (!this.isShown(one)) {
       if (back && this.shown) this.trail = [...this.trail.slice(-40), { shown: this.shown, tab: this.tab, section: this.section }]
       this.shown = one
-      this.tab = tab
+      this.tab = tab ?? 'what'
       this.refused = null
-    } else if (requirement) this.tab = tab
+    } else if (tab || requirement) this.tab = tab ?? 'what'
     if (list) this.section = SECTION[one.kind]
     this.wanted = requirement
     this.save()
@@ -164,37 +165,12 @@ export class Page {
     event.preventDefault()
   }
 
-  // ---- what the app does for it
-
-  fail = (error, title = 'That did not work') => error.kind !== 'cancelled' && this.forge.ui.toast({ title, description: error.message, lamp: 'red' }).catch(() => {})
-  copy = (text, title = 'Copied') => this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title, lamp: 'green' })).catch((error) => this.fail(error, 'It was not copied'))
-  typeIn = (line, title) => this.forge.terminal.open({ line, title: clip(title, 80) }).catch((error) => this.fail(error, 'The terminal did not open'))
-  openTerminals = () => this.forge.ui.open({ panel: 'terminals' }).catch((error) => this.fail(error))
-  openRun = ({ key }, panel = 'selected-run') => this.forge.selection.pick({ run: key }).then(() => this.forge.ui.open({ panel })).catch((error) => this.fail(error, 'The run did not open'))
-  openMap = (context) => this.forge.ui.open({ extension: 'architecture', panel: 'map', context }).catch((error) => this.fail(error, 'The map did not open'))
-  visit = (url) => this.forge.ui.openUrl({ url }).catch((error) => this.fail(error, 'It did not open'))
-  setUp = () => this.typeIn('openspec init', 'Set up OpenSpec')
-  install = () => this.typeIn(INSTALL, 'Install OpenSpec')
-  switchTo = (branch) => this.typeIn(switchLine(branch), `Switch to ${branch}`)
-  pull = () => this.typeIn('git pull', 'Bring it up to date')
-
-  refresh() {
-    this.turn++
-    return Promise.all([this.desk.look(), this.desk.ran().catch(() => {})])
-  }
+  refresh = () => Promise.all([this.desk.look(), this.desk.ran().catch(() => {})])
 
   // ---- a change
 
   // build opens New run with the goal written from the change. What of it nobody committed yet is said there, by the app.
-  build(change) {
-    return this.forge.ui.startRun({ goal: goalOf(change, { command: !this.desk.command.missing }) }).catch((error) => this.fail(error, 'New run did not open'))
-  }
-
-  // askForTests opens New run with the goal to write the tests that some scenarios lack. Where the work is on the branch of
-  // its run, the new one goes on from there.
-  askForTests(change, rows, { run, at }) {
-    return this.forge.ui.startRun({ goal: goalOfTests(change, rows), ...(at === 'take' && !run.landed && { after: run.key }) }).catch((error) => this.fail(error, 'New run did not open'))
-  }
+  build = (change) => this.startRun({ goal: goalOf(change, { command: !this.desk.command.missing }) })
   // askAgain has OpenSpec's command tried once more, for somebody who has just installed it.
   askAgain() {
     this.desk.command.missing = false
@@ -208,17 +184,24 @@ export class Page {
   commit(left, message) {
     return this.typeIn(commitLine(left, message), 'Commit')
   }
-  // archived are the files that an archive wrote and nobody committed yet, or none. A spec that somebody changed by hand
-  // is not among them.
+  // archived is what an archive wrote and nobody committed yet: {names, wrote, files}, or null for nothing. names are the
+  // changes, and wrote the files in the archive and the specs. files has those too that are gone with the folders that
+  // the changes had before, for a commit takes all of it.
   get archived() {
-    const old = this.leftOf((path) => path.startsWith('changes/archive/'))
-    if (!old.length) return []
-    const gone = new Set(old.map((path) => /^changes\/archive\/(?:\d{4}-\d\d-\d\d-)?([^/]+)/.exec(path)?.[1]))
-    return this.leftOf((path) => path.startsWith('changes/archive/') || path.startsWith('specs/') || gone.has(/^changes\/([^/]+)/.exec(path)?.[1]))
+    const { past, changes } = this.desk
+    const put = this.leftOf((path) => path.startsWith('changes/archive/'))
+    const folders = new Set(put.map((path) => path.split('/')[2]))
+    const own = past.filter(({ folder }) => folders.has(folder))
+    if (!own.length) return null
+    const names = new Set(own.map(({ name }) => name))
+    const specs = new Set(own.flatMap(({ specs: ids }) => ids.map((id) => `specs/${id}/spec.md`)))
+    const wrote = [...put, ...this.leftOf((path) => specs.has(path))]
+    const isGone = (name) => names.has(name) && !changes.has(name)
+    return { names: [...names], wrote, files: [...wrote, ...this.leftOf((path) => /^changes\/(?!archive\/)/.test(path) && isGone(path.split('/')[1]))] }
   }
   commitArchived() {
-    const names = [...new Set(this.archived.flatMap((path) => /^changes\/archive\/(?:\d{4}-\d\d-\d\d-)?([^/]+)/.exec(path)?.[1] ?? []))]
-    return this.commit(this.archived, names.length === 1 ? `Archive ${names[0]}` : `Archive ${plural(names.length, 'change')}`)
+    const { names, files } = this.archived
+    return this.commit(files, names.length === 1 ? `Archive ${names[0]}` : `Archive ${plural(names.length, 'change')}`)
   }
 
   // archive has OpenSpec write a change into the specs and put its folder away, once the person said yes to the app.
@@ -257,7 +240,7 @@ export class Page {
       take: () => ({ title: 'Take it in', icon: 'git-merge', main: true, tip: 'Opens its run, where you read what it did and take it in', press: () => this.openRun(run) }),
       pull: () => ({ title: 'Bring it here', icon: 'arrow-down', main: true, disabled: off, tip: 'Types git pull in a terminal', press: () => this.pull() }),
       switch: () => ({ title: `Switch to ${clip(into, 24)}`, icon: 'git-branch', main: true, disabled: off, tip: 'Types the line in a terminal: archiving writes files, so it belongs to that branch', press: () => this.switchTo(into) }),
-      archive: () => ({ title: this.archiving === change.name ? 'Archiving' : 'Archive it', icon: 'archive', main: true, disabled: off || missing || !!this.archiving, tip: missing ? 'It takes the openspec command, which is not on this computer' : 'OpenSpec writes its requirements into the specs. You see the command first', press: () => this.archive(change) }),
+      archive: () => ({ title: 'Archive it', icon: 'archive', main: true, disabled: off || missing || !!this.archiving, tip: missing ? 'It takes the openspec command, which is not on this computer' : 'OpenSpec writes its requirements into the specs. You see the command first', press: () => this.archive(change) }),
       write: () => null,
     }[does]()
   }
@@ -265,7 +248,7 @@ export class Page {
   // workOf is how far the work on a change is, once there is any: that of its run, or what somebody did here.
   workOf(change) {
     const { run } = this.desk.stand(change)
-    return run || change.count.done ? this.desk.work(change, { run, turn: this.turn }) : null
+    return run || change.count.done ? this.desk.work(change, { run }) : null
   }
 
   // ---- menus
@@ -273,7 +256,7 @@ export class Page {
   projectMenu(at) {
     this.forge.menu(at, [
       { title: 'Read it again', icon: 'refresh-cw', keys: 'R', run: () => this.refresh() },
-      { title: 'All projects', icon: 'folder', run: () => this.forge.ui.open({ panel: 'projects' }).catch((error) => this.fail(error)) },
+      { title: 'All projects', icon: 'folder', run: () => this.pickProject() },
       null,
       { title: 'What OpenSpec is', icon: 'external-link', run: () => this.visit('https://openspec.dev') },
       { title: 'Keyboard shortcuts', icon: 'keyboard', keys: '?', run: () => this.help() },

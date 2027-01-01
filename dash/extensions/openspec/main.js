@@ -3,12 +3,14 @@
 import { forge } from './~kit/forge-kit.js'
 import { render } from './~kit/html.js'
 import { Desk } from './desk/desk.js'
+import { standText } from './desk/told.js'
 import { clip } from './desk/words.js'
 import { calledBy } from './read/change.js'
 import { changePane } from './view/change.js'
 import { openHelp } from './view/help.js'
 import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane, SECTIONS } from './view/list.js'
+import { News, soon } from './view/news.js'
 import { oldPane } from './view/old.js'
 import { Page, readingOf } from './view/page.js'
 import { Press } from './view/press.js'
@@ -18,12 +20,13 @@ import { broken, nothingHere, nothingOpen, strip } from './view/state.js'
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
 const kept = (await forge.state.get()).state ?? {}
-const GIT = 20_000 // ms between two looks at git: nothing says that somebody committed, or went to another branch
 const CALM = 600 // ms that the files of a change lie still before OpenSpec looks at it
 
 const desk = new Desk(forge, { draw: () => draw() })
 const page = new Page({ forge, desk, kept: kept.page, readOnly: hello.read_only, draw: (after) => draw(after), keep: () => keepSoon() })
 page.help = openHelp
+// While the page archives a change, it looks itself at what that wrote.
+const news = new News(forge, desk, { mine: () => !!page.archiving })
 
 // ---- drawing
 
@@ -106,13 +109,12 @@ function toWanted() {
 
 // ---- what OpenSpec says of the change that is open: asked once its files lie still, and only while somebody looks
 
-let visible = true
 let asks = 0
 function askSoon() {
   const { shown, thing: change } = page
   clearTimeout(asks)
-  if (!visible || shown?.kind !== 'change' || desk.command.missing || desk.command.of(change.name, desk.stampOf(change))) return
-  asks = setTimeout(() => visible && desk.changes.get(change.name) === change && desk.ask(change), CALM)
+  if (!news.visible || shown?.kind !== 'change' || desk.command.missing || desk.command.of(change.name, desk.stampOf(change))) return
+  asks = setTimeout(() => news.visible && desk.changes.get(change.name) === change && desk.ask(change), CALM)
 }
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
@@ -123,16 +125,6 @@ function once(what, value, send) {
   if (told[what] === text) return
   told[what] = text
   send(value).catch(() => {}) // the page is closing
-}
-
-const soon = (work, ms) => {
-  let timer = 0
-  return () => {
-    timer ||= setTimeout(() => {
-      timer = 0
-      work()
-    }, ms)
-  }
 }
 
 // keepPlace notes where the person is: the list that shows, and what is open in which project.
@@ -160,15 +152,37 @@ const COMMANDS = {
 const wordOf = (value) => (typeof value === 'function' ? value() : value)
 
 const tell = soon(() => {
-  const waits = [...desk.changes.values()].filter((change) => desk.stand(change).group === 'waits').length
-  const title = page.title
-  once('title', { title: title && clip(title, 40), badge: waits ? String(waits) : null }, forge.panel.set)
+  const { title } = page
+  once('title', { title: title && clip(title, 40) }, forge.panel.set)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title: said }]) => ({ id, title: wordOf(said) })) }, forge.commands.set)
   keepSoon()
 }, 120)
 
 // The app shows an entry of the palette a moment longer than the page can do it.
 forge.on('command.run', ({ id }) => COMMANDS[id]?.when() && COMMANDS[id].does())
+
+// An AI asks what the person has before them, or brings something there (ai/screen.js). While they write, it does not.
+forge.on('bus.message', async ({ topic, data }) => {
+  if (data?.project !== desk.project?.id || !news.visible || !desk.ready) return
+  const answer = (more) => forge.bus.send({ topic: 'here', data: { ask: data.ask, ...more } }).catch(() => {})
+  if (topic === 'where') answer({ words: whereNow() })
+  if (topic !== 'show') return
+  const isBusy = document.hasFocus() && isTyping(document.activeElement)
+  answer({ shown: !isBusy })
+  if (!isBusy) goTo(data.what)
+})
+
+// whereNow is that in words: what is open, which of its requirements stands before them, and the words that they marked.
+function whereNow() {
+  const { shown, thing, section, tab } = page
+  if (desk.missing) return 'The OpenSpec page is open, and the project has no specs yet.'
+  if (!thing) return `The OpenSpec page is open at ${{ changes: 'the open changes', specs: 'the specs', archive: 'the archive' }[section]}, with nothing in it.`
+  const what = { change: () => `the change ${thing.name} (“${thing.title}”), in openspec/changes/${thing.name}: ${standText(desk.stand(thing))}`, spec: () => `the spec ${thing.id}, in openspec/specs/${thing.id}/spec.md`, old: () => `the archived change ${thing.name}, in openspec/changes/archive/${thing.folder}` }[shown.kind]()
+  const top = readingOf()?.getBoundingClientRect().top ?? 0
+  const [near] = tab === 'what' ? [...document.querySelectorAll('.req')].filter((el) => el.getBoundingClientRect().bottom > top + 40) : []
+  const marked = String(getSelection()).trim()
+  return [`Before the person is ${what}`, tab !== 'what' && `They are at its ${tab}.`, near && `The requirement at the top of the page is “${near.dataset.requirement}”.`, marked && `They marked these words:\n${marked.slice(0, 3000)}`].filter(Boolean).join('\n')
+}
 
 // ---- keys
 
@@ -278,31 +292,8 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => begin(project))
 forge.on('opened', async ({ context }) => begin(await forge.project.get(), context))
 
-// ---- news, while somebody looks
-
-let behind = false // something was changed while nobody looked
-let looked = Date.now()
-const anew = () => {
-  behind = !visible
-  if (!visible || !desk.project || desk.project.missing) return null
-  looked = Date.now()
-  page.turn++
-  return desk.look()
-}
-const look = () => visible && document.visibilityState !== 'hidden' && Date.now() - looked > GIT && anew()
-setInterval(look, 4000)
-addEventListener('focus', () => Date.now() - looked > 2000 && anew())
 // How long a run works grows while somebody looks.
-setInterval(() => visible && [...desk.changes.values()].some((change) => desk.stand(change).word === 'Being built') && desk.turned(), 5000)
-forge.on('visible.changed', (is) => {
-  visible = is.visible
-  if (behind) anew()
-  else look()
-})
-const filesSoon = soon(anew, 150)
-forge.on('files.changed', filesSoon)
-forge.on('runs.changed', ({ runs }) => desk.project && !desk.project.missing && desk.ran(runs).catch(() => {}))
-forge.on('action.ended', ({ project, action, extension }) => project === desk.project?.root && !(action === 'archive' && !extension && page.archiving) && filesSoon())
+setInterval(() => news.visible && [...desk.changes.values()].some((change) => desk.stand(change).word === 'Being built') && desk.turned(), 5000)
 
 draw()
 const meetMap = () =>
@@ -312,7 +303,5 @@ const meetMap = () =>
   }, () => {})
 meetMap()
 forge.on('openers.changed', meetMap)
-forge.files.watch({ folder: 'openspec' }).catch(() => {}) // files.changed comes from here on
-forge.runs.follow({}).catch(() => {}) // and runs.changed
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk }) // for the pass that drives the app in a browser

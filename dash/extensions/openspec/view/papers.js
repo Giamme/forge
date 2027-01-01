@@ -15,10 +15,10 @@ export const papersOf = (change) => change.papers.filter((path) => !change.track
 // paper is a file as it is written. Its first heading says what the page says already.
 export const paper = (text) => html`<fd-markdown class="paper" .text=${text.replace(/^\ufeff?\s*# .*\n?/, '')}></fd-markdown>`
 
-// tasks are the steps under their headings. at is the group somebody works in now, where that is known.
+// tasks are the steps under their headings. small is for a narrow column beside something else.
 export const tasks = (groups, { small = false } = {}) => html`<div class="tasks" data-small=${small || nothing}>
   ${groups.map(({ title, tasks: own, path }, i) => html`<section>
     ${title || (i && groups[i - 1].path !== path) ? html`<h3>${title ? inline(title) : path}</h3>` : nothing}
-    <ul>${own.map(({ n, text, done }) => html`<li data-done=${done || nothing}>${done ? icon('check', 14) : html`<i class="box"></i>`}<span class="fd-sr">${done ? 'Done:' : 'To do:'}</span><span class="mono">${n}</span><span>${inline(text)}</span></li>`)}</ul>
+    <ul>${own.map(({ n, text, done }) => html`<li data-done=${done || nothing}>${done ? icon('check', 14) : html`<i class="box"></i>`}<span class="aloud">${done ? 'Done:' : 'To do:'}</span><span class="mono">${n}</span><span>${inline(text)}</span></li>`)}</ul>
   </section>`)}
 </div>`

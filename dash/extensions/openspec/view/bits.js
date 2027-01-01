@@ -9,7 +9,8 @@ export const counted = (n) => (n ? html`<span class="n">${n.toLocaleString('en')
 // A change that is being written has a ring: nothing waits, nothing works, and it is not ready either.
 export const lamp = ({ lamp: state, word }) => (state ? html`<fd-lamp state=${state} label=${word} title=${upper(word)}></fd-lamp>` : html`<i class="ring" role="img" aria-label=${word} title=${upper(word)}></i>`)
 export const bare = (state) => (state ? html`<fd-lamp state=${state} decorative></fd-lamp>` : html`<i class="ring"></i>`)
-export const pill = (stand) => html`<span class="pill">${bare(stand.lamp)}${stand.word}</span>`
+// pill is a state beside a name, in words.
+export const pill = (state, words) => html`<span class="pill">${bare(state)}<span>${words}</span></span>`
 
 export const when = (at, words = dayOf(at)) => (at ? html`<time datetime=${new Date(at).toISOString()} title=${exactly(at)}>${words}</time>` : nothing)
 // onDay is a day that somebody wrote, as the archive has it: the hour of it is not known.

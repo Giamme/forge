@@ -39,6 +39,8 @@ function hitIn(requirements, words) {
 
 const rankOf = ({ key: does }) => FIRST.indexOf(does) + 1 || FIRST.length
 const begunOf = ({ run }) => run?.created ?? 0
+// ranked puts changes, [{change, stand}], in the order in which they ask for the person.
+export const ranked = (items) => items.sort((a, b) => rankOf(a.stand) - rankOf(b.stand) || begunOf(b.stand) - begunOf(a.stand) || b.change.at - a.change.at || (a.change.name < b.change.name ? -1 : 1))
 
 function changesOf(page, words) {
   const { desk } = page
@@ -50,7 +52,7 @@ function changesOf(page, words) {
   return GROUPS.map(([id, title]) => ({
     id,
     title,
-    items: items.filter(({ stand }) => stand.group === id).sort((a, b) => rankOf(a.stand) - rankOf(b.stand) || begunOf(b.stand) - begunOf(a.stand) || b.change.at - a.change.at || (a.change.name < b.change.name ? -1 : 1)),
+    items: ranked(items.filter(({ stand }) => stand.group === id)),
   }))
 }
 

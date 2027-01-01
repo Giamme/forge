@@ -4,7 +4,7 @@ import { calledBy, deltasOf, saysOf } from '../read/change.js'
 import { sizeOf } from '../desk/stands.js'
 import { upper } from '../desk/words.js'
 import { notCommitted } from './archiving.js'
-import { bare, link, onDay, trouble, wait } from './bits.js'
+import { link, onDay, pill, trouble, wait } from './bits.js'
 import { fact, headRow, more, reading, tabs } from './head.js'
 import { calledPaper, paper, papersOf, tasks } from './papers.js'
 import { requirement } from './requirement.js'
@@ -30,12 +30,12 @@ export function oldPane(page, old) {
   return html`${headRow(page, 'archive', `changes/archive/${folder}`, more(page, () => page.oldEntries(old)))}
     <div class="top">
       <h1>${change?.title ?? calledBy(name)}</h1>
-      <div class="top-line"><span class="pill">${bare('green')}Archived ${onDay(at)}</span>${change ? html`<p>${upper(sizeOf(change)) || 'It changed no requirement'}.</p>` : nothing}</div>
+      <div class="top-line">${pill('green', html`Archived ${onDay(at)}`)}${change ? html`<p>${upper(sizeOf(change)) || 'It changed no requirement'}.</p>` : nothing}</div>
     </div>
     ${tabs(page, all, now)}
     ${reading(body(), html`${itsRun(page, desk.runsOf(name))}
       ${old.specs.length ? fact(old.specs.length === 1 ? 'The spec it changed' : 'The specs it changed', old.specs.map((id) => html`<div class="line">${desk.spec(id) ? link(id, () => page.open({ kind: 'spec', id }, { list: false }), { mono: true }) : html`<span class="mono">${id}</span><small>gone since</small>`}</div>`)) : nothing}
-      ${itsFiles(page, 'Its folder', `changes/archive/${folder}`, left, `Archive ${name}`)}`, all.find(({ id }) => id === now).title)}`
+      ${itsFiles(page, 'Its folder', `changes/archive/${folder}`, left, () => page.commitArchived())}`, all.find(({ id }) => id === now).title)}`
 }
 
 const ofSpec = (page, { spec: id, deltas }) => html`<section class="of-spec" aria-label=${id}>
