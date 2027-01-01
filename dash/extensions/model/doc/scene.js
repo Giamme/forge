@@ -1,9 +1,10 @@
 // scene.js: what a model's file holds, and reading it. A scene is plain JSON:
-//   { forge_model: 1, title, about, world, materials: { name: look }, objects: [object], clips: { name: clip } }
+//   { forge_model: 1, title, about, plan, world, materials: { name: look }, objects: [object], clips: { name: clip } }
 // An object has a name that no other has, and is a shape, a light, a camera, or a group of the objects within it; a
 // group with `join` makes one body of them. A scene is never changed in place: edit.js gives a new one.
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
+import { PARTS } from '../geo/parts.js'
 import { SHAPES } from '../geo/shapes.js'
 import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
@@ -13,6 +14,7 @@ import { alike, colour, read, readAll, readStrictly } from './fields.js'
 import { HIGH, PAIR } from './high.js'
 import { faultIn } from './json.js'
 import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
+import { PLAN, readPlan } from './plan.js'
 import { named, saidIn } from './refs.js'
 
 export const VERSION = 1
@@ -74,6 +76,7 @@ export const REPEAT = {
   grow: { kind: 'factor', of: 1, min: 0.01, max: 100, about: 'how large each is against the one before' },
   around: { kind: 'choice', of: null, from: AXES, about: 'the axis of the group they stand around, in a ring' },
   angle: { kind: 'angle', of: 360, min: -3600, max: 3600, about: 'how far round the ring goes' },
+  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool place sets many on a surface and writes them' },
 }
 
 export const WORLD = {
@@ -125,12 +128,13 @@ export function readScene(text) {
   if (Number(raw.forge_model) > VERSION) throw new Wrong(`it is of a later kind (${raw.forge_model}) than this extension reads (${VERSION}): update the extension`)
   const problems = []
   const say = (where) => (field, message) => problems.push({ where, field, message })
-  const { forge_model: _, title, about, world, materials, objects, clips, ...rest } = raw
+  const { forge_model: _, title, about, plan, world, materials, objects, clips, ...rest } = raw
   const used = new Set()
   const scene = {
     forge_model: VERSION,
     ...(typeof title === 'string' && title.trim() ? { title: title.trim().slice(0, 200) } : {}),
     ...(typeof about === 'string' && about.trim() ? { about: about.trim().slice(0, 2000) } : {}),
+    ...(isPlain(plan) ? { plan: { ...others(plan, PLAN), ...readPlan(plan, say('the plan')) } } : {}),
     ...rest,
     world: isPlain(world) ? { ...others(world, WORLD), ...readAll(WORLD, world, say('world')) } : {},
     materials: {},
@@ -214,7 +218,8 @@ const ALIKE = {
 } // prettier-ignore
 
 const plainly = (raw) => {
-  const other = typeof raw.shape === 'string' && !SHAPES[raw.shape] && ALIKE[raw.shape.toLowerCase()]
+  const said = typeof raw.shape === 'string' && !SHAPES[raw.shape] && raw.shape.toLowerCase()
+  const other = said && (ALIKE[said] ?? (Object.hasOwn(PARTS, said) ? { shape: 'part', part: said } : null))
   return other ? { ...other, ...raw, shape: other.shape } : raw
 }
 
@@ -240,6 +245,7 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   const bare = !out.shape && !out.light && !out.camera
   const fields = fieldsOf(bare && raw.join !== undefined ? { join: raw.join } : bare && raw.bone ? { bone: raw.bone } : out)
   Object.assign(out, readAll(fields, raw, problem))
+  if (out.pieces) readPieces(out, problem)
   if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
   Object.assign(out, readAll(PLACE, raw, problem))
   readRest(out, raw, problem, strict)
@@ -253,7 +259,19 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   return out
 }
 
-const labelOf = (raw) => (isPlain(raw) && (SHAPES[raw.shape]?.label ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : raw.bone ? 'Bone' : 'Group'))) || 'Object'
+// readPieces leaves out what a ready part has no piece of.
+function readPieces(out, problem) {
+  const { part = SHAPES.part.fields.part.of, pieces } = out
+  const has = PARTS[part].tags ?? []
+  const strange = Object.keys(pieces).filter((one) => !has.includes(one))
+  if (!strange.length) return
+  problem('pieces', `a ${part} has no piece called ${strange.join(', ')}: ${has.length ? `it has ${has.join(', ')}` : 'it is all of one'}`)
+  const left = Object.entries(pieces).filter(([one]) => has.includes(one))
+  if (left.length) out.pieces = Object.fromEntries(left)
+  else delete out.pieces
+}
+
+const labelOf = (raw) => (isPlain(raw) && ((raw.shape === 'part' && Object.hasOwn(PARTS, raw.part ?? '') ? `${raw.part[0].toUpperCase()}${raw.part.slice(1)}` : SHAPES[raw.shape]?.label) ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : raw.bone ? 'Bone' : 'Group'))) || 'Object'
 
 export const whatIs = (object) => ({ shape: `a ${object.shape}`, file: 'a file', light: `a ${object.light} light`, camera: 'a camera', join: 'a join', bone: 'a bone', group: 'a group' })[kindOf(object)]
 
@@ -279,13 +297,14 @@ function readRest(out, raw, problem, strict) {
     const list = [value].flat()
     if (!list.length) return undefined
     const all = list.map((one) => {
-      if (!isPlain(one)) throw new Error('{ count, offset } for a row, or { count, around } for a ring')
+      if (!isPlain(one)) throw new Error('{ count, offset } for a row, { count, around } for a ring, or { places } for any')
       const got = readAll(REPEAT, one, (_, message) => {
         throw new Error(message.replace(/ takes /, ': '))
       })
+      if (got.places) return { places: got.places }
       return { count: got.count ?? REPEAT.count.of, ...got }
     })
-    if (all.reduce((n, one) => n * one.count, 1) > MOST.copies) throw new Error(`${MOST.copies} copies at most`)
+    if (all.reduce((n, one) => n * (one.places?.length ?? one.count), 1) > MOST.copies) throw new Error(`${MOST.copies} copies at most`)
     return all.length === 1 ? all[0] : all
   })
   attempt('modifiers', (value) => {

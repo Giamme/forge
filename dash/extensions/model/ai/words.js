@@ -18,6 +18,8 @@ import { BRUSHES } from '../geo/brush.js'
 import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { PATTERNS } from '../geo/pattern.js'
+import { ONTO } from '../geo/onto.js'
+import { PARTS } from '../geo/parts.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
@@ -167,15 +169,18 @@ const RULE = {
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', paths: '[[[x, y, z], …], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
   offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two', targets: 'a field by its path, or a list',
+  section: 'one of these names, or an outline of your own: SVG path data, or [[x, y], …]', span: 'metres, or [width, height, depth]', pieces: '{ a piece: a material, … }', seats: '[[x, y, z, rx, ry, rz], …]', spots: 'a place, or a list of them', counts: 'a whole number, or [across, up]',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by, single }]) => {
+const fieldSay = ([name, { kind, of, from, min, max, most, about, needed, item, fields, by, single }]) => {
   if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
   if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
-  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${kind === 'turn' && single ? 'degrees, or [x, y, z] of them' : (RULE[kind] ?? kind)}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  const takes = from && kind !== 'section' ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${kind === 'turn' && single ? 'degrees, or [x, y, z] of them' : (kind === 'span' && most === 2 ? 'metres, or [width, height]' : (RULE[kind] ?? kind))}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
+const partSay = ([name, { about, usual, tags = [], wears = {} }]) =>
+  `  ${name} (${usual.map((n) => plain(n * 1000)).join(' x ')}): ${about}${tags.length ? `. pieces: ${tags.map((tag) => `${tag}${wears[tag] ? ` (${wears[tag]})` : ''}`).join(', ')}` : ''}`
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
 const table = (of) => Object.entries(of).flatMap(([name, { about, fields = {} }]) => [`${name}: ${about}`, ...fieldsSay(fields)])
 
@@ -193,8 +198,9 @@ export const TOPICS = {
     ...fieldsSay(HIGH),
     `  origin (${Object.keys(SIDES).join(' | ')}, two of them such as "bottom left", or three numbers from -1 to 1): the point of its box that its position is about, and that it turns about`,
     '  mirror ("x" | "y" | "z", or a list of them): it is there a second time, mirrored across the middle of its group. Both are one object: a change is of both.',
-    '  repeat ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, or a list of them): live copies.',
+    '  repeat ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, { places } for any, or a list of them): live copies.',
     ...fieldsSay(REPEAT).map((line) => `  ${line}`),
+    '  onto ({ object, side, pattern, … }), in create and add only: sets it on the surface of another, once or many times, turned as the surface is: no place has to be reckoned. guide parts has it.',
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
     'A body with few faces that stands for a high-poly one in a game says so; the tool light writes all of it, and guide game has the whole way:',
@@ -202,6 +208,14 @@ export const TOPICS = {
     `  baked: ${LIGHTENED.baked.about}`,
   ],
   shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
+  parts: () => [
+    'Ready parts, as one buys them: { "shape": "toggle latch", "size": 0.05, "material": "steel" }. They are made in real metres with round edges, screws and threads, and each has a light body too (detail low). Its back lies at its position, its front looks to +z, its top is up; what goes into the wall behind it goes to -z.',
+    'size is its width in metres, or [width, height, depth]; with the width alone the rest follows, but what is long gets longer and no thicker. Say one wherever the thing is not the size that stands here, in millimetres. pieces gives some of it another material, by the names after "pieces": { "pieces": { "grip": "rubber" } }; what is in brackets there it has by itself. count and open are for what says so.',
+    ...[...new Set(Object.values(PARTS).map(({ group }) => group))].flatMap((group) => [`${group}:`, ...Object.entries(PARTS).filter(([, one]) => one.group === group).map(partSay)]),
+    'onto has an object of create or add stand on the surface of another, and the tool attach does it to one that is there: { "name": "Lid bolts", "shape": "hex bolt", "size": 0.008, "material": "steel", "onto": { "object": "Lid", "side": "top", "pattern": "edges", "inset": 0.015, "spacing": 0.08 } }. All of them are one object, whose copies stand where its repeat says; what it stands on may be made in the same call, before it. It takes:',
+    ...fieldsSay(ONTO),
+    'What a body runs round or along is a sweep: a frame of steel angle, a seal, a strap, a hose (guide shapes). What belongs on the eight corners of a box: a corner guard with { "side": "front back", "pattern": "corners" }. A part that is not here: build it once as a group with its back at z 0, and set that.',
+  ],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
     ...table(JOINS),

@@ -28,10 +28,13 @@ import { at, saidOf } from '../paint/stack.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
 import { flowTools } from './flow.js'
+import { planLine, planSay, planTools, wantsIn, wantsSay } from './plan.js'
+import { reviewTools } from './review.js'
 import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { isWorn } from '../view/world.js'
+import { liftOnto, ontoTools, setAll } from './onto.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { aloneIn, bared, hidSay, momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
 import { isAspect } from '../paint/coats.js'
@@ -65,9 +68,11 @@ const tried = (work) => work.catch((error) => ({ wrong: error.message }))
 export function toolsOf(desk, { picture, starter, shown }) {
   // ---- what is told
 
-  const seen = async (lines, canvas) => {
+  const seen = async (lines, ...sheets) => {
     const text = lines.flat().filter(Boolean).join('\n')
-    return canvas ? { content: [text, await picture(canvas, JPEG)] } : text
+    const shown = []
+    for (const canvas of sheets) if (canvas) shown.push(await picture(canvas, JPEG))
+    return shown.length ? { content: [text, ...shown] } : text
   }
 
   // taken is a sheet of pictures of a scene, or null where there is no WebGL to take them with. how.of is the folder of the
@@ -116,6 +121,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     if (done?.fresh.length) lines.push('The check says:', ...done.fresh.map((one) => `- ${one.say}`))
     const older = all.length - (done?.fresh.length ?? 0)
     if (older > 0) lines.push(`The check still finds ${count(older, 'thing')} from before.`)
+    lines.push(planLine(scene))
     if (!look) return seen(lines, null)
     const { hid } = bared(scene, [...new Set([...names, ...(shots ?? []).flatMap((shot) => (shot.scene ? [] : (shot.alone ?? [])))])])
     const alone = hid.filter((name) => shots?.some((shot) => shot.alone?.includes(name)))
@@ -220,6 +226,9 @@ export function toolsOf(desk, { picture, starter, shown }) {
     ...lightTools(kit, painting),
     ...rigTools(kit),
     ...sightTools(kit),
+    ...planTools(kit),
+    ...ontoTools(kit),
+    ...reviewTools(kit),
 
     // ---- reading
 
@@ -264,7 +273,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         return cut(
           [
             headOf(doc.name, scene, bench.measured(scene)),
-            ...(doc.file ? ['This is a 3D file as it is: create makes a model of its parts with from, and bring puts it into one.', ...leftSay(doc.left)] : [scene.about ?? '', worldSay(scene.world)]),
+            ...(doc.file ? ['This is a 3D file as it is: create makes a model of its parts with from, and bring puts it into one.', ...leftSay(doc.left)] : [scene.about ?? '', ...planSay(scene), worldSay(scene.world)]),
             ...(lines.length ? lines : ['It is empty: add puts something in.']),
             Object.keys(scene.materials).length ? `Materials: ${Object.keys(scene.materials).map((name) => lookSay(scene, name)).join(' | ')}` : '',
             ...Object.entries(scene.clips).map(([name, clip]) => `Clip ${clipSay(name, clip)}`),
@@ -306,20 +315,26 @@ export function toolsOf(desk, { picture, starter, shown }) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true, files: true })
         const found = [...unreadSay(doc), ...bench.found(doc.scene).map((one) => one.say)]
-        if (!found.length) return `${doc.name} is fine: the check finds nothing. It does not see how it looks: look does.`
-        return [`${doc.name}: ${count(found.length, 'thing')} to look at. Some of it may be meant.`, ...found.map((one) => `- ${one}`)].join('\n')
+        // A file of somebody else has no plan, and is as they made it.
+        const wants = doc.file ? [] : wantsSay(doc.scene, wantsIn(bench, doc.scene))
+        const head = found.length ? [`${doc.name}: ${count(found.length, 'thing')} to look at. Some of it may be meant.`, ...found.map((one) => `- ${one}`)] : [`The check finds nothing wrong with ${doc.name}.`]
+        return [...head, ...wants, 'It does not see how it looks: review shows that, from far and from near.'].join('\n')
       })
     },
 
     // ---- new models, new objects
 
-    create({ name, title, about, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
+    create({ name, title, about, plan, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
       return desk.on(call, async (bench) => {
         const there = replace ? bench.library.find(name) : null
         const { scene: begins, left, files = [] } = await begun(bench, from, there?.path ?? acts.NEW)
         const base = await bench.stocked(begins)
-        const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects, materials, clips }, { strict: true })
-        const scene = world ? edit.changeWorld(made.scene, world) : made.scene
+        const { objects: bare, sets } = liftOnto(objects)
+        const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects: bare, materials, clips }, { strict: true })
+        if (sets.length) await bench.made(made.scene)
+        const stood = setAll(made.scene, bench.builder, made, sets)
+        const lit = world ? edit.changeWorld(stood.scene, world) : stood.scene
+        const scene = plan ? edit.planned(lit, plan) : lit
         if (there) {
           const doc = await bench.doc(there.path, { broken: true })
           if (doc.problem) {
@@ -331,7 +346,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const doc = await bench.doc(there?.path ?? bench.last.get(bench.by))
         bench.tell(there ? `Write ${doc.name} anew` : `New model: ${doc.name}`, { path: doc.folder, show: true })
         const head = there ? `${doc.name} is written anew. undo brings back what was there.` : `${doc.path} is there now.${slugOf(name) !== doc.name ? ` There was a model of that name: this one is ${doc.name}. replace true writes over one.` : ''}`
-        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...(left ? looksSay(Object.keys(base.materials)) : []), ...leftSay(left), ...takenSay(made)], look })
+        return tell(bench, doc, { names: [], fresh: bench.found(doc.scene) }, { head: [head, ...(left ? looksSay(Object.keys(base.materials)) : []), ...leftSay(left), ...takenSay(made), ...stood.notes], look })
       })
     },
 
@@ -339,11 +354,16 @@ export function toolsOf(desk, { picture, starter, shown }) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
         let made
-        const done = await bench.change(doc, `Add ${called(objects.map((one) => one?.name ?? one?.shape ?? 'an object'))}`, (scene) => {
-          made = take(scene, { objects, materials, clips }, { where: { into: into ?? null, before, after }, strict: true })
-          return made.scene
+        let notes = []
+        const { objects: bare, sets } = liftOnto(objects)
+        const done = await bench.change(doc, `Add ${called(objects.map((one) => one?.name ?? one?.part ?? one?.shape ?? 'an object'))}`, async (scene) => {
+          made = take(scene, { objects: bare, materials, clips }, { where: { into: into ?? null, before, after }, strict: true })
+          if (sets.length) await bench.made(made.scene)
+          const stood = setAll(made.scene, bench.builder, made, sets)
+          notes = stood.notes
+          return stood.scene
         }, { names: () => made.objects.map((one) => one.name) }) // prettier-ignore
-        return tell(bench, doc, done, { head: takenSay(made), look })
+        return tell(bench, doc, done, { head: [...takenSay(made), ...notes], look })
       })
     },
 

@@ -1,9 +1,11 @@
 // shapes.js: the shapes an object can have, what each is told, and the body it makes of that. Lengths are metres and
 // angles degrees; y goes up and z comes towards who looks from the front. A shape stands around its own middle,
 // unless its points say where it is.
-import earcut from '../vendor/earcut.js'
 import { united } from './apart.js'
 import { body, closed, cut, pointOf, together, turnedOut } from './body.js'
+import { capOf } from './flat.js'
+import { PARTS, partOf } from './parts.js'
+import { OUTLINES, SECTIONS, loft, sweep } from './sweep.js'
 import { crossing, drawIn, linesOf, nest, reach, roundOff, signed, through } from './path.js'
 import { RAD, add, clamp, cross, dot, mul, spin, sub, turnAbout, turnBetween, unit } from './vec.js'
 
@@ -345,58 +347,6 @@ function extruded(loops, { depth, bevel, bevelSteps, twist, taper }) {
   return body(points, faces, uvs)
 }
 
-// capOf cuts a flat shape with its holes in triangles that look to the front.
-function capOf(loops) {
-  const holes = []
-  let count = 0
-  for (const loop of loops) {
-    if (count) holes.push(count)
-    count += loop.length
-  }
-  const flat = loops.flat()
-  const out = earcut(flat.flatMap(([x, y]) => [x, y]), holes)
-  // All of them go round the same way. One that is flat does not say which: the others say it.
-  const threes = evenly(out.length / 3).map((i) => out.slice(i * 3, i * 3 + 3))
-  const front = threes.reduce((sum, three) => sum + signed(three.map((i) => flat[i])), 0) > 0
-  return mended(threes.map(([a, b, c]) => (front ? [a, b, c] : [a, c, b])), flat, loops)
-}
-
-// mended puts points back that the cutting left out of an edge because they stand in a straight line with its ends: the
-// sides, and the triangle at the other side of that edge, meet it there, or the shape would not be closed.
-function mended(faces, flat, loops) {
-  const key = (a, b) => a * flat.length + b
-  const rim = new Set()
-  let from = 0
-  for (const loop of loops) {
-    loop.forEach((_, i) => rim.add(key(from + i, from + ((i + 1) % loop.length))))
-    from += loop.length
-  }
-  // on are the points between two others, in the order in which a line from one to the other meets them.
-  const on = (a, b) => {
-    const [p, q] = [flat[a], flat[b]]
-    const way = [q[0] - p[0], q[1] - p[1]]
-    const long = way[0] ** 2 + way[1] ** 2
-    const at = (m) => ((m[0] - p[0]) * way[0] + (m[1] - p[1]) * way[1]) / long
-    const lies = (m) => at(m) > 1e-9 && at(m) < 1 - 1e-9 && Math.abs(way[0] * (m[1] - p[1]) - way[1] * (m[0] - p[0])) < long * 1e-9
-    return evenly(flat.length).filter((i) => i !== a && i !== b && lies(flat[i])).sort((i, j) => at(flat[i]) - at(flat[j]))
-  }
-  let all = faces
-  for (let round = 0; round < 8; round++) {
-    const edges = new Set(all.flatMap(([a, b, c]) => [key(a, b), key(b, c), key(c, a)]))
-    const next = all.flatMap((face) => {
-      for (const k of [0, 1, 2]) {
-        const [a, b, c] = [face[k], face[(k + 1) % 3], face[(k + 2) % 3]]
-        const between = rim.has(key(a, b)) || edges.has(key(b, a)) ? [] : on(a, b)
-        if (between.length) return [a, ...between].map((stop, i) => [stop, between[i] ?? b, c])
-      }
-      return [face]
-    })
-    if (next.length === all.length) break
-    all = next
-  }
-  return all
-}
-
 function tube(p) {
   const radii = Array.isArray(p.radius) ? p.radius : p.points.map(() => p.radius)
   const known = p.points.map((at, i) => [...at, radii[Math.min(i, radii.length - 1)]])
@@ -602,6 +552,46 @@ export const SHAPES = {
     },
     make: tube,
   },
+  sweep: {
+    label: 'Section along a line',
+    about: 'a section drawn along a line: steel angle and channel, square tube, mouldings, straps, seals, ribbed hoses, ropes, with mitred or round corners. In a section the first number goes outwards, away from the middle of what the line bends round, and the second up from what it lies on',
+    fields: {
+      points: { kind: 'points', of: [[-0.5, 0, 0], [0.5, 0, 0]], least: 2, about: 'where it goes, each point [x, y, z]' }, // prettier-ignore
+      section: { kind: 'section', from: Object.keys(SECTIONS), of: 'angle', about: `what is drawn along it: ${Object.entries(SECTIONS).map(([name, { about }]) => `${name} (${about})`).join('; ')}; or an outline of your own` },
+      size: { kind: 'span', of: null, most: 2, about: 'how wide and how high its section is, or the width alone; none has it as large as it usually is' },
+      wall: { kind: 'length', some: true, of: null, about: 'how thick what is made of sheet or hollow is' },
+      closed: { kind: 'flag', of: false, about: 'joins its end to its beginning, as of a frame' },
+      smooth: { kind: 'flag', of: false, about: 'curves through its points, instead of a mitre at each' },
+      bend: { kind: 'length', of: 0, about: 'the radius that it goes round its corners with, as what is bent does' },
+      turn: { kind: 'angle', of: 0, about: 'how far its section is turned about the line' },
+      twist: { kind: 'angle', of: 0, min: -36_000, max: 36_000, about: 'how far it turns about the line on its way, as twisted iron does' },
+      bevel: bevel(),
+      up: { kind: 'way', of: null, about: 'where the top of its section looks; none looks out of the plane that the line lies in, or up' },
+    },
+    make: (p) => sweep(p, finer(p)),
+  },
+  loft: {
+    label: 'Sections',
+    about: 'a body that goes from section to section: blades, wings, hulls, grips, horns, claws, leaves, shoes, seats',
+    fields: {
+      sections: {
+        kind: 'list', least: 2, most: 200, of: [{ at: [0, -0.5, 0], size: [0.4, 0.4] }, { at: [0, 0, 0], size: [0.7, 0.5] }, { at: [0, 0.5, 0], size: [0.3, 0.3] }], about: 'its sections from one end to the other', // prettier-ignore
+        item: {
+          at: { kind: 'point', needed: true, about: 'where its middle is, [x, y, z]' },
+          size: { kind: 'pair', needed: true, min: 0, max: 10_000, about: 'how wide and how high it is; 0 makes a tip' },
+          turn: { kind: 'angle', of: 0, about: 'how far it is turned about the way on' },
+          outline: { kind: 'section', from: Object.keys(OUTLINES), of: null, about: 'its own outline' },
+          round: { kind: 'part', of: null, about: 'of a box: how round its corners are' },
+        },
+      },
+      outline: { kind: 'section', from: Object.keys(OUTLINES), of: 'round', about: `the outline of those that say none: ${Object.entries(OUTLINES).map(([name, { about }]) => `${name} (${about})`).join(', ')}, or one of your own` },
+      smooth: { kind: 'flag', of: true, about: 'curves through its sections instead of going straight from one to the next' },
+      parallel: { kind: 'flag', of: false, about: 'all its sections lie one way, across the line from the first to the last, as in a blade or a hull; otherwise each lies across the line where it is, as in a horn' },
+      ends: { kind: 'choice', from: ['flat', 'round'], of: 'flat', about: 'how it ends' },
+      up: { kind: 'way', of: null, about: 'where the top of its sections looks' },
+    },
+    make: (p) => loft(p, finer(p)),
+  },
   mesh: {
     label: 'Mesh',
     about: 'any form, from points and faces; the subdivide modifier makes a smooth one of a rough cage',
@@ -612,7 +602,23 @@ export const SHAPES = {
     },
     make: mesh,
   },
+  part: {
+    label: 'Ready part',
+    about: 'a part as one buys it, such as a bolt, a latch, a hinge, a handle, a vent, a lamp or a foot: its back is at its place, its front looks to +z, its top is up',
+    fields: {
+      part: { kind: 'choice', of: 'hex bolt', from: Object.keys(PARTS), about: 'which one it is' },
+      size: { kind: 'span', of: null, about: 'its width, or [width, height], or [width, height, depth]; none has it as large as they usually are' },
+      count: { kind: 'count', of: null, min: 1, max: 400, about: 'how many slats, knuckles, spokes, holes, teeth, links or stitches it has; none has as many as fit' },
+      open: { kind: 'angle', of: 0, min: 0, max: 360, about: 'how far that of it is turned or opened which turns or opens' },
+      pieces: { kind: 'pieces', of: null, about: 'which of its pieces are of another material than it is, such as { "grip": "rubber", "screws": "steel" }; guide parts says what the pieces of each are called' },
+    },
+    make: (p) => partOf(p, finer(p), piece),
+  },
 }
+
+// piece is the body of a shape of which only some fields are said: what a ready part is put together of.
+const piece = (kind, said) => SHAPES[kind].make({ ...Object.fromEntries(Object.entries(SHAPES[kind].fields).map(([key, { of }]) => [key, of])), ...said })
+
 for (const [kind, shape] of Object.entries(SHAPES)) {
   shape.kind = kind
   const plain = kind === 'plane' || kind === 'mesh' || kind === 'icosphere'

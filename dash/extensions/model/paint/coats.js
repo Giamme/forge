@@ -355,6 +355,15 @@ export class Coats {
     return Math.max(256, this.sizes.get(scene).get(object.name) ?? 1024)
   }
 
+  // dots is about how many dots the texture of a body has to a metre of it, or null where it has none. What is laid out on the
+  // square anew fills a good half of it.
+  dots(object, made, over, scene) {
+    const { runs, size } = this.plan(object, made, over, scene) ?? {}
+    const square = runs?.find((run) => run.square)
+    if (!runs?.some(({ own }) => own)) return square ? square.size / square.square : null
+    return size / Math.sqrt(made.mesh.runs.reduce((sum, run) => sum + areaOf(made.mesh, run), 0) / 0.55 || 1)
+  }
+
   // want has a texture made that is not there yet, and before it a small one where that is quicker.
   want(object, plan, made, quick) {
     if (this.waiting.has(plan.key)) return

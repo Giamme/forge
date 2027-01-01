@@ -57,6 +57,7 @@ export class Bench {
     this.last = new Map() // who -> the model they worked on last
     this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
     this.checked = null // { scene, found }: what the check said last
+    this.reviews = new Map() // model -> the last round that was judged of it: { round, bands, bare }, see review.js
   }
 
   async open(call) {
@@ -300,5 +301,9 @@ const isColour = (name) => {
 function materialsIn(input) {
   if (Array.isArray(input)) return input.flatMap(materialsIn)
   if (!input || typeof input !== 'object') return []
-  return Object.entries(input).flatMap(([key, value]) => (typeof value === 'string' ? (key === 'material' || key === 'base' ? [value.trim()] : []) : materialsIn(value)))
+  return Object.entries(input).flatMap(([key, value]) => {
+    if (typeof value === 'string') return key === 'material' || key === 'base' ? [value.trim()] : []
+    if (key === 'pieces' && value && !Array.isArray(value)) return Object.values(value).filter((one) => typeof one === 'string').map((one) => one.trim())
+    return materialsIn(value)
+  })
 }

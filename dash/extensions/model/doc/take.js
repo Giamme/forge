@@ -2,6 +2,7 @@
 // movements they bring, under names that the scene does not have yet.
 import { alike } from './fields.js'
 import { Cannot, addClip, adopted, insert, made, renamed, track, withLook } from './edit.js'
+import { PARTS } from '../geo/parts.js'
 import { named } from './refs.js'
 import { cleanName, freshName, namesOf, readLook, readObject, walk } from './scene.js'
 
@@ -80,6 +81,9 @@ export function take(scene, { objects, materials = {}, clips = {} }, { where = {
         })
       }
     }
+    // Of a ready part whose pieces nobody spoke of they are of what such pieces are made of: with strict, somebody puts it there anew.
+    const part = raw.shape === 'part' ? PARTS[raw.part] : PARTS[String(raw.shape).toLowerCase()]
+    if (strict && part?.wears && raw.pieces === undefined) next.pieces = { ...part.wears }
     if (Array.isArray(raw.children)) next.children = raw.children.map(dressed)
     return next
   }

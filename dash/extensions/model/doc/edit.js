@@ -4,11 +4,14 @@
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
 import { namedBy } from '../geo/change.js'
+import { PARTS, sizeOf } from '../geo/parts.js'
+import { sectionOf } from '../geo/sweep.js'
 import { SHAPES } from '../geo/shapes.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
 import { alike, colour, colourNames, filled, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
+import { PLAN, changedPlan, namedPlan } from './plan.js'
 import { named, saidIn } from './refs.js'
 import { MOST, MOVES, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, holds, kindOf, knownFields, namesOf, namesWhere, readClip, readKeys, readLook, readObject, trackOf, tracksIn, walk, whatIs } from './scene.js'
 
@@ -136,6 +139,9 @@ export function resized(object, [x, y, z]) {
     torus: () => even && { radius: of.radius * x, tube: of.tube * x },
     lathe: () => round && { profile: of.profile.map(([out, up]) => [out * x, up * y]) },
     extrude: () => Array.isArray(of.path) && { path: of.path.map(([a, b]) => [a * x, b * y]), depth: of.depth * z },
+    part: () => ({ size: rounded(sizeOf(PARTS[of.part], of.size).map((n, k) => n * [x, y, z][k]), 5) }),
+    sweep: () => even && { points: of.points.map((p) => mul(p, x)), size: rounded(sectionOf(of).map((n) => n * x), 5), ...(of.wall === null ? {} : { wall: of.wall * x }), bend: of.bend * x, bevel: of.bevel * x },
+    loft: () => even && { sections: of.sections.map((one) => ({ ...one, at: rounded(mul(one.at, x), 5), size: rounded([one.size].flat().map((n) => n * x), 5) })) },
     tube: () => even && { points: of.points.map((p) => mul(p, x)), radius: Array.isArray(of.radius) ? of.radius.map((r) => r * x) : of.radius * x },
   }[of && object.shape]?.()
   return own || { scale: (object.scale ?? [1, 1, 1]).map((n, k) => n * [x, y, z][k]) }
@@ -208,6 +214,7 @@ export function rename(scene, name, wanted) {
     if (one.look === name) out = update(out, now, (o) => ({ ...o, look: to }))
     if (saidIn(one, 'object').has(name)) out = update(out, now, (o) => named(o, (what, other) => (what === 'object' && other === name ? to : other)))
   })
+  out = withPlan(out, namedPlan(scene.plan, name, to))
   const clips = Object.entries(out.clips)
   if (!clips.some(([, clip]) => name in clip.tracks)) return out
   return { ...out, clips: Object.fromEntries(clips.map(([key, clip]) => [key, name in clip.tracks ? { ...clip, tracks: Object.fromEntries(Object.entries(clip.tracks).map(([one, tracks]) => [one === name ? to : one, tracks])) } : clip])) }
@@ -563,7 +570,7 @@ export function renameLook(scene, name, wanted) {
   if (!scene.materials[name]) throw new Cannot(`there is no material called ${name}`)
   if (scene.materials[to]) throw new Cannot(`there is another material called ${to}`)
   const materials = Object.fromEntries(Object.entries(scene.materials).map(([key, look]) => [key === name ? to : key, look]))
-  return { ...swapLook(scene, name, to), materials }
+  return { ...withPlan(swapLook(scene, name, to), namedPlan(scene.plan, name, to)), materials }
 }
 
 // swapLook has every object of one material take another, or none.
@@ -606,6 +613,21 @@ export function worded({ forge_model, title, about, ...rest }, words) {
   const now = { title, about, ...words }
   const [name, note] = [now.title, now.about].map((one) => one?.trim())
   return { forge_model, ...(name ? { title: name.slice(0, 200) } : {}), ...(note ? { about: note.slice(0, 2000) } : {}), ...rest }
+}
+
+// withPlan gives the scene another plan, or none. It stands at the head of the file too.
+function withPlan(scene, plan) {
+  if (plan === scene.plan) return scene
+  const { forge_model, title, about, plan: _, ...rest } = scene
+  return { forge_model, ...(title ? { title } : {}), ...(about ? { about } : {}), ...(plan ? { plan } : {}), ...rest }
+}
+
+// planned changes what the plan says (changedPlan in plan.js).
+export function planned(scene, fields) {
+  const strange = Object.keys(fields).filter((key) => !(key in PLAN))
+  if (strange.length) throw new Cannot(`a plan has no ${strange.join(', ')}: it has ${Object.keys(PLAN).join(', ')}`)
+  const plan = changedPlan(scene.plan, fields, (_, message) => fail(message))
+  return alike(plan ?? null, scene.plan ?? null) ? scene : withPlan(scene, plan)
 }
 
 export function changeWorld(scene, fields) {

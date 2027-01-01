@@ -101,7 +101,9 @@ export function check(scene, builder, missing = [], sign = undefined) {
   const out = []
   const say = (kind, names, text) => out.push({ kind, names, say: text })
   // several tells findings of one kind: each of the first ones by itself, the others in one line.
-  const several = (kind, list, one, more) => {
+  // What is so of many copies of an object is told once.
+  const several = (kind, all, one, more) => {
+    const list = [...new Map(all.map((each) => [one(each).text, each])).values()]
     for (const { names, text } of list.slice(0, TOLD).map(one)) say(kind, names, text)
     if (list.length > TOLD) say(kind, list.slice(TOLD).flatMap((each) => one(each).names), more(list.slice(TOLD)))
   }

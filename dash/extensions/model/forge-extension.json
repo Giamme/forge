@@ -69,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (73 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
+            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }
@@ -228,7 +228,7 @@
     },
     "check": {
       "title": "Check a model",
-      "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
+      "description": "What is wrong with a model as far as numbers tell, and what it has too little of for what its plan says it is for. Wrong: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
       "handler": "page",
       "timeout": 300,
       "input": {
@@ -237,6 +237,40 @@
           "model": {
             "type": "string",
             "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "review": {
+      "title": "Judge a model as a professional would",
+      "description": "Looks at a model the way somebody judges it who did not make it: from far, from the middle and from near where it is barest, and measures how much there is to see at each size of detail beside what models made by professionals have. It tells what of the plan is missing, which sides are bare, how the colours are shared out, and how it changed since the last review. Then it asks you for the three worst things: answer them by mending them, and review again, three rounds at the least. Use it after the large forms, after the details, and after the materials; with goal beside the picture that it is to look like.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "objects": {
+            "type": "array",
+            "description": "Only these of it, by name",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "goal": {
+            "type": "string",
+            "description": "A picture of the project that it is to look like, by its path; left out: that of the plan",
             "minLength": 1,
             "maxLength": 300
           }
@@ -252,29 +286,132 @@
       "input": {
         "type": "object",
         "properties": {
-          "name": { "type": "string", "description": "Its name, such as desk-lamp", "minLength": 1, "maxLength": 80 },
-          "title": { "type": "string", "description": "Its name for people, where it is another than the folder’s", "minLength": 1, "maxLength": 120 },
-          "about": { "type": "string", "description": "What it is, in a sentence", "minLength": 1, "maxLength": 500 },
+          "name": {
+            "type": "string",
+            "description": "Its name, such as desk-lamp",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name for people, where it is another than the folder’s",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "about": {
+            "type": "string",
+            "description": "What it is, in a sentence",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "plan": {
+            "type": "object",
+            "description": "Its plan, as the tool plan takes it: { level, story, forms, parts, details, materials, marks, wear }"
+          },
           "objects": {
             "type": "array",
-            "description": "The objects, each { name, shape | light | camera or children, its fields, position, rotation, material }: see guide",
-            "items": { "type": "object" },
+            "description": "The objects, each { name, shape | light | camera or children, its fields, position, rotation, material }, and onto for one that is set on another: see guide objects and parts",
+            "items": {
+              "type": "object"
+            },
             "minItems": 1,
             "maxItems": 500
           },
-          "materials": { "type": "object", "description": "Its materials by name, each { color, roughness, metalness, … } or { base: a ready one, … }" },
-          "clips": { "type": "object", "description": "Its movements by name, each { length, play, tracks }: see guide movement" },
-          "world": { "type": "object", "description": "Light, ground and background: see guide world" },
+          "materials": {
+            "type": "object",
+            "description": "Its materials by name, each { color, roughness, metalness, … } or { base: a ready one, … }"
+          },
+          "clips": {
+            "type": "object",
+            "description": "Its movements by name, each { length, play, tracks }: see guide movement"
+          },
+          "world": {
+            "type": "object",
+            "description": "Light, ground and background: see guide world"
+          },
           "from": {
             "type": "string",
             "description": "Begins as a starter (lamp, robot, rocket, cup, island, crate), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
             "minLength": 1,
             "maxLength": 300
           },
-          "replace": { "type": "boolean", "description": "Writes over the model of this name, if there is one, as one step" },
-          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+          "replace": {
+            "type": "boolean",
+            "description": "Writes over the model of this name, if there is one, as one step"
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves out the picture of what came of it"
+          }
         },
         "required": ["name"]
+      }
+    },
+    "plan": {
+      "title": "Plan a model",
+      "description": "Writes down what a model is to become and everything that the real thing consists of, and tells what of it is there by now. Use it before you build anything that is to look good: what makes a model look professional is that nothing of the real thing is missing, and what is not written down is not made. level says for what it is and how much such a model has at the least: simple, phone, game, hero. forms, parts, details, materials, marks and wear are lists; the answer asks for each of them what to think of. With nothing said it tells the plan and what is still open.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "level": {
+            "description": "For what it is: simple, phone (small on a screen), game (a prop that one walks up to), hero (seen from near)",
+            "enum": ["simple", "phone", "game", "hero"]
+          },
+          "story": {
+            "type": "string",
+            "description": "In a sentence or two what it is, how old, who uses it, and what happened to it: the wear comes from that",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "goal": {
+            "description": "Pictures of the project that it is to look like, by their paths"
+          },
+          "forms": {
+            "type": "array",
+            "description": "The large forms that it consists of: what one still sees from ten steps away",
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "parts": {
+            "type": "array",
+            "description": "The parts: what opens, turns, holds, carries, protects, cools, connects",
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "details": {
+            "type": "array",
+            "description": "The small things: screws, seams, edges, ribs, holes, labels’ plates, cables",
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "materials": {
+            "type": "array",
+            "description": "What it is made of, each as it looks: \"olive paint, matt, worn at the edges\"",
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "marks": {
+            "type": "array",
+            "description": "What stands on it: names, numbers, warnings, arrows, scales",
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "wear": {
+            "type": "array",
+            "description": "What happened to it, and where: scratches, chips, rust, dust, stains, dents",
+            "minItems": 0,
+            "maxItems": 200
+          }
+        }
       }
     },
     "add": {
@@ -369,6 +506,99 @@
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["objects"]
+      }
+    },
+    "attach": {
+      "title": "Set parts on a surface",
+      "description": "Sets an object on the surface of another, once or as often as you like, each turned with the surface there: bolts all round a panel, guards on the corners of a box, rivets along an edge, feet under it, a latch over the gap, screws in a ring on a flange. Nothing has to be reckoned: say on what, which side, and a pattern or places. All of them stay one object, so a change of it is one of all. create and add do the same to a new object that says onto: make and set everything in one call. guide parts has the ready parts and every word of it.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "objects": {
+            "type": "array",
+            "description": "What is set there, by name: one, which goes to every place, or several, one to a place in their order",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "onto": {
+            "type": "string",
+            "description": "What it is set on, by name: an object, or a group with all in it",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "side": {
+            "type": "string",
+            "description": "Which side of that, or several such as \"left right\": front when left out",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "faces": {
+            "description": "Instead of side: these faces of it, as mesh chooses them, such as { \"tag\": \"panel\" }. A pattern follows their outline, round or askew"
+          },
+          "at": {
+            "type": "array",
+            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface"
+          },
+          "pattern": {
+            "description": "Instead of at: corners, edges (all round, one in each corner too), row, column, ring or grid",
+            "enum": ["corners", "edges", "row", "column", "ring", "grid"]
+          },
+          "inset": {
+            "type": "number",
+            "description": "How far a pattern stays from the edges of that side, in metres"
+          },
+          "count": {
+            "description": "How many: in a row or a ring, along each edge, or [across, up]"
+          },
+          "spacing": {
+            "type": "number",
+            "description": "Instead of count: about how many metres from one to the next"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Of a ring"
+          },
+          "align": {
+            "type": "string",
+            "description": "Where a row, a column or a ring lies on that side, such as \"top\"; for corners and edges, which of them, such as \"top bottom\"",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "outward": {
+            "type": "boolean",
+            "description": "true turns each so that its top looks out of the middle of that side"
+          },
+          "turn": {
+            "description": "Turned as it stands there: degrees about the way that it looks, or [x, y, z] of them"
+          },
+          "gap": {
+            "type": "number",
+            "description": "Metres that it stands off the surface; less than 0 sinks it in"
+          },
+          "foot": {
+            "description": "Which side of it lies on the surface. Left out: the back of a ready part and of what is flat, the bottom of what stands",
+            "enum": ["back", "bottom"]
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves out the picture of what came of it"
+          }
+        },
+        "required": ["objects", "onto"]
       }
     },
     "group": {

@@ -52,7 +52,7 @@ export const tilesSay = (tiles) => `In the picture: ${tiles.map((one) => `${one.
 const tilesList = (tiles) => ['The picture, each part with its dots and its view. probe tells of a dot x, y of it:', ...tiles.map((one) => `- ${one.caption || 'all'}: ${spanOf(one)}; view ${JSON.stringify(viewOf(one))}`)]
 
 // turnedTo is the view that looks at what looks a way, a little from the side so that its form shows.
-const turnedTo = (looks, aside = 18) => (Math.hypot(looks[0], looks[2]) < 0.15 ? { turn: 20, lift: looks[1] > 0 ? 70 : -70 } : { turn: Math.atan2(looks[0], looks[2]) / RAD + aside, lift: clamp(Math.asin(clamp(looks[1], -1, 1)) / RAD + 12, -75, 75) })
+export const turnedTo = (looks, aside = 18) => (Math.hypot(looks[0], looks[2]) < 0.15 ? { turn: 20, lift: looks[1] > 0 ? 70 : -70 } : { turn: Math.atan2(looks[0], looks[2]) / RAD + aside, lift: clamp(Math.asin(clamp(looks[1], -1, 1)) / RAD + 12, -75, 75) })
 
 const choose = (said) => {
   try {
@@ -139,22 +139,22 @@ function meantSay(name, said, { body, meant: found, about }, say) {
 
 // ---- the tools
 
-export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) => {
-  // reference is a picture of the project, ready to be set beside a model.
-  async function reference(bench, said) {
-    const path = bench.file(said, IMAGES)
-    if (!IMAGES.some((kind) => path.toLowerCase().endsWith(`.${kind}`))) throw new Error(`${said} is no picture: beside takes a .png, .jpg or .webp of the project.`)
-    const image = await createImageBitmap(new Blob([await bench.library.bytes(path)], { type: mimeOf(path) }), { imageOrientation: 'from-image' }).catch(() => {
-      throw new Error(`${path} cannot be read as a picture.`)
-    })
-    // A mask needs no more than this of it.
-    const k = Math.min(1, 512 / Math.max(image.width, image.height))
-    const [w, h] = [Math.max(1, Math.round(image.width * k)), Math.max(1, Math.round(image.height * k))]
-    const paper = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })
-    paper.drawImage(image, 0, 0, w, h)
-    return { path, image, width: image.width, height: image.height, dots: paper.getImageData(0, 0, w, h) }
-  }
+// referenceOf is a picture of the project, ready to be set beside a model: { path, image, width, height, dots }.
+export async function referenceOf(bench, said) {
+  const path = bench.file(said, IMAGES)
+  if (!IMAGES.some((kind) => path.toLowerCase().endsWith(`.${kind}`))) throw new Error(`${said} is no picture: beside takes a .png, .jpg or .webp of the project.`)
+  const image = await createImageBitmap(new Blob([await bench.library.bytes(path)], { type: mimeOf(path) }), { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error(`${path} cannot be read as a picture.`)
+  })
+  // A mask needs no more than this of it.
+  const k = Math.min(1, 512 / Math.max(image.width, image.height))
+  const [w, h] = [Math.max(1, Math.round(image.width * k)), Math.max(1, Math.round(image.height * k))]
+  const paper = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })
+  paper.drawImage(image, 0, 0, w, h)
+  return { path, image, width: image.width, height: image.height, dots: paper.getImageData(0, 0, w, h) }
+}
 
+export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) => {
   // besideSay is how far the outline of a model is from that of its reference.
   function besideSay({ path }, { how, found, spot, place }, view) {
     if (!found) return [`${path} has neither a clear nor a plain background, so the outlines cannot be set against one another: judge it by eye. One with nothing behind the thing tells more.`]
@@ -269,7 +269,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         if (maps.length) shots = shots.slice(0, Math.max(1, Math.floor(12 / maps.length))).flatMap((shot) => maps.map((one) => ({ ...shot, map: one, caption: `${one}: ${shot.caption}` })))
         let drawn = null
         if (beside) {
-          drawn = await reference(bench, beside)
+          drawn = await referenceOf(bench, beside)
           shots = shots.slice(0, 1)
         }
         if (ago) {

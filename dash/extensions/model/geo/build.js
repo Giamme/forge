@@ -28,7 +28,12 @@ const AXES = ['x', 'y', 'z']
 export function copiesOf(object) {
   let out = [{ pre: SAME, post: SAME }]
   for (const one of object.repeat ? [object.repeat].flat() : []) {
-    const { count, offset, turn, grow, around, angle } = filled(REPEAT, one)
+    const { count, offset, turn, grow, around, angle, places } = filled(REPEAT, one)
+    if (places) {
+      const seats = places.map((seat) => matrixOf(seat.slice(0, 3), turnOf([...seat.slice(3), 0, 0, 0].slice(0, 3)), [1, 1, 1]))
+      out = seats.flatMap((seat) => out.map((copy) => ({ pre: copy.pre, post: product(seat, copy.post) })))
+      continue
+    }
     const whole = Math.abs(Math.abs(angle) - 360) < 1e-6 || Math.abs(angle) > 360
     const next = []
     for (let i = 0; i < count; i++) {
