@@ -215,6 +215,36 @@ describe('the archive', () => {
     expect([$('.notice'), world.git('status', '--porcelain', '--', `openspec/changes/${NAME}`, 'openspec/specs')]).toEqual([null, ''])
   })
 
+  it('leaves somebody where they went while OpenSpec was at it', async () => {
+    // begins has OpenSpec archive the change, and end only once the function that it gives is called.
+    const begins = async () => {
+      await open({ context: { change: NAME } })
+      const { openspec } = world
+      let ends
+      const end = new Promise((done) => (ends = done))
+      world.openspec = async (args, root) => {
+        const answer = openspec(args, root)
+        if (args[0] === 'archive') await end
+        return answer
+      }
+      press('Archive it')
+      await drawn()
+      return async () => (ends(), settled())
+    }
+    let ends = await begins()
+    window.page.open({ kind: 'change', name: 'add-discount-codes' })
+    await ends()
+    expect([heading(), window.page.section]).toEqual(['Add discount codes', 'changes'])
+    expect(asked('toast').map(({ title }) => title)).toEqual(['Archived Keep cart on failed payment'])
+
+    ends = await begins()
+    emit('files.changed', { folder: 'openspec' }) // the app tells of the files before OpenSpec has ended
+    await until(() => expect(window.page.shown).toEqual({ kind: 'old', folder: folder() }))
+    window.page.show('changes')
+    await ends()
+    expect([heading(), window.page.section]).toEqual(['Keep cart on failed payment', 'changes'])
+  })
+
   it('says in its own words why it would not', async () => {
     await open({ context: { change: NAME } })
     world.openspec = () => ({ code: 1, stderr: '', stdout: JSON.stringify({ archive: null, status: [{ severity: 'error', code: 'x', message: 'The schema “own” has no specs artifact.', fix: 'Pass --skip-specs.' }] }) })

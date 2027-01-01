@@ -145,7 +145,7 @@ export function shopWorld({ most = 2000 } = {}) {
       if (action.changes && world.answer !== 'yes') throw failure('cancelled', 'the person said no')
       if (program === 'openspec') {
         if (!world.openspec) throw failure('unavailable', 'openspec is not installed')
-        return { truncated: false, ...world.openspec(args, root) }
+        return { truncated: false, ...(await world.openspec(args, root)) }
       }
       const input = action.stdin ? fields[action.stdin] : ''
       if (input.length > 64 << 10) throw failure('too_large', 'more than is piped in')

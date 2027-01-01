@@ -124,6 +124,22 @@ describe('a new change', () => {
     expect([rows().at(-2), $('#reading .asks')]).toEqual(['Gifts have a card | at work | no name yet', null])
   })
 
+  it('is there all the same where the app saw the talk only once the Writer had ended, with what it asks', async () => {
+    const at = Date.now() - 1000
+    await open({ context: { change: 'add-discount-codes' } })
+    press('New change')
+    await type($('#new-words'), WORDS)
+    press('Write it with AI')
+    await until(() => expect(forge.chat.send).toHaveBeenCalled())
+    await writes('write', { change: 'mail-when-sent', file: 'proposal.md', text: WHY })
+    await writes('ask', TO_WHOM)
+    expect(heading()).toBe('Add discount codes')
+    await Promise.all([turn('t1', true, at), turn('t1', false)])
+    await until(() => expect(dialog()).toBe(null))
+    expect([heading(), words($('#main-key')), words($('.steps [aria-current]'))]).toEqual(['Mail when sent', 'Answer it', 'Writeasks you'])
+    await until(() => expect(app.about).toMatchObject({ talk: 't1', asks: [{ talk: 't1', title: 'Who gets a mail for a gift?' }] }))
+  })
+
   it('stays in the dialog where the words did not go out', async () => {
     await open()
     forge.chat.send.mockRejectedValueOnce(Object.assign(new Error('the app is closing'), { kind: 'unavailable' }))

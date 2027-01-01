@@ -24,7 +24,7 @@ export class Writing extends App {
   // startOver is for another project: it has steps of its own.
   startOver() {
     this.steps = new Steps(this.desk.forge, { folder: 'openspec' })
-    this.beginning = null // {words, at, shown, done} of a new change whose talk has not begun yet, and what was open then
+    this.beginning = null // {words, at, shown, known, done} of a new change whose talk has not begun yet, with what was open then, and the talks that were known
     this.said = null // {talk, shown, there} since somebody spoke in the chat: what was open then, and the changes that the Writer can write to there while the page stays at that
     this.toldChat = ''
   }
@@ -74,18 +74,24 @@ export class Writing extends App {
     return this.telling
   }
 
-  // heard is for news of the chat. A talk that nobody knows is that of the new change that somebody just asked for, or else
-  // it is about what they have before them.
-  async heard(news) {
+  // heard is for news of the chat, one after the other: the app can tell of a short turn that began and ended at once.
+  heard(news) {
+    const heard = (this.hearing ?? Promise.resolve()).then(() => this.hear(news))
+    this.hearing = heard.catch(() => {}) // that is for who called
+    return heard
+  }
+  // hear is for one of them. A talk that was not there when somebody asked for a new change is that of the change, and any
+  // other is about what they have before them.
+  async hear(news) {
     const { desk } = this
     const { writer } = desk
     const { talk, running } = news
     if (running) {
       const { beginning, isBeginning, shown } = this
       const isNew = !writer.changeOf(talk) && !writer.begun[talk]
-      if (isNew && beginning && Date.now() - beginning.at < LATE) {
+      if (beginning && !beginning.known.has(talk) && Date.now() - beginning.at < LATE) {
         this.beginning = this.said = null
-        await writer.begin(talk, beginning.words)
+        if (isNew) await writer.begin(talk, beginning.words) // else it has written already
         if (isBeginning) this.open({ kind: 'begun', talk, words: beginning.words }, { list: true }) // else they went elsewhere since
         beginning.done()
       } else {
@@ -121,7 +127,7 @@ export class Writing extends App {
   // askFor has the Writer write one. It answers whether the words went out, once the talk began, or a moment later where
   // it does not: the words stand in the chat then, which says what is in the way.
   async askFor(words) {
-    const begins = new Promise((done) => (this.beginning = { words, at: Date.now(), shown: this.shown, done }))
+    const begins = new Promise((done) => (this.beginning = { words, at: Date.now(), shown: this.shown, known: this.desk.writer.known, done }))
     try {
       await this.tellChat()
       await this.forge.chat.send({ chat: CHAT, text: words, talk: null })

@@ -230,7 +230,7 @@ export class Page extends ByHand {
       if (refused) this.refused = { name: change.name, says: refused, fix }
       if (to) {
         await this.desk.look()
-        this.open({ kind: 'old', folder: to }, { back: false, list: true })
+        if (this.isShown({ kind: 'change', name: change.name })) this.open({ kind: 'old', folder: to }, { back: false }) // else they went on meanwhile
         this.forge.ui.toast({ title: `Archived ${clip(change.title, 120)}`, lamp: 'green' }).catch(() => {})
       }
     } catch (error) {

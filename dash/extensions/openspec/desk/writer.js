@@ -26,7 +26,7 @@ export class Writer {
     this.forge = forge
     Object.assign(this, keptIn(null))
     this.going = new Map() // talk -> when its turn began
-    this.over = new Set() // talks whose turn was seen to end
+    this.over = new Map() // talk -> when its turn was heard to end
     this.sent = null // {change, timer}: a change that it was just sent something about
   }
 
@@ -48,6 +48,10 @@ export class Writer {
 
   talkOf = (change) => this.talks[change]?.talk ?? null
   changeOf = (talk) => Object.keys(this.talks).findLast((change) => this.talks[change].talk === talk) ?? null
+  // known are all talks that belong to something.
+  get known() {
+    return new Set([...Object.values(this.talks).map(({ talk }) => talk), ...Object.keys(this.begun)])
+  }
   // isSure says that it wrote to some change in a talk.
   isSure = (talk) => Object.values(this.talks).some((one) => one.talk === talk && one.sure)
   // asksOf are the questions about a change that wait for an answer, and askedOf the one before them that was answered.
@@ -111,18 +115,18 @@ export class Writer {
   leave = (id) => this.change((kept) => void kept.asks.filter((ask) => ask.id === id).forEach((ask) => (ask.done = Date.now())))
 
   // heard is for news of a talk, chat.changed: the Writer began to answer there, or ended. What it had asked before was
-  // answered then: at is the second in which its turn began.
+  // answered then: at is the second in which its turn began, and it may have asked something else by the time this is heard.
   async heard({ talk, running, at }) {
     if (!running) {
       this.going.delete(talk)
-      this.over.add(talk)
+      this.over.set(talk, Date.now())
       this.endSent()
       return
     }
     this.going.set(talk, at)
-    const ended = this.over.delete(talk)
+    const before = Math.max(at, this.over.get(talk) ?? 0)
     const close = (kept) => {
-      const own = kept.asks.filter((ask) => ask.talk === talk && !ask.done && (ended || ask.at < at))
+      const own = kept.asks.filter((ask) => ask.talk === talk && !ask.done && ask.at <= before)
       for (const ask of own) ask.done = Math.max(at, 1)
       return own.length > 0
     }
