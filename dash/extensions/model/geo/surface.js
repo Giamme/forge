@@ -9,7 +9,7 @@
 //   uvs                      two numbers a corner, or null
 //   layers                   what else its points hold, by name: { wide, data, mix }. It goes along when an edge is cut
 //   from                     the face of the body `of` that a face came from: what that says of its look and its tags stays true
-import { cut, pointOf } from './body.js'
+import { pointOf, triangles } from './body.js'
 
 const MORE = 1.6 // times as much room when there is none left
 const NONE = 1e-6 // of a face: a part of it with no more than that is none
@@ -585,6 +585,7 @@ export class Surface {
       // A corner on a straight side, where the face beside it was cut, gets the cut from there: along that side there is no face.
       const [left, right] = [[1, 3], [0, 2]].map((ends) => Math.min(...ends.map((k) => this.wideAt(at[(k + 3) % 4], at[k], at[(k + 1) % 4]))))
       if (Math.min(left, right) < Math.max(left, right) * NONE) first = left > right
+      if (this.isBound(at[first ? 0 : 1], at[first ? 2 : 3]) && !this.isBound(at[first ? 1 : 0], at[first ? 3 : 2])) first = !first
       const [a, b, c, d] = own
       return first ? [[a, b, c], [a, c, d]] : [[b, c, d], [b, d, a]]
     }
@@ -593,10 +594,27 @@ export class Surface {
     const least = at.reduce((best, i, k) => (lower(i, at[best]) ? k : best), 0)
     const back = lower(at[(least + n - 1) % n], at[(least + 1) % n])
     const order = at.map((_, k) => (back ? least + n - k : least + k) % n)
-    const { faces } = cut({ points: order.flatMap((k) => pointOf(this.points, at[k])), faces: [at.map((_, k) => k)], uvs: null })
-    return faces.map((face) => (back ? face.slice().reverse() : face).map((k) => own[order[k]]))
+    const [points, face] = [order.flatMap((k) => pointOf(this.points, at[k])), at.map((_, k) => k)]
+    const isBound = (a, b) => this.isBound(at[order[a]], at[order[b]])
+    let list = triangles(points, face)
+    if (list.some((a, i) => isInside(a, list[i % 3 === 2 ? i - 2 : i + 1], n) && isBound(a, list[i % 3 === 2 ? i - 2 : i + 1]))) list = triangles(points, face, isBound)
+    const out = []
+    for (let i = 0; i < list.length; i += 3) {
+      const three = [list[i], list[i + 1], list[i + 2]].map((k) => own[order[k]])
+      out.push(back ? three.reverse() : three)
+    }
+    return out
+  }
+
+  // isBound says whether an edge goes from one point to another already, or back. A face that is cut from the one to the other gives it two
+  // faces more, and none has more than two: where two faces meet along more than one side both would like to be cut there.
+  isBound(a, b) {
+    return this.edgeAt(a, b) >= 0 || this.edgeAt(b, a) >= 0
   }
 }
+
+// isInside says whether the line between two corners of a face of n goes through it, and is none of its sides.
+const isInside = (a, b, n) => Math.abs(a - b) !== 1 && Math.abs(a - b) !== n - 1
 
 // ---- where things are ----------------------------------------------------------------------------------------
 

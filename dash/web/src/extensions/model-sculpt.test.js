@@ -171,6 +171,15 @@ describe('brushes', () => {
     }
   })
 
+  it('leave each edge its two faces where two faces meet along more than one side, as a cut leaves them', () => {
+    // A roof with a point in the middle of its ridge that only its two slopes have: each of them is cut best from one end of the ridge to the other.
+    const points = [-0.5, 1, 0, 0, 1.7, 0, 0.5, 1, 0, 0.5, 0, 1, -0.5, 0, 1, 0.5, 0, -1, -0.5, 0, -1]
+    const roof = { points, faces: [[4, 3, 2, 1, 0], [5, 6, 0, 1, 2], [3, 5, 2], [6, 4, 0], [4, 6, 5, 3]], uvs: null, crease: 40 } // prettier-ignore
+    sound(roof)
+    for (const select of [undefined, { near: [0, 1.7, 0] }]) sound(done(roof, 'finer', { edge: 0.3, ...(select && { select }) }))
+    sound(stroked(roof, { brush: 'draw', at: [0, 1.5, 0.1], radius: 0.4, height: 0.05, detail: 0.2 }))
+  })
+
   it('stay off what a mask leaves out', () => {
     const of = { ...ball(0.04) }
     const half = pointsOf(of, { box: [[0, -1, -1], [1, 1, 1]] })
