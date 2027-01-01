@@ -1,5 +1,6 @@
 // The page of the OpenSpec extension: the open changes and where each stands, the specs, and what was archived. read/ knows
 // what the files say, desk/ what follows from them, from forge's runs and from git, and view/ draws it.
+import { chord } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { render } from './~kit/html.js'
 import { Desk } from './desk/desk.js'
@@ -231,45 +232,43 @@ function inTurn(by) {
   one.scrollIntoView({ block: 'start' })
   one.focus({ preventScroll: true })
 }
+const command = (id) => () => COMMANDS[id].when() && COMMANDS[id].does()
 const KEYS = {
   '/': () => $('find')?.querySelector('input').focus(),
   1: () => page.show('changes'),
   2: () => page.show('specs'),
   3: () => page.show('archive'),
-  j: () => page.step(1),
-  k: () => page.step(-1),
+  J: () => page.step(1),
+  K: () => page.step(-1),
   '[': () => page.turnTab(-1),
   ']': () => page.turnTab(1),
-  n: () => inTurn(1),
-  p: () => inTurn(-1),
-  c: () => COMMANDS.after.when() && COMMANDS.after.does(),
-  b: () => COMMANDS.next.when() && COMMANDS.next.does(),
-  o: () => COMMANDS.run.when() && COMMANDS.run.does(),
-  r: () => page.refresh(),
-  w: () => COMMANDS.new.when() && COMMANDS.new.does(),
-  m: () => page.mark(),
-  e: () => page.editAt(),
+  N: () => inTurn(1),
+  P: () => inTurn(-1),
+  C: command('after'),
+  B: command('next'),
+  O: command('run'),
+  R: () => page.refresh(),
+  W: command('new'),
+  M: () => page.mark(),
+  E: () => page.editAt(),
+  'Ctrl Z': command('undo'),
+  'Ctrl Shift Z': command('redo'),
+  'Ctrl Y': command('redo'),
+  'Alt ArrowLeft': () => page.back(),
   '?': () => page.help(),
 }
 
+// A key goes by what it writes, as the kit names it: with Caps Lock on too, on a keyboard of another alphabet, and on a Mac
+// where [ takes Option.
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !desk.ready || desk.missing || document.querySelector('dialog[open]')) return
   if (event.target.closest?.('#by-hand')) return // letters there are for a field
-  if (event.altKey && event.key === 'ArrowLeft' && !isTyping(event.target)) {
-    event.preventDefault()
-    return page.back()
-  }
-  const isBack = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'z' && !isTyping(event.target)
-  if (isBack) {
-    event.preventDefault()
-    const command = COMMANDS[event.shiftKey ? 'redo' : 'undo']
-    return command.when() && command.does()
-  }
   if (page.walks(event)) return event.preventDefault()
-  if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
+  if (isTyping(event.target)) return undefined
+  const keys = chord(event)
   // Enter goes from the list to what is read, and Escape back.
-  if (event.key === 'Escape' && $('pane').contains(event.target)) return page.focus('rows')
-  const does = KEYS[event.key]
+  if (keys === 'Escape' && $('pane').contains(event.target)) return page.focus('rows')
+  const does = KEYS[keys]
   if (!does) return undefined
   event.preventDefault()
   return does()
@@ -290,7 +289,7 @@ paneKey.addEventListener('change', () => {
   keepSoon()
 })
 document.addEventListener('keydown', (event) => {
-  if (!event.ctrlKey || event.key !== '\\') return
+  if (chord(event) !== 'Ctrl \\') return
   event.preventDefault()
   paneKey.set(!paneKey.open)
 })

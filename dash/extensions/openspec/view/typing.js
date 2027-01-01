@@ -1,5 +1,6 @@
 // typing.js: a form that somebody types in: its fields as they are by now, what a key does in one of them, and the way back.
 // The browser's own way back knows one field at a time, and nothing of a step that was taken out: so a form has its own.
+import { chord } from '../~kit/controls.js'
 import { isTouched } from '../write/draft.js'
 import { canMove, isCase as isSaid, moved, withBack, withCase, withField, without, withStep } from '../write/hand.js'
 import { changedAt } from './caret.js'
@@ -106,9 +107,10 @@ export class Typing {
   press(event, id) {
     const { key, altKey, shiftKey } = event
     const isMod = event.ctrlKey || event.metaKey
+    const turn = { 'Ctrl Z': 'back', 'Ctrl Shift Z': 'forth', 'Ctrl Y': 'forth' }[chord(event)]
     const step = this.stepOf(id)
     const isCase = this.caseOf(id)?.id === id
-    if (isMod && !altKey && /^[zy]$/i.test(key)) this.turnBack({ forth: shiftKey || key.toLowerCase() === 'y' })
+    if (turn) this.turnBack({ forth: turn === 'forth' })
     else if (altKey && !isMod && /^Arrow(?:Up|Down)$/.test(key) && (step || isCase)) this.move(id, key === 'ArrowUp' ? -1 : 1)
     else if (isMod || altKey || shiftKey) return false
     else if (key === 'Enter' && (step || isCase || id === 'name')) this.goOn(id)

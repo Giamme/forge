@@ -1,5 +1,6 @@
 // form.js: a requirement as fields, what a new spec is for, and a paper as text: how they look while somebody changes them by
 // hand (by-hand.js, typing.js), with what OpenSpec says of it, and what somebody else wrote there meanwhile.
+import { chord } from '../~kit/controls.js'
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { against } from '../read/against.js'
 import { plural, upper } from '../desk/words.js'
@@ -20,9 +21,8 @@ const lamp = (state, words, more = nothing) => html`<p class="hint">${bare(state
 // keys are those of the whole form: what is typed in a field comes here first.
 function keys(page, event) {
   const { typing } = page
-  const isMod = event.ctrlKey || event.metaKey
   if (event.isComposing) return
-  if (isMod && !event.altKey && (event.key === 'Enter' || event.key.toLowerCase() === 's')) page.saveForm()
+  if (/^Ctrl (?:Shift )?(?:Enter|S)$/.test(chord(event))) page.saveForm()
   else if (event.key === 'Escape') page.leaveForm({ keep: true })
   else if (event.altKey && event.key === 'Enter' && event.target.closest('.line')) event.target.closest('.line').querySelector('button.word')?.click()
   else if (!event.target.dataset?.field || !typing.press(event, event.target.dataset.field)) return

@@ -1,0 +1,48 @@
+# A try on a throwaway branch: what Safari says of the keys with which words of a change are marked.
+name: OpenSpec in Safari (a try)
+on:
+  push:
+    branches: [ci/openspec-safari]
+permissions:
+  contents: read
+concurrency:
+  group: openspec-safari
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: npm ci
+        working-directory: dash/web
+        run: npm ci
+      - name: Build the page
+        working-directory: dash/web
+        run: npm run build
+      - name: Build the binary
+        working-directory: dash
+        run: go build -trimpath -o bin/forge-dash .
+      - name: Draw as on the Macs that people have
+        run: defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
+      - name: The try
+        working-directory: dash/web
+        run: |
+          sudo safaridriver --enable
+          node e2e/zz-keys.mjs 2>&1 || true
+          for n in 1 2 3; do node e2e/zz-webkit.mjs 2>&1 || true; done
