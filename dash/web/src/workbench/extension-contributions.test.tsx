@@ -12,7 +12,7 @@ import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { BackgroundFrames, ProbeFrames } from './BackgroundFrames'
 import { runExtensionCommand, worksIn } from './extension-commands'
-import { contextOf } from './extension-frames'
+import { BACKGROUND, contextOf, frameOf } from './extension-frames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
 import type { WorkbenchStore } from './store'
@@ -315,6 +315,30 @@ describe('an extension’s background page', () => {
     h.event('background-runner', { on: true })
     passes(130)
     expect(frame()).toBeNull()
+  })
+
+  it('comes back each time that somebody waits for its answer, and tells them what happened', async () => {
+    const h = await renderPanel(<BackgroundFrames />, { routes: { 'POST /app/extensions/report': {} } })
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const passes = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000))
+    const frame = () => screen.queryByTitle<HTMLIFrameElement>('GitHub, background')
+    h.event('background-runner', { on: true })
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    for (let n = 1; n <= 5; n++) {
+      const target = frame()!.contentWindow!
+      vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+      act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: `w${n}` }, source: target })))
+      const found = await frameOf('user:github', BACKGROUND)
+      const heard = vi.fn()
+      void found!.host.ask('tool.call', { tool: 'heavy' }, { timeout: 600_000 }).catch((error: Error) => heard(error.message))
+      for (let t = 0; t < 200 && frame(); t++) passes(1)
+      expect(frame()).toBeNull()
+      passes(1)
+      expect(frame()).toBeInstanceOf(HTMLIFrameElement)
+      await Promise.resolve()
+      expect(heard.mock.calls).toEqual([[expect.stringMatching(/^the page stopped while it was at this: the memory ran out, or it was stuck.*less at a time.*look before you ask again$/)]])
+    }
   })
 
   it('stops in a page that is no longer the runner', async () => {

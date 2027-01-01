@@ -391,8 +391,9 @@ function useWholePage(
 }
 
 // usePulse notices that a page does not answer any more (pulse.ts). One that somebody looks at says so in its place, and is
-// shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, but not
-// while its extension is being written: a page that waits at a breakpoint does not answer either.
+// shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, and each time
+// that somebody waits for its answer, as an AI does whose call was too much for it. But not while its extension is being
+// written: a page that waits at a breakpoint does not answer either.
 const gone = (alone: boolean) => `it does not answer: it is stuck, ${alone ? '' : 'or the page of another extension is, '}or the browser closed it because the memory ran out`
 const RESTARTS = 3
 const HOUR = 3_600_000 // ms
@@ -408,6 +409,7 @@ function mayRestart(place: string): boolean {
 
 function usePulse(
   frameNow: () => HTMLIFrameElement | null,
+  connection: RefObject<Connection | null>,
   { key, panel, ask }: FrameEnv,
   latest: RefObject<Latest>,
   src: string,
@@ -425,7 +427,9 @@ function usePulse(
       ask: () => frameNow()?.contentWindow?.postMessage({ forge: 'there?' }, '*'),
       gone: () => {
         if (stoppedNow()) return false
-        const anew = !seen && latest.current.entry?.source !== 'dev' && mayRestart(`${key}\n${panel}`)
+        const host = connection.current?.host
+        host?.dies()
+        const anew = !seen && latest.current.entry?.source !== 'dev' && (host?.waited || mayRestart(`${key}\n${panel}`))
         report(key, 'script', 'script', `${nameOf(src)}: ${why}${anew ? '. It was loaded again' : ''}`)
         if (!anew) broke({ why, gone: true })
         return anew
@@ -435,7 +439,7 @@ function usePulse(
       },
       frame,
     })
-  }, [seen, frameNow, key, panel, latest, src, frame, stoppedNow, broke])
+  }, [seen, frameNow, connection, key, panel, latest, src, frame, stoppedNow, broke])
   useEffect(() => pulse.start(), [pulse])
   useEffect(() => {
     const element = frameNow()
@@ -612,7 +616,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, listed, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
-  const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
+  const pulse = usePulse(frameNow, connection, env, latest, src, stoppedNow, broke)
   const again = useCallback(() => (stoppedNow()?.gone ? pulse.bringBack() : whole.again()), [stoppedNow, pulse, whole])
   const changed = useCallback(() => {
     pulse.doubt()
