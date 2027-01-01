@@ -30,7 +30,7 @@ const ManifestName = "forge-extension.json"
 // Version is the newest version of the extension contract that the app takes; it takes the older ones too. A release that
 // gives extensions something new raises it once, so that an extension which needs it says so and no older app puts it in.
 // docs/extensions.md says what each version brought.
-const Version = 2
+const Version = 3
 
 // MaxManifest is the largest manifest the app reads.
 const MaxManifest = 256 << 10

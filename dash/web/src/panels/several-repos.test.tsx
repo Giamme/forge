@@ -187,7 +187,7 @@ describe('The plan of a run in several repositories', () => {
   it('is always split, which its settings say in place of asking', async () => {
     await panel(<PlanSettingsPanel />, { values: at, routes: { [PLAN_PATH]: plan() } })
     const makes = await screen.findByRole('combobox', { name: 'Make a plan' }, { timeout: 2000 })
-    expect(makes).toBeDisabled()
+    await waitFor(() => expect(makes).toBeDisabled()) // it is there a moment before the plan is read
     expect(makes).toHaveValue('always')
     expect(makes).toHaveAccessibleDescription('Each task changes one repository, so a goal for several is always split.')
     cleanup()
