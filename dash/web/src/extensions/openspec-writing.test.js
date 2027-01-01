@@ -302,8 +302,12 @@ describe('what was written', () => {
     await key(document.body, 'Z', { ctrlKey: true, shiftKey: true })
     await until(() => expect(world.text('openspec/changes/mail-when-sent/specs/mails/spec.md')).toContain('### Requirement: Mail when sent'))
     await until(() => expect(button('Redo').disabled).toBe(true))
+    await key(document.body, 'я', { code: 'KeyZ', ctrlKey: true }) // on a Russian keyboard
+    await until(() => expect(button('Redo').disabled).toBe(false))
+    await key(document.body, 'y', { ctrlKey: true }) // as on Windows
+    await until(() => expect(button('Redo').disabled).toBe(true))
     await change('save-several-addresses')
-    expect([button('Undo', $('#pane')), app.commands.some(({ id }) => id === 'undo')]).toEqual([undefined, false])
+    await until(() => expect([button('Undo', $('#pane')), app.commands.some(({ id }) => id === 'undo')]).toEqual([undefined, false]))
   })
 
   it('stays where somebody else changed the same place since', async () => {

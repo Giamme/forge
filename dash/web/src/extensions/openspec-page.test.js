@@ -59,6 +59,22 @@ describe('the open changes', () => {
     expect(document.activeElement).toBe($('#find input'))
   })
 
+  it('are gone through with Caps Lock on as well, and on a keyboard with other letters', async () => {
+    await open()
+    await key(document.body, 'J', { code: 'KeyJ' })
+    expect(heading()).toBe('Keep cart on failed payment')
+    await key(document.body, 'ξ', { code: 'KeyJ' }) // Greek
+    expect(heading()).toBe('Search while typing')
+    await key(document.body, 'л', { code: 'KeyK' }) // Russian
+    expect(heading()).toBe('Keep cart on failed payment')
+    for (const more of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }]) await key(document.body, 'J', { code: 'KeyJ', ...more }) // other keys, that are not ours
+    expect(heading()).toBe('Keep cart on failed payment')
+    await key(document.body, 'é', { code: 'Digit2' }) // French, where the digits take Shift
+    expect($('.sections fd-segmented').value).toBe('specs')
+    await key(document.body, '&', { code: 'Digit1' })
+    expect($('.sections fd-segmented').value).toBe('changes')
+  })
+
   it('go away where they lie over the page, once one of them was picked', async () => {
     await open()
     const side = $('fd-pane-key')
@@ -105,6 +121,18 @@ describe('a change', () => {
     await key(document.body, 'c')
     expect([$$('.req ins, .req del, .req fd-badge').length, $('.how').value]).toEqual([0, 'after'])
     await key(document.body, 'c')
+  })
+
+  it('has its tabs turned on a Mac whose keyboard writes [ with Option', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    await open({ context: { change: 'add-discount-codes' } })
+    const now = () => words($('.tabs [aria-selected="true"]'))
+    const first = now()
+    await key(document.body, ']', { code: 'Digit6', altKey: true }) // German
+    expect(now()).not.toBe(first)
+    await key(document.body, '[', { code: 'BracketLeft', altKey: true }) // Italian
+    expect(now()).toBe(first)
+    platform.mockRestore()
   })
 
   it('has its papers and tasks in tabs, and the facts beside them', async () => {
