@@ -535,6 +535,7 @@ class SaidTests(ChatCase):
         said = [told(message) for message in shown['messages'] if 'steps' in message]
         self.assertEqual(said, [['I look first.', 'Read api.py', TWO], ['I look first.', TWO + '\n3. neither'], ['Its log is not there']])
         self.assertEqual(shown['updated'], 7)               # it is as old as it was
+        self.assertNotIn('by', shown['messages'][1])        # forge's own, as a chat without a setup was all along
         for log in self.folder.glob('turns/*/side.log'):
             log.unlink()
         self.assertEqual([told(message) for message in self.show(self.folder)['messages'] if 'steps' in message], said)
@@ -624,6 +625,65 @@ class SetupTests(ChatCase):
         self.assertNotIn('resume', (folder / 'turns' / '3' / 'side.cmd').read_text())
         for text in ('DRAW_BETTER', 'Small steps.', '[user]\nFirst', 'Two.', '[user]\nThird'):
             self.assertIn(text, delivered)
+
+    def test_a_chat_goes_to_another_and_back_and_each_answer_says_whose_it_is(self):
+        folder, _ = self.new()
+        self.answers('A login page is missing.', 'Drew it.', 'Made it blue.', 'Three tasks then.')
+        who, turn = {'extension': 'design', 'chat': 'designer', 'title': 'Design'}, lambda n, name: (folder / 'turns' / str(n) / name).read_text()
+        say = lambda text: self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin=text).returncode, 0)
+        say('What is missing?')
+        was = self.show(folder)['updated']
+        # Handing it over sends nothing and says nothing.
+        handed = self.state(self.chat('hand', folder, '--setup', self.setup_file(about=who)))
+        self.assertEqual((handed['about'], len(handed['messages']), handed['updated']), (who, 2, was))
+        self.assertFalse((folder / 'turns' / '2').exists())
+        say('Draw it')
+        self.assertIn('You are the designer of this board.', turn(2, 'side.delivered'))
+        self.assertIn('[assistant: forge]\nA login page is missing.', turn(2, 'side.delivered'))
+        self.assertIn("another assistant's", turn(2, 'side.delivered'))
+        say('In blue')
+        self.assertEqual(turn(3, 'side.delivered'), 'In blue\n')
+        # forge goes on in its own session, and is told what was said without it.
+        self.assertIsNone(self.state(self.chat('hand', folder))['about'])
+        say('How would you split it?')
+        back = turn(4, 'side.delivered')
+        self.assertIn('resume', turn(4, 'side.cmd'))
+        for text in ('[user]\nDraw it', '[assistant: Design]\nDrew it.', '[assistant: Design]\nMade it blue.'):
+            self.assertIn(text, back)
+        self.assertNotIn('What is missing?', back)
+        self.assertTrue(back.endswith('</conversation>\n\nHow would you split it?\n'), back)
+        self.assertEqual([m.get('by') for m in self.show(folder)['messages'] if m['role'] == 'assistant'], [None, who, who, None])
+
+    def test_a_goal_drafted_after_it_came_back_has_what_the_other_said(self):
+        folder, _ = self.new()
+        self.answers('One page.', 'Drew it.', '# Build the login page')
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='A login page').returncode, 0)
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(), stdin='Draw it').returncode, 0)
+        self.assertEqual(self.chat('hand', folder).returncode, 0)
+        self.assertEqual(self.chat('goal', folder).returncode, 0)
+        sent = (folder / 'turns' / '3' / 'side.delivered').read_text()
+        self.assertIn('[assistant: another]\nDrew it.', sent)      # its setup did not say what it is called
+        self.assertIn("Now write the goal forge's planner will get", sent)
+
+    def test_nobody_is_handed_a_chat_while_it_is_answered(self):
+        folder, _ = self.new()
+        self.answers('Late.', sleep=30)
+        self.assertEqual(self.chat('say', folder, '--detach', '--text-file', '-', stdin='Hi').returncode, 0)
+        handed = self.chat('hand', folder, '--setup', self.setup_file())
+        self.assertEqual(handed.returncode, 3)
+        self.assertIn('still answering', handed.stderr)
+        stopped = self.state(self.chat('stop', folder))
+        self.assertNotIn('by', stopped['messages'][-1])
+
+    def test_the_answers_of_an_earlier_forges_chat_are_of_who_answered_it(self):
+        folder, _ = self.new()
+        chat = json.loads((folder / 'chat.json').read_text())
+        about = {'extension': 'design', 'chat': 'designer'}
+        chat.update(v=2, setup={'brief': 'You draw.', 'about': about}, messages=[
+            dict(n=1, role='user', kind='message', text='Draw', at=1), dict(n=2, role='assistant', kind='message', text='Drew.', at=2)])
+        (folder / 'chat.json').write_text(json.dumps(chat))
+        self.assertEqual(self.chat('hand', folder).returncode, 0)
+        self.assertEqual([m.get('by') for m in self.show(folder)['messages']], [None, about])
 
     def test_a_message_carries_what_it_is_about_and_its_pictures(self):
         folder = self.new()[0].resolve()   # what the prompt names: macOS's /var is /private/var

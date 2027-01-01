@@ -339,6 +339,16 @@ func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.Ra
 	return m.act(ctx, key, "", "retry", append(flags, again.flags()...)...)
 }
 
+// Hand says who answers from now on: who setup names, or forge itself when it is nil. Nothing is sent.
+func (m *Manager) Hand(ctx context.Context, key string, setup *Setup) (json.RawMessage, error) {
+	files, err := Message{Setup: setup.in(key)}.files()
+	if err != nil {
+		return nil, err
+	}
+	defer files.remove()
+	return m.act(ctx, key, "", "hand", files.args...)
+}
+
 // Stop stops the answer on its way.
 func (m *Manager) Stop(ctx context.Context, key string) (json.RawMessage, error) {
 	return m.act(ctx, key, "", "stop")

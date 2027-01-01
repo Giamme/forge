@@ -139,12 +139,21 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	}
 	chatDir, _ := json.Marshal(dir)
 	var said []string
+	var handed [][]string
 	var setup chats.Setup
 	var items []chats.Item
 	var picture string
 	chatsOf := chats.New(chats.Options{Forge: func(_ context.Context, _ time.Duration, _ string, args ...string) (string, string, int, error) {
 		if args[2] == "list" {
 			return `{"chats":[{"chat_dir":` + string(chatDir) + `}]}`, "", 0, nil
+		}
+		if args[2] == "hand" {
+			handed = append(handed, args)
+			if len(args) > 5 {
+				data, _ := os.ReadFile(args[5])
+				setup = chats.Setup{}
+				_ = json.Unmarshal(data, &setup)
+			}
 		}
 		if args[2] == "say" {
 			said = args
@@ -194,7 +203,7 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	if setup.Commands != chats.CommandsRead {
 		t.Errorf("the extension's agent may run %q", setup.Commands)
 	}
-	if setup.About["extension"] != "design" || setup.About["chat"] != "designer" || setup.About["title"] != "Design with AI" {
+	if setup.About["extension"] != "design" || setup.About["chat"] != "designer" || setup.About["title"] != "Design with AI" || setup.About["name"] != "Design" {
 		t.Errorf("what the chat is about: %v", setup.About)
 	}
 	if len(setup.Servers) != 1 {
@@ -223,5 +232,21 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	}
 	if response := f.do(t, "GET", "/app/chats/"+chats.Key(dir)+"/picture?name="+url.QueryEscape("../../extensions.json"), headers, ""); response.StatusCode != 404 {
 		t.Errorf("a file that is no picture: %d", response.StatusCode)
+	}
+
+	// A chat is handed to the extension with nothing said, and back to forge.
+	hand := func(body string) int {
+		return f.do(t, "POST", "/app/chats/"+chats.Key(dir)+"/hand", headers, body).StatusCode
+	}
+	setup = chats.Setup{}
+	to, _ := json.Marshal(map[string]any{"repo": project, "extension": map[string]string{"key": design.Key, "chat": "designer"}})
+	if hand(string(to)) != 200 || setup.Agent == nil || setup.Agent.Name != "Designer" || setup.Servers[0].Command[len(setup.Servers[0].Command)-1] != chats.Key(dir) {
+		t.Errorf("handed to the extension: %q, %+v", handed, setup)
+	}
+	if hand("{}") != 200 || len(handed) != 2 || !slices.Equal(handed[1], []string{"run", "chat", "hand", dir}) {
+		t.Errorf("handed back: %q", handed)
+	}
+	if status := hand(`{"repo":"/","extension":{"key":"built-in:nothing","chat":"designer"}}`); status != 400 || len(handed) != 2 {
+		t.Errorf("handed to an extension that is not there: %d", status)
 	}
 }

@@ -21,6 +21,7 @@ import (
 //	POST   /app/chats/{key}/say       {text, model?, repo?, also?, …}: the user's message; the model answers in the background
 //	POST   /app/chats/{key}/goal      {model?, repo?, also?}: the model drafts the run's goal from the talk
 //	POST   /app/chats/{key}/retry     {model?, repo?, also?, …}: what failed or was stopped last, again
+//	POST   /app/chats/{key}/hand      {repo, extension?}: who answers from now on, forge itself without extension
 //	POST   /app/chats/{key}/stop      stops the answer on its way
 //	DELETE /app/chats/{key}           removes the chat
 //
@@ -36,6 +37,8 @@ import (
 // [{data}], in base64). An extension's chat sends extension: {key, chat} with each message: the app looks
 // the chat up in the manifest the user accepted, and hands forge that chat's agent, its skills and the
 // tools it lists, as a server the harness starts (forge dash mcp). The page never names any of those.
+// Any chat can be handed to an extension, and back to forge: whoever answers next has read all that was said, and each
+// answer says whose it is (by, the about of who gave it; none is forge).
 
 const maxChatBody = chats.MaxText*4 + chats.MaxContext*8 + chats.MaxPictures*(chats.MaxPicture*4/3+1<<10) + 64<<10
 
@@ -87,7 +90,7 @@ func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup 
 		Agent: &chats.Agent{Name: c.Agent.Title, Instructions: c.Instructions, Mode: "isolated", Fallback: "additive"},
 		// The extension's author wrote what this agent is told, and nobody is asked before a command of its runs.
 		Commands: chats.CommandsRead,
-		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title},
+		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title, "name": c.Name()},
 	}
 	for _, skill := range c.Skills {
 		setup.Agent.Skills = append(setup.Agent.Skills, chats.Skill{Path: skill.Path, Name: skill.Name})
@@ -164,7 +167,7 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			return
 		}
 		var body chatBody
-		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" {
+		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" || verb == "hand" {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxChatBody)).Decode(&body); err != nil {
 				chatError(w, &chats.Invalid{Detail: "the request must be a JSON object"})
 				return
@@ -191,6 +194,8 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			out, err = s.opts.Chats.Goal(ctx, key, message)
 		case "retry":
 			out, err = s.opts.Chats.Retry(ctx, key, message)
+		case "hand":
+			out, err = s.opts.Chats.Hand(ctx, key, message.Setup)
 		case "stop":
 			out, err = s.opts.Chats.Stop(ctx, key)
 		case "rm":
