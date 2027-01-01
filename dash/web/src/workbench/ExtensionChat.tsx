@@ -1,7 +1,8 @@
 // An extension's chat (Contract 8): a panel of the app's own beside the extension's page, where the agent
 // the extension brings answers and works in the extension with its tools. The page says what the chat is
-// about now (what is selected in it): chips on the composer that go with the next message. Forge keeps the
-// talk, as it keeps Start a run's.
+// about now (what is selected in it): chips on the composer that go with the next message. It may also say which
+// talk belongs to what it shows, and what its agent asks, with answers to press. Forge keeps the talk, as it keeps
+// Start a run's.
 import { useEffect, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -20,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
 import { ModelChip } from '@/panels/chat-parts'
+import { Questions } from '@/panels/chat-questions'
 import type { ExtensionPanelDef, PanelChat } from './registry'
 import { useLast } from './use-last'
 
@@ -37,8 +39,13 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const said = about.items.length > 0
   const last = useLast(def.id, project, { shown: said })
   const chats = useExtensionChats(def.extension, def.panel, project)
-  const key = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
-  const { live, chat } = useDeskChat(desk, key)
+  const named = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
+  const { live, chat } = useDeskChat(desk, named)
+  // One that somebody removed since: the page that names it cannot know.
+  const gone = !!named && !chat && !!live.error && !!chats.value && !chats.value.some((c) => c.key === named)
+  const key = gone ? null : named
+  const sending = (desk.sending?.to ?? null) === key ? desk.sending : null
+  const asks = key ? (about.asks?.filter((ask) => ask.talk === key) ?? []) : []
   const { models, model: chosen, choose } = useChatModels(def.extension)
   const model = desk.model ?? chat?.model ?? chosen
   const changedModel = model === chat?.model ? undefined : model
@@ -70,7 +77,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   }, [out])
 
   const open = (next: string | null) => changeDesk(place, { chat: next, model: null, problem: null, focus: desk.focus + 1 })
-  const shown = key !== null || desk.sending !== null
+  const shown = key !== null || sending !== null
   const placeholder = !project
     ? picked
       ? `The folder of ${picked.name} is gone.`
@@ -90,7 +97,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           chat={chat}
           chats={chats.value ?? []}
           current={key}
-          begun={key ? undefined : desk.sending?.text}
+          begun={key ? undefined : sending?.text}
           busy={busy}
           readOnly={readOnly}
           onOpen={open}
@@ -98,7 +105,13 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
         />
       )}
       {shown ? (
-        <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} doing={desk.doing} onRetry={able ? retry : undefined} />
+        <Messages
+          chat={chat ?? { key: '', repo: project, messages: [], turn: null }}
+          sending={sending}
+          doing={desk.doing}
+          onRetry={able ? retry : undefined}
+          end={asks.length > 0 && !busy && <Questions key={asks.map((ask) => ask.title).join('\n')} asks={asks} disabled={!able} onAnswer={send} />}
+        />
       ) : (
         <Hello def={def} project={project} onStart={(text) => writeFor(place, text)} />
       )}

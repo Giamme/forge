@@ -1,10 +1,10 @@
 // The chats of extensions (Contract 8): a panel the app draws beside an extension's page, where an agent of
 // the extension's own answers, with the extension's tools. Each has a desk (lib/chat-desk.ts), which the
 // extension's frames reach over the bridge (chat.open, chat.send). Here is what its page says the chat is
-// about now (chat.context), which chats there are, and the agents at work.
+// about now and what its agent asks (chat.context), which chats there are, and the agents at work.
 import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
-import { changeDesk, deskAt, type ContextItem } from './chat-desk'
+import { changeDesk, deskAt, showChat, type ContextItem } from './chat-desk'
 import { useAllChats, type ChatSummary } from './chats'
 import { sameFolder } from './projects'
 
@@ -28,9 +28,26 @@ export function writeFor(place: string, words: string) {
   toast.add({ title: 'These words took the place of what you were writing', actionProps: { children: 'Undo', onClick: () => write(text) } })
 }
 
+// Question is what the agent of a chat asks, with answers to press. It stands at the end of the talk it was asked in until
+// somebody says something there.
+export interface Question {
+  talk: string // that chat's key
+  title: string
+  text?: string
+  options: readonly { title: string; text?: string }[]
+}
+
+// Talk is what an extension's page says of its chat besides what it is about: what its agent asks, and which of the chats
+// belongs to what the page shows (null for a new one, undefined where the page leaves that to the person), at which desk.
+export interface Talk {
+  asks?: readonly Question[]
+  talk?: string | null
+  place?: string
+}
+
 // About is what the extension's page says a chat is about, and what of it the user took off: off stays off
 // while the page still says it.
-export interface About {
+export interface About extends Talk {
   items: readonly ContextItem[]
   off: readonly string[]
 }
@@ -71,13 +88,19 @@ function change(extension: string, chat: string, page: string, about: About) {
 // about until a page of the extension says something.
 const PRESSED = ''
 
-// setAbout is a page of the extension saying what a chat is about now, in place of what it said before.
-export function setAbout(extension: string, chat: string, items: readonly ContextItem[], page = PRESSED) {
+// setAbout is a page of the extension saying what a chat is about now, in place of what it said before. The panel turns to
+// the talk that it names when that is another than before: one that the person opened there since stays until then.
+export function setAbout(extension: string, chat: string, items: readonly ContextItem[], page = PRESSED, more: Talk = {}) {
   const said = abouts.get(aboutKey(extension, chat))
-  const { off } = said?.get(page) ?? NOTHING
+  const { off, talk } = said?.get(page) ?? NOTHING
   if (page === PRESSED) pageUsed(page)
   else said?.delete(PRESSED)
-  change(extension, chat, page, { items, off: off.filter((id) => items.some((i) => i.id === id)) })
+  change(extension, chat, page, { ...more, items, off: off.filter((id) => items.some((i) => i.id === id)) })
+  if (more.talk !== talk && pageOf(extension, chat) === page) turnTo(more)
+}
+
+function turnTo({ talk, place }: Talk) {
+  if (talk !== undefined && place) showChat(place, talk)
 }
 
 export function takeOff(extension: string, chat: string, id: string) {
@@ -91,10 +114,11 @@ export function aboutAt(extension: string, chat: string): About {
   return page === undefined ? NOTHING : abouts.get(aboutKey(extension, chat))!.get(page)!
 }
 
-// pageUsed says that a page of an extension is in use now, by its panel.
+// pageUsed says that a page of an extension is in use now, by its panel. Each chat turns to the talk of what it shows.
 export function pageUsed(page: string) {
   if (used.at(-1) === page) return
   used = [...used.filter((one) => one !== page), page]
+  for (const said of abouts.values()) turnTo(said.get(page) ?? NOTHING)
   tell()
 }
 
@@ -151,6 +175,7 @@ export function setAnswering(chats: readonly ChatSummary[] | undefined): readonl
   return answering
 }
 
-export function isAnswering(extension: string, chat: string, project: string): boolean {
-  return answering.some((a) => a.extension === extension && a.chat === chat && sameFolder(a.project, project))
+// answeringIn are the keys of those of one of its chats in a project.
+export function answeringIn(extension: string, chat: string, project: string): string[] {
+  return answering.filter((a) => a.extension === extension && a.chat === chat && sameFolder(a.project, project)).map(({ key }) => key)
 }

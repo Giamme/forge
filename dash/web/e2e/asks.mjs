@@ -106,15 +106,21 @@ export async function toProject({ page, app }, project) {
 }
 
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
-// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment.
+// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment,
+// and the page that one comes from can hold a panel with the same title, which goes while this waits for it.
 export async function pageOf(page, extension, title, ready) {
   const element = page.locator(`iframe[data-extension=${extension}][title="${title}"]`)
-  await element.waitFor({ timeout: 15_000 })
-  const frame = await until(async () => (await element.elementHandle())?.contentFrame(), 15)
-  if (!frame) throw new Error(`${title} has no page`)
-  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
-  await onScreen(element)
-  return frame
+  for (let tries = 1; ; tries++) {
+    const frame = await until(async () => (await element.count()) === 1 && (await element.elementHandle())?.contentFrame(), 15)
+    if (!frame) throw new Error(`${title} has no page`)
+    try {
+      await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+      await onScreen(element)
+      return frame
+    } catch (error) {
+      if (tries === 3 || !frame.isDetached()) throw error
+    }
+  }
 }
 
 // openIn has the app as it runs now show the page of an extension (`key`, its `panel` and that one's `title`) in the

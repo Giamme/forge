@@ -91,13 +91,20 @@ export function useDeskChat(desk: Desk, key: string | null) {
 
 export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+// showChat turns a desk to another of its chats, or with null to a new one.
+export function showChat(place: string, chat: string | null) {
+  if (deskAt(place).chat !== chat) changeDesk(place, { chat, model: null, problem: null })
+}
+
 // actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it. The chat
-// shows doing meanwhile: forge takes a moment to start or stop a model.
+// shows doing meanwhile: forge takes a moment to start or stop a model. A desk that was turned to another chat by then
+// stays at that one.
 export async function actIn(place: string, what: () => Promise<Chat>, failed: string, doing: Doing | null = null): Promise<Chat | null> {
+  const shown = deskAt(place).chat
   changeDesk(place, { problem: null, doing })
   try {
     const answered = await what()
-    changeDesk(place, { answered, chat: answered.key, model: null, doing: null })
+    changeDesk(place, { answered, ...(deskAt(place).chat === shown ? { chat: answered.key, model: null } : {}), doing: null })
     return answered
   } catch (error) {
     changeDesk(place, { problem: `${failed}: ${wordsOf(error)}`, doing: null })
@@ -161,7 +168,7 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
   })
   const all = within(told, MAX_CONTEXT)
   const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
-  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url) } })
+  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url), to: to?.key ?? null } })
   const sent = await actIn(
     place,
     async () => {

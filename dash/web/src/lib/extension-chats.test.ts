@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt } from './chat-desk'
-import { aboutAt, carried, chatPlace, pageClosed, pageUsed, setAbout, takeOff, writeFor } from './extension-chats'
+import { aboutAt, answeringIn, carried, chatPlace, pageClosed, pageUsed, setAbout, setAnswering, takeOff, writeFor } from './extension-chats'
 
 const [PAGE, KETTLE, LAMP] = ['ext.model.studio', 'ext.model.studio:00000000000000aa', 'ext.model.studio:00000000000000bb']
 const item = (id: string) => ({ id, title: id, text: `The model ${id}` })
@@ -65,5 +65,47 @@ describe('what a chat is about', () => {
     expect(about()).toEqual(['the run'])
     setAbout('model', 'maker', [item('kettle')], KETTLE)
     expect(about()).toEqual(['kettle'])
+  })
+})
+
+describe('the talk that belongs to what a page shows', () => {
+  const place = chatPlace('model', 'maker', '/work/shop')
+  const shows = (page: string, talk?: string | null) => setAbout('model', 'maker', [], page, { talk, place })
+  beforeEach(() => changeDesk(place, { chat: undefined }))
+
+  it('is what the chat turns to when the page names another, and not again after the person left it', () => {
+    shows(KETTLE, 'c1')
+    expect(deskAt(place).chat).toBe('c1')
+    changeDesk(place, { chat: 'c5', problem: 'The last one failed' }) // the person opened it
+    shows(KETTLE, 'c1')
+    expect(deskAt(place)).toMatchObject({ chat: 'c5', problem: 'The last one failed' })
+    shows(KETTLE, null)
+    expect(deskAt(place)).toMatchObject({ chat: null, problem: null })
+    shows(KETTLE) // it leaves the choice to the person
+    expect(deskAt(place).chat).toBeNull()
+  })
+
+  it('is that of the page in use, when several are open', () => {
+    shows(KETTLE, 'c1')
+    shows(LAMP, 'c2')
+    pageUsed(KETTLE)
+    expect(deskAt(place).chat).toBe('c1')
+    shows(LAMP, 'c3') // behind: it waits for its turn
+    expect(deskAt(place).chat).toBe('c1')
+    pageUsed(LAMP)
+    expect(deskAt(place).chat).toBe('c3')
+    pageUsed('ext.design.design') // another extension's
+    expect(deskAt(place).chat).toBe('c3')
+  })
+})
+
+describe('the talks that are answered', () => {
+  const chat = (key: string, over = {}) => ({ key, state: 'replying', repo: '/work/shop', about: { extension: 'model', key: 'built-in:model', chat: 'maker', title: 'Maker' }, ...over }) as never
+  it('are those of one chat in one project', () => {
+    setAnswering([chat('a'), chat('b', { state: 'idle' }), chat('c', { repo: '/work/blog' }), chat('d', { about: null }), chat('e')])
+    expect(answeringIn('model', 'maker', '/work/shop')).toEqual(['a', 'e'])
+    expect(answeringIn('model', 'other', '/work/shop')).toEqual([])
+    setAnswering(undefined)
+    expect(answeringIn('model', 'maker', '/work/shop')).toEqual([])
   })
 })

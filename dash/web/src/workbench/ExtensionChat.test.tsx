@@ -7,8 +7,8 @@ import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { Chat, ChatSummary } from '@/lib/chats'
-import { changeDesk } from '@/lib/chat-desk'
-import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
+import { changeDesk, showChat } from '@/lib/chat-desk'
+import { answeringIn, chatPlace, pageClosed, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { FakeWebSocket } from '@/test/fakes'
 import { noDock, renderPanel } from '@/test/panel'
@@ -87,6 +87,7 @@ afterEach(() => {
   syncPanels([])
   registry.clear()
   setAbout('design', 'designer', [])
+  pageClosed('p')
   changeDesk(PLACE, { text: '', pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, answered: null, problem: null })
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
@@ -187,7 +188,7 @@ describe("an extension's chat", () => {
     await open()
     expect(await screen.findByRole('heading', { name: 'Designer' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull()
-    act(() => changeDesk(PLACE, { sending: { text: 'Draw a login page\nwith two fields', context: [], pictures: [] } }))
+    act(() => changeDesk(PLACE, { sending: { text: 'Draw a login page\nwith two fields', context: [], pictures: [], to: null } }))
     expect(within(screen.getByRole('log')).getByText(/with two fields/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draw a login page', expanded: false })).toBeInTheDocument() // the earlier ones are under it
     expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled()
@@ -277,6 +278,71 @@ describe("an extension's chat", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('asks with answers to press at the end of the talk, until somebody says something there', async () => {
+    const colour = { talk: 'c1', title: 'Which colour?', text: 'The form has none yet.', options: [{ title: 'Blue', text: 'As the other pages.' }, { title: 'Green' }] }
+    const size = { talk: 'c1', title: 'How wide?', options: [{ title: 'Narrow' }, { title: 'Wide' }] }
+    const { sent, say } = await open({ chats: [summary()] })
+    await screen.findByText('form')
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
+    act(() => setAbout('design', 'designer', [], 'p', { asks: [{ ...colour, talk: 'another' }, colour] }))
+    const card = screen.getByRole('region', { name: 'A question for you' })
+    expect(within(screen.getByRole('log')).getByRole('region')).toBe(card)
+    expect(within(card).getAllByRole('button').map((key) => key.textContent)).toEqual(['BlueAs the other pages.', 'Green']) // the other talk's is not here
+    await userEvent.click(within(card).getByRole('button', { name: /^Blue/ }))
+    await waitFor(() => expect(sent.map((s) => s.body.text)).toEqual(['Which colour?\nBlue']))
+    expect(screen.queryByRole('region', { name: 'A question for you' })).toBeNull()
+
+    // Several are answered together, as many as the person has an answer to.
+    const said = [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Which colour?\nBlue', at: NOW }, { n: 4, role: 'assistant', kind: 'message', text: 'It is blue.', at: NOW, model: 'opus:high' }] as Chat['messages']
+    say({ one: chat({ messages: said }) })
+    expect(await screen.findByText('It is blue.')).toBeInTheDocument()
+    act(() => setAbout('design', 'designer', [], 'p', { asks: [colour, size] }))
+    const both = await screen.findByRole('region', { name: 'Questions for you' })
+    expect(within(both).getByRole('button', { name: 'Send the answers' })).toBeDisabled()
+    await userEvent.click(within(both).getByRole('radio', { name: 'Green' }))
+    expect(within(both).getByText('1 still open')).toBeInTheDocument()
+    expect(within(both).getByRole('button', { name: 'Send 1 answer' })).toBeEnabled()
+    within(both).getByRole('radio', { name: 'Narrow' }).focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(within(both).getByRole('radio', { name: 'Wide' })).toBeChecked()
+    await userEvent.click(within(both).getByRole('button', { name: 'Send the answers' }))
+    await waitFor(() => expect(sent.at(-1)?.body.text).toBe('Which colour?\nGreen\n\nHow wide?\nWide'))
+  })
+
+  it('turns to the talk that belongs to what the page shows, and leaves the one that somebody opens there', async () => {
+    const other = chat({ key: 'c2', title: 'Draw a map', messages: [{ n: 1, role: 'user', kind: 'message', text: 'Draw a map', at: NOW }] })
+    const { h, sent } = await open({ chats: [summary(), summary({ key: 'c2', title: 'Draw a map' })] })
+    const answer = h.fetch.getMockImplementation()!
+    h.fetch.mockImplementation(async (path, init) => (String(path).includes('/app/chats/c2') ? new Response(JSON.stringify(other)) : String(path).includes('/app/chats/gone') ? new Response('{"error":"unknown"}', { status: 404 }) : answer(path, init)))
+    await screen.findByText('form')
+    const shows = (talk?: string | null) => act(() => setAbout('design', 'designer', [], 'p', { talk, place: PLACE }))
+    shows('c2')
+    expect(await within(screen.getByRole('log')).findByText('Draw a map')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Draw a map/, expanded: false }))
+    const earlier = (await screen.findByText('Chats with Designer')).closest<HTMLElement>('[data-slot="popover-content"]')!
+    await userEvent.click(within(earlier).getByRole('button', { name: /^Draw a login page/ }))
+    expect(await screen.findByText('form')).toBeInTheDocument()
+    shows('c2') // the page says it again, with what is picked there: the person is where they went
+    expect(screen.getByText('form')).toBeInTheDocument()
+    shows(null)
+    expect(screen.getByRole('heading', { name: 'Designer' })).toBeInTheDocument()
+    shows('gone') // somebody removed it
+    expect(await screen.findByRole('heading', { name: 'Designer' })).toBeInTheDocument()
+    expect(screen.queryByText(/forge could not read the chat/)).toBeNull()
+    await userEvent.type(box(), 'A new one{Enter}')
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: 'new', body: { text: 'A new one' } }))
+  })
+
+  it('a message on its way stays in its own talk when the page turns to another', async () => {
+    await open({ chats: [summary()] })
+    await screen.findByText('form')
+    act(() => changeDesk(PLACE, { chat: 'c1', sending: { text: 'Make it blue', context: [], pictures: [], to: 'c1' } }))
+    expect(within(screen.getByRole('log')).getByText('Make it blue')).toBeInTheDocument()
+    act(() => showChat(PLACE, null))
+    expect(screen.queryByText('Make it blue')).toBeNull()
+    expect(box()).toHaveAttribute('placeholder', 'Designer is answering…')
+  })
+
   it('gives back what the user was writing when other words take its place', async () => {
     const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
     const undo = () => act(() => (told.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }).actionProps.onClick())
@@ -321,10 +387,10 @@ describe("an extension's chat", () => {
     expect(document.querySelector('[data-slot="at-work"]')).toBeNull()
     say({ chats: [summary({ state: 'replying' })] })
     await waitFor(() => expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswering'))
-    expect(isAnswering('design', 'designer', '/src/shop')).toBe(true)
-    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: '/src/shop' })
+    expect(answeringIn('design', 'designer', '/src/shop')).toEqual(['c1'])
+    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', talk: 'c1', running: true, project: '/src/shop' })
     say({ chats: [summary()] })
-    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: '/src/shop' }))
+    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', talk: 'c1', running: false, project: '/src/shop' }))
     expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswered')
     left()
   })
@@ -336,10 +402,10 @@ describe("an extension's chat", () => {
     const { say } = await open({ projects: [{ ...SHOP, root: 'C:/code/shop' }], chats: [mine()] })
     expect(await screen.findByText('form')).toBeInTheDocument()
     say({ chats: [mine({ state: 'replying' })] })
-    await waitFor(() => expect(isAnswering('design', 'designer', 'C:/code/shop')).toBe(true))
-    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: 'C:/code/shop' })
+    await waitFor(() => expect(answeringIn('design', 'designer', 'C:/code/shop')).toEqual(['c1']))
+    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', talk: 'c1', running: true, project: 'C:/code/shop' })
     say({ chats: [mine()] })
-    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: 'C:/code/shop' }))
+    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', talk: 'c1', running: false, project: 'C:/code/shop' }))
     left()
   })
 

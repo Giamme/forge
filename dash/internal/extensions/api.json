@@ -435,14 +435,14 @@
       "name": "chat.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask"
+      "about": "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask"
     },
     {
       "name": "chat.send",
       "permission": "",
       "answers": "page",
       "click": true,
-      "about": "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer"
+      "about": "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer"
     },
     {
       "name": "chat.context",
@@ -451,7 +451,7 @@
       "events": [
         "chat.changed"
       ],
-      "about": "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends"
+      "about": "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends"
     },
     {
       "name": "pieces.changed",
@@ -606,7 +606,7 @@
     {
       "name": "chat.changed",
       "permission": "",
-      "about": "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in"
+      "about": "The agent of one of the extension's chats started or ended: {chat, talk, running, project}; talk is the key of the talk, project the root of the project it works in"
     },
     {
       "name": "plan.ready",
@@ -651,7 +651,7 @@
     },
     {
       "name": "tool.call",
-      "about": "An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: \"text\", text} or {type: \"image\", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in"
+      "about": "An AI calls one of the live tools (handler page): {tool, input, by, talk, changes}; by is who asks, talk the key of the talk that it asks in, when that is one of the extension’s chats. Answers a text, an object, or {content: [{type: \"text\", text} or {type: \"image\", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in"
     },
     {
       "name": "piece.state",

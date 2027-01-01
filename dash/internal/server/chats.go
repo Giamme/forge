@@ -93,7 +93,7 @@ func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup 
 		names[i] = t.Tool
 		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
 	}
-	of := []string{"--project", project, "--by", c.Agent.Title}
+	of := []string{"--project", project, "--by", c.Agent.Title, "--talk", "{chat}"}
 	server.Command = append([]string{s.opts.Program, "mcp", "--extension", c.Extension.ID, "--tools", strings.Join(names, ",")}, of...)
 	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
 	setup.Servers = []chats.Server{server}

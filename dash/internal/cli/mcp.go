@@ -64,10 +64,12 @@ type rpcError struct {
 type mcpServer struct {
 	project string
 	// extension and tools narrow what is offered: a chat of an extension gets that extension's tools,
-	// and of those the ones the chat names. by is who calls, when the command line says it.
+	// and of those the ones the chat names. by is who calls, when the command line says it, and talk the
+	// key of the chat it is in.
 	extension string
 	tools     []string
 	by        string
+	talk      string
 	app       func() *launcher.State
 	out       io.Writer
 	outMu     sync.Mutex
@@ -76,9 +78,9 @@ type mcpServer struct {
 	wg        sync.WaitGroup
 }
 
-// mcp is `forge dash mcp [--project DIR] [--extension ID] [--tools NAME,…] [--by NAME]`.
+// mcp is `forge dash mcp [--project DIR] [--extension ID] [--tools NAME,…] [--by NAME] [--talk CHAT]`.
 func mcp(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"project": true, "extension": true, "tools": true, "by": true}, map[string]bool{})
+	flags, positional, err := options(args, map[string]bool{"project": true, "extension": true, "tools": true, "by": true, "talk": true}, map[string]bool{})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -90,7 +92,7 @@ func mcp(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprintf(stderr, "forge dash mcp: %v\n", err)
 		return launcher.ExitUsage
 	}
-	s := &mcpServer{project: project, extension: flags["extension"], by: flags["by"], app: running, out: stdout, calls: map[string]context.CancelFunc{}}
+	s := &mcpServer{project: project, extension: flags["extension"], by: flags["by"], talk: flags["talk"], app: running, out: stdout, calls: map[string]context.CancelFunc{}}
 	for _, name := range strings.Split(flags["tools"], ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			s.tools = append(s.tools, name)
@@ -333,7 +335,7 @@ func (s *mcpServer) call(ctx context.Context, raw json.RawMessage) (any, *rpcErr
 	s.mu.Lock()
 	by := s.by
 	s.mu.Unlock()
-	answer, err := callToolOf(ctx, app, s.project, p.Name, p.Arguments, by)
+	answer, err := callToolOf(ctx, app, p.Name, p.Arguments, toolCall{project: s.project, by: by, talk: s.talk})
 	if err != nil {
 		if ctx.Err() != nil {
 			return s.text("The call was cancelled or ran out of time; a change the user confirmed may still have run: the app's command log says.", true), nil

@@ -150,6 +150,7 @@ export interface Sending {
   text: string
   context: ChatItem[]
   pictures: string[] // addresses
+  to: string | null // the chat it goes to, null for a new one
 }
 
 // pictureUrl is where a picture of one of a chat's messages is.
