@@ -1151,6 +1151,92 @@ textarea.words {
   font: 12px / 1.45 var(--fd-font-sans);
   overflow-wrap: anywhere;
 }
+/* The plan: what it consists of, ticked off as it is made. */
+.plan-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan h4 {
+  margin: 4px 0 8px;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.3 var(--fd-font-sans);
+}
+.plan-list > summary {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.4 var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.plan-list > summary > span {
+  margin-left: auto;
+  color: var(--fd-ink-2);
+  font-weight: 400;
+  text-align: right;
+}
+.plan-list[open]:not(:last-of-type) {
+  margin-bottom: 8px;
+}
+.plan-list > ul {
+  display: grid;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.plan-list > input {
+  width: 100%;
+}
+.plan-list li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.plan-list li > .of {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink-strong);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-align: start;
+  cursor: var(--fd-hand, pointer);
+}
+.plan-list li > .of > * {
+  flex: none;
+}
+.plan-list li > .of > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-list li > .of > small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-list li[data-done] > .of {
+  color: var(--fd-ink-2);
+}
+.plan-list .became {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 8px 22px;
+  grid-column: 1 / -1;
+  justify-items: start;
+}
+.plan-list .became > .field {
+  width: 100%;
+}
 .wrongs {
   display: grid;
   gap: 8px;
@@ -2090,6 +2176,13 @@ dialog h2 {
 /* textures for another program */
 .handing {
   width: min(640px, 94vw);
+}
+/* This one stands beside the view, which shows what comes of it. */
+.handing.standing {
+  position: fixed;
+  inset: 72px auto auto 24px;
+  width: min(372px, 94vw);
+  z-index: 30;
 }
 .handing .wishes {
   display: grid;

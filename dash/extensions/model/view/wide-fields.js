@@ -2,9 +2,11 @@
 // object, a list of things with fields of their own. fields.js has the others, and asks here for these.
 import { html, live, nothing, typing } from '../~kit/html.js'
 import { alike, filled } from '../doc/fields.js'
-import { kindOf, walk } from '../doc/scene.js'
+import { find, kindOf, walk } from '../doc/scene.js'
+import { PARTS, sizeOf } from '../geo/parts.js'
 import { WAYS } from '../geo/select.js'
-import { round } from '../geo/vec.js'
+import { sectionOf } from '../geo/sweep.js'
+import { round, rounded } from '../geo/vec.js'
 import { SAYS } from '../paint/formula.js'
 import { Outline } from './outline.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
@@ -129,6 +131,25 @@ export function wide(field, { name, value, set, disabled, of, studio, adds, laye
       return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
     case 'ramp':
       return ramp(value, { set, disabled })
+    case 'span':
+      return span(value, { most: field.most ?? 3, set, disabled, label, usual: () => usualOf(studio, of) })
+    case 'section': {
+      const isOwn = value !== null && !field.from.includes(value)
+      return html`<div class="wide-field">${choice({ label, disabled, value: isOwn ? 'own' : (value ?? ''), set: (next) => set(next === '' ? null : next === 'own' ? SQUARE : next), options: [...(field.of === null ? [{ value: '', title: 'As the others' }] : []), ...field.from.map((one) => ({ value: one, title: cap(one) })), { value: 'own', title: 'An outline of its own' }] })}
+        ${isOwn ? text({ value: typeof value === 'string' ? value : JSON.stringify(value), of: own, label: `${label}, as a path`, disabled, set: (words) => set(words ? read(words) : null) }) : nothing}</div>`
+    }
+    case 'pieces': {
+      const tags = PARTS[studio && find(studio.scene, of.split('\n')[0])?.object.part]?.tags ?? Object.keys(value ?? {})
+      const all = Object.keys(studio?.scene.materials ?? {})
+      if (!tags.length) return html`<p class="fd-caption with-key">It is of one piece</p>`
+      const put = (tag, name) => set(nothingIn({ ...value, [tag]: name || undefined }))
+      return html`<div class="wide-field">${tags.map((tag) => row(cap(tag), choice({ label: `${cap(tag)} is of`, disabled, value: value?.[tag] ?? '', options: [{ value: '', title: 'As the part itself' }, ...[...new Set([...(value?.[tag] ? [value[tag]] : []), ...all])].map((name) => ({ value: name, title: name }))], set: (name) => put(tag, name) })))}</div>`
+    }
+    case 'seats': {
+      const list = value ?? []
+      return html`<div class="wide-field"><ol class="points">${shownOf(list, own).map((seat, i) => html`<li>${three({ kind: 'point', name: `${label} ${i + 1}`, value: seat.slice(0, 3), step: 0.01, disabled, set: (to, now) => set(list.with(i, [...to, ...seat.slice(3)]), now) })}${disabled || list.length < 2 ? nothing : less('Take the one here away', () => set(list.toSpliced(i, 1)))}</li>`)}</ol>
+        ${cutOff(list, own, draw)}</div>`
+    }
     case 'kinds': {
       const list = [value ?? []].flat()
       // Of some there is only one.
@@ -139,6 +160,25 @@ export function wide(field, { name, value, set, disabled, of, studio, adds, laye
     default:
       return undefined
   }
+}
+
+const SQUARE = 'M-0.5 -0.5H0.5V0.5H-0.5Z' // what an outline of one's own begins as
+const nothingIn = (value) => (Object.values(value).some(Boolean) ? Object.fromEntries(Object.entries(value).filter(([, one]) => one)) : null)
+
+// usualOf is how large a part or a section is that says no size, or only its width.
+function usualOf(studio, of) {
+  const object = studio && find(studio.scene, of.split('\n')[0])?.object
+  if (object?.shape === 'part') return sizeOf(PARTS[object.part ?? 'hex bolt'], object.size)
+  return object?.shape === 'sweep' ? sectionOf({ section: 'angle', size: null, ...object }) : null
+}
+
+// span is a width alone, with the others as they usually are to it, or each of them.
+function span(value, { most, set, disabled, label, usual }) {
+  const letters = ['W', 'H', 'D'].slice(0, most)
+  if (Array.isArray(value)) return html`<div class="wide-field"><div class=${most === 2 ? 'three two' : 'three'}>${letters.map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i] ?? null, long: true, min: 0.0001, step: 0.001, disabled, set: (n, now) => n !== null && set((usual() ?? value).map((old, k) => (k === i ? n : (value[k] ?? old))).slice(0, most), now) }))}</div>
+    ${disabled ? nothing : away('As large as it usually is', () => set(null))}</div>`
+  const each = () => set(rounded(usual() ?? letters.map(() => value ?? 0.05), 5).slice(0, most))
+  return html`<div class="wide-field">${number({ tip: `${label}, across`, unit: 'm', value, min: 0.0001, step: 0.001, clearable: true, placeholder: 'as usual', disabled, set: (n, now) => set(n, now) })}${disabled ? nothing : away('Say each side', each)}</div>`
 }
 
 // pictured is a choice among the pictures of the project. The one that is said stands among them, also where it is not there any more.

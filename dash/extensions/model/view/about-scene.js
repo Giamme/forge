@@ -5,6 +5,7 @@ import { changeWorld, worded } from '../doc/edit.js'
 import { lacksOf } from '../doc/lacks.js'
 import { WORLD, walk, aroundOf } from '../doc/scene.js'
 import { round } from '../geo/vec.js'
+import { AboutPlan } from './about-plan.js'
 import { choice, control, labelOf, row, text } from './fields.js'
 import { exportInto, sized } from './files.js'
 import { SKIES } from './skies.js'
@@ -14,6 +15,7 @@ const cap = (words) => words[0].toUpperCase() + words.slice(1)
 export class AboutScene {
   constructor(studio) {
     this.studio = studio
+    this.plan = new AboutPlan(studio)
   }
 
   page() {
@@ -35,6 +37,7 @@ export class AboutScene {
       </section>
       ${this.wrong()}
       ${this.facts(stage)}
+      ${this.plan.page()}
       ${readOnly && !scene.about ? nothing : html`<section class="fd-section last"><h3>Note</h3>${text({ area: true, label: 'Note', value: scene.about, of: 'scene note', disabled: readOnly, placeholder: 'What the model is for, for you and your AI', set: (about) => studio.edit('Note on the model', (now) => worded(now, { about })) })}</section>`}`
   }
 

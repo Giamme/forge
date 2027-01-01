@@ -1,5 +1,5 @@
 // shelf-pane.js: the pane of what a texture is made with: materials, those of the model, of the project's shelf, of a
-// person's own and the ready ones, and while somebody paints also masks, tips of brushes and stencils. A press gives one to
+// person's own and the ready ones, parts that go onto a body where one lets go of them, and while somebody paints also masks, tips of brushes and stencils. A press gives one to
 // what is picked; it can also be dragged onto a body, a layer or a mask. What is kept where is stock.js.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { usersOf } from '../doc/edit.js'
@@ -14,6 +14,8 @@ export const KINDS = {
   tips: { title: 'Tips', icon: 'paintbrush', one: 'tip' },
   stencils: { title: 'Stencils', icon: 'square-dashed', one: 'stencil' },
 }
+// Who builds takes parts, too.
+const BUILT = { materials: KINDS.materials, parts: { title: 'Parts', icon: 'part', one: 'part' } }
 // To a brush that sculpts, tips and stencils are what it presses in: those of them that are pictures.
 const PRESSED = {
   materials: KINDS.materials,
@@ -35,9 +37,9 @@ export class ShelfPane {
     this.find = ''
   }
 
-  // kinds are those that are of use now, or null where only materials are.
+  // kinds are those that are of use now.
   get kinds() {
-    return { paint: KINDS, sculpt: PRESSED }[this.studio.ways?.way] ?? null
+    return { paint: KINDS, sculpt: PRESSED }[this.studio.ways?.way] ?? BUILT
   }
 
   get paints() {
@@ -46,9 +48,9 @@ export class ShelfPane {
 
   draw() {
     const { studio, paints, kinds } = this
-    const kind = kinds?.[this.kind] ? this.kind : 'materials'
+    const kind = kinds[this.kind] ? this.kind : 'materials'
     const { stock, readOnly } = studio
-    const all = stock.list(kind).filter((entry) => paints || kind === 'materials' || stock.pictureOf(entry))
+    const all = stock.list(kind).filter((entry) => paints || kinds === BUILT || kind === 'materials' || stock.pictureOf(entry))
     const wanted = this.find.trim().toLowerCase()
     const found = wanted ? all.filter(({ name, about = '', tags = [], group = '' }) => [name, about, group, ...tags].join(' ').toLowerCase().includes(wanted)) : all
     const groups = new Map()
@@ -57,7 +59,7 @@ export class ShelfPane {
       if (!groups.has(title)) groups.set(title, [])
       groups.get(title).push(one)
     }
-    const { one, title } = (kinds ?? KINDS)[kind]
+    const { one, title } = kinds[kind]
     render(
       html`${kinds ? html`<div class="shelf-kinds"><fd-segmented label="What lies on the shelf" .options=${Object.entries(kinds).map(([value, { title, icon }]) => ({ value, title, icon }))} .value=${live(kind)} @change=${({ detail }) => ((this.kind = detail.value), studio.draw('panes'))}></fd-segmented><b>${title}</b></div>` : nothing}
         ${all.length >= MANY || this.find ? html`<div class="find"><fd-search placeholder=${`Find a ${one}`} .value=${this.find} @input=${({ detail }) => ((this.find = detail.value), studio.draw('panes'))}></fd-search></div>` : nothing}
@@ -66,7 +68,7 @@ export class ShelfPane {
           ${readOnly ? nothing : [...groups].map(([title, list]) => html`<section class="fd-section balls"><h3>${title}</h3><div class="grid">${list.map((entry) => this.entry(entry))}</div></section>`)}
           ${found.length || readOnly ? nothing : html`<p class="fd-caption shelf-none">${wanted ? `No ${one} is called that. Ask your AI to make it.` : `No ${one} yet.`}</p>`}
         </div>
-        ${readOnly || !kinds ? nothing : this.foot(kind)}`,
+        ${readOnly || (kinds === BUILT && kind === 'materials') ? nothing : this.foot(kind)}`,
       this.el,
     )
   }
@@ -92,13 +94,13 @@ export class ShelfPane {
 
   // isOn says of a tip and of a stencil that the brush has it.
   isOn(entry) {
-    return (entry.kind === 'tips' || entry.kind === 'stencils') && Boolean(this.kinds) && this.studio.stock.has(entry)
+    return (entry.kind === 'tips' || entry.kind === 'stencils') && this.kinds !== BUILT && this.studio.stock.has(entry)
   }
 
   shot(entry) {
     const { stock } = this.studio
-    const src = { masks: () => this.shots.mask(stock.maskOf(entry)), tips: () => (this.paints ? this.shots.tip(stock.partOf(entry)) : this.shots.stencil({ kind: 'picture', file: stock.pictureOf(entry), scale: 1 })), stencils: () => this.shots.stencil(stock.partOf(entry)) }[entry.kind]?.()
-    return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${(this.kinds ?? KINDS)[entry.kind].icon} size="18"></fd-icon></i>`
+    const src = { parts: () => this.shots.part(entry), masks: () => this.shots.mask(stock.maskOf(entry)), tips: () => (this.paints ? this.shots.tip(stock.partOf(entry)) : this.shots.stencil({ kind: 'picture', file: stock.pictureOf(entry), scale: 1 })), stencils: () => this.shots.stencil(stock.partOf(entry)) }[entry.kind]?.()
+    return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${this.kinds[entry.kind].icon} size="18"></fd-icon></i>`
   }
 
   // menuOf is all that can be done with one.
@@ -108,6 +110,7 @@ export class ShelfPane {
     const run = (work) => () => studio.attempt(work)
     const kept = entry.place === 'project' || entry.place === 'mine'
     const uses = {
+      parts: [{ title: 'Put it into the model', icon: signFor('part'), run: run(() => stock.use(entry)) }],
       materials: [
         { title: studio.picked.length ? `Give it to ${studio.called()}` : 'Take it into the model', icon: signFor('palette'), run: run(() => stock.use(entry)) },
         ...(this.paints ? [{ title: 'Put it on as layers', icon: signFor('layers'), run: run(() => stock.layer(entry, texturing.above)) }] : []),

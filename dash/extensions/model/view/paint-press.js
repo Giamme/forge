@@ -1,7 +1,7 @@
 // paint-press.js: what one press of a hand that paints does (painting.js): it fills a part of the body, or puts a picture or
 // words on it; and taking up how the body looks at a place.
 import { flatOf } from '../paint/flat.js'
-import { through } from './paint-tools.js'
+import { READY_LABELS, through } from './paint-tools.js'
 import { digitsFor, shortly, tidied } from './sculpting.js'
 
 const mirrored = ({ mirror }) => (mirror.length ? { mirror: [...mirror] } : {})
@@ -23,7 +23,12 @@ export const PRESSES = {
   },
   text({ own, held, works }, hit, radius) {
     if (!own.text.trim()) throw new Error('Write the words first, in the strip above the view')
-    works.addPaint({ kind: 'text', text: own.text, at: shortly(hit.at, digitsFor(radius)), size: tidied(radius), ...through(own), ...mirrored(own) }, `Words on ${held.name}`)
+    works.addPaint({ kind: 'text', text: own.text, at: shortly(hit.at, digitsFor(radius)), size: tidied(radius), ...(own.font === 'block' ? {} : { font: own.font }), ...through(own), ...mirrored(own) }, `Words on ${held.name}`)
+  },
+  // What is on it is then written in its layer, which is picked.
+  label({ own, held, works }, hit, radius) {
+    const { rows, sign, own: looks } = READY_LABELS[own.label]
+    works.addPaint({ kind: 'label', rows, at: shortly(hit.at, digitsFor(radius)), size: tidied(radius * 2), ...(sign ? { sign } : {}), ...looks, ...mirrored(own), ...(own.opacity === 1 ? {} : { opacity: own.opacity }) }, `Label on ${held.name}`)
   },
 }
 

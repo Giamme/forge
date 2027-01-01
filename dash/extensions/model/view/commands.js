@@ -12,6 +12,7 @@ import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
 import { FLOW_COMMANDS } from './flow-start.js'
 import { PAIR_COMMANDS, removed, ungroupedHere } from './pairing.js'
+import { openStanding } from './standing.js'
 import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
 
@@ -340,6 +341,8 @@ export const COMMANDS = [
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Shift H', when: writes(on.any), run: (s) => toggleFlag(s, 'locked') },
   ...PAIR_COMMANDS,
   ...FLOW_COMMANDS,
+  { id: 'set', title: 'Set on what is under the pointer', icon: 'magnet', keys: 'T', when: writes((s) => on.any(s) && !s.ways?.on), run: (s) => s.stage.hands?.grab('set') },
+  { id: 'set-many', title: 'Set on a side, in a pattern…', icon: 'layout-grid', when: writes((s) => on.any(s) && !s.ways?.on), run: (s) => openStanding(s) },
   { id: 'ground', title: 'Put on the ground', icon: 'to-ground', keys: 'End', when: writes(on.any), run: onGround },
   { id: 'pivot', title: 'Turn about its middle', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(false) },
   { id: 'pivot-foot', title: 'Turn about its foot', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(true) },

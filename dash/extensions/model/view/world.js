@@ -624,12 +624,12 @@ export class World {
 
   // hit is the first object a ray meets, at a place from -1 to 1 in the picture of a camera: { name, point, normal,
   // far }, or null. Locked ones are looked through.
-  hit(camera, x, y, { locked = false } = {}) {
+  hit(camera, x, y, { locked = false, without = null } = {}) {
     this.ray ??= new Raycaster()
     this.ray.setFromCamera(new Vector2(x, y), camera)
     for (const one of this.ray.intersectObject(this.root, true)) {
       const { name } = one.object.userData
-      if (!name || (!locked && this.isLocked(name))) continue
+      if (!name || without?.has(name) || (!locked && this.isLocked(name))) continue
       const normal = one.face ? one.face.normal.clone().transformDirection(one.object.matrixWorld).toArray() : [0, 1, 0]
       return { name, point: one.point.toArray(), normal, far: one.distance }
     }

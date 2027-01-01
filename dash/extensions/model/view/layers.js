@@ -9,7 +9,7 @@ import { belowOf } from '../paint/stack.js'
 import { folder, lines, saysChoice } from './wide-fields.js'
 
 const FIRST = ['color', 'color2', 'opacity', 'roughness', 'metalness', 'height']
-const PLACED = { stroke: 'brush', decal: 'decal', text: 'text' } // these are put on by hand
+const PLACED = { stroke: 'brush', decal: 'decal', text: 'text', label: 'label' } // these are put on by hand
 const KEPT = ['name', 'hidden', 'from', 'parameters', 'strokes', 'layers', 'points'] // these have a place of their own in the page
 const HANDS = ['points', 'strokes', 'layers', 'from', 'parameters', 'name']
 const cap = (words) => words[0].toUpperCase() + words.slice(1)

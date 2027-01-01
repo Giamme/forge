@@ -208,7 +208,10 @@ function spotsFor(board, reach, how, { names, stands }) {
   const many = how.count ?? (names.length > 1 && !how.spacing ? [names.length] : kind === 'edge' && !how.spacing ? [1] : undefined)
   let spots
   try {
-    spots = spotsOf(board, { ...how, align: how.align ?? '', count: many, spacing: how.spacing ?? undefined, radius: how.radius ?? undefined })
+    // Half of what stands there and a little more, where nobody says how far it stays from the edges.
+    const room = Math.max(...stands.map(({ wide, high }) => Math.max(wide, high))) * 0.55
+    const inset = how.inset ?? (kind === null || !['corners', 'edges'].includes(how.pattern) ? Math.min(room, board.wide / 2, board.high / 2) : 0)
+    spots = spotsOf(board, { ...how, inset, align: how.align ?? '', count: many, spacing: how.spacing ?? undefined, radius: how.radius ?? undefined })
   } catch (error) {
     throw new Cannot(error.message)
   }

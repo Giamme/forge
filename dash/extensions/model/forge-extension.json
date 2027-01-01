@@ -559,7 +559,7 @@
           },
           "inset": {
             "type": "number",
-            "description": "How far a pattern stays from the edges of that side, in metres"
+            "description": "How far a pattern stays from the edges of that side, in metres. Left out: so far that nothing reaches over them"
           },
           "count": {
             "description": "How many: in a row or a ring, along each edge, or [across, up]"
@@ -1517,8 +1517,8 @@
       }
     },
     "shelf": {
-      "title": "Use the shelf of smart materials",
-      "description": "Smart materials, smart masks, brush tips and stencils that any model can use: ready ones, those of the project, and the user's own for all projects (mine). Smart is that they fit any body, since their masks find its edges and hollows, and that they have a few named parameters, which the user turns with sliders. do list says what there is (kind or find narrows it down), look shows one, with other values by turn. save keeps one: make and tune it on a body first (texture, mask), then save a material by material, a group of layers or its mask by object or material and layer, or write it down as thing; parameters name what one can turn: { \"Wear\": { \"about\": \"how far the paint is gone\", \"sets\": { \"at\": \"Paint/mask/1/from\", \"low\": 0.8, \"high\": 0.1 } }, \"Paint\": { \"sets\": \"Paint/color\" } }. A target is the name of a layer and a field of it, or the number of a mask and its field; low and high are what 0 and 1 stand for. put gives a material to objects, or lays it over another one as a group. turn turns the parameters of a material or a group that a model has, free lets it go its own way. rename and remove are for those of the project and mine. When the user asks for a smart material or mask, it is done when it is saved here, with a line about it and two to five parameters. Read guide smart first.",
+      "title": "Use the shelf of smart materials and parts",
+      "description": "Smart materials, smart masks, brush tips, stencils and parts that any model can use: ready ones, those of the project, and the user's own for all projects (mine). Smart is that they fit any body, since their masks find its edges and hollows, and that they have a few named parameters, which the user turns with sliders. do list says what there is (kind or find narrows it down), look shows one, with other values by turn. save keeps one: make and tune it on a body first (texture, mask), then save a material by material, a group of layers or its mask by object or material and layer, or write it down as thing; parameters name what one can turn: { \"Wear\": { \"about\": \"how far the paint is gone\", \"sets\": { \"at\": \"Paint/mask/1/from\", \"low\": 0.8, \"high\": 0.1 } }, \"Paint\": { \"sets\": \"Paint/color\" } }. A target is the name of a layer and a field of it, or the number of a mask and its field; low and high are what 0 and 1 stand for. put gives a material to objects, or lays it over another one as a group. turn turns the parameters of a material or a group that a model has, free lets it go its own way. rename and remove are for those of the project and mine. A part is an object or a group with its materials, such as a latch of your own: save it by object once it is good, and put brings it into any model, with onto on the surface of something. When the user asks for a smart material or mask, it is done when it is saved here, with a line about it and two to five parameters. Read guide smart first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -1526,7 +1526,7 @@
         "type": "object",
         "properties": {
           "do": { "description": "list when left out", "enum": ["list", "look", "save", "put", "turn", "free", "rename", "remove"] },
-          "kind": { "description": "What it is", "enum": ["material", "mask", "tip", "stencil"] },
+          "kind": { "description": "What it is", "enum": ["material", "mask", "tip", "stencil", "part"] },
           "name": { "type": "string", "description": "Which one of the shelf, or what a new one is called", "minLength": 1, "maxLength": 60 },
           "find": { "type": "string", "description": "Of list: words to look for in names, tags and what is said of them", "minLength": 1, "maxLength": 100 },
           "model": {
@@ -1536,7 +1536,7 @@
             "maxLength": 200
           },
           "material": { "type": "string", "description": "A material of the scene: what is saved, laid over, turned or let go", "minLength": 1, "maxLength": 60 },
-          "object": { "type": "string", "description": "Or a body, for the layers of its paint", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "Or a body, for the layers of its paint. To save a part: the object, or the group", "minLength": 1, "maxLength": 200 },
           "layer": { "type": ["integer", "string"], "description": "One layer or group of these: its number, a path such as \"3.1\", or its name" },
           "objects": {
             "type": "array",
@@ -1546,6 +1546,7 @@
             "maxItems": 200
           },
           "thing": { "type": ["object", "array"], "description": "Of save: the thing itself, when no model has it: the fields of a material, a mask or a list of them, a tip, a pattern", "items": { "type": "object" } },
+          "onto": { "type": ["string", "object"], "description": "Of put, for a part: what it is set on, as attach takes it: a name, or { \"object\", \"side\", \"pattern\", \"inset\", … }" },
           "parameters": { "type": "object", "description": "Of save: what one can turn, by names: { \"Wear\": { \"about\", \"sets\": \"Layer/field\" or { \"at\", \"low\", \"high\" } or a list of these } }" },
           "turn": { "type": "object", "description": "Values of parameters: a number from 0 to 1 where it has low and high, else what the field takes: { \"Wear\": 0.7, \"Paint\": \"#24405c\" }" },
           "about": { "type": "string", "description": "A line that says what it is", "maxLength": 200 },

@@ -1,27 +1,33 @@
 // stock.js: what lies on the shelf, for the pane that shows it (shelf-pane.js), and what happens when somebody takes some of
 // it: a press, or a drop on a body, on a layer or between two of them. An entry is { kind, place, group, name, about, tags }
-// with `one`, the thing as paint/shelf.js has it; that of a material has `look` as well, and a mask by a plain rule has only
-// `thing`. place is project, mine, ready, or model for the materials of the open one.
+// with `one`, the thing as paint/shelf.js has it; that of a material has `look` as well, a mask by a plain rule has only
+// `thing`, and a ready part (geo/parts.js) has `part`, its name there. place is project, mine, ready, or model for the materials of the open one.
+import { readOnto, setOnto } from '../ai/onto.js'
+import { change, paint } from '../doc/edit.js'
 import { alike } from '../doc/fields.js'
-import { paint } from '../doc/edit.js'
 import { GROUPS, MATERIAL, READY } from '../doc/looks.js'
 import { FOLDER } from '../doc/steps.js'
 import { SHELF, stemOf } from '../doc/library.js'
-import { freshName, readLook } from '../doc/scene.js'
+import { find, freshName, readLook, walk } from '../doc/scene.js'
+import { take } from '../doc/take.js'
+import { PARTS } from '../geo/parts.js'
 import { MASKS } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
-import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
+import { SmartShelf, layerFrom, maskFrom, materialFrom, partIn, partOf } from '../paint/shelf.js'
 import { followed } from '../paint/smart.js'
 import { titleOf } from '../paint/stack.js'
 import { adopt, give } from './about-look.js'
 import { DRAWS, GOES_THROUGH } from './paint-tools.js'
+import { standing } from './spot.js'
 import { stencilsFor, tipOf, tipsFor } from './tips.js'
 
 const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && !Object.values(fields).some((field) => field.needed))
 const BY_RULE = RULES.map(([by, { label, about }]) => ({ kind: 'masks', place: 'ready', group: 'By a rule', name: label, about, thing: { by } }))
 const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => [name, group])))
 const PLAIN = Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => ({ kind: 'materials', place: 'ready', group, name, look: READY[name], one: { kind: 'material', name, thing: READY[name] } })))
-const KIND = { materials: 'material', masks: 'mask', tips: 'tip', stencils: 'stencil' }
+const KIND = { materials: 'material', masks: 'mask', tips: 'tip', stencils: 'stencil', parts: 'part' }
+const READY_PARTS = Object.entries(PARTS).map(([part, { group, about, tags = [] }]) => ({ kind: 'parts', place: 'ready', group, name: part[0].toUpperCase() + part.slice(1), about, tags, part }))
+const METAL = 'steel' // what a ready part is made of, where none in the model says another
 const HOLDS = { project: 'the project’s shelf', mine: 'your own shelf' }
 
 export class Stock {
@@ -58,6 +64,7 @@ export class Stock {
   list(kind) {
     const all = this.smart.list(KIND[kind] ?? kind).map((one) => ({ kind, id: one.id, place: one.place, name: one.name, about: one.about, tags: one.tags, wrong: one.wrong, one, group: kind === 'materials' || kind === 'masks' ? (GROUP_OF.get(one.name) ?? 'Smart') : 'Ready', ...(kind === 'materials' && one.thing ? { look: one.thing } : {}) }))
     if (kind === 'masks') return [...all, ...BY_RULE]
+    if (kind === 'parts') return [...all, ...READY_PARTS]
     if (kind === 'tips' || kind === 'stencils') {
       // What the shelf has by a name of its own is not there once more by its form.
       const names = new Set(all.map(({ name }) => name.toLowerCase()))
@@ -82,6 +89,7 @@ export class Stock {
       studio.look = studio.look === name ? null : name
       return studio.draw()
     }
+    if (kind === 'parts') return this.part(entry)
     if (studio.ways.way === 'sculpt' && kind !== 'masks') {
       const file = this.pictureOf(entry)
       if (!file) throw new Error(`${name} is no picture: a brush that sculpts presses in only those`)
@@ -139,6 +147,30 @@ export class Stock {
     const value = this.valueOf(entry)
     if (typeof value === 'string') return give(studio, value, names)
     return studio.edit(`${entry.name} on ${studio.called(names)}`, (scene) => paint(scene, names, value))
+  }
+
+  // part puts a part into the model. hit is the place on a body where somebody let go of it, { name, point }: there it stands on the surface
+  // and goes along with that body; or { at }, a place on the ground. Without one it stands beside what is there.
+  async part(entry, hit = null) {
+    const { studio } = this
+    const { builder, doc } = studio
+    this.sound(entry)
+    for (;;) {
+      const { scene } = doc
+      const { object, path } = hit?.name ? find(scene, hit.name) : { path: [] }
+      const group = path.findLast((one) => one.children && !one.join)
+      const where = group ? { where: { into: group.name } } : {}
+      const made = entry.one ? partIn(scene, entry.one, where) : take(scene, { objects: [{ name: entry.name, shape: 'part', part: entry.part, material: metalIn(scene) }] }, { ...where, strict: true })
+      const names = made.objects.map(({ name }) => name)
+      await builder.ready(made.scene)
+      if (doc !== studio.doc) return
+      if (doc.scene !== scene) continue // it was changed meanwhile
+      const next = object ? setOnto(made.scene, builder, names, readOnto({ object: object.name, at: [hit.point] }, entry.name)).scene : change(made.scene, names[0], { position: standing(studio, made.objects[0], hit) })
+      studio.stage.stay()
+      studio.commit(next, `Add ${names[0]}`, { pick: names })
+      if (!hit) studio.stage.meet(names)
+      return
+    }
   }
 
   // onBody is a drop on a body: what is picked with it gets the material as well.
@@ -206,6 +238,7 @@ export class Stock {
       const { from, ...thing } = (kind === 'tips' ? tip : stencil) ?? {}
       return Object.keys(thing).length ? { title: `the ${kind === 'tips' ? 'tip' : 'stencil'} of the brush`, name: from ?? '', thing, less: false } : null
     }
+    if (kind === 'parts') return studio.objects.length === 1 ? { title: studio.objects[0].name, name: studio.objects[0].name, thing: partOf(studio.doc.scene, studio.objects[0].name), less: false } : null
     if (kind !== 'materials') return null
     const { layer } = works.held ? works : {}
     if (layer?.kind === 'group') return this.asMaterial(layer.name ?? 'Layers', layer.parameters ? { parameters: layer.parameters } : {}, layer.layers, 'the group ')
@@ -278,6 +311,13 @@ export class Stock {
     this.did = { said, back }
     studio.draw('panes')
   }
+}
+
+// metalIn is what the ready parts of a scene are made of: another one is of the same.
+function metalIn(scene) {
+  let found = METAL
+  walk(scene, (one) => void (one.shape === 'part' && one.material && (found = one.material)))
+  return found
 }
 
 // loose says whether a mask could lie on any body.

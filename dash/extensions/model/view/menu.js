@@ -90,7 +90,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     ...there(studio, ['unpack', 'separate']),
     ...under('For a game', 'feather', pairMenu(studio)),
     ...(studio.readOnly ? [] : [...under('Line up', 'ruler', linesMenu(studio)), ...under('Have it move', 'play', motionsMenu(studio))]),
-    ...there(studio, ['ground', 'pivot', 'pivot-foot']),
+    ...there(studio, ['set', 'set-many', 'ground', 'pivot', 'pivot-foot']),
     null,
     entry(studio, 'fit-picked', `Fill the view with ${one ? 'it' : 'them'}`),
     ...there(studio, ['alike']),

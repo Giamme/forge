@@ -28,7 +28,7 @@ export const ONTO = {
   faces: { kind: 'select', of: null, about: 'on these faces of it instead, chosen as mesh chooses them, such as { "tag": "panel" } or { "near": [0, 0.3, 0.2] }: the pattern follows their outline' },
   at: { kind: 'spots', of: null, about: 'where: [right, up] from the middle of that side, or [x, y, z] in the scene, and the surface next to it is what it stands on. A list for several' },
   pattern: { kind: 'choice', from: Object.keys(PATTERNS), of: null, about: `instead of at: ${Object.entries(PATTERNS).map(([name, about]) => `${name} (${about})`).join(', ')}` },
-  inset: { kind: 'length', of: 0, about: 'how far a pattern stays from the edges of that side' },
+  inset: { kind: 'length', of: null, about: 'how far a pattern stays from the edges of that side. Left out: so far that what stands there does not reach over them, and 0 for what belongs to a corner or an edge' },
   count: { kind: 'counts', of: null, about: 'how many a pattern has: in a row or a ring, along each edge, or [across, up]' },
   spacing: { kind: 'length', some: true, of: null, about: 'instead of count: about how far from one to the next' },
   radius: { kind: 'length', some: true, of: null, about: 'of a ring' },

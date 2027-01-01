@@ -181,6 +181,10 @@ What a review of it would ask for next: a second way of closing, the fold where 
 form itself (`references/form.md`), straps or a rack that it stands in, and handles that are not worn in the very same places. Alike bodies
 that stand side by side are worn alike: paint one scrape by hand on each.
 
+**What a player opens is made to open.** A lid, a door, a drawer, a flap: hollow bodies, not a block with a line round it. What moves lies in a
+group whose own place is on the hinge, the hinge's moving half and the handle with it. Open it once with `motion` or a turn of the group and
+look inside: that needs a floor, walls of some thickness and a dark corner. For a game each of the two gets a light version of its own.
+
 ## Which shape for what
 
 | It is | Take |

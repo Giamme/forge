@@ -1,5 +1,5 @@
 // shelf.js: what one can reach for in any model: smart materials and smart masks, each with a name, a line about it, a few
-// parameters and some tags, and the tips and stencils of brushes. They stand in three places: `project` is the folder models/shelf of the project, which goes along
+// parameters and some tags, the tips and stencils of brushes, and parts: an object, or a group, with its materials. They stand in three places: `project` is the folder models/shelf of the project, which goes along
 // with it; `mine` is this extension's own store, for all projects of one person; and `ready` are those that Model brings,
 // which nobody changes. A thing that is used is written out in the scene with its name in `from`, so a model needs no shelf.
 //
@@ -14,7 +14,10 @@ import { one as textOf } from '../doc/format.js'
 import { readStrictly } from '../doc/fields.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
 import { SHELF, slugOf } from '../doc/library.js'
+import { saidIn } from '../doc/refs.js'
+import { EMPTY, find, walk } from '../doc/scene.js'
 import { FOLDER } from '../doc/steps.js'
+import { take } from '../doc/take.js'
 import { Steps } from '../~kit/steps.js'
 import { MASKS, patterned } from './masks.js'
 import { MASK } from './fields.js'
@@ -33,6 +36,7 @@ export const KINDS = {
   mask: { label: 'Smart masks', folder: 'masks', read: readMask },
   tip: { label: 'Brush tips', folder: 'tips', read: readTip },
   stencil: { label: 'Stencils', folder: 'stencils', read: readStencil },
+  part: { label: 'Parts', folder: 'parts', read: readPart },
 }
 
 function readMaterial(value) {
@@ -57,6 +61,15 @@ function readStencil(value) {
   return readStrictly({ stencil: patterned('a pattern', { needed: true }) }, { stencil: value }).stencil
 }
 
+// A part is { object, materials }, the object as a scene has it and the materials that it names.
+function readPart(value) {
+  const { object, materials = {}, ...more } = value ?? {}
+  if (!object || typeof object !== 'object' || Object.keys(more).length) throw new Error('a part is { "object": an object or a group as a scene has it, "materials": those that it names }')
+  const { look: _, looksOf: __, high: ___, position: ____, ...own } = object
+  const { scene } = take(EMPTY, { objects: [own], materials }, { strict: true })
+  return { object: scene.objects[0], materials: scene.materials }
+}
+
 const wordsIn = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most)
 
 // readThing reads what a file of the shelf says, or what somebody wants to put there: { name, about, tags, thing }.
@@ -66,7 +79,7 @@ export function readThing(kind, value) {
   return { name, about: wordsIn(value.about, 200), tags: (Array.isArray(value.tags) ? value.tags : []).map((tag) => wordsIn(tag, 30).toLowerCase()).filter(Boolean).slice(0, 12), thing: KINDS[kind].read(value.thing) }
 }
 
-const entryOf = (kind, place, { name, about, tags, thing }) => ({ id: `${place}/${KINDS[kind].folder}/${slugOf(name)}`, kind, place, name, about, tags, thing, parameters: kind === 'material' ? parametersOf(thing, MATERIAL) : kind === 'mask' ? parametersOf(thing) : [] })
+const entryOf = (kind, place, { name, about, tags, thing }) => ({ id: `${place}/${KINDS[kind].folder}/${slugOf(name)}`, kind, place, name, about, tags, thing, parameters: kind === 'part' ? [] : kind === 'material' ? parametersOf(thing, MATERIAL) : kind === 'mask' ? parametersOf(thing) : [] })
 
 // ---- what a scene gets of a thing
 
@@ -101,6 +114,18 @@ export const maskFrom = (one, values = {}) => {
 // tipFrom and stencilFrom are what a stroke, and a layer of strokes, take of one.
 export const tipFrom = (one) => ({ ...one.thing, from: one.name })
 export const stencilFrom = (one) => one.thing
+
+// partOf is an object of a scene as a part: with the materials that it names, and without where it and its copies stand.
+export function partOf(scene, name) {
+  const { mirror: _, repeat, ...object } = find(scene, name).object
+  const own = { ...object, ...(repeat && ![repeat].flat().some(({ places }) => places) ? { repeat } : {}) }
+  const looks = new Set()
+  walk({ objects: [own] }, (one) => saidIn(one, 'material').forEach((look) => looks.add(look)))
+  return { object: own, materials: Object.fromEntries([...looks].filter((look) => scene.materials[look]).map((look) => [look, scene.materials[look]])) }
+}
+
+// partIn puts one into a scene, where `where` says (insert in doc/edit.js): what take gives.
+export const partIn = (scene, { thing: { object, materials } }, how) => take(scene, { objects: [object], materials }, how)
 
 // ---- where they are
 
@@ -182,7 +207,7 @@ export class SmartShelf {
     const own = entryOf(kind, place, read)
     const path = pathOf(own)
     const text = textOf({ forge_shelf: 1, name: read.name, ...(read.about ? { about: read.about } : {}), ...(read.tags.length ? { tags: read.tags } : {}), [kind]: read.thing })
-    if (text.length > MOST) throw new Error(`${read.name} says ${Math.round(text.length / 1000)} thousand characters, and ${MOST / 1000} is the most: paint less of it by hand`)
+    if (text.length > MOST) throw new Error(`${read.name} says ${Math.round(text.length / 1000)} thousand characters, and ${MOST / 1000} is the most: ${kind === 'part' ? 'keep less of it, or what was formed by fewer strokes' : 'paint less of it by hand'}`)
     const step = await this.stepsOf(place).run({ title: `Keep ${read.name}`, by }, async (work) => {
       if (!(await work.has(path))) return work.create(path, text)
       if (!replace) throw new Error(`${read.name} is on the shelf already: say replace, or give this one another name`)

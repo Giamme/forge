@@ -80,7 +80,7 @@ const balls = new Balls(stage, () => {
   studio.draw('panes')
   if (adding.opened) adding.draw()
 })
-const adding = new Add(studio, balls, { file: () => choose(into), project: (anchor) => forge.menu(anchor, files.projectMenu(studio)) })
+const adding = new Add(studio, balls, { file: () => choose(into), parts: () => parts(), project: (anchor) => forge.menu(anchor, files.projectMenu(studio)) })
 studio.openAdd = (anchor) => adding.open(anchor ?? middleOfView())
 studio.openHelp = openHelp
 const middleOfView = () => {
@@ -98,6 +98,14 @@ const inspector = new Inspector(studio, $('right'), balls, {
 })
 studio.stock = new Stock(studio) // what lies on the shelf
 const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls)
+// parts shows the parts of the shelf: a press puts one into the model, and one can be dragged onto a body.
+function parts() {
+  studio.pane = 'materials'
+  materials.kind = 'parts'
+  studio.ways.leave?.()
+  studio.draw()
+  $('materials').querySelector('.look')?.focus()
+}
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
@@ -189,7 +197,7 @@ function choose(take, folder = false, spot) {
 // ---- drawing it
 
 // While somebody paints or sculpts, the pane of materials has all that the brush can take.
-const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: ['paint', 'sculpt'].includes(studio.ways.way) ? 'Shelf' : 'Materials' }]
+const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: 'Shelf' }]
 // A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
 const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
 // Whoever paints wants the shelf beside them, whatever pane they had before; each keeps its own.

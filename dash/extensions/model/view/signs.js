@@ -16,6 +16,10 @@ Object.assign(ICONS, {
   'shape-extrude': '<path d="M4 8.500 8 5h5v6h7v5l-4 3.500H4Z"/><path d="M4 8.500h5v6h7v5M9 8.500 13 5M16 14.500l4-3.500"/>',
   'shape-tube': '<path d="M4 19c0-9 8-4 8-10.500S20 4 20 5.500"/><circle cx="4" cy="19" r="1.500"/><circle cx="20" cy="5" r="1.500"/>',
   'shape-mesh': '<path d="M12 3 3 15l9 6 9-6Z"/><path d="M12 3v18M3 15h18"/>',
+  part: '<path d="m12 2.500 8.200 4.750v9.500L12 21.500l-8.200-4.750v-9.500Z"/><circle cx="12" cy="12" r="3.600"/>',
+  'shape-loft': '<ellipse cx="12" cy="5" rx="4" ry="1.800"/><ellipse cx="12" cy="12" rx="8" ry="3"/><ellipse cx="12" cy="19" rx="5" ry="2.200"/><path d="M8 5c0 3-4 4-4 7s3 4 3 7M16 5c0 3 4 4 4 7s-3 4-3 7"/>',
+  'shape-sweep': '<path d="M4 15h4v5H4Z"/><path d="M4 15c0-8 5-11 12-11h4v4h-3c-6 0-9 3-9 7"/><path d="M8 20c0-5 4-8 9-8h3V8"/>',
+  'shape-text': '<path d="M5 7V4h14v3"/><path d="M12 4v16"/><path d="M8.500 20h7"/>',
   'light-spot': '<path d="M9 3h6l2 7H7Z"/><path d="M7 14 4.500 20M17 14l2.500 6M12 14v6"/>',
   turntable: '<ellipse cx="12" cy="15" rx="9" ry="4"/><path d="M8 11V6h8v5"/><path d="m18 21 3-1.500-1.500-3"/>',
   'to-ground': '<path d="M12 3v11"/><path d="m7.500 9.500 4.500 4.500 4.500-4.500"/><path d="M4 20h16"/>',
@@ -28,7 +32,7 @@ Object.assign(ICONS, {
   once: '<path d="M4 12h15"/><path d="m14 7 5 5-5 5"/>',
 })
 
-const SHAPES = { box: 'box', cylinder: 'shape-cylinder', sphere: 'shape-sphere', icosphere: 'shape-icosphere', capsule: 'shape-capsule', torus: 'shape-torus', plane: 'shape-plane', lathe: 'shape-lathe', extrude: 'shape-extrude', tube: 'shape-tube', mesh: 'shape-mesh' }
+const SHAPES = { box: 'box', cylinder: 'shape-cylinder', sphere: 'shape-sphere', icosphere: 'shape-icosphere', capsule: 'shape-capsule', torus: 'shape-torus', plane: 'shape-plane', lathe: 'shape-lathe', extrude: 'shape-extrude', tube: 'shape-tube', sweep: 'shape-sweep', loft: 'shape-loft', text: 'shape-text', part: 'part', mesh: 'shape-mesh' }
 const JOINS = { union: 'squares-unite', subtract: 'squares-subtract', intersect: 'squares-intersect', hull: 'package' }
 const LIGHTS = { point: 'lightbulb', spot: 'light-spot', sun: 'sun' }
 

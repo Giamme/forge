@@ -156,7 +156,7 @@ export class AboutObject {
     const { name } = object
     const line = (key) => {
       const field = fields[key]
-      return row(labelOf(key), control(field, { name: key, value: has[key], disabled: readOnly, of: name, set: (value, now) => this.set(labelOf(key), { [key]: value }, now) }), field.about)
+      return row(labelOf(key), control(field, { name: key, value: has[key], disabled: readOnly, of: name, studio, set: (value, now) => this.set(labelOf(key), { [key]: value }, now) }), field.about)
     }
     const drawn = { lathe: 'profile', extrude: Array.isArray(has.path) ? 'path' : null }[object.shape]
     const said = Object.keys(fields).filter((key) => key !== drawn && !['points', 'faces', 'detail', 'flat'].includes(key) && !(key === 'bevelSteps' && !has.bevel))
@@ -165,7 +165,7 @@ export class AboutObject {
     return html`<section class="fd-section"><h3><span>${label}</span><span class="fd-spacer"></span>${readOnly ? nothing : html`<span class="kind">${choice({ label: 'Shape', value: object.shape, options: kinds, set: (shape) => this.set('Shape', { shape }) })}</span>`}</h3>
       ${made.error && !ofChange(made.error) ? html`<p class="wrong">${made.error.replace(`${name}: `, '')}</p>` : nothing}
       ${drawn ? html`${this.outline.view({ points: has[drawn], turned: drawn === 'profile', closed: drawn === 'path', disabled: readOnly, of: `${name} ${object.shape}`, set: (points, now) => this.set('Outline', { [drawn]: points }, now) })}${readOnly ? nothing : html`<p class="fd-caption">Drag a point. Press the line for a new one, Delete takes one away.</p>`}` : nothing}
-      ${object.shape === 'tube' ? this.points(object, has) : nothing}
+      ${['tube', 'sweep'].includes(object.shape) ? this.points(object, has) : nothing}
       ${object.shape === 'mesh' ? muchOf(made) : nothing}
       ${said.map(line)}
       ${this.origin(object)}
@@ -327,6 +327,7 @@ export class AboutObject {
       studio.bridge.menu(event.currentTarget, [
         { title: 'In a row', icon: 'columns-2', run: () => studio.attempt(() => put([...list, { count: 3, offset: [Number.isFinite(wide) ? wide : 1, 0, 0] }], 'Copies')) },
         { title: 'In a ring', icon: 'circle-dashed', run: () => studio.attempt(() => put([...list, { count: 6, around: 'y' }], 'Copies')) },
+        { title: 'On a side of something…', icon: 'layout-grid', run: () => studio.attempt(() => command('set-many').run(studio)) },
       ])
     const turn = (axis) => {
       const next = mirror.includes(axis) ? mirror.filter((one) => one !== axis) : [...mirror, axis]
@@ -336,10 +337,11 @@ export class AboutObject {
       ${list.map((one, i) => {
         const has = filled(REPEAT, one)
         const ring = !!one.around
+        const set = has.places ? `At ${has.places.length} places` : ring ? 'In a ring' : 'In a row'
         const line = (key) => row(labelOf(key), control(REPEAT[key], { name: key, value: has[key], disabled: readOnly, of: `${object.name} ${i}`, set: (value, now) => put(list.with(i, { ...tidy(REPEAT, { ...one, [key]: value }), count: key === 'count' ? value : has.count }), 'Copies', now) }), REPEAT[key].about)
-        return html`<div class="step"><div class="step-head"><b>${ring ? 'In a ring' : 'In a row'}</b>${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Take these copies away" data-tip="Take them away" @click=${() => put(list.toSpliced(i, 1), 'Copies')}><fd-icon name="x" size="14"></fd-icon></button>`}</div>
-          ${line('count')}${ring ? html`${line('around')}${line('angle')}` : line('offset')}
-          <details class="more"><summary>Turned and larger, one by one</summary>${ring ? line('offset') : nothing}${line('turn')}${line('grow')}</details>
+        return html`<div class="step"><div class="step-head"><b>${set}</b>${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Take these copies away" data-tip="Take them away" @click=${() => put(list.toSpliced(i, 1), 'Copies')}><fd-icon name="x" size="14"></fd-icon></button>`}</div>
+          ${has.places ? line('places') : html`${line('count')}${ring ? html`${line('around')}${line('angle')}` : line('offset')}
+          <details class="more"><summary>Turned and larger, one by one</summary>${ring ? line('offset') : nothing}${line('turn')}${line('grow')}</details>`}
         </div>`
       })}
       <div class="field" data-tip="A copy on the other side, as in a mirror" data-tip-side="left" data-tip-within><span class="name">Mirror</span><div class="value"><div class="fd-tools letters">${AXES.map((axis) => html`<button type="button" class="fd-tool" aria-pressed=${mirror.includes(axis)} aria-label=${`Mirror along ${axis}`} data-tip=${{ x: 'Left and right', y: 'Above and below', z: 'Front and back' }[axis]} ?disabled=${readOnly} @click=${() => studio.attempt(() => turn(axis))}>${axis.toUpperCase()}</button>`)}</div></div></div>

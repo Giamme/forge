@@ -150,13 +150,13 @@ export class LayerTree {
   menuToAdd() {
     const { studio, works } = this
     const kinds = (list) => list.map(([kind, { label }]) => ({ title: label ?? cap(kind), run: () => studio.attempt(() => this.add(kind, label ?? cap(kind))) }))
-    const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text']]
-    const patterns = Object.entries(PAINTS).filter(([kind, { filter }]) => !filter && !['stroke', 'strokes', 'decal', 'text', 'group'].includes(kind))
+    const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text'], ['label', 'label']]
+    const patterns = Object.entries(PAINTS).filter(([kind, { filter }]) => !filter && !['stroke', 'strokes', 'decal', 'text', 'label', 'group'].includes(kind))
     // What changes all that lies beneath; clone and smudge are for a hand alone.
     const filters = Object.entries(PAINTS).filter(([, { filter, fields }]) => filter && !fields.strokes?.needed)
     return [
       { title: 'Paint by hand', icon: signFor('paintbrush'), run: () => studio.attempt(() => (works.pick([]), studio.ways.change({ tool: 'brush' }))) },
-      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor(tool === 'text' ? 'type' : 'image'), run: () => studio.ways.change({ tool }) })),
+      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor({ text: 'type', label: 'tag' }[tool] ?? 'image'), run: () => studio.ways.change({ tool }) })),
       { title: 'A group', icon: signFor('folder'), run: () => studio.attempt(() => works.add([{ kind: 'group', layers: [] }], 'An empty group')) },
       null,
       { title: 'A pattern', items: kinds(patterns) },

@@ -75,7 +75,7 @@ For every object:
   - `grow` (a number, from 0.01 to 100; when left out 1): how large each is against the one before
   - `around` (x | y | z): the axis of the group they stand around, in a ring
   - `angle` (degrees, from -3600 to 3600; when left out 360): how far round the ring goes
-  - `places` ([[x, y, z, rx, ry, rz], …]): where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool attach sets many on a surface and writes them
+  - `places` ([[x, y, z, rx, ry, rz], …]): where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself, along its own axes as it is turned; the tool attach sets many on a surface and writes them
 - `onto` ({ object, side, pattern, … }), in create and add only: sets it on the surface of another, once or many times, turned as the surface is: no place has to be reckoned. guide parts has it.
 - `look` (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it
 - `modifiers` ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.
@@ -162,7 +162,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 
 - `path` (SVG path data or [[x, y], …]; when left out M-0.5 -0.5H0.5V0.5H-0.5Z): its outline as SVG path data in metres, with y going up, holes as outlines within and outlines that cross as one body, or a list of points [x, y]
 - `depth` (metres; when left out 0.2): its thickness, front to back
-- `bevel` (metres; when left out 0): how far its edges are rounded
+- `bevel` (metres; when left out 0): how far the rims of its front and its back are rounded; the corners of the outline are as round as the outline has them
 - `bevelSteps` (a whole number, from 1 to 12; when left out 4): how finely a rounded edge is drawn; 1 cuts it straight
 - `twist` (degrees, from -3600 to 3600; when left out 0): how far its front is turned against its back
 - `taper` (a number, to 100; when left out 1): how large its front is against its back
@@ -214,7 +214,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 
 - `sections` (a list of { at, size, turn, outline, round }): its sections from one end to the other
   - `at` ([x, y, z] in metres; needed): where its middle is, [x, y, z]
-  - `size` (a number, or two, from 0 to 10000; needed): how wide and how high it is; 0 makes a tip
+  - `size` (a number, or two, from 0 to 10000; needed): how wide it is across, and how high towards up; 0 makes a tip
   - `turn` (degrees; when left out 0): how far it is turned about the way on
   - `outline` (one of these names, or an outline of your own: SVG path data, or [[x, y], …]): its own outline
   - `round` (0 to 1): of a box: how round its corners are
@@ -360,7 +360,7 @@ onto has an object of create or add stand on the surface of another, and the too
 - `faces` (a choice: see guide mesh): on these faces of it instead, chosen as mesh chooses them, such as { "tag": "panel" } or { "near": [0, 0.3, 0.2] }: the pattern follows their outline
 - `at` (a place, or a list of them): where: [right, up] from the middle of that side, or [x, y, z] in the scene, and the surface next to it is what it stands on. A list for several
 - `pattern` (corners | edges | row | column | ring | grid): instead of at: corners (one in each of its corners), edges (all along its edges, one in each corner too), row (side by side), column (one above the other), ring (in a circle), grid (in rows and columns)
-- `inset` (metres; when left out 0): how far a pattern stays from the edges of that side
+- `inset` (metres): how far a pattern stays from the edges of that side. Left out: so far that what stands there does not reach over them, and 0 for what belongs to a corner or an edge
 - `count` (a whole number, or [across, up]): how many a pattern has: in a row or a ring, along each edge, or [across, up]
 - `spacing` (metres): instead of count: about how far from one to the next
 - `radius` (metres): of a ring
@@ -434,7 +434,7 @@ What is written on a thing, as paint on its body: { "kind": "text" | "label" | "
 - `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
 - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
-Fonts: round (even lines with round ends, as somebody engraves or plots them); block (plain and sturdy: machines, crates, signs); narrow (the same, condensed: data plates, much in little room); wide (wide and thin: instruments, space ships); mono (each letter as wide as the next: serial numbers, displays); stencil (heavy, cut as a spray stencil is); old stencil (a stencil with serifs: old army and tea crates); serif (of a book: old labels, brass plates, shops); slab (with thick serifs: old machines, posters); script (joined handwriting: names on radios and cars of the fifties).
+Fonts: round (even lines with round ends, as somebody engraves or plots them); block (plain and sturdy: machines, crates, signs); narrow (the same, condensed: data plates, much in little room); wide (wide and thin, each letter about 1.3 times as wide as it is high: instruments, space ships); mono (each letter as wide as the next: serial numbers, displays); stencil (heavy, cut as a spray stencil is); old stencil (a stencil with serifs: old army and tea crates); serif (of a book: old labels, brass plates, shops); slab (with thick serifs: old machines, posters); script (joined handwriting: names on radios and cars of the fifties).
 
 Signs: warning (an exclamation mark); electric (a flash: high voltage); radiation (radioactive); biohazard (germs); flammable (a flame); toxic (a skull over bones: poison); explosive (a burst); laser (a beam of light); hot (a hot surface); cold (a snow crystal: keep it cold); magnetic (a horseshoe magnet); up (two arrows: this side up); fragile (a wine glass); dry (an umbrella in the rain: keep it dry); recycle (three arrows that go round); medical (an upright cross); lift (a hook: lift it here); drop (a drop: oil, water, fuel); gear (a cog wheel); power (the sign of a switch); ground (earth of a circuit); radio (waves from a mast); lock (a padlock); smoke (a cigarette); eye (an eye: look, or cover it); star (five points); anchor (of a ship); chevrons (three angles of a rank); arrow (to the right).
 
@@ -603,7 +603,7 @@ What shapes all of a body:
 
 Another mesh of the same form:
 
-**remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not
+**remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not. The rims of thin plates come out ragged, unless its faces are far smaller than they are thick: finer keeps them
 
 - `edge` (metres): how long its edges are, in metres: a quarter of the narrowest brush, and less than half of its thinnest part
 - `faces` (a whole number, from 50 to 1000000): or about how many faces it has; when neither is said as many as it had, but 5000 at least and 125000 at the most. Say it before you sculpt: with more than 250000 a body of few round faces comes out a little smaller
@@ -648,8 +648,9 @@ Another mesh of the same form:
 
 - `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out, but for a high-poly part: that is in it, and its own light version is not
 - `triangles` (a whole number, from 20 to 1000000; when left out 5000): how many triangles it has at most
-- `how` (fewer | soft | even): fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer, or soft where both lie about as near
+- `how` (parts | fewer | soft | even): parts builds it anew out of the same parts, each with few faces: for all that is made of parts. fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer, or soft where both lie about as near
 - `loose` (metres): parts of the other that hang on nothing and are no longer than this stay out of its form as a whole, and are only in its bumps: bolts, rivets, stitches. When left out it is as long as one of its faces, or as much longer as it takes to come down to so few triangles; 0 has all of them in it
+- `inside` (true or false; when left out false): true keeps the faces that nobody sees from outside, such as the walls of a room that one walks into
 
 A place for pictures and paint:
 
@@ -1385,7 +1386,7 @@ A mask says where a layer is: { "by", … }, or a list of them that work togethe
 **wear**: where paint, varnish or a skin has come off: in flakes with hard, torn borders, along edges in some stretches and not in others, seldom on open faces. With invert it is where the paint still is
 
 - `amount` (0 to 1; when left out 0.4): how much has come off: 0 nothing, 1 nearly all
-- `width` (metres): how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body
+- `width` (metres): how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body, and less on what is narrow, as a strap
 - `size` (metres; when left out 0.012): how large a flake is
 - `patchy` (0 to 1; when left out 0.6): 0 wears all edges alike, 1 some stretches of them badly and others not at all
 - `open` (0 to 1; when left out 0.3): how much of it is on open faces, away from the edges
