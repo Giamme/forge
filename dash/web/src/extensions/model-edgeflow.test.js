@@ -347,6 +347,15 @@ describe('how many faces, and where they are smaller', () => {
     expect(await byTool(LIGHT, 'flow', { dense })).toEqual(own())
   })
 
+  it('has the rim of a place lie as far from its middle as it reaches, also where that is further than a fold', async () => {
+    // A wall with a board: the place lies beneath the board, and takes in all of it from there.
+    const boards = [{ name: 'Wall', shape: 'box', size: [1, 1, 0.2], position: [0, 0, -0.1] }, { name: 'Board', shape: 'box', size: [1, 0.08, 0.16], position: [0, 0.1, 0.06] }]
+    const { hand } = await open(LIGHT, { pen: 'dense' }, { name: 'Trunk high', join: 'union', children: boards, high: true, modifiers: [{ kind: 'remesh', edge: 0.03 }] })
+    const at = [0, 0.06, 0.07]
+    const [rim] = hand.pen.lyingOf('dense', { at, radius: 0.3 })
+    for (const p of rim.points) expect(Math.abs(distance(p, at) - 0.3)).toBeLessThan(0.01)
+  })
+
   it('has as many faces as one says, with a budget that fits them', async () => {
     const { ways, own, made, hand, studio, steps } = await open({ ...LIGHT, budget: 600 })
     const { setFaces } = await import('../../../extensions/model/view/about-flow.js')

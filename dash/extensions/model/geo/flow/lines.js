@@ -192,16 +192,8 @@ export class Ground {
   // loopAbout is of all lines of the surface that lie so far from a place the one that goes round it and in whose plane it lies: { line,
   // looks }, looks being the way that the plane looks. Of two, as before and behind in a mask, it is the one in which it lies better.
   loopAbout(place, radius) {
-    const { corners, points: p, count, faces } = this.on
-    const far = (q) => distance(q, place) - radius
-    const isIn = new Uint8Array(count)
-    for (let i = 0; i < count; i++) isIn[i] = Math.hypot(p[i * 3] - place[0], p[i * 3 + 1] - place[1], p[i * 3 + 2] - place[2]) < radius ? 1 : 0
-    const seen = new Set()
     let best = null
-    for (let f = 0; f < faces; f++) {
-      const inside = isIn[corners[f * 3]] + isIn[corners[f * 3 + 1]] + isIn[corners[f * 3 + 2]]
-      if (!inside || inside === 3 || seen.has(f)) continue
-      const line = this.along(f, far, (e) => seen.add(faceOf(e)))
+    for (const line of this.linesAbout(place, radius)) {
       if (!this.isRound(line)) continue
       const { middle, looks, turns } = roundOf(line, place)
       // One that a mirror closes is the half of a ring.
@@ -210,6 +202,19 @@ export class Ground {
       if (isAbout && beside < (best?.beside ?? radius * BESIDE)) best = { line, looks, beside }
     }
     return best
+  }
+
+  // linesAbout are all lines of the surface that lie so far from a place, in a straight line: the rim of what a ball about it takes in.
+  *linesAbout(place, radius) {
+    const { corners, points: p, count, faces } = this.on
+    const far = (q) => distance(q, place) - radius
+    const isIn = new Uint8Array(count)
+    for (let i = 0; i < count; i++) isIn[i] = Math.hypot(p[i * 3] - place[0], p[i * 3 + 1] - place[1], p[i * 3 + 2] - place[2]) < radius ? 1 : 0
+    const seen = new Set()
+    for (let f = 0; f < faces; f++) {
+      const inside = isIn[corners[f * 3]] + isIn[corners[f * 3 + 1]] + isIn[corners[f * 3 + 2]]
+      if (inside && inside < 3 && !seen.has(f)) yield this.along(f, far, (e) => seen.add(faceOf(e)))
+    }
   }
 
   // along is the line on which side(p) is nothing, from a triangle on both ways, as far as it goes: { points, closed }. over(edge) is

@@ -135,16 +135,18 @@ export class Flowing extends Pen {
 
   lay(list, one) {
     const { ground } = this.beneath
+    // A large place goes over edges and round corners, where no one ring lies about its middle.
     const about = (at, radius) => {
       try {
-        return ground.round(at, radius)
+        return [ground.round(at, radius)]
       } catch {
+        const all = [...ground.linesAbout(at, radius)]
         const { at: middle, looks } = ground.near(at)
-        return { points: circleOn(ground, middle, looks, radius), closed: true }
+        return all.length ? all : [{ points: circleOn(ground, middle, looks, radius), closed: true }]
       }
     }
     try {
-      if (list === 'dense') return [1, 0.55].map((part) => about(one.at, one.radius * part))
+      if (list === 'dense') return [1, 0.55].flatMap((part) => about(one.at, one.radius * part))
       if (one.path) return [ground.path(one.path, { closed: Boolean(one.closed), step: this.edge / 5 })]
       if (one.ring) return [ground.ring(one.ring, one.way ? wayOf(one.way) : null)]
       if (one.round) return Array.from({ length: one.rings ?? 2 }, (_, k) => ground.round(one.round, (one.radius * (k + 1)) / (one.rings ?? 2)))
