@@ -1814,7 +1814,7 @@ that was built of it. It goes by the route and the nearest size, and you can pic
 against each other side by side, one over the other with an edge to pull, or as what is another in them, and larger in
 Design. The reviewer of a task that builds a board [gets the frames as well](reviews.md).
 
-**Attach from** in a message takes a frame, or a whole board, with its picture.
+**@** in a message takes a frame, or a whole board, with its picture.
 
 ### In a terminal and in CI
 
@@ -2048,7 +2048,7 @@ changed whether it still holds. To write such proposals, build them and archive 
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
 extension's settings): a press on it opens that run on the map. A task's menu shows what that task alone did, a key over
 a diff finds the file on the map, and a finding leads to its place. A project's page shows its map and what is worth
-mending. **Attach from** in a message takes a part, with what it is for, what it uses and what uses it.
+mending. **@** in a message takes a part, with what it is for, what it uses and what uses it.
 
 **With an AI.** The Architect, in the chat beside the map, has 31 tools. It reads the parts, their functions and their
 links, follows a way through the code, asks who would feel a change, how the project grew and what two versions differ
