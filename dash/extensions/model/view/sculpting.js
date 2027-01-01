@@ -34,7 +34,9 @@ const LEAST = 1.6 // and with how many it does hardly anything
 const MOST = LARGEST / 2 // faces of a mesh that is made finer for a brush
 const AWAY = 9 // px that a print is dragged before that turns and sizes it
 const FULL = `The body has nearly the ${LARGEST.toLocaleString('en')} faces that one may have, and there is no room for more. A larger Detail, in More about the brush, takes fewer of them`
-const WORK = 11 // ms of a picture that brushing may take before it is drawn
+const WORK = 11 // ms of a picture that brushing may take before it is drawn,
+const MUCH = 400 // and the most where the picture itself takes longer: without a graphics card prints would wait for pictures alone
+const LATE = 700 // ms after which a brush that is up, and not done, says what it is at
 
 // lackSay tells of a print on a mesh that is too coarse for its picture (lackOf in geo/picture.js), on a body of so many faces.
 const lackSay = ({ shows, needs, faces }, has) => `Only about ${Math.round(shows * 100)} % of what goes up and down in the picture shows, as the mesh is too coarse for it. ${has + faces < LARGEST ? `A Detail of ${Number(needs.toPrecision(2))} m, in More about the brush, shows all of it` : 'All of it takes more faces than one may have: make the print larger, or take a picture with less in it'}`
@@ -95,6 +97,8 @@ export class Sculpting {
     this.ending = null
     this.isAtIt = false // while it is just being worked on, and written down
     this.queue = [] // where the pointer has been since the last picture
+    this.rested = null // when it was done with its share of the last picture, where there is more to do
+    this.since = null // since when there is, and what was said of that
     this.at = null // where the ring lies
     this.coarse = null // why a brush does nothing here: { edge, faces }
     this.ready = null // of what surface the form is at hand that the next stroke works on
@@ -268,7 +272,7 @@ export class Sculpting {
   work(all = false) {
     const { stroke, queue } = this
     if (!stroke || !(queue.length || stroke.waits)) return
-    const end = performance.now() + WORK
+    const end = performance.now() + this.share()
     const isOver = () => performance.now() >= end
     try {
       while (queue.length && (all || !isOver())) stroke.go(queue.shift(), !queue.length)
@@ -280,7 +284,26 @@ export class Sculpting {
       this.studio.fail(error)
       return
     }
+    this.goesOn(stroke)
     if (queue.length || stroke.waits) requestAnimationFrame(() => this.stage.wake())
+  }
+
+  // goesOn is told that a stroke has had its share of a picture. Where it has had some of those, and there is more to do, it says how far
+  // it is: nobody would know whether anything still comes.
+  goesOn(stroke) {
+    const now = performance.now()
+    this.rested = stroke?.waits ? now : null
+    this.since = this.rested && (this.since ?? { from: now, said: null })
+    if (!this.since || now - this.since.from < LATE) return
+    const { ways } = this
+    const said = stroke.progress
+    if (said !== this.since.said) ways.says((this.since.said = said))
+  }
+
+  // share is how long the work may take before the next picture: as long as the last one took, so that half of the time at the least is for
+  // the prints that wait.
+  share() {
+    return this.rested === null ? WORK : clamp(performance.now() - this.rested, WORK, MUCH)
   }
 
   // release has the brush come up: what it did is in the model then, or a moment later where prints still wait. If it is lost it is
@@ -322,10 +345,11 @@ export class Sculpting {
   }
 
   ended() {
-    const { told, late } = this
+    const { told, late, since, ways } = this
     // What was printed is to be seen without the next one over it, until the pointer moves.
     if (late.said?.brush === 'stamp') this.at = null
-    Object.assign(this, { late: null, ending: null, told: null })
+    if (since?.said && ways.told === since.said) ways.told = null
+    Object.assign(this, { late: null, ending: null, told: null, rested: null, since: null })
     this.studio.doc.hand = Boolean(this.stroke)
     this.prepare()
     this.draw()
@@ -336,7 +360,8 @@ export class Sculpting {
   later() {
     const { late } = this
     setTimeout(() => {
-      if (this.late !== late || this.end(WORK)) return
+      if (this.late !== late || this.end(this.share())) return
+      this.goesOn(late)
       this.stage.wake()
       this.later()
     })
@@ -606,6 +631,14 @@ class Printing {
     return this.stroke?.waiting ?? []
   }
 
+  get waits() {
+    return Boolean(this.stroke?.waits)
+  }
+
+  get progress() {
+    return this.stroke.progress
+  }
+
   go({ x, y }) {
     const { sculpting, hit, from } = this
     if (!from || Math.hypot(x - from[0], y - from[1]) < AWAY) return
@@ -721,6 +754,12 @@ class Stroke {
 
   get waits() {
     return this.waiting.length > 0
+  }
+
+  // progress says how far it is with its prints.
+  get progress() {
+    const { count } = this.stroke.stamp
+    return count > 1 ? `${count - this.waiting.length} of ${count} prints are pressed in. Escape takes them back` : 'The print is being pressed in. Escape takes it back'
   }
 
   get copy() {

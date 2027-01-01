@@ -218,7 +218,7 @@ describe('in the view', () => {
     // Each look at the clock takes 6 ms: so there is time for hardly more than a bit of one print from picture to picture.
     let now = 0
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 6))
-    return { ...it_, strokes: async () => (await it_.kept()).modifiers.at(-1).strokes }
+    return { ...it_, skip: (ms) => (now += ms), strokes: async () => (await it_.kept()).modifiers.at(-1).strokes }
   }
 
   it('prints wait while the brush goes on, show where they will lie, and are in the model once all are pressed in', async () => {
@@ -236,6 +236,30 @@ describe('in the view', () => {
     const { points } = done(ball(0.03), 'sculpt', { strokes: await strokes() }, { pictures: { 'textures/letter.png': studio.heights.of('textures/letter.png') } })
     ways.held.ready(true)
     expect([...ways.held.state.points]).toEqual(points)
+  })
+
+  it('do not wait for the pictures where each of those takes long, and say how far they are', async () => {
+    const { ways, drag, rest, stage, strokes, skip } = await view()
+    const { hand } = ways
+    const wake = stage.wake.bind(stage)
+    const [said, later] = [vi.spyOn(ways, 'says'), vi.spyOn(hand, 'later')]
+    // shares is how often it goes on with its prints until all are there, where a picture of the view takes so many ms each time.
+    const shares = async (picture, places) => {
+      vi.spyOn(stage, 'wake').mockImplementation(() => (skip(picture), wake()))
+      for (const spy of [said, later]) spy.mockClear()
+      drag(places)
+      await rest()
+      return later.mock.calls.length
+    }
+    const quick = await shares(1, WAY)
+    expect(quick).toBeGreaterThan(9)
+    expect(await shares(200, WAY.map(([x, y]) => [x, y + 90]))).toBeLessThan(quick / 3)
+    const words = said.mock.calls.map(([text]) => text)
+    expect(words.length).toBeGreaterThan(0)
+    for (const text of words) expect(text).toMatch(/^\d+ of \d+ prints are pressed in\. Escape takes them back$/)
+    expect(new Set(words).size).toBe(words.length)
+    expect(ways.told).toBe(null)
+    expect(await strokes()).toHaveLength(2)
   })
 
   it('one that is mirrored shows on the other side too before it is pressed in, left for right as it comes out there', async () => {
