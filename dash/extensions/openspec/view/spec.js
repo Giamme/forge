@@ -2,7 +2,7 @@
 // scenarios have a test.
 import { html, nothing } from '../~kit/html.js'
 import { calledBy, deltasOf, saysOf } from '../read/change.js'
-import { dayOf, plural } from '../desk/words.js'
+import { dayOf } from '../desk/words.js'
 import { notCommitted } from './archiving.js'
 import { bare, icon, key, lamp, link, onDay, pill, trouble, wait } from './bits.js'
 import { fact, headRow, more, reading, tabs } from './head.js'

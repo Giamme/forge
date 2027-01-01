@@ -752,8 +752,8 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and that `forge screens capture` does, and refuses an action that uses one
-  without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  `git`, `gh`, `glab` and `openspec` change something, and that `forge screens capture` does, and refuses an action that
+  uses one without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
   argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
   for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
@@ -1004,7 +1004,7 @@ update of forge.
 Tools say what an AI can do, and a **skill** how to do it well: when to use the extension, in which order, what goes
 wrong, how to call the tools from a terminal, and what to do while the app is closed. Every extension of forge's brings one
 (`forge-github`, `forge-ci`, `forge-design-board`, `forge-svg-studio`, `forge-architecture`, `forge-speak`, `forge-imagine`,
-`forge-model`), and any other may, with one line in its manifest:
+`forge-model`, `forge-openspec`), and any other may, with one line in its manifest:
 
 ```json
 "skills": ["skills/my-notes"]
