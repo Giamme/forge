@@ -575,12 +575,12 @@ describe('the skills', () => {
   // A part is an object. A recipe is a list of calls, each { tool: what it takes }.
   const taught = CRAFT.flatMap((name) => blocks(skill(`${skillOf(name)}/SKILL.md`)))
   const parts = taught.filter((one) => !Array.isArray(one)).map((one) => [one.name, one])
-  const recipes = taught.filter(Array.isArray).map((calls) => [calls[0].add.objects[0].name, calls])
+  const recipes = taught.filter(Array.isArray).map((calls) => [calls.find(({ add }) => add).add.objects[0].name, calls])
 
   it.each(parts)('teach parts that hold: %s', async (_, object) => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
-    expect(await call('check')).toMatch(/^part is fine/)
+    expect(await call('check')).toMatch(/^The check finds nothing wrong with part\./)
   })
 
   // The head that smiles takes longest by far: 105 seconds on a quick computer, and 135 on those of GitHub.
@@ -598,7 +598,8 @@ describe('the skills', () => {
       expect(said, tool).not.toMatch(/met nothing|more than fits|come out torn|comes out ragged|too far off the surface|moved nothing/)
     }
     // Nothing reads a picture where there is no page: of a baked one the check says that, and nothing else.
-    const found = (await call('check')).split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
+    // What it still wants, such as a plan, is another matter.
+    const found = (await call('check')).split(/\nWhat it still wants|\nIt does not see/)[0].split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
     expect(found).toEqual([])
   })
 

@@ -68,13 +68,15 @@ For every object:
 - `high` (true or false; when left out false): it is high-poly, or all that lies in the group: a sculpt with as many faces as it likes, whose bumps are baked onto a light body. It is not for the game: export leaves it out, and the check finds it never too heavy. The tool light makes the light version
 - `origin` (center | bottom | top | left | right | front | back, two of them such as "bottom left", or three numbers from -1 to 1): the point of its box that its position is about, and that it turns about
 - `mirror` ("x" | "y" | "z", or a list of them): it is there a second time, mirrored across the middle of its group. Both are one object: a change is of both.
-- `repeat` ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, or a list of them): live copies.
+- `repeat` ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, { places } for any, or a list of them): live copies.
   - `count` (a whole number, from 2 to 200; when left out 3): how many there are, the first one with them
   - `offset` ([x, y, z] in metres; when left out [0,0,0]): how far each is from the one before
   - `turn` ([x, y, z] in degrees; when left out [0,0,0]): how far each is turned against the one before
   - `grow` (a number, from 0.01 to 100; when left out 1): how large each is against the one before
   - `around` (x | y | z): the axis of the group they stand around, in a ring
   - `angle` (degrees, from -3600 to 3600; when left out 360): how far round the ring goes
+  - `places` ([[x, y, z, rx, ry, rz], …]): where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool attach sets many on a surface and writes them
+- `onto` ({ object, side, pattern, … }), in create and add only: sets it on the surface of another, once or many times, turned as the surface is: no place has to be reckoned. guide parts has it.
 - `look` (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it
 - `modifiers` ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.
 
@@ -167,6 +169,20 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
+**text**: words as a body, which read from the front: cast letters, a name in chrome, a shop sign, a number on a door. Words that only lie on a surface are paint (guide marks)
+
+- `text` (a text; when left out Text): the words; \n begins a new line
+- `font` (block | narrow | wide | mono | stencil | old stencil | serif | slab | script; when left out block): its letters
+- `size` (metres; when left out 0.1): how tall a capital is
+- `depth` (metres; when left out 0.02): its thickness, front to back
+- `bevel` (metres; when left out 0): how far its edges are rounded
+- `bevelSteps` (a whole number, from 1 to 12; when left out 4): how finely a rounded edge is drawn; 1 cuts it straight
+- `weight` (0 to 1; when left out 0.4): how bold it is; .4 is as the face was drawn
+- `spacing` (a number, from -0.2 to 3; when left out 0): how much further apart its letters stand, in capitals
+- `align` (left | center | right; when left out center): how its lines stand to one another
+- `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
+- `flat` (true or false; when left out false): draws every face flat, for a low-poly look
+
 **tube**: a round line through points: cables, handles, branches, tails, limbs
 
 - `points` ([[x, y, z], …]; when left out [[-0.5,0,0],[0,0.3,0],[0.5,0,0]]): where it goes, each point [x, y, z]
@@ -178,11 +194,53 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
+**sweep**: a section drawn along a line: steel angle and channel, square tube, mouldings, straps, seals, ribbed hoses, ropes, with mitred or round corners. In a section the first number goes outwards, away from the middle of what the line bends round, and the second up from what it lies on
+
+- `points` ([[x, y, z], …]; when left out [[-0.5,0,0],[0.5,0,0]]): where it goes, each point [x, y, z]
+- `section` (one of these names, or an outline of your own: SVG path data, or [[x, y], …]; when left out angle): what is drawn along it: angle (an L of sheet: the line is the edge that it guards, one leg lies on top of that, the other goes down its outside); channel (a U that lies on its back, open to the top); T bar (a T upside down: a flat foot with a wall on it); I beam (a girder: the line runs through its middle); square tube (a hollow bar with four sides: frames, legs, racks. The line runs through its middle); pipe (a round pipe, hollow at its ends. The line runs through its middle); square bar (a solid bar with four sides, its middle on the line: iron work with twist, or what cuts a groove); flat bar (a flat bar that lies on the line); half round (a bead: flat below, round above); strap (webbing as of bags and belts, with ribs along it); moulding (a moulded strip, high at its outer side and low at its inner one: frames, doors, table tops, plinths); seal (a rubber seal, round on a flat foot: round doors, lids and windows); rope (three strands laid round one another. The line runs through its middle); hose (a ribbed hose. The line runs through its middle); or an outline of your own
+- `size` (metres, or [width, height]): how wide and how high its section is, or the width alone; none has it as large as it usually is
+- `wall` (metres): how thick what is made of sheet or hollow is
+- `closed` (true or false; when left out false): joins its end to its beginning, as of a frame
+- `smooth` (true or false; when left out false): curves through its points, instead of a mitre at each
+- `bend` (metres; when left out 0): the radius that it goes round its corners with, as what is bent does
+- `turn` (degrees; when left out 0): how far its section is turned about the line
+- `twist` (degrees, from -36000 to 36000; when left out 0): how far it turns about the line on its way, as twisted iron does
+- `bevel` (metres; when left out 0): how far its edges are rounded
+- `up` (up, down, left, right, front, back, or [x, y, z]): where the top of its section looks; none looks out of the plane that the line lies in, or up
+- `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
+- `flat` (true or false; when left out false): draws every face flat, for a low-poly look
+
+**loft**: a body that goes from section to section: blades, wings, hulls, grips, horns, claws, leaves, shoes, seats
+
+- `sections` (a list of { at, size, turn, outline, round }): its sections from one end to the other
+  - `at` ([x, y, z] in metres; needed): where its middle is, [x, y, z]
+  - `size` (a number, or two, from 0 to 10000; needed): how wide and how high it is; 0 makes a tip
+  - `turn` (degrees; when left out 0): how far it is turned about the way on
+  - `outline` (one of these names, or an outline of your own: SVG path data, or [[x, y], …]): its own outline
+  - `round` (0 to 1): of a box: how round its corners are
+- `outline` (one of these names, or an outline of your own: SVG path data, or [[x, y], …]; when left out round): the outline of those that say none: round (an ellipse), box (a board with round corners: round says how round, 0 to 1), foil (the section of a wing or a blade: thick and round where it meets the air, at its left, sharp at its right, a little hollow below), lens (two arcs that meet in a sharp edge on both sides: a leaf, a sword), or one of your own
+- `smooth` (true or false; when left out true): curves through its sections instead of going straight from one to the next
+- `parallel` (true or false; when left out false): all its sections lie one way, across the line from the first to the last, as in a blade or a hull; otherwise each lies across the line where it is, as in a horn
+- `ends` (flat | round; when left out flat): how it ends
+- `up` (up, down, left, right, front, back, or [x, y, z]): where the top of its sections looks
+- `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
+- `flat` (true or false; when left out false): draws every face flat, for a low-poly look
+
 **mesh**: any form, from points and faces; the subdivide modifier makes a smooth one of a rough cage
 
 - `points` ([[x, y, z], …]; when left out [[-0.5,0,0.5],[0.5,0,0.5],[0.5,0,-0.5],[-0.5,0,-0.5],[0,0.8,0]]): its points, each [x, y, z]; [] together with faces [] is a mesh with nothing in it yet, for faces that lay puts down one by one
 - `faces` ([[0, 1, 2], …]; when left out [[3,2,1,0],[0,1,4],[1,2,4],[2,3,4],[3,0,4]]): its faces, each the numbers of three or more points, counter-clockwise seen from outside; the first point is 0
 - `smooth` (true or false; when left out false): shades it as one smooth surface
+- `flat` (true or false; when left out false): draws every face flat, for a low-poly look
+
+**part**: a part as one buys it, such as a bolt, a latch, a hinge, a handle, a vent, a lamp or a foot: its back is at its place, its front looks to +z, its top is up
+
+- `part` (hex bolt | nut | cap screw | button screw | pan screw | flat screw | slot screw | rivet | blind rivet | nail | eyebolt | weld | toggle latch | hasp | padlock | hinge | strap hinge | keyhole plate | pipe clamp | bail handle | bow handle | lever handle | T handle | hand wheel | knob | star knob | ring handle | door knob | hook | lashing ring | vent | grille | fan | louvre | connector | cable gland | flange | filler cap | speaker | lamp | cage lamp | light bar | headlight | lens | screen | gauge | button | toggle switch | rocker switch | lock | keypad | corner guard | ball corner | edge guard | corner plate | bracket | gusset | name plate | rail | foot | levelling foot | castor | buckle | D ring | snap | eyelet | stitches | zip | chain | spring | gear | bearing | piston; when left out hex bolt): which one it is
+- `size` (metres, or [width, height, depth]): its width, or [width, height], or [width, height, depth]; none has it as large as they usually are
+- `count` (a whole number, from 1 to 400): how many slats, knuckles, spokes, holes, teeth, links or stitches it has; none has as many as fit
+- `open` (degrees, from 0 to 360; when left out 0): how far that of it is turned or opened which turns or opens
+- `pieces` ({ a piece: a material, … }): which of its pieces are of another material than it is, such as { "grip": "rubber", "screws": "steel" }; guide parts says what the pieces of each are called
+- `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
 **file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.
@@ -191,6 +249,202 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `part` (a text): only this part of it, by the name the file gives it, with the parts that lie in it
 - `alone` (true or false; when left out false): without the parts that lie in it, which are objects of their own then
 - `size` (metres; when left out 0): how long its longest side is, in metres; 0 leaves it as it is
+
+## Parts
+
+Ready parts, as one buys them: { "shape": "toggle latch", "size": 0.05, "material": "steel" }. They are made in real metres with round edges, screws and threads, and each has a light body too (detail low). Its back lies at its position, its front looks to +z, its top is up; what goes into the wall behind it goes to -z.
+
+size is its width in metres, or [width, height, depth]; with the width alone the rest follows, but what is long gets longer and no thicker. Say one wherever the thing is not the size that stands here, in millimetres. pieces gives some of it another material, by the names after "pieces": { "pieces": { "grip": "rubber" } }; what is in brackets there it has by itself. count and open are for what says so.
+
+Bolts and screws:
+
+- hex bolt (16 x 16 x 9): the head of a bolt with six sides, on its washer; as wide as from flat to flat. pieces: washer
+- `nut` (16 x 16 x 20): a nut on a washer, with the end of its bolt and the thread standing out. pieces: washer, stud
+- cap screw (13 x 13 x 8): a high round head with a socket of six sides: machines, weapons, tools
+- button screw (14 x 14 x 4.5): a low round head with a socket of six sides
+- pan screw (8 x 8 x 3): a small screw with a round head and a cross in it: housings, plates, electronics
+- flat screw (8 x 8 x 0.6): a screw that is sunk in, so that hardly more than its face shows, with a cross
+- slot screw (8 x 8 x 3.2): a screw with one slot: old things, wood, brass, instruments
+- `rivet` (10 x 10 x 4): a rivet with a round head: plates, aircraft, leather
+- blind rivet (8 x 8 x 1.8): a flat rivet with a hole in its middle: sheet metal
+- `nail` (9 x 9 x 1.6): the head of a nail, hammered and not quite round: planks, boxes, old doors
+- `eyebolt` (30 x 44 x 12): a ring on a collar, to lift or to tie something by; it stands out to the front
+- `weld` (80 x 7 x 3): a seam of weld, as long as it is wide said: where two pieces of steel meet. count is how many ripples it has
+
+Latches and hinges:
+
+- toggle latch (44 x 96 x 22): the latch of a case: a lever with a bail that is hooked over a plate above the gap. The gap lies at two thirds of its height. open lifts the lever, 0 to 150. pieces: bail (steel), screws (steel)
+- `hasp` (100 x 32 x 24): a hinged strap over a staple, for a padlock: doors, chests, sheds. The gap is left of its middle. pieces: screws (steel)
+- `padlock` (40 x 62 x 18): a padlock that hangs, its shackle above; its middle is that of the body. pieces: shackle (chrome)
+- `hinge` (64 x 50 x 10): a butt hinge: as wide as its pin is long, which lies across, and as high as both leaves. count is how many knuckles it has; open turns the upper leaf. pieces: pin (steel), screws (steel)
+- strap hinge (260 x 60 x 14): a long hinge for gates, barns and chests: its knuckle at the left, the strap to the right, with a spear at its end. pieces: screws
+- keyhole plate (26 x 52 x 2.2): an old plate with a keyhole, pinned on: chests, drawers, doors. pieces: hole (black plastic), nails
+- pipe clamp (54 x 18 x 27): a saddle that holds a pipe or a cable to a wall, with a screw at each side; the pipe runs up and down through it, as thick as its depth is less 1.5 mm each way. pieces: screws (steel)
+
+Handles and knobs:
+
+- bail handle (140 x 66 x 20): a handle that hangs from two pivots and swings out: cases, chests, tool boxes. open swings it, 0 to 90. pieces: grip (rubber), screws (steel)
+- bow handle (130 x 18 x 40): a fixed handle of round rod that stands out between two feet: doors, drawers, racks. pieces: screws (steel)
+- lever handle (120 x 50 x 55): the handle of a door, on a round rose, its lever to the right. open turns it down. pieces: screws (steel)
+- T handle (70 x 60 x 42): a bar on a stem that one turns or pulls, on a round plate with a keyhole. open turns it
+- hand wheel (160 x 160 x 46): the wheel of a valve or a hatch, on its stem. count is how many spokes it has. pieces: nut (steel)
+- `knob` (22 x 22 x 17): a knob that one turns, with grooves for the fingers and a line that points. open turns it. pieces: line (white plastic)
+- star knob (40 x 40 x 26): a knob with lobes, to clamp something by hand: jigs, tripods, covers. count is how many lobes
+- ring handle (56 x 74 x 16): a ring that hangs from a boss on a round plate: old chests, gates, drawers. open lifts it, 0 to 90. pieces: nails
+- door knob (54 x 54 x 62): a round knob on a rose, for doors and cupboards; a small one is for a drawer
+- `hook` (22 x 70 x 46): a hook on a plate, open to the top: coats, tools, straps. pieces: screws (steel)
+- lashing ring (58 x 62 x 14): a ring under a bridge on a plate, to tie a load to: crates, trucks, boats. open lifts the ring, 0 to 120. pieces: ring, screws (steel)
+
+Vents and pipes:
+
+- `vent` (160 x 90 x 12): a frame with slats that lean, dark behind them. count is how many slats. pieces: slats, dark (black metal), screws (steel)
+- `grille` (90 x 90 x 4): a plate with rows of round holes, dark behind: loudspeakers, cooling. count is how many holes stand side by side. pieces: dark (black metal), screws (steel)
+- `fan` (120 x 120 x 26): a fan in a square frame, behind a guard of rings. pieces: blades (black plastic), dark (black metal), guard (chrome), screws (steel)
+- `louvre` (70 x 11 x 6): a slot pressed out of sheet metal, open below; repeat has a row of them: hoods, housings, lockers. As long as its width says. pieces: dark (black metal)
+- `connector` (36 x 36 x 22): a round socket with pins on a square flange: machines, military gear, stages. count is how many pins. pieces: insert (black plastic), pins (brass), screws (steel)
+- cable gland (24 x 24 x 60): where a cable comes out of a housing: a nut, a dome nut, and a stub of the cable that goes on to the front. pieces: cable (rubber)
+- `flange` (120 x 120 x 40): the end of a pipe with a ring of bolts; the pipe goes on to the front. count is how many bolts. pieces: bolts (steel)
+- filler cap (80 x 80 x 28): the cap of a tank, with grips round its edge and a bar to turn it by
+- `speaker` (90 x 90 x 14): a loudspeaker: a ring, its surround, a cone that goes in and a cap in the middle. pieces: cone (black plastic), cap (black metal), screws (steel)
+
+Lamps and controls:
+
+- `lamp` (22 x 22 x 16): a signal lamp in a ring of metal; its lens glows when its material does. pieces: lens (warm light)
+- cage lamp (170 x 105 x 80): an oval lamp behind bars, for a wall: ships, tunnels, workshops. pieces: glass (warm light), cage, screws (steel)
+- light bar (200 x 22 x 14): a narrow lamp in a housing with end caps, as long as its width says: machines, vehicles, ships. pieces: lens (cold light)
+- `headlight` (150 x 150 x 60): a round lamp with a mirror behind a ribbed glass: cars, bikes, trains, robots. pieces: bowl (chrome), bulb (warm light), glass (glass)
+- `lens` (46 x 46 x 30): the lens of a camera with a ribbed ring: cameras, drones, the eyes of robots. pieces: glass (screen), grip (rubber)
+- `screen` (120 x 76 x 12): a screen in a frame: what it shows is painted on its glass. pieces: glass (screen), screws (steel)
+- `gauge` (63 x 63 x 30): a dial with a needle: pressure, speed, volts. open is where the needle stands, 0 to 270. A glass is before it where pieces gives one. pieces: face (white plastic), marks (black plastic), needle (red plastic), glass
+- `button` (30 x 30 x 24): a push button with a wide round cap, as for an emergency; a flat one is said by a smaller depth. pieces: cap (red plastic)
+- toggle switch (14 x 22 x 26): a small lever in a nut, that is flicked up or down. open 1 has it down. pieces: plate
+- rocker switch (22 x 30 x 11): a switch that tips over its middle, in a frame. open 1 has its lower half pressed. pieces: rocker (black plastic), marks (white plastic)
+- `lock` (20 x 20 x 7): the face of a cylinder lock with its keyhole. pieces: key
+- `keypad` (62 x 82 x 9): a plate with keys in rows of three under a small screen. count is how many rows. pieces: keys (black plastic), screen (screen)
+
+Plates and feet:
+
+- corner guard (60 x 60 x 60): a cap of sheet over the corner of a box: it stands with its position at the corner itself, and covers the one to the right, above, in front. mirror ["x", "y", "z"] on it, or on its group, has all eight. pieces: rivets (steel)
+- ball corner (56 x 56 x 56): the round corner of a flight case. It stands at the corner as the corner guard does. pieces: rivets (steel)
+- edge guard (400 x 26 x 26): an angle along the edge of a box, as long as its width says: its position is on the edge itself, the box below and behind it. count is how many rivets each side has. pieces: rivets (steel)
+- corner plate (70 x 70 x 3): a flat plate in the corner of a panel, its outer corner above to the right; mirror has it in the others. pieces: rivets (steel)
+- `bracket` (50 x 50 x 50): an angle that holds a shelf or a beam to a wall, with a rib: one side on the wall, the other goes to the front at its foot. pieces: bolts (steel)
+- `gusset` (8 x 90 x 90): a rib of plate between a wall and what stands out at its foot: it makes a frame look strong. As wide as the plate is thick
+- name plate (90 x 45 x 1.4): a thin plate with a raised rim and a rivet at each corner: write on it with paint. pieces: rivets (steel)
+- `rail` (160 x 21 x 11): a rail with slots across it that other things are clamped to: weapons, cameras, machines. As long as its width says; count is how many slots. pieces: screws
+- `foot` (32 x 32 x 16): a round foot of rubber with its screw. Under a thing it is turned by rotation [90, 0, 0]. pieces: pad (rubber), screws (steel)
+- levelling foot (40 x 40 x 50): a foot on a threaded rod, to stand level: machines, cupboards. Under a thing it is turned by rotation [90, 0, 0]. pieces: pad (black plastic), stud (steel)
+- `castor` (75 x 75 x 105): a wheel that swivels, under its plate: trolleys, cases, chairs. Under a thing it is turned by rotation [90, 0, 0]. pieces: tyre (rubber), bolts (steel)
+
+Straps and cords:
+
+- `buckle` (38 x 42 x 7): the buckle of a strap that runs up and down through it, with its prong: belts, satchels, harness. The strap is a part of one’s own. pieces: prong
+- D ring (34 x 44 x 7): a ring like a D that hangs on a folded tab, to clip a strap to. pieces: tab (leather), rivets (brass)
+- `snap` (13 x 13 x 4): a press stud: bags, jackets, pouches
+- `eyelet` (12 x 12 x 2): a ring of metal round a hole, for a lace or a rope: shoes, tarpaulins, flags. pieces: dark (black plastic)
+- `stitches` (100 x 1.1 x 0.8): a row of stitches of thick thread, as long as its width says. count is how many
+- `zip` (160 x 7 x 2.4): a zip that is shut, its slider at the right end, on its tape. count is how many teeth. pieces: tape (cloth), slider
+- `chain` (200 x 14 x 14): a chain that hangs straight, as long as its width says: turn it by rotation [0, 0, -90] to hang down. count is how many links
+
+Gears and springs:
+
+- `spring` (20 x 20 x 50): a coil that stands out to the front. count is how many turns it has
+- `gear` (60 x 60 x 10): a wheel with teeth, a hub and holes, flat on the wall. count is how many teeth
+- `bearing` (32 x 32 x 9): a ring in a ring with balls between: wheels, axles, arms of robots. pieces: balls (chrome)
+- `piston` (30 x 220 x 34): a cylinder with its rod, an eye at each end, standing up: diggers, doors, robots. open is how far the rod is out, 0 to 100. pieces: rod (chrome)
+
+onto has an object of create or add stand on the surface of another, and the tool attach does it to one that is there: { "name": "Lid bolts", "shape": "hex bolt", "size": 0.008, "material": "steel", "onto": { "object": "Lid", "side": "top", "pattern": "edges", "inset": 0.015, "spacing": 0.08 } }. All of them are one object, whose copies stand where its repeat says; what it stands on may be made in the same call, before it. It takes:
+
+- `object` (the name of an object; needed): what it is set on: an object, or a group with all in it
+- `side` (a text): on which side of that, or on several, such as "left right": front (when left out), back, left, right, top, bottom
+- `faces` (a choice: see guide mesh): on these faces of it instead, chosen as mesh chooses them, such as { "tag": "panel" } or { "near": [0, 0.3, 0.2] }: the pattern follows their outline
+- `at` (a place, or a list of them): where: [right, up] from the middle of that side, or [x, y, z] in the scene, and the surface next to it is what it stands on. A list for several
+- `pattern` (corners | edges | row | column | ring | grid): instead of at: corners (one in each of its corners), edges (all along its edges, one in each corner too), row (side by side), column (one above the other), ring (in a circle), grid (in rows and columns)
+- `inset` (metres; when left out 0): how far a pattern stays from the edges of that side
+- `count` (a whole number, or [across, up]): how many a pattern has: in a row or a ring, along each edge, or [across, up]
+- `spacing` (metres): instead of count: about how far from one to the next
+- `radius` (metres): of a ring
+- `align` (a text): where a row, a column or a ring lies on that side, such as "top"; for corners and edges, which of them, such as "top bottom"
+- `outward` (true or false): true turns each so that its top looks out of the middle of that side: for what belongs to a corner or an edge
+- `turn` (degrees, or [x, y, z] of them): turned as it stands there, by degrees: a number about the way that it looks, or [x, y, z]
+- `gap` (metres, below 0 the other way; when left out 0): how far it stands off the surface; less than 0 sinks it in
+- `foot` (back | bottom): which side of it lies on the surface. Left out: the back of a ready part and of what is flat, the bottom of what stands, such as a cylinder
+
+What a body runs round or along is a sweep: a frame of steel angle, a seal, a strap, a hose (guide shapes). What belongs on the eight corners of a box: a corner guard with { "side": "front back", "pattern": "corners" }. A part that is not here: build it once as a group with its back at z 0, and set that.
+
+## Marks
+
+What is written on a thing, as paint on its body: { "kind": "text" | "label" | "decal", "at": [x, y, z], … } for the tool paint. Real things have many of them: what it is called, a number, a data plate with small print, a warning, which side is up, a barcode, a maker.
+
+**text**: words or a number pressed on in one place, in one of ten typefaces
+
+- `text` (a text; needed): the words; \n begins a new line
+- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
+- `size` (metres; when left out 0.05): how tall a capital is
+- `font` (round | block | narrow | wide | mono | stencil | old stencil | serif | slab | script; when left out block): its letters
+- `weight` (0 to 1; when left out 0.4): how bold it is; .4 is as the face was drawn
+- `spacing` (a number, from -0.2 to 3; when left out 0): how much further apart its letters stand, in capitals: .1 to .3 for a word in small capitals
+- `align` (left | center | right; when left out center): how its lines stand to one another
+- `worn` (0 to 1; when left out 0): how much of it is rubbed and torn off, its corners first. On chipped paint a mask by layer does better: it goes where the paint went
+- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
+- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+**label**: a label, data plate or sign pressed on in one place, set from rows: headings, small print, barcodes, signs, lines, stripes. They find their places by themselves
+
+- `rows` (a list of { text, code, square, signs, line, stripes, high, font, weight, spacing, align, ink, band, frame, gap }, needed): what is on it from above down, each row one thing: [{ "text": "WARNING", "band": "#c8321f", "high": 0.09 }, { "text": "High voltage.\nDisconnect first." }, { "code": "KX7-0098" }]
+  - `text` (a text): words; \n begins a new line, and " | " a new column: "SERIAL NO. | 0471\nWEIGHT | 42 kg". What is too long gets smaller
+  - `code` (a text): a barcode of this text, which a scanner reads (Code 128), with the text below
+  - `square` (a text): a QR code of this text or address
+  - `signs` (warning | electric | radiation | biohazard | flammable | toxic | explosive | laser | hot | cold | magnetic | up | fragile | dry | recycle | medical | lift | drop | gear | power | ground | radio | lock | smoke | eye | star | anchor | chevrons | arrow, or a list): signs side by side
+  - `line` (0 to 1): a line across, so thick as a part of the width: .005
+  - `stripes` (true or false): a band of slanting stripes, black on the colour that band says, else on yellow
+  - `high` (0 to 1): how tall a capital, the bars, the square, the signs or the stripes are, as a part of the label's width: .03 is small print, .055 what is usual, .1 and more a heading
+  - `font` (block | narrow | wide | mono | stencil | old stencil | serif | slab | script): its letters, where they are not those of the label
+  - `weight` (0 to 1): how bold it is; .4 is as the face was drawn
+  - `spacing` (a number, from -0.2 to 3): how much further apart its letters stand, in capitals: .1 to .3 for a word in small capitals
+  - `align` (left | center | right): where it stands in its row, left when left out
+  - `ink` (a colour such as #d9a83a): its colour, where it is not that of the label
+  - `band` (a colour such as #d9a83a): it lies on a band of this colour from side to side: a heading
+  - `frame` (none | triangle | ring | disc | diamond | square): what its signs stand in, in place of what each has by itself
+  - `gap` (0 to 1): the room above it, as a part of the width
+- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
+- `size` (metres; when left out 0.1): how wide it is
+- `tall` (metres): how tall it is; left out as tall as its rows need
+- `paper` (a colour such as #d9a83a; when left out #e6e1d3): the colour of what it is printed on: paper, yellow, metal
+- `ink` (a colour such as #d9a83a; when left out #1b1b1a): the colour of what is printed
+- `clear` (true or false; when left out false): it has no paper: only the ink is on the body, as sprayed through a stencil
+- `border` (0 to 1; when left out 0): a line round it, so thick as a part of its width: .01
+- `round` (0 to 1; when left out 0.015): how round its corners are, as a part of its width
+- `font` (block | narrow | wide | mono | stencil | old stencil | serif | slab | script; when left out block): its letters
+- `sign` (warning | electric | radiation | biohazard | flammable | toxic | explosive | laser | hot | cold | magnetic | up | fragile | dry | recycle | medical | lift | drop | gear | power | ground | radio | lock | smoke | eye | star | anchor | chevrons | arrow): a sign at its left, beside all rows that lie on no band
+- `frame` (none | triangle | ring | disc | diamond | square): what its signs stand in, in place of what each has by itself
+- `worn` (0 to 1; when left out 0): how much of it is rubbed and torn off, its corners first. On chipped paint a mask by layer does better: it goes where the paint went
+- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
+- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+**decal**: a picture of the project pressed on in one place: a label, a sign, a face. Where it is clear, the body shows
+
+- `file` (a text; needed): the picture, a .png, .jpg, .webp or .svg, by its path in the project. Words in an .svg come in a font of the computer: turn them into outlines, or press them on by text
+- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
+- `size` (metres; when left out 0.1): how wide it is
+- `worn` (0 to 1; when left out 0): how much of it is rubbed and torn off, its corners first. On chipped paint a mask by layer does better: it goes where the paint went
+- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
+- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+Fonts: round (even lines with round ends, as somebody engraves or plots them); block (plain and sturdy: machines, crates, signs); narrow (the same, condensed: data plates, much in little room); wide (wide and thin: instruments, space ships); mono (each letter as wide as the next: serial numbers, displays); stencil (heavy, cut as a spray stencil is); old stencil (a stencil with serifs: old army and tea crates); serif (of a book: old labels, brass plates, shops); slab (with thick serifs: old machines, posters); script (joined handwriting: names on radios and cars of the fifties).
+
+Signs: warning (an exclamation mark); electric (a flash: high voltage); radiation (radioactive); biohazard (germs); flammable (a flame); toxic (a skull over bones: poison); explosive (a burst); laser (a beam of light); hot (a hot surface); cold (a snow crystal: keep it cold); magnetic (a horseshoe magnet); up (two arrows: this side up); fragile (a wine glass); dry (an umbrella in the rain: keep it dry); recycle (three arrows that go round); medical (an upright cross); lift (a hook: lift it here); drop (a drop: oil, water, fuel); gear (a cog wheel); power (the sign of a switch); ground (earth of a circuit); radio (waves from a mast); lock (a padlock); smoke (a cigarette); eye (an eye: look, or cover it); star (five points); anchor (of a ship); chevrons (three angles of a rank); arrow (to the right).
+
+Frames of signs: none (the sign by itself); triangle (yellow with a black rim: it warns); ring (a red ring with a bar: it forbids); disc (blue with a white sign: it orders); diamond (on its corner with a line within: dangerous goods); square (green with a white sign: it helps).
+
+On a material whose paint chips off (the worn ones), the tool paint lays them right on that paint ("on": "Paint"): a letter is gone where the paint is, and scratches and dirt go over it. That is what makes them part of the thing.
+
+They are as fine as the texture of the body: with 1,024 on a body of 1 m a pixel is about 2 mm, so capitals of 3 cm are sharp and small print is a grey line, as it is on a photo. What has to be read from near gets a thin plate of its own (the part name plate, or a box 0.5 mm thick, set on with onto), and a texture of 512 for that alone.
+
+Stamped, cast and engraved words are text with height: -0.0008 is punched in, 0.001 is cast on. Letters that stand out as a body of their own are the shape text.
 
 ## Joins
 
@@ -840,7 +1094,7 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `layers` (one { kind, … } or a list of them): a texture that is made of layers, from below up, each { kind, … }: see guide textures
 - `scale` (a number, from 0.0001 to 10000; when left out 1): how much larger all patterns of its layers are than they say: 0.1 on a toy
 - `tile` (metres; when left out 0): has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form
-- `size` (256 | 512 | 1024 | 2048 | 4096): how many pixels wide its texture is; left out it goes by how large the body is in the model
+- `size` (256 | 512 | 1024 | 2048 | 4096): how many pixels wide the texture of the largest body is that has it; smaller ones get as many to a metre and no more. Left out, the largest body of the model has 1024
 - `occlusion` (0 to 1; when left out 0): how dark the hollows of the body are in its texture: for games, whose light does not reckon it
 - `normalMap` (a text): a picture of bumps, as games have them: blue, with green up
 - `roughnessMap` (a text): a picture of how rough it is, by its green; roughness goes over all of it
@@ -878,6 +1132,7 @@ Ready ones:
 - Soft: cloth, leather, paper, skin
 - Outdoors: leaf, grass, earth, sand, snow, water
 - Clear and bright: glass, frosted glass, warm light, cold light, neon, screen
+- Textured: worn: worn painted steel, worn steel, worn gunmetal, old aluminium, cast iron, chipped enamel, worn brass, worn plastic, old rubber, worn varnished wood, flaking painted wood, old leather, worn canvas, dusty glass
 - Textured: wood: oak wood, walnut wood, pine wood, floor boards, old planks, tree bark, painted game wood
 - Textured: stone: rough stone, mossy stone, granite, white marble, dark marble, terrazzo, bare concrete, plaster, brick wall, floor tiles, cobblestones, roof tiles, wet mossy rock
 - Textured: metal: brushed steel, scratched metal, worn painted metal, rusty iron, old copper, hammered brass, carbon fibre, verdigris brass, candy paint, sticker case
@@ -1012,6 +1267,19 @@ The kinds of layers:
 - `amount` (0 to 1; when left out 0.4): how many there are
 - `width` (metres; when left out 0.0005): how wide they are
 - `spread` (0 to 1; when left out 1): 1 has them go all ways, 0 along x, or as turn says
+- `vary` (0 to 1; when left out 0.64): how much shorter than the longest some are
+- `bent` (0 to 1; when left out 0.12): how much they are bent
+- `broken` (0 to 1; when left out 0): how much of each is left out, as where something skipped over it
+- `patchy` (0 to 1; when left out 0): 1 has them in groups, with whole places between them
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**dents**: hits here and there: round pits with a raised rim, some with a hole in the middle. It is relief alone; a mask by layer of its name has the paint above come off around them
+
+- `scale` (metres; when left out 0.15): how far apart they are
+- `amount` (0 to 1; when left out 0.4): how many there are
+- `width` (metres; when left out 0.014): how wide the largest are
+- `vary` (0 to 1; when left out 0.6): how much smaller than that some are
+- `deep` (0 to 1; when left out 0.4): how many of them have a hole in the middle
 - `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
 
 **rust**: patches that eat into metal, orange at their rims and dark within, over what is beneath
@@ -1077,7 +1345,7 @@ The kinds of layers:
 - `c` (a number, from -10000 to 10000; when left out 0.5): another
 - `d` (a number, from -10000 to 10000; when left out 0.5): another
 
-**picture**: a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint
+**picture**: a .png, .jpg, .webp or .svg of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint
 
 - `file` (a text; needed): the picture, by its path in the project
 - `scale` (metres; when left out 0.5): how wide it is on the body
@@ -1113,6 +1381,27 @@ A mask says where a layer is: { "by", … }, or a list of them that work togethe
 **edges**: where the body turns outwards: worn paint, bright metal, light on corners
 
 - `width` (metres): how far it reaches from an edge; when left out a fiftieth of the body
+
+**wear**: where paint, varnish or a skin has come off: in flakes with hard, torn borders, along edges in some stretches and not in others, seldom on open faces. With invert it is where the paint still is
+
+- `amount` (0 to 1; when left out 0.4): how much has come off: 0 nothing, 1 nearly all
+- `width` (metres): how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body
+- `size` (metres; when left out 0.012): how large a flake is
+- `patchy` (0 to 1; when left out 0.6): 0 wears all edges alike, 1 some stretches of them badly and others not at all
+- `open` (0 to 1; when left out 0.3): how much of it is on open faces, away from the edges
+- `seed` (a whole number, from 0 to 99999; when left out 1): another number wears other places
+
+**layer**: where a layer further down is, by its name, or along its border: the lip of chipped paint, rust in a chip, a stain around it, what runs down from it. grow goes beyond its border, band takes only a strip along that, down lets it run
+
+- `name` (a text; needed): the layer, by its name
+- `grow` (metres, below 0 the other way; when left out 0): so many metres beyond its border, below 0 within it
+- `band` (metres): only a strip of that width along the border, from where grow is outwards
+- `fade` (metres; when left out 0): over how many metres it fades out
+- `torn` (metres; when left out 0): how far its border is moved about by chance
+- `down` (metres): only what runs down from it, so far at the most
+- `thin` (metres; when left out 0.004): of what runs down: how wide one run is
+- `amount` (0 to 1; when left out 0.5): of what runs down: how many runs there are
+- `seed` (a whole number, from 0 to 99999; when left out 1): another number gives other runs and another torn border
 
 **hollows**: where little light comes to, and where it turns inwards: dirt, moss, rust, dust
 
@@ -1307,25 +1596,7 @@ Paint is on one body, over its material: "paint": { "layers": […], "size" } on
 - `dash` (metres): a seam: stitches as long as this, with gaps half as long between them
 - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
-**decal**: a picture of the project pressed on in one place: a label, a sign, a face. Where it is clear, the body shows
-
-- `file` (a text; needed): the picture, a .png, .jpg or .webp, by its path in the project
-- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
-- `size` (metres; when left out 0.1): how wide it is
-- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
-- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
-- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
-
-**text**: words or a number pressed on in one place, in plain rounded letters
-
-- `text` (a text; needed): the words; \n begins a new line
-- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
-- `size` (metres; when left out 0.05): how tall a capital is
-- `weight` (0 to 1; when left out 0.4): how bold it is
-- `align` (left | center | right; when left out center): how its lines stand to one another
-- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
-- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
-- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+Words, numbers, labels, signs and pictures in one place are kinds of it too: text, label and decal. guide marks has them.
 
 A tip of a stroke is the name of a form, or:
 
@@ -1410,7 +1681,7 @@ A material is on many bodies. What is painted on one of its layers for one body 
   - `full` (true or false): of a layer without any mask: whether they begin with all of it or with nothing. Left out it goes by the first stroke: with all where that rubs out
   - `how` (over | times | plus | less; when left out over): with those before it in the list: over goes on from what they leave
 
-The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.
+The texture of the largest body that has a material is as many pixels wide as its size says, 1024 when left out, and smaller bodies get as many to a metre: what is finer than one of them does not show. Say 2048 on the material of the main body when it is to be seen from near, and let the others be. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.
 
 Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.
 
@@ -1420,14 +1691,16 @@ Export writes every texture into the .glb. With for, export and bake write them 
 
 The light all around, the ground and what is behind.
 
-- `light` (studio | soft | day | sunset | night | none; when left out studio): the light all around: none leaves only the lights of the scene
+- `light` (studio | dark | soft | day | sunset | night | none; when left out studio): the light all around: dark is a dark studio with large soft lamps on a floor of concrete, for a picture to show; none leaves only the lights of the scene
 - `turn` (degrees, from -360 to 360; when left out 0): turns that light about the scene
 - `strength` (a number, to 10; when left out 1): how strong it is
 - `exposure` (a number, from 0.05 to 10; when left out 1): how bright the picture is
-- `ground` (shadow | floor | none; when left out shadow): what is under the scene: only shadows, a floor, or nothing
-- `background` (a word or a colour; when left out plain): what is behind the scene: plain, sky (the sky of its light), clear (see-through in pictures), or a colour
+- `ground` (shadow | floor | concrete | none; when left out shadow): what is under the scene: only shadows, a floor, one of concrete that things are reflected in a little, or nothing
+- `background` (a word or a colour; when left out plain): what is behind the scene: plain, sky (the sky of its light, in a dark studio its wall), clear (see-through in pictures), or a colour
 
-A lamp shows its pool of light with ground "floor", and strength about 0.4.
+A lamp of the scene shows its pool of light with ground "floor", and strength about 0.4.
+
+light "dark" alone is enough for a picture to show: it brings the concrete and its wall along, and what is round, worn or of metal looks best in it. A light says how others see the model in the app and in pictures; a .glb goes without it.
 
 ## Lights
 
@@ -1450,9 +1723,11 @@ A light inside a body lights nothing beyond it, unless that glows or is clear: g
 
 ## Cameras
 
-{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look takes its name as a view.
+{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look and export take its name as a view. A close view with blur 0.3 to 0.5 looks as a camera takes it: what is off its focus is soft.
 
 - `fov` (degrees, from 5 to 120; when left out 35): how much it sees, from below to above; 20 is a long lens, 60 a wide one
+- `blur` (a number, to 1; when left out 0): how soft all becomes that is nearer or further away than its focus, as with an open lens: 0.2 is a little, 1 much. Pictures and the view at rest show it
+- `focus` (metres; when left out 0): how far away all is clear, in metres; 0 is what it looks at, and without that the middle of the model
 
 ## Movement
 

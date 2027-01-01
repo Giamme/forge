@@ -137,7 +137,8 @@ const sizeOfPart = (object) => {
 
 // smallest tells where nothing on a model is as small as the smallest things on a real one are.
 function smallest(scene, all, { long, level }, say) {
-  const sizes = all.map(({ name, box }) => ({ name, size: Math.max(...boxSize(box)) }))
+  // A ready part has screws, links and slots of its own, about a fifth as large as it is.
+  const sizes = all.map(({ name, object, box }) => ({ name, size: Math.max(...boxSize(box)) / (object.shape === 'part' ? 5 : 1) }))
   walk(scene, (object) => {
     if (object.join) walk({ objects: object.children ?? [] }, ({ name, ...part }) => {
       const size = sizeOfPart(part)

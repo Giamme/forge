@@ -69,7 +69,7 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (73 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (73 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). marks (words, labels, signs and barcodes on a body). And how it is done well: build (read it before you make anything that is to look good: what a professional model has and a first try lacks, the order of work, rounds of review, one whole tested example), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (worn materials and their knobs, words, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
@@ -279,7 +279,7 @@
     },
     "create": {
       "title": "Make a new model",
-      "description": "A new model in models/<name>/, with all its objects, materials and movements in one go. Read guide objects and shapes once before the first. It answers with a picture and with what the check finds.",
+      "description": "A new model in models/<name>/, with objects, materials and movements in one go. Before the first read guide build, objects and shapes, and plan what the real thing consists of: what is to look good is made in steps, its large forms first, then parts and details with add. It answers with a picture and with what the check finds.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,

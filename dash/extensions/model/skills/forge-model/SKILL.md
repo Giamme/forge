@@ -41,13 +41,14 @@ app: `model__export`, or the person's own hand.
 2. **Read before you build**: `references/build.md`, `references/form.md` for a creature, a face, a shell or a machine whose
    body is worked on by hand, and `references/format.md` for the fields. While the app is open `model__guide` has them all,
    `objects`, `shapes` and `build` first.
-3. **Name its parts and its real size**, the large parts first, and `model__create` all of it in one call: objects,
-   materials, light, and a movement if one was asked for.
-4. **Look, and mend the worst thing**, with `model__change` or `model__place`: two or three rounds are usual.
-   `model__look` shows it from behind, from the bottom, cut open, or at some moments of a movement. With `marks` it puts
+3. **Write down what the real thing consists of** with `model__plan`: its size, its story, its parts, what holds them, what is written on it, how
+   it is worn. Then `model__create` its large forms, and `model__add` parts and details: `model__guide` with `parts` has 73 ready ones, and
+   `model__attach` sets them on a surface. `model__texture` has worn materials, `model__paint` words and labels. What is not meant to be simple takes ten to thirty calls.
+4. **Judge it with `model__review`**, from far and from near, in three rounds at the least: name the three worst things, mend them with
+   `model__change`, `model__place` and `model__add`, and review again. `model__look` shows it from behind, from the bottom, cut open, or at some moments of a movement. With `marks` it puts
    numbers on places, with `choose` it lights up what a choice means, and `model__probe` tells what is at a dot of the
    picture: point with these, and do not guess where something is. `beside` sets it next to a picture it should be like.
-5. **`model__check` before you say you are done**: what hangs in the air, what flickers, a loop that jumps.
+5. **`model__check` before you say you are done**: what hangs in the air, what flickers, a loop that jumps, and what the model still wants.
 6. `model__export` writes the `.glb` beside the scene, or with `file` where the page or the game wants it. After a
    change export it once more: without `file` it goes where the project has it. A copy that somebody made of the file stays
    as it was until you name it with `file`, so do not copy it yourself: export it to the second place too. With `as=gif` it
@@ -61,7 +62,7 @@ which wears its bumps and colours, and `model__bake` brings those up to date whe
 `model__export` with `for` writes the textures as Unity, Unreal, Godot, glTF or the web take them.
 
 `references/game.md` is the whole way of a game asset, from a high-poly sculpt over the light version into the engine, with budgets
-in triangles: read it when a model is for a game or a phone. `references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
+in triangles: read it when a model is for a game or a phone. `references/looks.md` is about worn materials, words and labels, light and pictures, `references/smart.md` about smart materials and masks,
 `references/motion.md` about joints, keys and timing.
 
 ## Hard rules

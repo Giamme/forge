@@ -10,11 +10,16 @@ again, and the game has it.
 | It is | Then |
 |---|---|
 | seen from near, with dents, folds, scales, bolts, letters | the whole way below |
-| plain, or meant to look low-poly: a tree of cones, a toy | build it light at once (`references/build.md`), no sculpt, no bake |
-| far away, or smaller than a hand | build it light, and give it a material |
+| a machine, a case, a tool, a piece of furniture of many parts | build it fine (`references/build.md`), put all in one group, and `light` the group |
+| meant to look low-poly: a tree of cones, a toy | build it light at once, no sculpt, no bake |
+| only ever far away | build it light, and give it a material |
 | for a printer or a film | the sculpt itself: `export` with `high: true` |
 
 ## The way
+
+**The fine one comes first, and it is never too fine.** How good the game's version looks is settled there: a bake shows what the fine body
+has and nothing else. A plain box with a texture, "to save triangles", bakes to a plain box. Finish it as `references/build.md` has
+it, through three rounds of `review`, and only then make it light.
 
 1. **The rough form**, of balls, boxes and tubes (`references/build.md` and `references/form.md`), in real metres. Look at its outline from
    three sides: whatever comes later, that stays.
@@ -38,8 +43,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 | What | Triangles | Its pictures |
 |---|---|---|
 | a small thing: cup, book, stone, bottle | 100 to 800 | 256 to 512 |
-| a prop one walks up to: crate, chair, lamp, barrel | 500 to 3,000 | 512 to 1024 |
-| a large one, or with much in its outline: engine, statue | 3,000 to 10,000 | 2048 |
+| a prop one walks up to: chair, lamp, barrel, tool box | 2,000 to 8,000 | 1024 to 2048 |
+| a large one, or with much in its outline: engine, statue, chest with guards and latches | 5,000 to 15,000 | 2048 |
 | a weapon or tool in one's own hands | 5,000 to 20,000 | 2048 |
 | the same in the hands of others | 1,500 to 5,000 | 1024 |
 | a vehicle | 15,000 to 50,000 | 2048, one for each part |
@@ -48,9 +53,9 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 - **On a phone**: a prop 100 to 1,000, a weapon 1,500 to 5,000, a figure 3,000 to 10,000, and all that is in view 100,000 to
   300,000. Pictures of 512 to 1024.
-- **The outline decides.** Where it is right in `mode: "silhouette"`, more triangles are not seen. A box needs few, a wheel, a
-  hand and a face need many.
-- **Pixels go by size**: 500 to a metre for what is seen from a few steps, 1000 to 2000 for what is held in the hand.
+- **The outline decides.** Where it is right in `mode: "silhouette"`, more triangles are not seen. A flat side needs few, a wheel, a
+  guard that stands out, a hand and a face need many.
+- **Pixels go by size**: 1,000 to a metre for what one walks by, 2,000 for what one stops at, 4,000 for what is held in the hand or has words to read.
 - `budget` on the light body has `check` say when it has more. `light` writes it down.
 - **For far away**: `light` again with another `name` and a quarter of the triangles. Hide those that are not to be exported.
 
@@ -79,9 +84,9 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
 - **Faces one by one** begin with a mesh that has nothing in it: `{ "shape": "mesh", "points": [], "faces": [], "looksOf": ["Head high"] }`,
   then `mesh` with `lay`. Of a piece that is the same on both sides say both: `lay` has no mirror.
-- **By hand is right for plain things.** A crate is a box and one op of `mesh`, 44 triangles in all:
+- **By hand is right for plain things**, such as a slab, a board or a book: a box and one op of `mesh`, 44 triangles in all:
   `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`. The field `bevel` of a box makes it round in many
-  steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Crate high"]`, then
+  steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Board high"]`, then
   `bake`. It has to stand in the same place, and be about as large.
 - **Its pieces on the picture** are cut where it bends sharply. To say so yourself: `unwrap` with `seams`, such as
   `{ "faces": [12, 13, 14], "outline": true }` for one piece; `any` takes several. Best are seams along edges and where nobody looks.

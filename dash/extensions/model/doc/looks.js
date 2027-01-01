@@ -28,7 +28,7 @@ export const MATERIAL = {
   layers: layered(LAYERS, LAYER, 'a texture that is made of layers, from below up, each { kind, … }: see guide textures'),
   scale: { kind: 'factor', of: 1, min: 0.0001, max: 10_000, about: 'how much larger all patterns of its layers are than they say: 0.1 on a toy' },
   tile: { kind: 'length', of: 0, about: 'has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form' },
-  size: { kind: 'choice', of: null, from: [256, 512, 1024, 2048, 4096], about: 'how many pixels wide its texture is; left out it goes by how large the body is in the model' },
+  size: { kind: 'choice', of: null, from: [256, 512, 1024, 2048, 4096], about: 'how many pixels wide the texture of the largest body is that has it; smaller ones get as many to a metre and no more. Left out, the largest body of the model has 1024' },
   occlusion: { kind: 'part', of: 0, about: 'how dark the hollows of the body are in its texture: for games, whose light does not reckon it' },
   normalMap: picture('a picture of bumps, as games have them: blue, with green up'),
   roughnessMap: picture('a picture of how rough it is, by its green; roughness goes over all of it'),

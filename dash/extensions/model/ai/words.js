@@ -226,7 +226,7 @@ export const TOPICS = {
     `Signs: ${namesSay(EMBLEMS)}.`,
     `Frames of signs: ${namesSay(FRAMES)}.`,
     'On a material whose paint chips off (the worn ones), the tool paint lays them right on that paint ("on": "Paint"): a letter is gone where the paint is, and scratches and dirt go over it. That is what makes them part of the thing.',
-    'They are as fine as the texture of the body: with 1,024 on a body of 1 m a pixel is about 2 mm, so capitals of 3 cm are sharp and small print is a grey line, as it is on a photo. What has to be read from near gets a thin plate of its own (the part sheet or a box, 0.5 mm thick, set on with onto), and a texture of 512 for that alone.',
+    'They are as fine as the texture of the body: with 1,024 on a body of 1 m a pixel is about 2 mm, so capitals of 3 cm are sharp and small print is a grey line, as it is on a photo. What has to be read from near gets a thin plate of its own (the part name plate, or a box 0.5 mm thick, set on with onto), and a texture of 512 for that alone.',
     'Stamped, cast and engraved words are text with height: -0.0008 is punched in, 0.001 is cast on. Letters that stand out as a body of their own are the shape text.',
   ],
   joins: () => [
@@ -319,7 +319,7 @@ export const TOPICS = {
     ...table(Object.fromEntries(['strokes', 'select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
     'A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":',
     fieldSay(['masks', PAINT.masks]),
-    'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
+    'The texture of the largest body that has a material is as many pixels wide as its size says, 1024 when left out, and smaller bodies get as many to a metre: what is finer than one of them does not show. Say 2048 on the material of the main body when it is to be seen from near, and let the others be. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
     'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
     'Export writes every texture into the .glb. With for, export and bake write them as pictures for Unity, Unreal, Godot, glTF or the web; bake without it as pictures of the project, which a plain material of the model uses then.',
   ],

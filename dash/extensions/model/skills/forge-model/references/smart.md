@@ -10,6 +10,7 @@ line about it and a picture. When a user asks for one, it is done when it is the
    with `base`, or `add` with `from`.
 2. **Say what happened to the thing**, in the order in which it happened: what it is made of, what was put on it, what
    wore that off, what gathered on it, what the weather did. That order is the order of the layers, from the lowest up.
+   The ready worn ones are made so, and are the best thing to learn from: `texture` with `base: "worn painted steel"` lists its 15.
 3. **Make it on a real body**, one with edges and hollows: the one that the user has, or a box with a bevel and a groove.
    A sphere shows neither. One `texture` call with all layers, each with a `name`.
 4. **Look at each mask alone**: `mask` with the layer and nothing else shows it in black and white. Most of what is wrong
@@ -24,7 +25,10 @@ line about it and a picture. When a user asks for one, it is done when it is the
 - **Vary the roughness more than the colour.** Two kinds of metal in one tint are told apart by their shine alone. Every
   layer says a `roughness`.
 - **Bare metal under paint** is the material itself or the lowest layer, with `metalness` 1; the paint is a `fill` over it
-  with `metalness` 0 and a mask by `edges` with `invert`. So the metal shows where paint is gone, and is not painted on.
+  with `metalness` 0 and a mask by `wear` with `invert`. So the metal shows where paint is gone, and is not painted on.
+- **What happens where the paint is gone asks for the paint**: `{ "by": "layer", "name": "Paint", "invert": true }` as the mask of the rust
+  has it in the chips alone; `grow` takes it over their rim, `band` is the rim alone, `down` what runs down from there. So every layer
+  above knows the one below.
 - **Dirt and shade are weak and wide, rust and moss strong and narrow.** An `opacity` of 0.4 to 0.8 for the first, a hard
   border (`from` and `to` close together) for the second.
 - **What stands out has a `height`**: moss 0.004, a sticker 0.0002, a thread 0.001, a padding 0.01, rust 0.0005. What is
@@ -39,7 +43,9 @@ line about it and a picture. When a user asks for one, it is done when it is the
 
 | It is | Then |
 |---|---|
-| worn, rubbed, chipped, highlighted | `edges`; `ragged` 0.3 to 0.7 so that it is no line |
+| chipped, knocked, worn off | `wear`: it goes by edges and corners, and is broken as real wear is; `amount` how much, `size` of the chips, `patchy` how uneven, `open` how much on plain faces |
+| only where another layer is, is not, or at its rim | `layer` with the `name` of that one; `invert`, `grow`, `band`, and `down` for what runs out of it |
+| polished or faded along edges, softly | `edges`; `ragged` 0.3 to 0.7 so that it is no line |
 | dirt, grease, verdigris, shade | `hollows` |
 | dust, snow, moss, bird droppings | `facing` up; with `hollows` and `how: "plus"` it creeps down |
 | wet from below, mud, a fade | `height` with a `ragged` border |
