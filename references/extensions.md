@@ -35,4 +35,19 @@ Run it once, before you plan, when the goal has one of these. For anything else 
 ## What goes into the plan
 
 Name in the goal what came of it, by its path: `design/boards/checkout`, `docs/architecture/map.json`, the number of the issue.
-Commit it before the run starts: each task works in a worktree of its own, made from a commit, and sees nothing else.
+Each task works in a worktree of its own, made from a commit, and sees nothing else. A board, a map or another file of an
+extension that the goal or a task names is committed as the run starts, by itself, when a task of the plan works with an
+extension; the approval table says which. Without one, commit it before.
+
+## Inside a run
+
+A task can work with an extension itself: one that draws an icon, or builds a screen from a board that is there. Its
+implementer gets the extension's skill, and its tools while the app is open; the reviewer is told which files to compare with.
+Most tasks need none.
+
+- `forge run plan` and `auto` ask the app by themselves, and the planner names the extensions in a task's `extensions`.
+- In a plan that you write, put the ids into `tasks/<id>/extensions`, one on a line, four at most. `plan` checks them and
+  refuses one that is not on.
+- `forge control extensions <plan> <task> +ID -ID` gives a task one or takes one away, until the task has started and for its
+  next attempt after that. `forge run show <plan>` lists what the plan can use.
+- `FORGE_EXTENSIONS=off` leaves extensions out of a run.

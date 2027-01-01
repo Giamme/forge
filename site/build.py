@@ -103,7 +103,7 @@ STATION_PAGE = {
 # The pages on the dashboard app carry the app's own bar instead: its areas in their order, each with
 # the icon it has there (dash/web/src). A page names its area in `area:`, or `none`.
 AREAS = [
-    ("new", "New run", "app-new-run", '<path d="M12 5v14M5 12h14"/>'),
+    ("new", "New chat", "app-new-run", '<path d="M12 5v14M5 12h14"/>'),
     ("home", "Home", "dashboard",
      '<path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>'),
     ("runs", "Runs", "app-run", '<path d="M3 12h4l3-7 4 14 3-7h4"/>'),

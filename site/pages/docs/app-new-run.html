@@ -1,30 +1,38 @@
 <!--
 title: Start a run in the app
-description: Start a forge run from the dashboard app: write the goal or talk it over with a model first, read the plan as its agents will, change the models, and approve it. Nothing runs before that.
+description: Start a forge run from the dashboard app: write on Home, talk it over with a model or an extension such as Design, read the plan as its agents will, change the models, and approve it. Nothing runs before that.
 source: docs/dashboard.md
 area: new
 -->
 <h1>Start a run</h1>
-<p class="lede">Write what you want, or talk it over with a model first. forge makes a plan of it, and the plan waits for you. Nothing is built before you approve it.</p>
+<p class="lede">Write what you want on Home. The page becomes a chat with a model that has read your code, and the chat becomes a plan that waits for you. Nothing is built before you approve it.</p>
 
-<h2>Write the goal</h2>
+<h2>Write on Home</h2>
 <figure class="shot module">
-  <img class="in-dark" src="../assets/app/app-new.webp" width="1920" height="1200" alt="The New run page: a goal in two sentences, the repository, the profile and the planner under it, what happens next as six stages, and earlier goals to start from.">
-  <img class="in-light" src="../assets/app/app-new-light.webp" width="1920" height="1200" alt="The New run page: a goal in two sentences, the repository, the profile and the planner under it, what happens next as six stages, and earlier goals to start from.">
-  <figcaption><b>Describe</b><span>What should change, and how you will know that it works.</span></figcaption>
+  <img class="in-dark" src="../assets/app/app-new.webp" width="1920" height="1200" alt="Home in the dashboard app: a box to write in, in the middle of dark molten metal, ways to start below it, and the widgets as small tiles at the foot.">
+  <img class="in-light" src="../assets/app/app-new-light.webp" width="1920" height="1200" alt="Home in the dashboard app: a box to write in, in the middle of pale molten metal, ways to start below it, and the widgets as small tiles at the foot.">
+  <figcaption><b>Home</b><span>A box to write in, and ways to start.</span></figcaption>
 </figure>
-<p>Home and <strong>New run</strong> have the same box. Write a sentence or a short spec, pick the repository, and press <strong>Plan it</strong>. A good goal says what should change and how you will know that it works. New run also lists the goals of earlier runs, to start from one.</p>
-<p><strong>Plan settings</strong>, beside the box, has the profile, the planner, how far to split the work, how many tasks run at once, and the time limit. Leave them alone, and the <a href="models.html">profile</a> decides.</p>
-<div class="callout"><span class="lamp is-route"></span><p>A run starts from the last commit of the branch that is checked out. When your goal names a file that you have not committed yet, the page says so, and <strong>Commit it</strong> opens a terminal with the line typed.</p></div>
+<p>Write a sentence or a short spec, pick the project, and press Enter. The widgets leave, and the chat has the page for itself. <strong>+</strong> at the top of the bar begins a new one from anywhere.</p>
+<dl class="terms">
+  <dt>@</dt><dd>Points at a file, a folder or another project, or at something of an extension, such as a board or an issue.</dd>
+  <dt>Who answers</dt><dd>Forge, or an extension such as Design. You can change it in the middle of a talk.</dd>
+  <dt>The model</dt><dd>Type to find one. The list goes on with its effort, and with the harness that runs it.</dd>
+  <dt>Plan it</dt><dd>Skips the talk and plans what you wrote as it is. A good goal says what should change and how you will know that it works.</dd>
+</dl>
 
-<h2>Talk it over first</h2>
+<h2>Talk it over</h2>
 <figure class="shot module">
-  <img class="in-dark" src="../assets/app/app-chat.webp" width="1920" height="1200" loading="lazy" alt="A talk before a run: the question where refunds round, the model&#x27;s answer with the file it read, and the key that drafts the goal from the talk.">
-  <img class="in-light" src="../assets/app/app-chat-light.webp" width="1920" height="1200" loading="lazy" alt="A talk before a run: the question where refunds round, the model&#x27;s answer with the file it read, and the key that drafts the goal from the talk.">
-  <figcaption><b>Talk it over</b><span>The model reads the repository, and changes nothing there.</span></figcaption>
+  <img class="in-dark" src="../assets/app/app-chat.webp" width="1920" height="1200" loading="lazy" alt="A chat before a run: what you asked, the model&#x27;s answer with what it read, and a card in which Forge suggests Design.">
+  <img class="in-light" src="../assets/app/app-chat-light.webp" width="1920" height="1200" loading="lazy" alt="A chat before a run: what you asked, the model&#x27;s answer with what it read, and a card in which Forge suggests Design.">
+  <figcaption><b>The chat</b><span>The model reads the repository, and changes nothing there.</span></figcaption>
 </figure>
-<p>Not sure yet what to ask for? Press <strong>Talk it over</strong>. The model you pick reads your repository, asks what is unclear, and suggests how to split the work. It can read files and run read-only commands, and changes nothing.</p>
-<p>When you agree, <strong>Draft the goal</strong> has it write the goal. Plan it as it is, or edit it first. Past talks stay beside the chat, and an answer on its way arrives also when you close the window: the bell tells you.</p>
+<p>The model you pick reads your repository, asks what is unclear, and suggests how to split the work. It can read files and run read-only commands, and changes nothing. When you agree, <strong>Draft the goal</strong> has it write the goal. Plan it as it is, or edit it first where it stands.</p>
+<p>All your chats stay under <strong>Chats</strong>. An answer on its way arrives also when you close the window: the bell tells you.</p>
+
+<h2>Take an extension in</h2>
+<p>A chat need not become a run. Hand it to <a href="ext-design.html">Design</a>, and its designer has read all that was said: you draw the screen together, with the board beside the chat, and no run starts. <strong>Back to Forge</strong> gives the chat back, and the goal names the board.</p>
+<p>Forge knows which <a href="extensions.html">extensions</a> you have, and suggests one when it would help more than a run. One key takes it in, and <strong>Not now</strong> leaves it for the rest of the chat. Forge never switches by itself.</p>
 
 <h2>Read the plan</h2>
 <figure class="shot module">
@@ -36,12 +44,14 @@ area: new
 <dl class="terms">
   <dt>A task</dt><dd>Pick one to read what its agent will be told, its files, what it waits for, and who reviews it.</dd>
   <dt>The models</dt><dd><strong>The models of this plan</strong> changes who builds and who reviews, by difficulty, before anything runs.</dd>
+  <dt>Works with</dt><dd>The extensions that a task uses. Its agent gets their skill and tools. Take one away, or give another.</dd>
   <dt>Approve and run</dt><dd>Shows the exact command, and starts the run once you confirm.</dd>
-  <dt>Edit the goal</dt><dd>Puts the goal back into the box, to change it.</dd>
+  <dt>Edit the goal</dt><dd>Puts the goal back, to change it.</dd>
   <dt>Plan again</dt><dd>Plans the same goal with the settings beside it.</dd>
   <dt>Discard</dt><dd>Drops the plan.</dd>
 </dl>
 <p>A plan waits as long as you like, on Home and in the sidebar of Runs. When no plan comes of a goal, the page says why in a sentence, such as a usage limit and when it lifts, and keeps the goal.</p>
+<div class="callout"><span class="lamp is-route"></span><p>A run starts from the last commit of the branch that is checked out. A board or another file of an extension that your goal names is committed first, and the plan says so. Of your own files that are not committed yet it says that the run will not see them, and <strong>Commit it</strong> opens a terminal with the line typed.</p></div>
 
 <h2>A goal too large for one plan</h2>
 <p>The planner then plans the first part and names the rest. Once that run is done, the app offers <strong>Plan the next stage</strong>, which starts from its work.</p>

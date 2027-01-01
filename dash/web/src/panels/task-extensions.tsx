@@ -91,9 +91,12 @@ export function TaskExtensions({ all, run, task, at = task, fixed, onChanged }: 
     <ul aria-label={`The extensions that ${name} works with`} className="m-0 flex list-none flex-wrap items-baseline gap-1.5 p-0">
       {uses.map((one) => (
         <li key={one.id} title={`${one.about}\nIts dwarf gets ${listed(brings(one))}.`} className="inline-flex items-center gap-1.5 rounded-small border border-rule-2 bg-module-2 pr-0.5 pl-1.5 text-[12.5px] text-ink-strong">
+          {/* The line it stands on is that of its first child: a letter's here, not the icon's. */}
+          <span aria-hidden className="-mr-1.5 w-0 select-none">
+            &#8203;
+          </span>
           <Icon name={icon(one.id)} size={13} className="flex-none text-ink-2" />
-          {/* its line is the name's, not the icon's */}
-          <span className="self-baseline leading-6">{one.name}</span>
+          {one.name}
           {fixed ? (
             <span className="w-1" />
           ) : (
@@ -104,7 +107,7 @@ export function TaskExtensions({ all, run, task, at = task, fixed, onChanged }: 
         </li>
       ))}
       {!fixed && others.length > 0 && uses.length < MOST && (
-        <li>
+        <li className="self-center">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={

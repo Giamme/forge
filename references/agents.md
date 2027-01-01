@@ -66,7 +66,8 @@ when updates exist: relay it as is.
 - Live, only on the user's word: `forge control agent <plan> <task> NAME|none|inherit [--role qa]`,
   `forge control agents <plan> low|medium|high [--dwarf NAME] [--qa NAME]` (every task of that difficulty
   not started yet) and `forge control skills <plan> <task> +S -S =S [--role qa] [--clear]`. They apply from
-  the task's next attempt and are logged in `control.log`; `forge control show` lists them. forge-ui's
+  the task's next attempt and are logged in `control.log`; `forge control show` lists them. An [extension of the
+  app](extensions.md#inside-a-run) that a task works with brings its skill by itself. forge-ui's
   Agents and Skills screens and a plan's Controls do the same from the page.
 
 ## Reporting

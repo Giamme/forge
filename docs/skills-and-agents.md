@@ -255,7 +255,8 @@ qa:-browser      # only for the reviewer
 
 A block beats a force, and both beat the agent and the harness's own skills. Blocking a skill needs a
 harness that can hide skills (claude, codex, opencode); elsewhere `plan` refuses it. A forced skill
-must be in the catalogue when it is set.
+must be in the catalogue when it is set. An [extension of the app](extensions.md#in-a-run) that a task works with brings its own
+skill, for the implementer alone, and needs no line here.
 
 On a live run, or between runs, `forge control` changes a task's next attempt and logs the change in
 `control.log`:

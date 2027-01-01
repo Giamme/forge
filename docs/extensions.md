@@ -430,7 +430,7 @@ as an issue" on a finding, a Checks section on a run's page.
 | `menu` | an entry of the row's right-click menu, doing the same |
 | `mark` | a lamp, up to 24 characters, or both |
 | `section` | a small page of the extension, up to 320 pixels high, with a heading that folds it |
-| `provider` | a key of a text box (New run, a chat), or an entry of its one key for them where there are more than three: it opens a panel to pick something in, which goes with the message |
+| `provider` | an entry of what **@** offers in a text box (on Home, in a chat): it opens a panel to pick something in, which goes with the message |
 
 [The slots](#the-slots) lists the twelve places, the kinds each takes, and what each tells the extension.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
@@ -1092,6 +1092,35 @@ extension on, and an AI whose harness takes tools.
 
 An agent in a terminal asks for the same list with `forge dash ext list --for-planning`, with the app open or closed. `/forge`
 does before it plans new screens, icons, or a change whose reach it cannot tell.
+
+### In a run
+
+A task of a run can work with your extension too. The planner hears what it is for, in the same words, and names it for a task
+that cannot do well without it: one that draws an icon, or builds a screen from a board. A goal that stays one task gets your
+extension when it names a file in one of your `folders`. The plan shows it, and the person takes it away or gives it to another
+task before they approve ([a plan](dashboard.md#a-plan)).
+
+The task's agent then has:
+
+- **your skill**, as it was when the plan was made. It has to say how to do the work from the files alone, for the app may be closed.
+- **your tools, while the app is open**, in the harnesses that take them. They work in the task's own copy of the project, so
+  what they write is part of the task, reviewed and merged with it. Nobody sits in front of a run: an agent gets only tools that
+  need nobody's yes. Those are the ones that your page answers, and never one that runs an action.
+
+Its reviewer is told where your files are, to compare what was built with the board or the map that the task names.
+
+`tasks` names the tools that are of use there. Without it a task gets all that your page answers, but for `ask`, `show`, `tell`
+and `selection`, which are for a person who looks at the page:
+
+```json
+"tasks": ["board", "read", "add_frame", "check"]
+```
+
+A run starts from the last commit. When the goal names a file of yours that no commit has, the run commits it as it starts, and
+nothing else. That is for folders with a name of their own, such as `design/boards`; of one that may be anything in a
+project, such as `models`, the person commits what they want in the run.
+
+An extension that the project itself carries takes no part: it was allowed for that folder, and a task works in another one.
 
 ## The kit
 
@@ -2264,7 +2293,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `project.row` | A project in Projects | key, menu, mark | `project` |
 | `project.sections` | A project's page, below its own sections | section | `project` |
 | `diff.toolbar` | The toolbar of a diff | key, menu | `project`, `run`, `task`, `file` |
-| `composer` | The composers of New run and of chats | provider | `project` |
+| `composer` | What **@** offers, on Home and in chats | provider | `project` |
 
 ### The bridge's methods
 

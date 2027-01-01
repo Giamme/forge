@@ -72,6 +72,8 @@ A decomposed run adds:
   waves.tsv, deferrals.txt
   tasks/<id>/{capsule.md,prompt.md,dwarf.*,qa.*,changes.diff,status}
   repos.tsv, tasks/<id>/repo.name, repos/<name>/   a run in several repositories only: which they are, which one a task changes, and what each has of its own ([below](#a-run-in-several-repositories))
+  extensions.json, extensions/<id>/    the app's extensions that the plan can use, as they were when it was made, with their skills ([extensions in a run](extensions.md#in-a-run))
+  tasks/<id>/extensions                the ids of those that the task uses
   tasks/<id>/run                       executable a dwarf cell of `script` runs
   tasks/<id>/script.log                stdout and stderr of that command
   tasks/<id>/attempts/script-<hex>/    one script run (16 hex digits): script.log, the run file, metrics.json

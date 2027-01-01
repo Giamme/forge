@@ -37,7 +37,7 @@ get it and exits 127.
 | `FORGE_DASH_WINDOW` | the desktop window's program (else `forge-dash-window` beside `forge-dash`) |
 | `--port N`, `FORGE_DASH_PORT` | the preferred port (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing |
-| `FORGE_DASH_BIN` | the program `forge dash` runs |
+| `FORGE_DASH_BIN` | the program `forge dash` runs. The app gives the forge commands it starts its own, so a run finds the app that started it |
 | `FORGE_DASH_APPLICATIONS` | the folder for `Forge.app` on a Mac (else `/Applications`, then `~/Applications`): for tests, too |
 
 ## How it works
@@ -238,7 +238,7 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
 | `internal/live`, `internal/notify` | what changed in the runs, sent to every page; the notifications |
-| `internal/command`, `internal/plans`, `internal/chats` | every change, as a forge command the user saw first; New run's plans and its chats |
+| `internal/command`, `internal/plans`, `internal/chats` | every change, as a forge command the user saw first; the plans and the chats |
 | `internal/harness` | the harnesses on this machine: which, which version, their updates, and Forge's own (`self.go`) |
 | `internal/extensions` | finding extensions, checking them, what the user allowed them |
 | `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
