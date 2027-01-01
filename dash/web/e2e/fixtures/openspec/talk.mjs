@@ -1,6 +1,6 @@
 // talk.mjs: a talk with the Writer of OpenSpec that is played, with no model: what the person asks for, and what the stand-in
-// for their AI (e2e/fakeharness) says and does with the chat's tools in its two turns. In the first one it begins the change
-// and asks two things, in the second it writes the rest from the answers.
+// for their AI (e2e/fakeharness) says and does with the chat's tools in its turns. In the first one it begins the change and
+// asks two things, in the second it writes the rest from the answers, and in the third it goes through two comments.
 export const WORDS = 'People can only send back a whole order. They want to keep one shirt and send the other back.'
 export const NAME = 'send-back-a-part'
 export const BEGINS = [
@@ -21,4 +21,11 @@ export const GOES_ON = [
   { tool: 'openspec__write', input: { change: NAME, file: 'tasks.md', text: '# Tasks\n\n## 1. The return\n\n- [ ] 1.1 Keep which things of an order go back, with a test for “One of two shirts”\n- [ ] 1.2 Refuse what came more than 30 days ago, with a test for “Too late”\n- [ ] 1.3 Work out what is paid back, with a test for each of its three cases\n\n## 2. The page of an order\n\n- [ ] 2.1 Offer to send things back once an order is on its way\n- [ ] 2.2 Show what one gets back before they send it\n' } },
   { tool: 'openspec__check', input: { change: NAME } },
   { say: 'The change is whole: three requirements and five tasks, and OpenSpec has nothing against it. I took it that nobody pays extra when the way costs more than the thing. **Build it** on the page hands it to a run.' },
+]
+export const ANSWERS = [
+  { tool: 'openspec__comments', input: { change: NAME } },
+  { tool: 'openspec__requirement', input: { change: NAME, spec: 'returns', name: 'What one gets back', text: 'The system SHALL pay back the price of the things that were sent back, less their part of a discount and 4.90 for the way, and round the sum once, to cents.' } },
+  { tool: 'openspec__answer', input: { change: NAME, comment: 1, text: 'It is rounded once now, at the end.' } },
+  { tool: 'openspec__answer', input: { change: NAME, comment: 2, text: 'It stays as it is: a code is the only discount that the shop has.' } },
+  { say: 'Both are answered.' },
 ]

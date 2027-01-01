@@ -2,8 +2,9 @@
 // the running app, over a made-up shop whose changes stand at every step of their way (fixtures/openspec). A stand-in
 // answers for openspec itself, and nothing calls a model. A person reads a change, has its goal written into New run, sees
 // what a run did of another one, and archives a third after the app asked; an agent writes a change as files and asks what no
-// file says. The Writer makes a change of a person's words, played by the stand-in for their AI (fakeharness). Then the
-// extension in the app's own pages, for a keyboard and a screen reader, and where the app may only look.
+// file says. The Writer makes a change of a person's words, played by the stand-in for their AI (fakeharness), who then says
+// what should be different in it and changes a requirement by hand (openspec-review.mjs). Then the extension in the app's own
+// pages, for a keyboard and a screen reader, and where the app may only look.
 import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +12,7 @@ import { asker, attachFrom, caller, openIn, pageOf, projectAt, remove, sectionOf
 import { layOut } from './fixtures/openspec/lay-out.mjs'
 import { BEGINS, GOES_ON, NAME, WORDS } from './fixtures/openspec/talk.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
+import { review } from './openspec-review.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SOURCE = resolve(here, '../../extensions/openspec')
@@ -212,8 +214,8 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   await chat.getByRole('textbox').fill('')
   if (!other || empty || !own || kept !== 'Half a thought' || first >= 0) fail(`a talk for each change: another has ${other}, with “${empty}”; this one ${own}, with “${kept}”`)
   else step('each change has its own talk, which the chat turns to, and what was typed there stays')
+  await review({ page, frame, chat, at, read, plays, picture, step, fail, axe })
   remove(at(`changes/${NAME}`))
-  await page.getByRole('button', { name: 'Show the detail pane', pressed: true }).click() // puts it away again
 
   // ---- For everyone: the Tab key goes through the page and on, axe reads it in the dark and in the light, and in high
   // contrast it is told what is picked.
