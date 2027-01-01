@@ -1,0 +1,254 @@
+// desk.js: a project as the extension's pages see it: its changes and where each stands, its specs, its archive, forge's runs
+// about them, and what git says. All of that is read here, and nothing of it is written here.
+import { changeOf } from '../read/change.js'
+import { ofChange } from '../read/check.js'
+import { deltaOf, specOf } from '../read/spec.js'
+import { nameIn, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
+import { Command } from './command.js'
+import { each, Folder } from './folder.js'
+import { Git } from './git.js'
+import { standOf } from './stands.js'
+import { Ties } from './ties.js'
+import { dateIn } from './words.js'
+import { workOn } from './work.js'
+
+const PATIENCE = 700 // ms that the first picture waits for what the runs are about
+const DELTA = /^specs\/(.+)\/spec\.md$/
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+const soft = (error) => {
+  if (error.kind === 'cancelled') throw error
+  return null
+}
+
+export class Desk {
+  // draw is called whenever something here is another than before.
+  constructor(forge, { draw = () => {} } = {}) {
+    this.app = forge
+    this.draw = draw
+    this.round = 0
+    this.clear(null, forge)
+  }
+
+  clear(project, forge) {
+    Object.assign(this, {
+      project,
+      forge,
+      folder: new Folder(forge),
+      git: new Git(forge),
+      command: new Command(forge),
+      ties: new Ties(),
+      missing: false, // the project has no openspec/
+      changes: new Map(), // name -> the open ones, as changeOf has them, with {at, stamp, unread, texts}
+      specs: new Map(), // id -> as specOf has them, with {id, path, stamp}
+      past: [], // those of the archive, the newest first: {folder, name, at, files, specs}
+      whole: true, // the archive's files are known, and not only its names
+      ways: [SPEC_DRIVEN],
+      tree: null, // what git.look says, null where the project is no repository
+      branches: new Map(),
+      olds: new Map(), // folder -> {change, trouble, work}
+      histories: new Map(), // id of a spec -> {stamp, list, work}
+      works: new Map(), // name of a change -> {key, value, trouble, work}
+      trouble: null,
+      ready: false,
+      looking: null,
+    })
+    this.turned()
+  }
+
+  // turned forgets what follows from the rest, and has the page drawn.
+  turned() {
+    this.stands = new Map()
+    this.byChange = null
+    this.draw()
+  }
+
+  // begin takes up a project. forge is the bridge for it, where somebody has that already.
+  async begin(project, forge = project && !project.missing ? this.app.for(project) : this.app) {
+    const mine = ++this.round
+    this.clear(project, forge)
+    if (!project || project.missing) return
+    await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft)])
+    if (mine !== this.round) return
+    await Promise.race([this.tie(), wait(PATIENCE)])
+    if (mine !== this.round) return
+    this.ready = true
+    this.turned()
+  }
+
+  // ---- what lies in the project
+
+  // look reads anew what may have changed. Who asks while it reads gets one more look after it.
+  look() {
+    if (this.looking) {
+      this.again = true
+      return this.looking
+    }
+    this.again = false
+    const mine = this.round
+    const over = () => {
+      if (mine !== this.round) return undefined
+      this.looking = null
+      return this.again ? this.look() : undefined
+    }
+    this.looking = this.readAll(mine).then(over, (error) => {
+      if (mine === this.round && error.kind !== 'cancelled') {
+        this.trouble = error
+        this.turned()
+      }
+      return over()
+    })
+    return this.looking
+  }
+
+  async readAll(mine) {
+    const { folder, git } = this
+    const there = async () => {
+      const found = await folder.look()
+      if (!found.missing) await folder.read([...[...found.open.values()].flatMap(({ files }) => [...files.values()]), ...found.specs.values(), ...found.schemas, ...[found.config].filter(Boolean)])
+      return found
+    }
+    const [found, tree, branches] = await Promise.all([there(), git.look().catch(soft), git.branches().catch(soft)])
+    if (mine !== this.round) return
+    Object.assign(this, { trouble: null, missing: found.missing, tree, branches: branches ?? new Map() })
+    this.take(found.missing ? { open: new Map(), specs: new Map(), past: new Map(), schemas: [], config: null, whole: true } : found)
+    this.turned()
+  }
+
+  // take makes changes and specs of what was read. One whose files are the same as before stays the very same.
+  take({ open, specs, past, schemas, config, whole }) {
+    const { folder } = this
+    const own = schemas.map((path) => wayOf(folder.text(path) ?? '', path.split('/')[1])).filter(Boolean)
+    const first = nameIn(config && folder.text(config))
+    const ways = [...own.filter(({ name }) => name === first), ...(own.some(({ name }) => name === SPEC_DRIVEN.name) ? [] : [SPEC_DRIVEN]), ...own.filter(({ name }) => name !== first)]
+    const isSame = JSON.stringify(ways) === JSON.stringify(this.ways)
+    if (!isSame) this.ways = ways
+    this.changes = new Map([...open].map(([name, { files, at }]) => {
+      const was = this.changes.get(name)
+      const stamp = folder.stampOf(files)
+      if (isSame && was?.stamp === stamp) return [name, was]
+      const { texts, unread } = folder.textsOf(files)
+      const way = wayFor([...texts.keys()], this.ways)
+      return [name, { ...changeOf(name, texts, way), way, at, stamp, unread, texts }]
+    }))
+    this.specs = new Map([...specs].map(([id, path]) => {
+      const was = this.specs.get(id)
+      const { stamp, text, trouble } = folder.texts.get(path) ?? {}
+      return [id, was?.stamp === stamp ? was : { id, path, stamp, trouble, ...specOf(text ?? '') }]
+    }).sort(([a], [b]) => (a < b ? -1 : 1)))
+    this.past = [...past].map(([name, { files, at }]) => ({ folder: name, name: name.replace(/^\d{4}-\d\d-\d\d-/, ''), at: dateIn(name) || at, written: at, files, specs: [...files.keys()].flatMap((path) => DELTA.exec(path)?.[1] ?? []) }))
+      .sort((a, b) => b.at - a.at || b.written - a.written || (a.folder < b.folder ? -1 : 1))
+    this.whole = whole
+    for (const old of this.olds.keys()) if (!past.has(old)) this.olds.delete(old)
+  }
+
+  spec = (id) => this.specs.get(id) ?? null
+
+  // ---- forge's runs
+
+  async lookAtRuns(runs) {
+    const mine = this.round
+    const list = runs ?? (await this.forge.runs.list()).runs
+    if (mine !== this.round) return
+    this.ties.take(list, this.project.root)
+    this.turned()
+  }
+
+  // tie finds out which change each run is about, of those nobody has looked at.
+  tie() {
+    const mine = this.round
+    return this.ties.look(this.forge, [...this.changes.values()].map(({ title }) => title), { told: () => mine === this.round && this.turned(), goes: () => mine === this.round }).catch(soft)
+  }
+
+  // ran is for news of the runs: the branches that they work on have moved too.
+  async ran(runs) {
+    const mine = this.round
+    const [branches] = await Promise.all([this.git.branches().catch(soft), this.lookAtRuns(runs)])
+    if (mine !== this.round) return
+    this.branches = branches ?? new Map()
+    this.turned()
+    await this.tie()
+  }
+
+  runsOf(name) {
+    if (!this.byChange) {
+      this.byChange = new Map()
+      for (const run of this.ties.runs) {
+        const about = this.ties.nameOf(run)
+        if (about) this.byChange.set(about, [...(this.byChange.get(about) ?? []), run])
+      }
+    }
+    return this.byChange.get(name) ?? []
+  }
+
+  // ---- what follows from it
+
+  // stampOf says what a change's faults hang on: its own files, and the specs that it changes.
+  stampOf = (change) => [change.stamp, ...change.specs.map(({ spec }) => `${spec} ${this.spec(spec)?.stamp ?? ''}`)].join('\n')
+
+  // faults are what is wrong with a change: as OpenSpec said it, where it was asked, and by its rules until then.
+  faults = (change) => this.command.of(change.name, this.stampOf(change))?.faults ?? ofChange(change, this.spec)
+
+  // stand is where an open change stands (stands.js).
+  stand(change) {
+    if (!this.stands.has(change.name)) this.stands.set(change.name, standOf(change, { runs: this.runsOf(change.name), branch: this.tree?.branch ?? null, faults: this.faults(change) }))
+    return this.stands.get(change.name)
+  }
+
+  // ask has OpenSpec itself look at a change that somebody opened.
+  async ask(change) {
+    const { command, round } = this
+    if ((await command.ask(change.name, this.stampOf(change))) && round === this.round) this.turned()
+  }
+
+  // ---- what is read only once somebody wants to see it
+
+  // kept is such a thing: {value, trouble, work}, read again once its key is another. What it was stays until then.
+  kept(all, name, key, read) {
+    const was = all.get(name)
+    if (was?.key === key) return was
+    const one = { key, value: was?.value ?? null, trouble: null }
+    const mine = this.round
+    all.set(name, one)
+    one.work = read().then((value) => (one.value = value), (error) => (one.trouble = error.kind === 'cancelled' ? null : error)).then(() => {
+      one.done = true
+      if (mine === this.round) this.turned()
+    })
+    return one
+  }
+
+  // old is a change of the archive, with its files.
+  old(folder) {
+    const one = this.past.find((other) => other.folder === folder)
+    return one && this.kept(this.olds, folder, `${one.written}`, async () => {
+      const files = this.whole ? one.files : await this.folder.old(folder)
+      await this.folder.read(files.values())
+      const { texts, unread } = this.folder.textsOf(files)
+      return { ...changeOf(one.name, texts, wayFor([...texts.keys()], this.ways)), folder, at: one.at, unread, texts }
+    })
+  }
+
+  // history are the changes of the archive that touched a spec, the newest first: [{folder, name, at, deltas}].
+  history(id) {
+    return this.kept(this.histories, id, this.past.map(({ folder }) => folder).join('\n'), async () => {
+      if (!this.whole) await each(this.past, async (one) => (one.files = await this.folder.old(one.folder)))
+      const all = this.past.filter(({ files }) => files.has(`specs/${id}/spec.md`))
+      await this.folder.read(all.map(({ files }) => files.get(`specs/${id}/spec.md`)))
+      return all.map(({ folder, name, at, files }) => ({ folder, name, at, deltas: deltaOf(this.folder.text(files.get(`specs/${id}/spec.md`)) ?? '').deltas }))
+    })
+  }
+
+  // work is how far the work on a change is (work.js). One that landed, or that nobody gave to a run, is looked for in the
+  // files here, which change all the time: turn is another number each time that they are to be looked at again.
+  work(change, { run = null, turn = 0 } = {}) {
+    const into = run?.landed
+    const here = !run || change.folder || (!!into && !into.remote && (!into.branch || into.branch === this.tree?.branch))
+    const tips = run && !here ? [...this.branches].filter(([name]) => name.startsWith(`forge/${run.run_id}`)).map(([, commit]) => commit).join(' ') : `here ${turn}`
+    return this.kept(this.works, `${change.folder ?? change.name} ${run?.key ?? ''}`, `${run?.key} ${tips} ${change.stamp}`, () => workOn(this.git, change, { run, here, branches: this.branches, way: change.way }))
+  }
+
+  // there says which of some files of the code are in the commit that is checked out: a Set, or null while that is read.
+  there(paths) {
+    const { commit = null } = this.tree ?? {}
+    return this.kept(this.works, `there ${paths.join('\n')}`, commit ?? '', () => this.git.thereAre(commit, paths)).value
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "forge_dash_extension": 2,
+  "id": "openspec",
+  "name": "OpenSpec",
+  "about": "For projects that use OpenSpec: the open changes and where each stands, what every requirement will say, a run of Forge that builds one, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and uses the openspec command only to check a change you opened and to archive one, after you said yes.",
+  "version": "0.1.0",
+  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec" },
+  "panels": [
+    {
+      "id": "openspec",
+      "title": "OpenSpec",
+      "summary": "The project’s changes and where each stands, its specs, and what was archived.",
+      "page": "index.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project"
+    },
+    {
+      "id": "changes",
+      "title": "Changes",
+      "summary": "The open OpenSpec changes of this project, and where each stands.",
+      "page": "index.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project",
+      "scope": "project"
+    },
+    {
+      "id": "of-run",
+      "title": "OpenSpec",
+      "summary": "The change that this run builds: which scenarios have a test, and which tasks are ticked.",
+      "page": "run.html",
+      "icon": "scroll-text",
+      "role": "main",
+      "needs": "project",
+      "scope": "run"
+    },
+    {
+      "id": "pick",
+      "title": "Changes and requirements",
+      "summary": "The project’s open changes and its requirements, to put one into a message.",
+      "page": "pieces.html",
+      "icon": "scroll-text",
+      "role": "detail",
+      "needs": "project"
+    }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open OpenSpec", "open": "openspec" },
+    { "id": "specs", "title": "Show the specs", "open": "openspec", "context": { "show": "specs" }, "needs": "project" },
+    { "id": "archive", "title": "Show the archived changes", "open": "openspec", "context": { "show": "archive" }, "needs": "project" }
+  ],
+  "background": "background.html",
+  "settings": {
+    "tell": {
+      "title": "Tell me when a change can be archived",
+      "help": "In the bell, once its work is in your branch.",
+      "type": "switch",
+      "default": true
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["git", "openspec"], "folders": ["openspec"], "notify": true, "terminal": true },
+  "pieces": [
+    { "id": "of-run", "slot": "run.header", "kind": "key", "title": "Open its change", "icon": "scroll-text", "open": "openspec", "state": true },
+    { "id": "run-section", "slot": "run.sections", "kind": "section", "title": "OpenSpec", "icon": "scroll-text", "page": "pieces.html", "state": true },
+    { "id": "project-section", "slot": "project.sections", "kind": "section", "title": "OpenSpec changes", "icon": "scroll-text", "page": "pieces.html", "state": true },
+    { "id": "attach", "slot": "composer", "kind": "provider", "title": "From a change or a requirement", "icon": "scroll-text", "open": "pick" }
+  ],
+  "actions": {
+    "status": {
+      "title": "Read the branch, and what of openspec/ is not committed",
+      "run": ["git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--", "openspec"],
+      "cwd": "project",
+      "timeout": 60
+    },
+    "branches": {
+      "title": "List the branches of Forge’s runs",
+      "run": ["git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/forge/"],
+      "cwd": "project"
+    },
+    "commit": {
+      "title": "Find the commit of a run’s branch",
+      "run": ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "{ref}^0"],
+      "fields": { "ref": { "title": "Branch or commit", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,250}$" } },
+      "cwd": "project"
+    },
+    "files": {
+      "title": "List the files of a change in a commit",
+      "run": ["git", "ls-tree", "-r", "-z", "--name-only", "{commit}", "--", "{folder}"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "folder": { "title": "Folder", "pattern": "^openspec/[^\\x00-\\x1f]{1,400}$" }
+      },
+      "cwd": "project"
+    },
+    "texts": {
+      "title": "Read files of a change as a commit holds them",
+      "run": ["git", "cat-file", "--batch"],
+      "stdin": "names",
+      "fields": { "names": { "title": "Commits and files, one on a line", "pattern": "^(?:[0-9a-f]{7,64}:openspec/[^\\x00-\\x1f]+\\n?)+$" } },
+      "cwd": "project"
+    },
+    "there": {
+      "title": "See which files of the code a commit has",
+      "run": ["git", "cat-file", "--batch-check"],
+      "stdin": "names",
+      "fields": { "names": { "title": "Commits and files, one on a line", "pattern": "^(?:[0-9a-f]{7,64}:[^\\x00-\\x1f]+\\n?)+$" } },
+      "cwd": "project"
+    },
+    "tests": {
+      "title": "Find the tests that are named after scenarios, in a commit",
+      "run": [
+        "git", "grep", "--no-recurse-submodules", "-I", "-n", "-i", "-E", "-A3", "--no-column", "-z", "--no-heading", "--no-color", "-f", "-", "{commit}", "--",
+        ":(icase)*test*", ":(icase)*spec*", ":(icase)*e2e*", ":(icase)*cypress*", ":(icase)*.feature", ":(icase)*.bats", ":(icase)*.rs", ":(icase)*.zig",
+        ":(exclude,glob)openspec/**", ":(exclude,glob)**/openspec/**", ":(exclude,icase)*.md", ":(exclude,icase)*.mdx", ":(exclude)*.snap"
+      ],
+      "stdin": "names",
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "names": { "title": "Names, one on a line", "pattern": "^[^\\x00-\\x09\\x0b-\\x1f]+$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "tests-here": {
+      "title": "Find the tests that are named after scenarios, in the files here",
+      "run": [
+        "git", "grep", "--untracked", "--no-recurse-submodules", "-I", "-n", "-i", "-E", "-A3", "--no-column", "-z", "--no-heading", "--no-color", "-f", "-", "--",
+        ":(icase)*test*", ":(icase)*spec*", ":(icase)*e2e*", ":(icase)*cypress*", ":(icase)*.feature", ":(icase)*.bats", ":(icase)*.rs", ":(icase)*.zig",
+        ":(exclude,glob)openspec/**", ":(exclude,glob)**/openspec/**", ":(exclude,icase)*.md", ":(exclude,icase)*.mdx", ":(exclude)*.snap"
+      ],
+      "stdin": "names",
+      "fields": { "names": { "title": "Names, one on a line", "pattern": "^[^\\x00-\\x09\\x0b-\\x1f]+$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "check": {
+      "title": "Check a change",
+      "run": ["openspec", "validate", "{change}", "--type", "change", "--json"],
+      "fields": { "change": { "title": "Change", "pattern": "^[A-Za-z0-9][\\w.-]{0,120}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "archive": {
+      "title": "Archive a change",
+      "run": ["openspec", "archive", "{change}", "--yes", "--json"],
+      "fields": { "change": { "title": "Change", "pattern": "^[A-Za-z0-9][\\w.-]{0,120}$" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    }
+  }
+}

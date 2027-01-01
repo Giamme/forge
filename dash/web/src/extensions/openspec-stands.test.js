@@ -135,7 +135,7 @@ describe('where a change stands', () => {
 
   it('has five steps, and says at which it is', () => {
     expect(stepsOf(at(codes())).map(({ id, is, note }) => [id, is, note])).toEqual([['write', 'done', ''], ['check', 'done', ''], ['build', 'now', 'to start'], ['take', 'todo', ''], ['archive', 'todo', '']])
-    expect([isWhole(codes()), isWhole(gift), isWhole({ ...codes(), lacks: ['a plan'] })]).toEqual([true, false, false])
+    expect([isWhole(codes()), isWhole(gift), isWhole({ ...codes(), lacks: [{ file: 'plan.md' }] })]).toEqual([true, false, false])
     expect(sizeOf(gift)).toBe('1 requirement in 1 spec')
   })
 })

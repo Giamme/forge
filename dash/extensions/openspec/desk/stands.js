@@ -7,9 +7,9 @@ import { ago, lasted, listed, plural } from './words.js'
 export const STEPS = [['write', 'Write'], ['check', 'Check'], ['build', 'Build'], ['take', 'Take in'], ['archive', 'Archive']]
 export const GROUPS = [['waits', 'Waits for you'], ['built', 'Being built'], ['ready', 'Ready to build'], ['written', 'Being written']]
 
-// whole says that everything is there that a run needs: the tasks, as the way of working has it that OpenSpec brings. A
-// project with a way of its own says itself which files that takes (read/ways.js).
-export const isWhole = (change) => change.count.all > 0 && !change.lacks?.length
+// whole says that everything is there that a run needs: the tasks, by the way of working that OpenSpec brings. A project
+// with a way of its own says itself which papers that takes (read/ways.js).
+export const isWhole = (change) => !change.lacks.length && (change.own || change.count.all > 0)
 
 // sizeOf says how much a change is: "3 requirements in 2 specs, 7 tasks".
 export function sizeOf(change) {
@@ -18,9 +18,8 @@ export function sizeOf(change) {
   return [deltas.length && `${plural(deltas.length, 'requirement')} in ${plural(specs, 'spec')}`, change.count.all && plural(change.count.all, 'task')].filter(Boolean).join(', ')
 }
 
-const lackOf = ({ papers, specs, count, lacks }) => {
-  if (lacks?.length) return `Still to come: ${listed(lacks)}.`
-  const still = [!papers.includes('proposal.md') && 'a proposal', !specs.length && 'what it does to the specs', !count.all && 'its tasks'].filter(Boolean)
+const lackOf = ({ papers, specs, count, lacks, own }) => {
+  const still = own ? lacks.map(({ file }) => file) : [!papers.includes('proposal.md') && 'a proposal', !specs.length && 'what it does to the specs', !count.all && 'its tasks'].filter(Boolean)
   return still.length ? `Still to come: ${listed(still)}.` : ''
 }
 
@@ -72,7 +71,7 @@ function takenIn({ landed: { branch: into, at, remote } }, { branch, all, done, 
 function unbuilt(change, { faults, asks }) {
   const { all, done } = change.count
   const wrong = faults.filter(({ level }) => level === 'error').length
-  if (!isWhole(change)) return { at: 'write', group: 'written', lamp: '', word: 'Being written', next: all ? '' : 'no tasks yet', note: 'to go on', key: 'write', says: lackOf(change) }
+  if (!isWhole(change)) return { at: 'write', group: 'written', lamp: '', word: 'Being written', next: all || change.own ? '' : 'no tasks yet', note: 'to go on', key: 'write', says: lackOf(change) }
   if (asks) return { at: 'check', group: 'written', lamp: '', word: 'Being written', next: plural(asks, 'comment'), note: 'with the Writer', key: 'write', says: `${plural(asks, 'comment')} of yours ${asks === 1 ? 'waits' : 'wait'} for an answer.` }
   if (done) return { at: 'build', group: 'built', lamp: 'hollow-amber', word: 'Begun', next: `${done} of ${all}`, note: `${done} of ${all} tasks`, key: 'build', says: `${done} of its ${plural(all, 'task')} ${done === 1 ? 'is' : 'are'} ticked, and no run of forge is about it.` }
   if (wrong) return { at: 'check', group: 'written', lamp: 'hollow-amber', word: 'To mend', next: plural(wrong, 'fault'), note: plural(wrong, 'fault'), key: 'write', says: `OpenSpec would refuse it as it is: ${plural(wrong, 'thing')} ${wrong === 1 ? 'is' : 'are'} wrong.` }

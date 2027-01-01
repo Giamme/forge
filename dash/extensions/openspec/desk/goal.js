@@ -6,13 +6,14 @@ import { clip, listed, plural } from './words.js'
 const MOST = 10_000 // letters that the app takes of a goal
 export const folderOf = (name) => `openspec/changes/${name}`
 
-const SAYS = { 'proposal.md': 'says why', 'design.md': 'how', 'specs/': 'what has to be true afterwards', 'tasks.md': 'the steps' }
+const SAYS = { 'proposal.md': 'why', 'design.md': 'how', 'specs/': 'what has to be true afterwards' }
 
 // saysWhere tells what each paper of a change is for: "Its proposal.md says why, design.md how, and tasks.md the steps."
-function saysWhere({ papers, specs }) {
-  const there = ['proposal.md', 'design.md', specs.length ? 'specs/' : '', 'tasks.md'].filter((one) => one === 'specs/' || papers.includes(one))
-  const own = papers.filter((one) => !(one in SAYS))
-  const known = there.map((one, i) => `${one} ${i === 0 && one !== 'proposal.md' ? `says ${SAYS[one]}` : SAYS[one]}`)
+function saysWhere({ papers, specs, tracks }) {
+  const says = { ...SAYS, ...Object.fromEntries(tracks.map((path) => [path, 'the steps'])) }
+  const there = ['proposal.md', 'design.md', 'specs/', ...tracks].filter((one) => (one === 'specs/' ? specs.length : papers.includes(one)))
+  const own = papers.filter((one) => !(one in says))
+  const known = there.map((one, i) => `${one} ${i ? '' : 'says '}${says[one]}`)
   const last = known.length > 2 ? `${known.slice(0, -1).join(', ')}, and ${known.at(-1)}` : listed(known)
   return [known.length && `Its ${last}.`, own.length && `Read ${listed(own)} too.`].filter(Boolean).join(' ')
 }
@@ -21,11 +22,12 @@ function saysWhere({ papers, specs }) {
 export function goalOf(change, { command = true } = {}) {
   const scenarios = deltasOf(change).some((one) => one.kind !== 'removed' && one.scenarios.length)
   const { done, all } = change.count
+  const tracks = listed(change.tracks)
   return clip([
     change.title,
     `Build the OpenSpec change in ${folderOf(change.name)}. ${saysWhere(change)}`.trim(),
     [
-      all > 0 && `Tick each task in tasks.md once it is done.${done ? ' The ones that are ticked are done already.' : ''}`,
+      all > 0 && `Tick each task in ${tracks} once it is done.${done ? ' The ones that are ticked are done already.' : ''}`,
       scenarios && 'Write a test for every scenario, and give it the scenario’s name.',
       'Leave archiving the change to me.',
     ].filter(Boolean).join(' '),

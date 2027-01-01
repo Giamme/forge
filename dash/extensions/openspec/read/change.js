@@ -3,6 +3,7 @@
 import { paperOf, partOf } from './paper.js'
 import { deltaOf } from './spec.js'
 import { doneOf, tasksOf } from './tasks.js'
+import { fits, lacksOf, SPEC_DRIVEN } from './ways.js'
 
 const DELTA = /^specs\/(.+)\/spec\.md$/
 const STRAY = /^specs\/.+\.md$|^spec\.md$/
@@ -28,11 +29,13 @@ export function placesIn(text) {
   return [...new Set(paths.filter((path) => /^[\w@()[\].-]+(?:\/[\w@()[\]. -]+)*\.[a-z][a-z0-9]{0,7}$/i.test(path) && !/(?:^|\/)openspec\/|\/$|^\.\./.test(path) && path.includes('/')))]
 }
 
-// changeOf puts a change together from its files, Map(path in its folder -> text):
-//   {name, title, why, what, specs: [{spec, path, purpose, deltas, sections, wrong}], tasks, count: {all, done}, places, papers, stray}
-// papers are the names of the files that are there to read, in the order in which they are written. stray are those that
-// say what becomes of a requirement where OpenSpec does not read it.
-export function changeOf(name, files) {
+// changeOf puts a change together from its files, Map(path in its folder -> text), by the way of working that it goes by:
+//   {name, title, why, what, specs: [{spec, path, purpose, deltas, sections, wrong}], tasks, count: {all, done}, tracks,
+//    places, papers, stray, lacks, own}
+// tracks are the files that have its tasks. papers are the names of those that are there to read, in the order in which they
+// are written. stray are files that say what becomes of a requirement where OpenSpec does not read it. lacks are the papers
+// that a run needs and that are not there, and own says that the way is not the one that OpenSpec brings.
+export function changeOf(name, files, way = SPEC_DRIVEN) {
   const read = (path) => files.get(path) ?? ''
   const proposal = paperOf(read('proposal.md'))
   const specs = []
@@ -43,9 +46,13 @@ export function changeOf(name, files) {
     else if (STRAY.test(path) && deltaOf(text).sections) stray.push(path)
   }
   specs.sort((a, b) => (a.spec < b.spec ? -1 : 1))
-  const tasks = tasksOf(read('tasks.md'))
-  const papers = [...files.keys()].filter((path) => /^[^/]+\.md$/.test(path))
-  const order = (path) => ['proposal.md', 'design.md', 'tasks.md'].indexOf(path) + 1 || 2.5
+  const paths = [...files.keys()]
+  const tracks = way.tracks ? paths.filter((path) => fits(way.tracks, path)).sort() : []
+  const tasks = tracks.flatMap((path) => tasksOf(read(path)).map((group) => ({ ...group, path })))
+  const place = (path) => way.papers.findIndex(({ file }) => fits(file, path))
+  const papers = paths.filter((path) => /\.md$/.test(path) && !/^specs\//.test(path) && (!path.includes('/') || place(path) >= 0))
+  // One that the way does not know comes before the tasks.
+  const order = (path) => (place(path) < 0 ? way.papers.length - 1.5 : place(path))
   return {
     name,
     title: titleIn(proposal) || calledBy(name),
@@ -54,9 +61,12 @@ export function changeOf(name, files) {
     specs,
     tasks,
     count: doneOf(tasks),
-    places: placesIn(['proposal.md', 'design.md', 'tasks.md'].map(read).join('\n')),
+    tracks,
+    places: placesIn(papers.map(read).join('\n')),
     papers: papers.sort((a, b) => order(a) - order(b) || (a < b ? -1 : 1)),
     stray,
+    lacks: lacksOf(way, paths),
+    own: way !== SPEC_DRIVEN,
   }
 }
 
