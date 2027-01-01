@@ -6,7 +6,7 @@ import * as edit from '../doc/edit.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
 import { BAKED, TEXTURES } from '../doc/library.js'
 import { EMPTY, find, kindOf, walk } from '../doc/scene.js'
-import { aged } from '../doc/check.js'
+import { adriftIn, aged } from '../doc/check.js'
 import { forGame, highsIn, lightsOut } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
 import { boxCentre, boxSize, cross, dot, inverse, isNothing, moved, sub, unit } from '../geo/vec.js'
@@ -151,6 +151,7 @@ export function paintKit({ seen, taken, blind, tell }) {
     const turns = smart && `turn may take more: ${Object.keys(smart.parameters).join(', ')} of ${smart.name ?? 'that mask'}`
     if (by.includes('edges')) return `its mask by edges finds none that is sharp enough: ${turns ?? 'from 0.1 takes soft ones too, and width says how far from an edge'}`
     if (by.includes('hollows')) return `its mask by hollows finds none: ${turns ?? 'from 0.05 takes shallow ones too'}`
+    if (by.includes('layer')) return `its mask goes by where another layer is, and comes to nothing: that layer has to lie further down and to show somewhere, and a strip along its border (band, torn, down) needs to be wider than the smallest thing that the texture can show`
     if (smart) return `what its mask ${smart.name ?? 'from the shelf'} leaves is nothing: ${turns}`
     return by.length ? `what its mask by ${by.join(' and ')} leaves is nothing: look at from, to and invert` : 'opacity is 0, or it is below what the texture can show'
   }
@@ -320,6 +321,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           `Material ${lookSay(scene, own)}`,
           ...(its.layers?.length ? ['Its layers, from the lowest up:', ...layersSay(its.layers, bodies.length ? covers : null)] : ['It has no layers.']),
           ...lost,
+          ...adriftIn(scene).filter((one) => one.material === own).map((one) => one.say),
           ...sizesSay(its, its.layers ?? [], bodies),
           ...(bodies.length ? [] : ['Nothing is made of it yet: objects puts it on some.']),
         ]
@@ -367,7 +369,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const { scene } = doc
         const own = find(await seenWith(bench, scene, [name]), name).object
         const { paint: covers } = bench.coats.coversOf(own)
-        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...lost, ...off]
+        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...lost, ...off, ...adriftIn(scene).filter((one) => one.object === name).map((one) => one.say)]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
       })
     },

@@ -54,7 +54,7 @@ const ALL = ['r', 'g', 'b', 'a', 'rough', 'metal', 'high', 'dark', 'er', 'eg', '
 // ---- all of a body as it is beneath a layer
 
 // Stage has what each spot looks like. What is the same everywhere is one number.
-class Stage {
+export class Stage {
   constructor(count) {
     this.count = count
     this.there = new Uint8Array(count)
@@ -97,7 +97,7 @@ class Stage {
 // ---- from one spot to another
 
 // Paths finds the spot at a place that is some way off another, on the body.
-class Paths {
+export class Paths {
   constructor(spots) {
     this.spots = spots
     this.AT = new Float64Array(3)
@@ -560,7 +560,7 @@ const [FOUR, PARTS] = [new Int32Array(4), new Float64Array(4)]
 
 // widely is what lays such a layer on a bit, as those of laying.js do: first it takes down what is beneath, and once that
 // was reckoned (Wide.work), it mixes in what became of it.
-export function widely(op, covers, told, peek) {
+export function widely(op, covers, told, peek, anchor = null) {
   const { opacity } = op.layer
   const step = (state, bit) => {
     if (op.mode === 'keep') {
@@ -575,6 +575,7 @@ export function widely(op, covers, told, peek) {
       const w = covers ? opacity * covers(i, bit) : opacity
       const share = op.done ? op.done[n[i]] * w : w
       if (peek) peek.part[n[i]] = share
+      if (anchor) anchor[n[i]] = within ? share * within[i] : share
       if (w < LEAST || (op.done && !share)) continue
       sum += within ? share * within[i] : share
       op.mix(state, i, n[i], w)

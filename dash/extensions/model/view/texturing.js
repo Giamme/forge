@@ -13,7 +13,7 @@ import { LAYER, readLayer } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { STROKES } from '../paint/strokes.js'
 import { followed } from '../paint/smart.js'
-import { at, change as reworked, drop, duplicate, group, hide, move, named, pathOf, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
+import { at, change as reworked, drop, duplicate, group, hide, move, belowOf, named, pathOf, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
 import { looksAs } from './paint-tools.js'
 
 const samePlace = (one, other) => one.look === other.look && `${one.path}` === `${other.path}`
@@ -378,6 +378,25 @@ export class Texturing {
   // addMask puts one more mask on a layer: over those before it, only where both are.
   addMask(place, mask, title) {
     this.mask(place, [...this.masksOf(place).own, mask], title)
+  }
+
+  // below are the layers that the mask of one can go by: [{ path, title }], the nearest first. Of paint on one body those of its
+  // material are among them, and say which one (look).
+  below({ look, path }) {
+    const own = belowOf(this.listOf(look), path).map(({ path: at, layer }) => ({ look, path: at, name: layer.name ?? null, title: titleOf(layer) }))
+    const under = look === null && this.held.over ? rowsOf(this.listOf(this.held.over)).map(({ path: at, layer }) => ({ look: this.held.over, path: at, name: layer.name ?? null, title: `${titleOf(layer)} of ${this.held.over}` })) : []
+    return [...own, ...under]
+  }
+
+  // goBy gives a layer a mask that goes by where another one is, which gets a name by it where it has none.
+  goBy(place, other) {
+    this.studio.edit(`Mask by ${other.title}`, (scene) => {
+      const { layers, name } = named(this.listIn(scene, other.look), other.path)
+      const next = this.withList(scene, other.look, layers)
+      const own = this.listIn(next, place.look)
+      const mask = [...listOf(at(own, place.path).mask), { by: 'layer', name }]
+      return this.withList(next, place.look, reworked(own, place.path, { mask }).layers)
+    })
   }
 
   // paintMasks writes what was painted by hand on a layer of a material, for this body alone. The layer gets a name by it

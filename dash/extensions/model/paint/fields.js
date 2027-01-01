@@ -209,8 +209,9 @@ export function patternWith(raw, times = 1) {
 export function maskedWith(raw, times = 1) {
   const { fields, usual } = PLACED[raw.by]
   const out = { by: raw.by, ...filled(fieldsFor({ table: PLACED, common: MASK }, raw.by), raw) }
-  // live is said by a pad (pad.js) of the strokes that somebody is just painting.
+  // live is said by a pad (pad.js) of the strokes that somebody is just painting, and of is the mark of the layer that a mask goes by (linked).
   if (raw.live) out.live = true
+  if (raw.of !== undefined) out.of = raw.of
   if (raw.by === 'group') return { ...out, from: 0, to: 1, ragged: 0, masks: out.masks.map((one) => maskedWith(one, times)) }
   for (const key of ['from', 'to', 'ragged']) out[key] ??= usual[key]
   if (raw.by === 'pattern') out.pattern = patternWith(raw.pattern, times)
@@ -218,6 +219,71 @@ export function maskedWith(raw, times = 1) {
   if (out.to < out.from) out.to = raw.to === undefined ? Math.min(1, out.from + 0.1) : out.to
   if (out.from > out.to && raw.from === undefined) out.from = Math.max(0, out.to - 0.1)
   return longer(fields, out, times)
+}
+
+// linked are layers without what only somebody who works on them needs to know, so that another name makes no texture anew. A
+// mask by layer has in place of a name the mark of that layer, a number that the layer has too: it is the nearest of that name
+// that lies further down. lost hears of each name that none has, with the layer whose mask says it.
+export function linked(layers, lost = () => {}) {
+  const marks = new Map() // a layer -> its mark
+  const below = [] // those that lie further down than what is looked at
+  const asks = (masks) => [masks ?? []].flat().some((one) => one.by === 'layer' || (one.by === 'group' && asks(one.masks)))
+  const of = (masks, layer) => [masks].flat().map((mask) => {
+    if (mask.by === 'group') return asks(mask) ? { ...mask, masks: of(mask.masks, layer) } : mask
+    if (mask.by !== 'layer') return mask
+    const { name, ...rest } = mask
+    const wanted = String(name).trim().toLowerCase()
+    const found = below.findLast((one) => one.name?.toLowerCase() === wanted)
+    if (!found) return lost(name, layer), rest
+    if (!marks.has(found)) marks.set(found, marks.size + 1)
+    return { ...rest, of: marks.get(found) }
+  })
+  const go = (list) => list.map((layer) => {
+    const { name: _, ...own } = layer
+    if (asks(layer.mask)) own.mask = of(layer.mask, layer)
+    if (layer.kind !== 'group') return below.push(layer), [layer, own]
+    const { from: __, parameters: ___, ...rest } = own
+    rest.layers = go(layer.layers)
+    below.push(layer)
+    return [layer, rest]
+  })
+  // A layer has its mark only once all that lie over it were asked.
+  const marked = (pairs) => pairs.map(([layer, own]) => ({ ...own, ...(own.layers ? { layers: marked(own.layers) } : {}), ...(marks.has(layer) ? { mark: marks.get(layer) } : {}) }))
+  return marked(go(layers))
+}
+
+// relinked are layers whose masks by layer follow other names: names says what layers are called now that were called otherwise,
+// as { "Paint": "Old paint" }.
+export function relinked(layers, names) {
+  if (!layers || !Object.keys(names).length) return layers
+  const of = (masks) => {
+    const out = masks.map((mask) => {
+      if (mask?.by === 'group') {
+        const own = of(mask.masks)
+        return own === mask.masks ? mask : { ...mask, masks: own }
+      }
+      return mask?.by === 'layer' && Object.hasOwn(names, mask.name) ? { ...mask, name: names[mask.name] } : mask
+    })
+    return out.some((one, i) => one !== masks[i]) ? out : masks
+  }
+  const out = layers.map((layer) => {
+    const own = layer.layers ? relinked(layer.layers, names) : layer.layers
+    const list = [layer.mask ?? []].flat()
+    const masks = of(list)
+    if (own === layer.layers && masks === list) return layer
+    return { ...layer, ...(masks === list ? {} : { mask: Array.isArray(layer.mask) ? masks : masks[0] }), ...(own === layer.layers ? {} : { layers: own }) }
+  })
+  return out.some((one, i) => one !== layers[i]) ? out : layers
+}
+
+// unlinked are the names that masks of some layers go by and that no layer further down has: [{ layer, name }]. under are
+// layers that lie below them all, as those of a material do below the paint on one object.
+export function unlinked(layers, under = []) {
+  const lost = []
+  const all = (list) => list.flatMap((layer) => [layer, ...(layer.layers ? all(layer.layers) : [])])
+  const own = new Set(all(layers))
+  linked([...under, ...layers], (name, layer) => own.has(layer) && lost.push({ layer, name }))
+  return lost
 }
 
 // needsOf says what a list of layers asks for besides the mesh: the pictures that they name, wherever in them, and whether

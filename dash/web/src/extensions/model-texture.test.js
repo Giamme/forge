@@ -559,7 +559,7 @@ describe('the shelf', () => {
     const { shelf } = await shelfOf({ 'models/shelf/materials/bad.json': '{ "name": "Bad", "material": { "layers": [{ "kind": "velvet" }] } }', 'models/shelf/notes.txt': 'x' })
     expect(shelf.own).toMatchObject([{ id: 'project/materials/bad', wrong: expect.stringContaining('velvet') }])
     expect(() => shelf.find('bad')).toThrow('bad on the shelf cannot be used: it does not read')
-    expect(() => shelf.find('a rusty thing', 'material')).toThrow('Near to that: rusty iron')
+    expect(() => shelf.find('a rusty thing', 'material')).toThrow(/Near to that: .*rusty iron/)
     await expect(shelf.save('material', { name: 'X', thing: { ...BRASS, parameters: { Red: { sets: 'Lid/color' } } } })).rejects.toThrow('the parameter Red: there is no layer Lid')
     await expect(shelf.save('mask', { name: 'X', thing: { by: 'strokes', strokes: [] } })).rejects.toThrow(/masks takes/)
   })
@@ -594,7 +594,8 @@ describe('the shelf', () => {
     const { shelf } = await shelfOf()
     // A body with edges and hollows, which looks up, down and to all sides.
     const jar = bodyOf('lathe', { profile: [[0, 0], [0.13, 0], [0.13, 0.06], [0.09, 0.07], [0.09, 0.2], [0.13, 0.21], [0.13, 0.27], [0.06, 0.3], [0, 0.3]] })
-    const looks = ({ kind, thing }) => painted(jar, kind === 'material' ? [layerFrom({ name: 'It', kind, thing }).layer] : [{ kind: 'fill', color: '#000000', mask: maskFrom({ name: 'It', kind, thing }) }], { size: 128 })
+    const brush = new Brush() // one for all: it finds out once how the jar bends and how much light comes to it
+    const looks = ({ kind, thing }) => painted(jar, kind === 'material' ? [layerFrom({ name: 'It', kind, thing }).layer] : [{ kind: 'fill', color: '#000000', mask: maskFrom({ name: 'It', kind, thing }) }], { size: 128, brush })
     for (const one of shelf.list()) {
       expect(one.parameters.filter(({ wrong }) => wrong), one.name).toEqual([])
       for (const { name, field } of one.parameters) {

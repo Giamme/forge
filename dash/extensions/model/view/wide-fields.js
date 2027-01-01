@@ -77,7 +77,7 @@ const shownOf = (list, of) => (opened.has(of) ? list : list.slice(0, MANY))
 
 // wide is the control of such a field, or undefined where fields.js has one. studio is what a choice of objects and of what
 // is picked goes by; adds gives the menu of what a list of kinds can have more of, where that is another one.
-export function wide(field, { name, value, set, disabled, of, studio, adds }) {
+export function wide(field, { name, value, set, disabled, of, studio, adds, layers }) {
   const label = labelOf(name)
   const own = `${of} ${name}`
   const draw = () => studio?.draw('panes')
@@ -122,6 +122,8 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => [i + 1, sortsIn(field.item)?.names[sortOf(sortsIn(field.item), one)]].filter(Boolean).join('. '), set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio, only: onlyOf(field.item, one) }) })
     case 'text':
       if (field.refers === 'picture') return pictured({ value, set, disabled, label, studio })
+      // The layers below are there to choose from, and one that is not there any more where it is said.
+      if (field.layer && layers) return choice({ label, disabled, placeholder: 'Choose a layer', value: value ?? '', options: [...new Set([...(value ? [value] : []), ...layers])].map((one) => ({ value: one, title: one })), set: (one) => set(one || null) })
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
     case 'profile':
       return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
@@ -132,7 +134,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       // Of some there is only one.
       const put = (next, now) => set(field.single ? (next[0] ?? null) : nullable(next), now)
       const add = (event) => studio.bridge.menu(event.currentTarget, adds?.() ?? Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => put([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
-      return items(list, { of: own, disabled, draw, label, add: field.single && list.length ? null : add, full: field.single && list.length > 0, titleOf: (one) => one.name ?? field.table[one[field.by]]?.label ?? one[field.by], set: put, page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
+      return items(list, { of: own, disabled, draw, label, add: field.single && list.length ? null : add, full: field.single && list.length > 0, titleOf: (one) => one.name ?? field.table[one[field.by]]?.label ?? one[field.by], set: put, page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, layers, keep: [field.by] }) })
     }
     default:
       return undefined
@@ -248,12 +250,12 @@ export function summaryOf(one, { skip = ['kind', 'by', 'select', 'name', 'from']
 
 // lines are the controls of all fields of something, each with its name. put(next, live) writes it. means says what comes of it where that
 // is not what a field says, as a bend that leans along itself.
-export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields), means = (has) => has }) {
+export function lines(fields, one, put, { of, disabled, studio, layers, keep = [], only = Object.keys(fields), means = (has) => has }) {
   const has = means(filled(fields, one))
   return only.map((key) => {
     const field = fields[key]
     const set = (value, now) => put({ ...Object.fromEntries(keep.map((name) => [name, one[name]])), ...tidy(fields, { ...one, [key]: value ?? field.of }) }, now)
-    return row(labelOf(key), control(field, { name: key, value: has[key], disabled, of, studio, set }), field.about)
+    return row(labelOf(key), control(field, { name: key, value: has[key], disabled, of, studio, layers, set }), field.about)
   })
 }
 

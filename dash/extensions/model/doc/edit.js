@@ -7,6 +7,7 @@ import { namedBy } from '../geo/change.js'
 import { PARTS, sizeOf } from '../geo/parts.js'
 import { sectionOf } from '../geo/sweep.js'
 import { SHAPES } from '../geo/shapes.js'
+import { relinked } from '../paint/fields.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
 import { alike, colour, colourNames, filled, hasNo, readAll } from './fields.js'
@@ -550,10 +551,15 @@ export function relayered(scene, name, layers, names = {}) {
       const material = object.material ?? over
       const children = object.children && own(object.children, object.join ? null : material)
       let done = children && children !== object.children ? { ...object, children } : object
-      if (material !== name || !object.paint?.masks) return done
+      if (material !== name || !object.paint) return done
+      // The paint on one object may go by where a layer of its material is, when none of its own is called so.
+      const mine = new Set(rowsOf(object.paint.layers ?? []).map(({ layer }) => layer.name))
+      const after = object.paint.layers && relinked(object.paint.layers, Object.fromEntries(Object.entries(names).filter(([was]) => !mine.has(was))))
+      if (after !== object.paint.layers) done = { ...done, paint: { ...object.paint, layers: after } }
+      if (!object.paint.masks) return done
       const masks = object.paint.masks.map((one) => (Object.hasOwn(names, one.layer) ? { ...one, layer: names[one.layer] } : one)).filter(({ layer }) => there.has(layer))
       if (alike(masks, object.paint.masks)) return done
-      const { masks: __, ...paint } = object.paint
+      const { masks: __, ...paint } = done.paint
       const { paint: ___, ...rest } = done
       done = masks.length || paint.layers ? ordered({ ...rest, paint: { ...paint, ...(masks.length ? { masks } : {}) } }) : rest
       return done

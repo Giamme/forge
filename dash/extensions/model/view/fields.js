@@ -95,7 +95,7 @@ function said(words) {
 
 // control is what a field is changed with: (field, { name, value, set, disabled, of, studio }). value is what it is, said or
 // not; of is whose it is, whose name comes first; studio is for those that choose among what the model has.
-export function control(field, { name, value, set, disabled, of, studio, adds }) {
+export function control(field, { name, value, set, disabled, of, studio, adds, layers }) {
   const label = labelOf(name)
   const one = { tip: label, value, disabled }
   switch (field.kind) {
@@ -140,7 +140,7 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
       if (value) return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
       return html`<button type="button" class="fd-key wide-key" data-size="small" aria-label=${`Say ${label.toLowerCase()}`} ?disabled=${disabled} @click=${() => set([0, 0, 0])}>By itself</button>`
     default: {
-      const own = wide(field, { name, value, set, disabled, of, studio, adds })
+      const own = wide(field, { name, value, set, disabled, of, studio, adds, layers })
       if (own) return own
       const words = typeof value === 'string' ? value : (value ?? null) === null ? '' : JSON.stringify(value)
       return text({ value: words, of: `${of} ${name}`, label, disabled, set: (next) => set(field.kind === 'text' ? next : said(next)) })

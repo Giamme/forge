@@ -16,6 +16,8 @@ import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
 import { bakedState, formOf, highsIn, isOver, lightsIn, numbered } from './pair.js'
+import { unlinked } from '../paint/fields.js'
+import { titleOf } from '../paint/stack.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
@@ -31,6 +33,25 @@ const listed = (names, most = 4) => `${names.slice(0, most).join(', ')}${names.l
 const plain = (n) => String(round(n, Math.abs(n) < 0.01 ? 5 : 3))
 export const metres = (n) => `${plain(n)} m`
 const s = (names) => (names.length === 1 ? 's' : '')
+
+// adriftIn are the layers whose mask goes by another layer that is not there, or lies above it: { names, material, object, say }.
+// Such a mask finds nothing, so the layer shows nowhere, or with invert all over.
+export function adriftIn(scene) {
+  const out = []
+  const told = (layers, under, where, more) => {
+    for (const { layer, name } of unlinked(layers, under)) out.push({ ...more, say: `${where}: the mask of ${titleOf(layer)} goes by the layer ${name}, and none that lies further down is called that. Say the name of one that does, or move ${titleOf(layer)} above it.` })
+  }
+  for (const [name, { layers }] of Object.entries(scene.materials)) if (layers) told(layers, [], `The material ${name}`, { names: usersOf(scene, name), material: name })
+  const go = (list, over) => {
+    for (const object of list) {
+      const material = object.material ?? over
+      if (object.paint?.layers) told(object.paint.layers, scene.materials[material]?.layers, `The paint on ${object.name}`, { names: [object.name], object: object.name })
+      if (object.children) go(object.children, object.join ? null : material)
+    }
+  }
+  go(scene.objects, null)
+  return out
+}
 
 // bodies are what a scene shows, each copy by itself, with its box and its skin.
 export function bodies(scene, builder, pose) {
@@ -130,6 +151,7 @@ export function check(scene, builder, missing = [], sign = undefined) {
     return !object.join
   })
   for (const { name, why, object, part } of missing) say('broken', object ? [name] : usersOf(scene, name), part ? `${name}: ${why}.` : object ? `${name} shows without its paint: ${why}.` : `The material ${name} shows without its picture: ${why}.`)
+  for (const { names, say: words } of adriftIn(scene)) say('broken', names, words)
   paired(scene, pairs, all, say, sign)
   if (isNothing(whole)) return [...out, ...clipsOf(scene, highs)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)

@@ -3,7 +3,8 @@
 // other (laying.js), so that it takes little room; the same order always gives the same bytes. It runs beside the page (worker.js).
 import { unpack } from '../geo/body.js'
 import { Ground, numbered, placed } from './ground.js'
-import { BIT, beneath, programOf, rowsIn, stateFor } from './laying.js'
+import { Anchor } from './anchor.js'
+import { BIT, beneath, marksIn, programOf, rowsIn, stateFor } from './laying.js'
 import { Pad, standOf, textOf } from './pad.js'
 import { worn } from './wearing.js'
 
@@ -140,7 +141,9 @@ class Square {
         looks[i * 3 + 2] = 1
       }
     }
-    return { size, count, cell, px: tile / size, ranges: [[0, count]], fill, bit: (from, many, into) => (fill(from, many, into.at, into.looks), numbered(into.n, from, many), Object.assign(into, { count: many })), flat: true }
+    const kept = new Map()
+    const keep = (key, work) => (kept.has(key) ? kept : kept.set(key, work())).get(key)
+    return { size, count, cell, px: tile / size, ranges: [[0, count]], keep, fill, bit: (from, many, into) => (fill(from, many, into.at, into.looks), numbered(into.n, from, many), Object.assign(into, { count: many })), flat: true }
   }
 }
 
@@ -167,10 +170,12 @@ export class Work {
     this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, state: this.state, within: null }
     const { tile = 0 } = ground
     this.wides = new Map() // layers that see all of the body as it is beneath them (wide.js), by how many are over them
+    this.anchors = new Map() // layers that the masks of others go by (anchor.js), by their marks
+    for (const coat of coats) for (const mark of coat ? marksIn(coat.layers) : []) if (!this.anchors.has(mark)) this.anchors.set(mark, new Anchor(this.spots))
     this.runs = coats.map((coat, r) => {
       const [begin, end] = ranges[r]
       if (!coat || begin === end) return null
-      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
+      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, anchors: this.anchors.size ? this.anchors : null, known: new Set(), run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
       const steps = programOf(coat.layers, room, (row, part) => (this.covers[r][row] += part / (end - begin)))
       const under = beneath(coat.under, room)
       return { begin, end, steps, under, shade: coat.occlusion && !tile ? this.spots.shade() : null, dim: coat.occlusion }
@@ -200,14 +205,20 @@ export class Work {
     }
     this.covers.forEach((covers) => covers?.fill(0))
     for (const run of this.runs) if (run) run.start = null
+    // How much of it a layer is on counts once: what is laid again is counted anew, and what was taken down before stays.
+    const anew = (run, r) => this.covers[r].fill(0, run.start ? run.steps[run.start.at].row : 0)
+    const done = []
     for (const op of this.ops) {
       op.begin()
+      this.runs.forEach((run, r) => run && op.runs.has(r) && anew(run, r))
       this.stage(op, all)
       op.work()
       if (live === null || op.key >= live) this.beginAt(op)
+      // What was taken down for an earlier one, nobody begins with any more.
+      done.push(op)
+      if (live === null) for (const one of done) if (!this.runs.some((run) => run?.start?.stage === one.stage)) one.stage = null
     }
-    this.covers.forEach((covers) => covers?.fill(0))
-    for (const run of this.runs) if (run) all(run, this.lay)
+    this.runs.forEach((run, r) => run && (anew(run, r), all(run, this.lay)))
     if (live === null) for (const op of this.ops) op.stage = op.result = null
   }
 

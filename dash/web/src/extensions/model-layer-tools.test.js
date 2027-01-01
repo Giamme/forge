@@ -206,7 +206,7 @@ describe('shelf', () => {
     expect(scene().objects[2].material).toBe('gold')
     await call('shelf', { do: 'put', name: 'gold', material: 'Hull' })
     expect(hull().layers[2]).toMatchObject({ kind: 'group', from: 'gold', layers: [{ name: 'Base', metalness: 1 }] })
-    await expect(call('shelf', { do: 'look', name: 'unobtainium' })).rejects.toThrow(/It has: oak wood, .* and \d+ more$/)
+    await expect(call('shelf', { do: 'look', name: 'unobtainium' })).rejects.toThrow(/It has: worn painted steel, .* oak wood, .* and \d+ more$/)
     // A mask that no body shows is given, and said to be seen nowhere.
     await call('texture', { material: 'Idle', layers: ['wood'] })
     expect(await call('mask', { material: 'Idle', layer: 1, mask: 'edges' })).toContain('Nothing is made of it yet, so there is nothing to see it on.')

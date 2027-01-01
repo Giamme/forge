@@ -194,6 +194,30 @@ describe('the tree of layers', () => {
     expect([steel().layers, paint().masks]).toEqual([undefined, undefined])
   })
 
+  it('masks a layer by where another one is, which gets a name by it, and has those below to choose from', async () => {
+    const { studio, works, paint, steel, pick, el, draw } = await textured([FILL, { ...FILL, name: 'Chips' }, { ...FILL, name: 'Over' }], { material: [{ kind: 'fill', color: '#aabbcc' }, RUST] })
+    const tree = new LayerTree(studio, { ball: () => null })
+    const offered = () => tree.menuToMask().find((one) => one?.title === 'By another layer')
+    pick(null, [0])
+    expect(offered().items.map(({ title }) => title)).toEqual(['Rust of steel', 'All over of steel'])
+    pick(null, [1])
+    expect(offered().items.map(({ title }) => title)).toEqual(['All over', 'Rust of steel', 'All over of steel'])
+    await offered().items[0].run()
+    expect(paint().layers.map(({ name, mask }) => [name, mask])).toEqual([['All over', undefined], ['Chips', [{ by: 'layer', name: 'All over' }]], ['Over', undefined]])
+    await offered().items[2].run()
+    expect([steel().layers[0].name, paint().layers[1].mask.at(-1).name]).toEqual(['All over', 'All over'])
+    // Called otherwise it is still found, and the field offers what lies below.
+    works.rename('paint/0', 'Coat')
+    expect(paint().layers[1].mask[0].name).toBe('Coat')
+    pick(null, [1], { masks: true })
+    draw()
+    el.querySelector('.of-layer .item .folder').click()
+    draw()
+    expect(el.querySelector('.of-layer fd-select[label="Name"]').options.map(({ value }) => value)).toEqual(['Coat', 'Rust', 'All over'])
+    pick('steel', [0])
+    expect(offered()).toBeUndefined() // nothing lies below the lowest
+  })
+
   it('keeps what has its place on this body out of a material that others have as well', async () => {
     const { works, steel, paint } = await textured([{ kind: 'strokes', color: '#ff0000', strokes: [{ points: [[0, 0.1, 0]], radius: 0.1 }] }])
     expect(() => works.moveTo({ ids: ['paint/0'], to: 'look0', where: 'into' })).toThrow('has its place on this body alone')

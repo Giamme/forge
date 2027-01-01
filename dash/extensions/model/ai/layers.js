@@ -1,6 +1,7 @@
 // layers.js: the tools with which an AI works on textures as somebody does in the Texture workspace: the layers of a material
 // or of the paint on one body as a stack, masks, the brush in a hand, and the shelf of smart materials and masks. What they
 // write is what the page writes.
+import { adriftIn } from '../doc/check.js'
 import * as edit from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
 import { MATERIAL, READY } from '../doc/looks.js'
@@ -84,7 +85,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
   async function told(bench, doc, done, of, { head = [], look = true } = {}) {
     const layers = of.layers(doc.scene)
     const { name, covers } = await shownOn(bench, doc.scene, of)
-    const lines = [...(done ? [] : [nothing]), ...head, ...(layers.length ? [`The layers of ${of.whose}, from the lowest up:`, ...layersSay(layers, covers)] : [`There are no layers on ${of.whose}.`]), ...(name ? [] : ['Nothing is made of it yet.'])]
+    const lines = [...(done ? [] : [nothing]), ...head, ...(layers.length ? [`The layers of ${of.whose}, from the lowest up:`, ...layersSay(layers, covers)] : [`There are no layers on ${of.whose}.`]), ...adriftIn(doc.scene).filter((one) => (of.look ? one.material === of.look : one.object === of.object)).map((one) => one.say), ...(name ? [] : ['Nothing is made of it yet.'])]
     return tellNear(bench, doc, done, { head: lines, look: look && Boolean(done), name })
   }
 

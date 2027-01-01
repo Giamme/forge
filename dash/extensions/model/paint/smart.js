@@ -8,7 +8,7 @@
 // number ("Rust", "2.1"), mask and the number of a mask, and a field; or a field alone, which is the material's or the
 // group's own.
 import { fieldsFor, read } from '../doc/fields.js'
-import { NAMED, PAINTED, PAINTS } from './fields.js'
+import { NAMED, PAINTED, PAINTS, relinked } from './fields.js'
 import { MASK, PLACED } from './masks.js'
 import { at, named, pathOf } from './stack.js'
 
@@ -129,11 +129,11 @@ export function sound(thing, material) {
   return thing
 }
 
-// followed is a thing whose layers were changed, with its parameters after them, and those of the groups in it: names says
-// what layers are called now that were called otherwise. A target whose layer or mask is gone goes, and so does a parameter
-// that turns nothing any more.
+// followed is a thing whose layers were changed, with its parameters after them, and those of the groups in it, and with the
+// masks that go by the name of a layer: names says what layers are called now that were called otherwise. A target whose layer
+// or mask is gone goes, and so does a parameter that turns nothing any more.
 export function followed(thing, names = {}, material) {
-  const layers = thing.layers?.map((layer) => (layer.kind === 'group' ? followed(layer, names) : layer))
+  const layers = relinked(thing.layers, names)?.map((layer) => (layer.kind === 'group' ? followed(layer, names) : layer))
   let out = layers?.some((layer, i) => layer !== thing.layers[i]) ? { ...thing, layers } : thing
   if (!thing.parameters) return out
   const next = {}

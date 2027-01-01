@@ -5,7 +5,7 @@
 // Whoever writes one may also say "3.1", which is the same counted from 1, the number 3, or the name of a layer. Paths that
 // go in count as the list is before the change. All that change something answer { layers, paths }, paths being where those
 // that it was about are now. What cannot be is an Error in a plain sentence.
-import { MOST, PAINTS, inBounds } from './fields.js'
+import { MOST, PAINTS, inBounds, relinked } from './fields.js'
 
 const isGroup = (layer) => layer?.kind === 'group'
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -30,6 +30,16 @@ export function rowsOf(layers, { up = false } = {}) {
   }
   go(layers, [], false)
   return out
+}
+
+// belowOf lists the layers that lie further down than one, the nearest first: what a mask by layer can go by. A group that it
+// is in does not count, as that is not laid yet.
+export function belowOf(layers, path) {
+  const before = (one) => {
+    for (let i = 0; i < Math.min(one.length, path.length); i++) if (one[i] !== path[i]) return one[i] < path[i]
+    return false
+  }
+  return rowsOf(layers).filter((row) => before(row.path))
 }
 
 // pathOf finds the layer that somebody means: its path.
@@ -187,18 +197,21 @@ export function duplicate(layers, said) {
   let out = layers
   const paths = []
   for (const path of pathsOf(layers, said).toReversed()) {
-    const copy = again(at(layers, path), names)
+    const called = {}
+    const [copy] = relinked([again(at(layers, path), names, called)], called)
     out = within(out, path.slice(0, -1), (list) => list.toSpliced(path.at(-1) + 1, 0, copy))
     paths.unshift(copy)
   }
   return done(out, paths.map((copy) => rowsOf(out, { up: true }).find(({ layer }) => layer === copy).path))
 }
 
-// again is a layer once more, whose names no other has.
-function again(layer, names) {
+// again is a layer once more, whose names no other has. called hears what those that lie in it are called now, which masks of
+// the copy go by.
+function again(layer, names, called, within = false) {
   const out = { ...layer }
   if (layer.name) out.name = freeName(names, layer.name)
-  if (isGroup(layer)) out.layers = layer.layers.map((one) => again(one, names))
+  if (layer.name && within) called[layer.name] = out.name
+  if (isGroup(layer)) out.layers = layer.layers.map((one) => again(one, names, called, true))
   return out
 }
 

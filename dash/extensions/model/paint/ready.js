@@ -2,6 +2,7 @@
 // says oak or stone looks as it always did. All their lengths are those of the real thing: `scale` on a material makes
 // them larger or smaller at once.
 import { MATERIALS } from './smarts.js'
+import { WORN } from './worn.js'
 
 const looks = {
   // ---- wood
@@ -184,6 +185,7 @@ const looks = {
 } // prettier-ignore
 
 const groups = {
+  'Textured: worn': Object.keys(WORN),
   'Textured: wood': ['oak wood', 'walnut wood', 'pine wood', 'floor boards', 'old planks', 'tree bark', 'painted game wood'],
   'Textured: stone': ['rough stone', 'mossy stone', 'granite', 'white marble', 'dark marble', 'terrazzo', 'bare concrete', 'plaster', 'brick wall', 'floor tiles', 'cobblestones', 'roof tiles', 'wet mossy rock'],
   'Textured: metal': ['brushed steel', 'scratched metal', 'worn painted metal', 'rusty iron', 'old copper', 'hammered brass', 'carbon fibre', 'verdigris brass', 'candy paint', 'sticker case'],

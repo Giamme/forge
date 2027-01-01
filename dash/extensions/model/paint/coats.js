@@ -11,7 +11,7 @@ import { pack } from '../geo/body.js'
 import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
 import { Brush } from './brush.js'
-import { needsOf } from './fields.js'
+import { linked, needsOf } from './fields.js'
 import { rowsIn } from './laying.js'
 import { Live } from './live.js'
 import { pngOf, readPicture } from './png.js'
@@ -305,11 +305,11 @@ export class Coats {
   }
 
   runsOf(object, made, over, scene) {
-    const paint = nameless(object.paint?.layers ?? [])
+    const paint = object.paint?.layers ?? []
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
       const masks = this.masksOn(object, name === over)
-      const own = nameless(this.layersOf(object, look, masks)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      const own = this.layersOf(object, look, masks).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
       if (paint.length || (own.length && (!l.tile || masks.length))) return { name, look, own: true, coat: coatOf(look, l, [...own, ...paint]) }
       if (own.length) return { name, look, square: l.tile, size: l.size ?? 1024, coat: coatOf(look, l, own) }
       return !look.three && isParted(look) ? { name, look, joined: true, coat: coatOf(look, l, []) } : { name, look }
@@ -501,7 +501,7 @@ export class Coats {
     return looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
       const own = this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      const coat = coatOf(look, l, nameless([...own, ...(object.paint?.layers ?? [])]))
+      const coat = coatOf(look, l, [...own, ...(object.paint?.layers ?? [])])
       return { name, look, own: true, before: own, coat, told: JSON.stringify(coat) }
     })
   }
@@ -959,13 +959,6 @@ function shrunk({ size: from, data }, size) {
   return { size, data: out }
 }
 
-// nameless are layers without what only somebody who works on them needs to know: so another name makes no texture anew.
-const nameless = (layers) => layers.map(({ name: _, ...layer }) => {
-  if (layer.kind !== 'group') return layer
-  const { from: __, parameters: ___, ...rest } = layer
-  return { ...rest, layers: nameless(layer.layers) }
-})
-
 const threeOf = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255)
 const hexOf = (three) => `#${three.map((n) => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, '0')).join('')}`
 
@@ -990,7 +983,7 @@ function coatOf(look, l, layers) {
       ...(own.length ? { maps: Object.fromEntries(own.map(([slot, map]) => [slot, typeof map === 'object' ? map.name : map])), repeat: l.repeat, offset: l.offset, turn: l.turn, normalScale: l.normalScale, heightScale: l.heightScale } : { repeat: [1, 1], offset: [0, 0], turn: 0 }),
       ...(Object.keys(whole).length ? { whole: quiet(whole) } : {}),
     },
-    layers,
+    layers: linked(layers),
     occlusion: l.occlusion,
   }
 }
