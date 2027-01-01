@@ -73,7 +73,7 @@ function orderOf(bench, doc, name, { ops = [], before, drop = [], change: tuned 
   const old = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
   for (const n of [...drop, ...tuned.map(({ at }) => at), ...(before === undefined ? [] : [before])]) if (n > old.length) throw new Error(`There is no change ${n}: ${own === null ? name : `the form ${own}`} has ${old.length ? listOf(old) : 'none yet'}.`)
   const frame = (ops.length || tuned.length) && places === 'scene' ? placeOf(bench, doc, name) : null
-  const said = ops.map((op) => (frame && CHANGES[op?.kind] ? intoBody(CHANGES[op.kind].fields, op, frame) : op))
+  const said = ops.map((op) => (frame && CHANGES[op?.kind] ? intoBody(CHANGES[op.kind].fields, op, frame) : op)).map((op) => ({ ...op, ...CHANGES[op?.kind]?.fresh?.(op) }))
   return { was, own, old, ops, drop, tuned, ...joined(tuned.reduce((all, one) => tunedIn(all, one, frame), old), said, { before, drop }) }
 }
 

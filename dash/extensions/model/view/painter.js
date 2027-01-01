@@ -500,7 +500,7 @@ export class Painter {
       const a = (w.turn * Math.PI) / 180
       return [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)]
     }
-    if (walks && sky.walks && eye) w.turn += aside(eye.turn, turned(sky.key.from))
+    if (walks && sky.walks && eye) w.turn += aside(eye.turn, sky.key.from) // what somebody turned it by is counted from there, all the way round
     const key = sky.key && { ...sky.key, from: unit(turned(sky.key.from)) }
     world.three.environmentRotation.set(0, (w.turn * Math.PI) / 180, 0)
     const far = size * 14

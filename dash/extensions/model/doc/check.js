@@ -8,6 +8,7 @@ import { CHANGES } from '../geo/change.js'
 import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
 import { LARGEST } from '../geo/limits.js'
 import { Skin, gapOf } from '../geo/near.js'
+import { Reach } from '../geo/reach.js'
 import { SHAPES, shaped } from '../geo/shapes.js'
 import { add, areaWithin, boxSize, cross, determinant, dot, isNothing, leftOf, length, moved, round, sub } from '../geo/vec.js'
 import { filled } from './fields.js'
@@ -116,6 +117,32 @@ const nearBoxes = (a, b, by) => [0, 1, 2].every((k) => a.min[k] <= b.max[k] + by
 const inBox = (a, b) => [0, 1, 2].every((k) => a.min[k] >= b.min[k] && a.max[k] <= b.max[k])
 const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)))
 
+// mouths tells of teeth and gums that stick out through the cheeks of somebody, and of what is said of them that does nothing.
+const ASKED = 240 // points of them that are asked
+function mouths(scene, shown, say) {
+  walk(scene, ({ name, shape, of, scale }) => {
+    if (!SHAPES[shape]?.inside || !of) return
+    if (scale && [scale].flat().some((n) => Math.abs(n - 1) > 1e-6)) say('inside', [name], `The scale of ${name} does nothing: it has its place and its size from ${of}. ${shape === 'eyes' ? 'size says how wide an eye is' : 'wide says how wide the rows are'}.`)
+    const [own, skull] = [name, of].map((one) => shown.find((body) => body.name === one))
+    if (shape !== 'teeth' || !own || !skull) return
+    const reach = new Reach([skull])
+    const side = [0, 1, 2].map((k) => skull.matrix[k])
+    const middle = boxMiddle(own.box)
+    const p = own.made.mesh.positions
+    const all = []
+    for (let i = 0; i < p.length; i += 3 * Math.max(1, Math.floor(p.length / 3 / (ASKED * 3)))) {
+      const at = moved(own.matrix, [p[i], p[i + 1], p[i + 2]])
+      all.push({ at, off: dot(sub(at, middle), side) / length(side) ** 2 })
+    }
+    const wide = Math.max(...all.map(({ off }) => Math.abs(off)))
+    const back = all.filter(({ off }) => Math.abs(off) > wide * 0.62)
+    const bare = back.filter(({ at, off }) => !reach.meet(at, side.map((n) => (n / length(side)) * Math.sign(off))))
+    if (bare.length > back.length * 0.04) say('inside', [name], `${name} stick out through the cheeks of ${of}, at ${placeSay(bare[0].at)}: say wide ${round(0.9 * Math.max(0.5, 1 - bare.length / back.length / 2), 2)} for ${name}, or give ${of} fuller cheeks.`)
+  })
+}
+const boxMiddle = ({ min, max }) => min.map((n, k) => (n + max[k]) / 2)
+const placeSay = (p) => `[${p.map((n) => round(n, 3)).join(', ')}]`
+
 // check looks a model over. builder has its bodies ready (Builder.ready), missing are the pictures on its materials that
 // cannot be read (Pictures.missing), and sign(path) is a sign for what is in a file, where that is known (Library.sign).
 export function check(scene, builder, missing = [], sign = undefined) {
@@ -156,6 +183,7 @@ export function check(scene, builder, missing = [], sign = undefined) {
   for (const { names, say: words } of adriftIn(scene)) say('broken', names, words)
   paired(scene, pairs, all, say, sign)
   if (isNothing(whole)) return [...out, ...clipsOf(scene, highs)]
+  mouths(scene, shown, say)
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 
   // ---- how the bodies stand to one another

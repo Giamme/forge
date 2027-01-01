@@ -280,8 +280,8 @@ it('bodies are kept by the room that they take: what strokes share counts once, 
   const faces = list(1_000_000)
   maker.dear.add('remesh')
   maker.keep('remesh', body(faces))
-  for (let i = 0; i < 12; i++) maker.keep(`stroke ${i}`, body(faces))
-  expect(maker.kept.size).toBe(13)
+  for (let i = 0; i < 6; i++) maker.keep(`stroke ${i}`, body(faces))
+  expect(maker.kept.size).toBe(7)
   // Others of as many faces that are all their own take the place of the oldest, but not of the one that took long.
   for (let i = 0; i < 6; i++) maker.keep(`other ${i}`, body())
   expect([...maker.kept.keys()]).toContain('remesh')

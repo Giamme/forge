@@ -310,7 +310,7 @@ export class Coats {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
       const masks = this.masksOn(object, name === over)
-      const own = this.layersOf(object, look, masks).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      const own = lentTo(made, this.layersOf(object, look, masks)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
       if (paint.length || (own.length && (!l.tile || masks.length))) {
         const { layers, order } = stacked(own, paint)
         return { name, look, own: true, order, coat: coatOf(look, l, layers) }
@@ -509,7 +509,7 @@ export class Coats {
   wholly(object, made, over, scene) {
     return looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const own = this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      const own = lentTo(made, this.layersOf(object, look, this.masksOn(object, name === over))).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
       const { layers, order } = stacked(own, object.paint?.layers ?? [])
       const coat = coatOf(look, l, layers)
       return { name, look, own: true, before: own, order, coat, told: JSON.stringify(coat) }
@@ -645,7 +645,7 @@ export class Coats {
   async bake(object, made, over, scene, { size, occlusion }) {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const { layers } = stacked(this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => ({ times: l.scale, ...layer })), object.paint?.layers ?? [])
+      const { layers } = stacked(lentTo(made, this.layersOf(object, look, this.masksOn(object, name === over))).map((layer) => ({ times: l.scale, ...layer })), object.paint?.layers ?? [])
       return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
     })
     const { bright, parts } = brightness(runs.map(({ look }) => look))
@@ -979,6 +979,20 @@ const isParted = (look) => Boolean(look.opacityMap || look.heightMap || ((look.r
 
 // inOrder is which row of all that lies on a run one is, of its material's own rows and then those of the paint (stacked).
 const inOrder = (order, row) => (order ? order[row] : row)
+
+// lentTo are the layers of a material as they lie on one body. A mask by a name of faces means the bodies that have such faces: on one
+// that has none the layer is nowhere, where paint of the body's own would be told of it.
+function lentTo(made, layers) {
+  if (!layers.length || !JSON.stringify(layers).includes('"by":"tag"')) return layers
+  const has = new Set((bodyIn(made).tags ?? []).flat())
+  const go = (one) => {
+    if (Array.isArray(one)) return one.map(go)
+    if (!one || typeof one !== 'object') return one
+    const next = Object.fromEntries(Object.entries(one).map(([key, value]) => [key, key === 'mask' || key === 'masks' || key === 'layers' ? go(value) : value]))
+    return one.by === 'tag' && !has.has(one.name) ? { ...next, lent: true } : next
+  }
+  return go(layers)
+}
 
 // coatOf is what brush.js is told of a material: { under, layers, occlusion }.
 function coatOf(look, l, layers) {

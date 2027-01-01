@@ -53,10 +53,11 @@ function measured({ painter, builder, pictures }, scene, names) {
   const spots = []
   const bands = WIDTHS.map(() => [])
   const all = []
+  let reach
   try {
     world.show(plain, { mode: 'material', seen: names ? shownWith(plain, names) : null })
     world.pose(poseOf(plain, null, 0))
-    const reach = new Reach(placed(plain, builder, null, (object) => !object.hidden && (!world.seen || world.seen(object))))
+    reach = new Reach(placed(plain, builder, null, (object) => !object.hidden && (!world.seen || world.seen(object))))
     for (const [turn, lift] of SIDES) {
       const state = fitting({ ...START, turn, lift }, world.pointsOf(), 1, 0.02)
       const shoot = (size, samples) => painter.shoot(world, new Eye(state), { width: size, height: size, samples, clear: true })
@@ -71,14 +72,20 @@ function measured({ painter, builder, pictures }, scene, names) {
       for (const cell of own.cells) {
         const { from, way } = rayOf(eye.camera, cell.x, cell.y, { w: size, h: size })
         const hit = reach.meet(from, way)
-        if (hit) spots.push({ at: hit.at, looks: hit.looks, name: hit.part.name, side: sideOf(hit.looks), fine: cell.fine })
+        if (hit) spots.push({ at: hit.at, looks: hit.looks, seen: way.map((n) => -n), name: hit.part.name, side: sideOf(hit.looks), fine: cell.fine })
       }
     }
   } finally {
     world.dispose()
   }
   const mean = (list) => list.reduce((sum, n) => sum + n, 0) / (list.length || 1)
-  return { bands: bands.map(mean), bare: bareOf(spots, BARE), spots, colours: all.find(Boolean) ?? null }
+  return { bands: bands.map(mean), bare: bareOf(spots, BARE), spots, reach, colours: all.find(Boolean) ?? null }
+}
+
+// clearOf is from where a place is looked at from near: right before it, or from where it was seen where something else would stand between.
+function clearOf({ at, looks, seen }, reach, wide) {
+  const out = looks.reduce((sum, n, k) => sum + n * seen[k], 0) < 0 ? looks.map((n) => -n) : looks
+  return reach.meet(at.map((n, k) => n + out[k] * wide * 0.01), out)?.far < wide * 3 ? seen : out
 }
 
 // sideOf is which side of a thing looks some way, in a word.
@@ -243,7 +250,7 @@ export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
         { caption: 'from a corner', view: { turn: 34, lift: 22 } },
         { caption: 'from behind', view: { turn: 214, lift: 22 } },
       ], { ...fit, of: doc.folder }) // prettier-ignore
-      const near = spots.length ? await taken(bench, shown, spots.map(({ at, looks, name, side, what }) => ({ caption: `near, ${what}: ${name}, ${side}`, view: { ...turnedTo(looks), at, wide } })), { ...fit, of: doc.folder }) : null
+      const near = spots.length ? await taken(bench, shown, spots.map((spot) => ({ caption: `near, ${spot.what}: ${spot.name}, ${spot.side}`, view: { ...turnedTo(clearOf(spot, now.reach, wide)), at: spot.at, wide } })), { ...fit, of: doc.folder }) : null
       const wants = said ? [] : wantsIn(bench, doc.scene)
       const found = bench.found(doc.scene)
       lines.push(...wantsSay(doc.scene, wants))

@@ -16,6 +16,7 @@ import { find, walk } from './scene.js'
 
 const SOFT = 60 // how much smaller than somebody the folds are that the shape of a person has of its own
 const KNIFE = 50 // degrees between two faces from which on an edge that nobody rounded looks like a knife's
+const FINEST = 300 // as many times as thick as a wire or a sheet is, a model is long: nobody sees that the edge of one is sharp
 const ROUGH = 40_000 // faces of a body whose edges are looked at
 const EVEN = 0.04 // of the surface: an even colour on less of it is nobody's trouble
 const TOLD = 12 // names in a line
@@ -133,10 +134,11 @@ function planned(scene, say) {
     const own = open.filter((one) => one.list === list).map(({ name }) => name)
     if (own.length) say('open', own, `Still to be made, of the ${LISTS[list].label.toLowerCase()}: ${listed(own, 20)}.`)
   }
-  const short = shortOf(plan)
+  const alive = isAlive(scene)
+  const short = shortOf(plan, alive)
   for (const [list, more] of Object.entries(short)) {
     const has = Object.keys(plan[list] ?? {}).length
-    say('short', [list], `The plan has ${has || 'no'} ${LISTS[list].label.toLowerCase()}, and ${LEVELS[plan.level].label.toLowerCase()} such a thing has ${has + more} or more. ${LISTS[list].asks}`)
+    say('short', [list], `The plan has ${has || 'no'} ${LISTS[list].label.toLowerCase()}, and ${LEVELS[plan.level].label.toLowerCase()} such ${alive ? 'a creature' : 'a thing'} has ${has + more} or more. ${LISTS[list][alive ? 'alive' : 'asks']}`)
   }
 }
 
@@ -157,6 +159,17 @@ const sizeOfPart = (object) => {
 function lives(scene, object) {
   const over = object.modifiers?.findLast(({ kind }) => kind === 'lighter')?.over
   return Boolean(SHAPES[(over ? find(scene, over)?.object : object)?.shape]?.lives)
+}
+
+// isAlive says whether a model is somebody or a creature, and not a thing that has one on it: most of its objects are.
+export function isAlive(scene) {
+  let [all, own] = [0, 0]
+  walk(scene, (object) => {
+    if (!object.shape || object.looksOf) return
+    all++
+    if (SHAPES[object.shape]?.lives) own++
+  })
+  return own > 0 && own * 3 >= all
 }
 
 // smallest tells where nothing on a model is as small as the smallest things on a real one are.
@@ -226,14 +239,32 @@ const sharp = new WeakMap() // a mesh -> how much of its edges are like knives, 
 // knives tells of bodies with edges that nobody rounded: in a picture these have no line of light.
 function knives(scene, all, long, say) {
   const found = new Map()
-  for (const { name, object, made, box } of all) {
+  for (const { name, object, made, matrix, box } of all) {
     const size = Math.max(...boxSize(box))
     if (found.has(name) || size < long / 30 || (object.shape === 'file' && !object.modifiers) || object.shape === 'plane' || object.shape === 'part' || lives(scene, object)) continue
+    const isBevelled = object.bevel > 0 || object.modifiers?.some(({ kind }) => kind === 'bevel') // what is left sharp then, somebody left so
+    if (isBevelled || thickOf(made.mesh) * sizeIn(matrix) < long / FINEST) continue
     if (!sharp.has(made.mesh)) sharp.set(made.mesh, sharpOf(made))
     if (sharp.get(made.mesh) > 0.2) found.set(name, size)
   }
   const names = [...found].sort((a, b) => b[1] - a[1]).map(([name]) => name)
-  if (names.length) say('knife', names, `Edges like a knife’s, which catch no light: ${listed(names)}. Nothing real has them: a bevel of about ${metres(long / 250)}, and a wider one on what is large or cast, or soft.`)
+  if (names.length) say('knife', names, `Edges like a knife’s, which catch no light: ${listed(names)}. Nothing real has them: a bevel of about ${metres(long / 250)}, a wider one on what is large or cast, or soft, and on what is thin no more than a quarter of how thick it is.`)
+}
+
+// thickOf is how thick a mesh is on the whole: a sheet as it is, a wire by half of that.
+const thick = new WeakMap()
+function thickOf(mesh) {
+  if (!thick.has(mesh)) {
+    const { positions: p, index } = mesh
+    let sum = 0
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+      sum += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])
+    }
+    const area = areaOf(mesh, { start: 0, count: index.length })
+    thick.set(mesh, area > 0 ? Math.abs(sum / 3 / area) : 0)
+  }
+  return thick.get(mesh)
 }
 
 function sharpOf(made) {

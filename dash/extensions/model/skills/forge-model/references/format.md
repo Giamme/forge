@@ -284,6 +284,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `gaps` (0 to 1; when left out 0.05): how far apart they stand
 - `uneven` (0 to 1; when left out 0.15): how crooked they are
 - `missing` (0 to 1; when left out 0): how many of them are gone, in parts of all
+- `wide` (a number, from 0.5 to 1.4; when left out 1): how wide the rows are, against what the cheeks leave them room for
 - `tongue` (true or false; when left out true): has a tongue
 - `pieces` ({ a piece: a material, … }): another material for some of its pieces: teeth, gums, tongue
 - `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
@@ -622,6 +623,7 @@ What shapes all of a body:
 - `way` (up, down, left, right, front, back, or [x, y, z]): pushes this way; when left out the way the surface looks
 - `select` (a choice: see guide mesh): only these of its points, and those that soft has go along; when left out all
 - `detail` (metres): how short its edges are made first, in metres; when left out a sixth of the size, or as short as the picture needs, and 0 leaves them
+- `within` (true or false; when left out false): makes only those edges short that lie where select says, and not all of the body
 
 **smooth**: takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes
 
@@ -821,6 +823,7 @@ What works on its faces, edges and points:
 - `turn` ([x, y, z] in degrees; when left out [0,0,0]): how it is turned about x, y and z, in degrees
 - `size` (one number or [x, y, z]; when left out [1,1,1]): how large it becomes, one number or one for each axis
 - `out` (metres, below 0 the other way; when left out 0): how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in
+- `limit` (a number, from 1 to 12; when left out 12): how many times as far as out a point on an edge goes at the most, for both its sides to go out evenly: 2 keeps a thin edge from flying off
 - `about` ([x, y, z] in metres): the place that it is turned and sized about; when left out the middle of what is chosen
 - `each` (true or false; when left out false): turns and sizes each patch that hangs together about its own middle
 - `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
@@ -981,7 +984,7 @@ The brushes:
 - `twist`: turns what is under it about the way that it looks there
 - `grow`: makes what is under it larger about its place, or smaller with a strength below 0
 
-stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.
+stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs: many small prints make it heavy, so for pores and scars strewn all over paint a layer with height instead, and press only what stands out.
 
 keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top of it, as high as it was and turned with it. So a nose can still be moved once the skin is done. Where the form is drawn out its detail is too: the further a grab goes for its radius, the longer a round bolt becomes. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.
 
@@ -1054,11 +1057,13 @@ descent, in parts: african, asian, european.
 
 Places have names, which the tools take instead of [x, y, z]: sculpt and brush ("at": "left brow", "path": ["left inner brow", "left brow", "left outer brow"]), look (at), probe (at), attach and onto (at), place (to), and near in a choice of mesh. With several persons say "left brow of Head". In the middle: crown, back of the head, hairline, forehead, between the brows, bridge of the nose, middle of the nose, tip of the nose, under the nose, upper lip, middle of the mouth, lower lip, under the lip, chin, under the chin, throat, pit of the throat, nape, breastbone, navel, middle of the back, small of the back. With left or right before them: eye, brow, inner brow, outer brow, temple, upper lid, lower lid, inner corner of the eye, outer corner of the eye, bag under the eye, cheekbone, cheek, hollow of the cheek, nostril, wing of the nose, corner of the mouth, smile fold, jaw, side of the chin, ear, top of the ear, rim of the ear, hollow of the ear, lobe of the ear, side of the head, side of the neck, collarbone, shoulder, armpit, elbow, inside of the elbow, wrist, palm, back of the hand, tip of the thumb, tip of the forefinger, tip of the middle finger, tip of the ring finger, tip of the little finger, hip, knee, back of the knee, shin, calf, ankle, heel, top of the foot, sole, big toe, little toe. A part has those that are on it.
 
-Regions are marks on it, which a mask takes ({ "by": "mark", "name": "ears" }) and a brush too (mask): nose (the nose, most of all its tip and wings), ears (the ears, most of all their rims), lips (the red of the lips), lids (the lids, round the eyes), lid rims (the wet rims of the lids, where they touch the eye), cheeks (the cheeks), chin (the chin), brow (the ridge over the eyes), forehead (the forehead), scalp (where hair grows on others), throat (the front of the neck), palms (the inside of the hands), knuckles (the knuckles), soles (the soles of the feet).
+Regions are marks on it, which a mask takes ({ "by": "mark", "name": "ears" }) and a brush too (mask): nose (the nose, most of all its tip and wings), ears (the ears, most of all their rims), lips (the red of the lips), lids (the lids, round the eyes), lid rims (the wet rims of the lids, where they touch the eye), cheeks (the cheeks), chin (the chin), brow (the ridge over the eyes), forehead (the forehead), scalp (where hair grows on others), throat (the front of the neck), palms (the inside of the hands), folds (the grooves of its folds), moles (its moles), knuckles (the knuckles), soles (the soles of the feet).
 
-Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. Their knobs are Skin, Blood, Ruddy, Lips, Spots, Coarse and Shine, and with a copy of one every other colour is a skin. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.
+Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. The tool texture turns their knobs, { "base": "green skin", "turn": { "Skin": "#5d6b3a", "Ruddy": 0.8 } }: Skin, Blood, Lips and Moles are colours, and Ruddy, Spots, Coarse and Shine numbers from 0 to 1. So every other colour is a skin. Skin that is green or grey stays calm: what is red shows through where it is thin, and not in patches all over. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.
 
 A figure wears a plain suit, the piece "suit", with a material of its own. Dress it with objects over that: a cloak from a sheet with cloth, plates with attach. rig gives it bones.
+
+Leave out hair, fur, brows and whiskers: thin tubes look like wire. What is bald is so on purpose, with folds and spots on its scalp.
 
 Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see, and paint adds scars, dirt and paint. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little.
 
@@ -1105,6 +1110,7 @@ A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "per
 - `gaps` (0 to 1; when left out 0.05): how far apart they stand
 - `uneven` (0 to 1; when left out 0.15): how crooked they are
 - `missing` (0 to 1; when left out 0): how many of them are gone, in parts of all
+- `wide` (a number, from 0.5 to 1.4; when left out 1): how wide the rows are, against what the cheeks leave them room for
 - `tongue` (true or false; when left out true): has a tongue
 - `pieces` ({ a piece: a material, … }): another material for some of its pieces: teeth, gums, tongue
 - `detail` (a whole number, from 0 to 3; when left out 2): how fine they are

@@ -93,8 +93,8 @@ const MOVES = {
       skin[i * 3 + 2] = root[2] + q[2]
     }
   },
-  'nose drawn out': (of, skin, n) => nose(of, skin, n, 0.04, -0.005),
-  'nose drawn down': (of, skin, n) => nose(of, skin, n, 0.011, -0.027),
+  'nose drawn out': (of, skin, n) => nose(of, skin, n, 0.034, -0.006, 0.5),
+  'nose drawn down': (of, skin, n) => nose(of, skin, n, 0.014, -0.022, 0.34),
   'chin drawn out': (of, skin, n) => each(of, (i, p) => {
     const part = ball(p, [0, 6.28, 1.5], 0.06, 0.5)
     skin[i * 3] *= 1 - 0.14 * Math.min(n, 2) * part
@@ -115,15 +115,19 @@ const MOVES = {
 
 const ball = (p, [x, y, z], whole, ends) => 1 - soft((Math.hypot(p[0] - x, p[1] - y, p[2] - z) - whole) / (ends - whole))
 
-// nose moves the tip of the nose, and its bridge with it: its wings stay where they are, as of a nose that hangs.
-function nose(of, skin, n, out, down) {
+// nose moves the nose by how much of it a point is: its tip wholly, its wings and nostrils by the part `wings` of that and as they are, and
+// its bridge the less the nearer it is to the brow. Where it stands on the face nothing moves.
+function nose(of, skin, n, out, down, wings) {
   each(of, (i, p) => {
-    if (p[1] > 7.45 || p[1] < 6.76 || p[2] < 1.38 || p[0] > 0.26) return
-    const t = soft((7.38 - p[1]) / 0.46) * soft((p[2] - 1.42) / 0.24) * soft((p[1] - 6.78) / 0.06) * (1 - soft((p[0] - 0.08) / 0.16))
-    if (!t) return
-    const far = t ** 1.25 * n
+    if (p[1] > 7.45 || p[1] < 6.72 || p[2] < 1.34 || p[0] > 0.3) return
+    const own = soft((p[2] - 1.35) / 0.13) * soft((p[1] - 6.73) / 0.1) * (1 - soft((p[0] - 0.15) / 0.13))
+    if (!own) return
+    const tip = soft((p[2] - 1.52) / 0.15)
+    const t = clamp((7.42 - p[1]) / 0.44, 0, 1) // from the brow to the tip
+    const bridge = out > 0.02 ? Math.sin((t * Math.PI) / 2) ** 1.5 : t * t * (1.6 - 0.6 * t)
+    const far = own * bridge * (wings + (1 - wings) * tip) * n
     skin[i * 3 + 1] += far * down
     skin[i * 3 + 2] += far * out
-    skin[i * 3] *= 1 + Math.min(n, 2) * 0.22 * t ** 2
+    skin[i * 3] *= 1 + Math.min(n, 2) * 0.14 * own * bridge
   })
 }

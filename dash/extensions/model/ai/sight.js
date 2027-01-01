@@ -255,10 +255,10 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
           shots = sidesOf(scene.clips[said], said, sides, times, FRAMES)
           lines.push(`Clip ${clipSay(said, scene.clips[said])}`)
         } else if (views?.length || free) shots = [...(views?.length ? sidesFor(scene, views, { user: person }) : []), ...(free ? [freely] : [])]
-        else if (from) shots = [{ caption: `from ${point(from)}`, view: {} }]
+        else if (from) shots = [{ caption: `from ${point(near.from)}`, view: {} }]
         else if (at) {
-          const looks = new Reach(partsIn(bench, shows, null, { only: alone ? fit : null })).nearest(at)?.looks ?? [0, 0.4, 1]
-          shots = [{ caption: `at ${point(at)}`, view: turnedTo(looks, 0) }, { caption: 'the same from the side', view: { ...turnedTo(looks, 55), lift: 12 } }]
+          const looks = new Reach(partsIn(bench, shows, null, { only: alone ? fit : null })).nearest(near.at)?.looks ?? [0, 0.4, 1]
+          shots = [{ caption: `at ${point(near.at)}`, view: turnedTo(looks, 0) }, { caption: 'the same from the side', view: { ...turnedTo(looks, 55), lift: 12 } }]
         } else if (plane) shots = [{ caption: 'cut open', view: { ...turnedTo(plane.way, 24), ...(Math.abs(plane.way[1]) > 0.8 ? { lift: 55 * Math.sign(plane.way[1]) } : { lift: 16 }) } }]
         else if (lit) shots = litShots(lit, space)
         else if (ago) shots = sidesFor(scene, ['corner', 'front'])

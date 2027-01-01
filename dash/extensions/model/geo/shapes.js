@@ -712,6 +712,7 @@ export const SHAPES = {
       gaps: { kind: 'part', of: 0.05, about: 'how far apart they stand' },
       uneven: { kind: 'part', of: 0.15, about: 'how crooked they are' },
       missing: { kind: 'part', of: 0, about: 'how many of them are gone, in parts of all' },
+      wide: { kind: 'factor', of: 1, min: 0.5, max: 1.4, about: 'how wide the rows are, against what the cheeks leave them room for' },
       tongue: { kind: 'flag', of: true, about: 'has a tongue' },
       pieces: { kind: 'pieces', of: null, about: 'another material for some of its pieces: teeth, gums, tongue' },
       detail: { kind: 'count', of: 2, min: 0, max: 3, about: 'how fine they are' },

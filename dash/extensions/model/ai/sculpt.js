@@ -261,7 +261,11 @@ class Sculpting {
   reached(one, which) {
     const { notes, frame } = this
     const { stroke: there, off, lost } = grounded(this.state, one)
-    for (const { place, far, near } of off) notes.push(`${this.toScene(place)} of s${which}, is ${plain(far * frame.size)} m off the surface, further than its radius: it is taken to the nearest place, ${this.toScene(near)}.`)
+    if (off.length) {
+      const worst = off.reduce((a, b) => (b.far > a.far ? b : a))
+      const [what, be] = off.length === 1 ? [this.toScene(worst.place), 'is'] : [count(off.length, 'place'), 'are']
+      notes.push(`${what} of s${which}, ${be} ${off.length === 1 ? '' : 'up to '}${plain(worst.far * frame.size)} m off the surface, further than its radius: ${off.length === 1 ? `it is taken to the nearest place, ${this.toScene(worst.near)}` : `each is taken to the nearest place, such as ${this.toScene(worst.place)} to ${this.toScene(worst.near)}`}.`)
+    }
     if (lost.length && lost.length < placesOf(one).length) notes.push(`S${which}, does nothing at ${count(lost.length, 'place')} of its path, which ${lost.length === 1 ? 'is' : 'are'} too far off the surface: ${lost.slice(0, 3).map(this.toScene).join(', ')}${lost.length > 3 ? ' …' : ''}.`)
     return off.length ? there : one
   }

@@ -10,6 +10,8 @@ import { netOf } from '../../../extensions/model/geo/net.js'
 import { DOES, FORMS, formed, human, person, placesOf } from '../../../extensions/model/geo/person.js'
 import { SHAPES } from '../../../extensions/model/geo/shapes.js'
 import { Shelf } from '../../../extensions/model/in/files.js'
+import { anewOf } from '../../../extensions/model/geo/anew.js'
+import { check } from '../../../extensions/model/doc/check.js'
 import { apart } from '../../../extensions/model/in/apart.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { addPerson } from '../../../extensions/model/view/add.js'
@@ -72,6 +74,25 @@ describe('a person', () => {
     for (const form of [{ 'nose long': 1 }, { 'ears drawn out': 2 }, { 'chin drawn out': 1 }, { 'skull long': 1 }]) expect(pointsOf(await made({ form })), Object.keys(form)[0]).not.toEqual(pointsOf(plain))
     expect(sizeOf(await made({ form: { 'ears drawn out': 2 } }))[0]).toBeGreaterThan(sizeOf(plain)[0] * 1.5)
     for (const face of Object.keys(DOES)) expect(pointsOf(await made({ face: { [face]: 1 } })), face).not.toEqual(pointsOf(plain))
+  })
+
+  it('a nose that is drawn out or down takes its nostrils along, but not as far as its tip', async () => {
+    await human()
+    const at = (form) => placesOf(all({ part: 'head', form }))
+    const plain = at(null)
+    for (const name of ['nose drawn out', 'nose drawn down']) {
+      const drawn = at({ [name]: 1.5 })
+      const far = (place) => Math.hypot(...drawn[place].at.map((n, k) => n - plain[place].at[k]))
+      expect(far('tip of the nose'), name).toBeGreaterThan(0.025)
+      expect(far('left nostril') / far('tip of the nose'), name).toBeGreaterThan(0.25)
+      expect(far('left nostril') / far('tip of the nose'), name).toBeLessThan(0.75)
+    }
+  })
+
+  it('has its folds and its moles as marks, which a skin paints', async () => {
+    const { marks } = await made({ part: 'head', detail: 2, age: 80, moles: 12 })
+    for (const name of ['folds', 'moles']) expect(marks[name].filter((n) => n > 0.5).length, name).toBeGreaterThan(20)
+    expect((await made({ part: 'head', detail: 1, age: 80, moles: 12 })).marks.folds).toBeUndefined()
   })
 
   it('every form that it has moves something', async () => {
@@ -177,6 +198,24 @@ describe('eyes and teeth', () => {
     expect(eye.box.max[0] - eye.box.min[0]).toBeCloseTo(0.1, 2)
   })
 
+  it('the rows of teeth are as narrow as hollow cheeks leave them room, or as somebody says', async () => {
+    await human()
+    const wide = (person, more) => Math.max(...SHAPES.teeth.make({ ...filled(SHAPES.teeth.fields, { detail: 0, ...more }), person: all(person) }).points.filter((_, i) => i % 3 === 0))
+    const gaunt = { form: { 'mouth wide': 1.9, 'jaw bones': 1, 'cheeks full': -0.8, 'head wide': 0.6, 'mouth high': -1.2 }, face: { grin: 0.8 }, weight: -0.6 }
+    expect(wide({})).toBeCloseTo(0.0379, 3)
+    expect(wide(gaunt)).toBeLessThan(wide(gaunt, { wide: 1.3 }) * 0.8)
+  })
+
+  it('the check says what does nothing for them, and where teeth stick out of a face', async () => {
+    const said = async (more) => {
+      const scene = sceneOf([{ ...ANN, face: { 'mouth open': 1 } }, { name: 'Teeth', shape: 'teeth', of: 'Ann', detail: 0, ...more }])
+      return check(scene, await built(scene)).filter(({ kind }) => kind === 'inside').map(({ say }) => say).join(' ')
+    }
+    expect(await said({})).toBe('')
+    expect(await said({ scale: 0.8 })).toMatch(/The scale of Teeth does nothing: .* wide says how wide the rows are/)
+    expect(await said({ modifiers: [{ kind: 'move', select: 'all', size: [1.8, 1, 1] }] })).toMatch(/Teeth stick out through the cheeks of Ann, at \[.*say wide 0\.\d+/)
+  })
+
   it('the list of what a model wants names a head without eyes, and an open mouth without teeth', async () => {
     const wants = async (objects) => {
       const scene = sceneOf(objects)
@@ -223,6 +262,13 @@ describe('a person in a game', () => {
     // As many rows as a plain one has, whatever the strokes cut finer, and no point of the clay, which is 10 mm high, is missed by it.
     expect(light.mesh.index.length / 3).toBe((await made()).faces.reduce((sum, face) => sum + face.length - 2, 0))
     expect(told.most).toBeLessThan(0.006)
+  })
+
+  it('is thinned as anything else where it was cut, as the plain head has no such faces', () => {
+    const level = (modifiers) => anewOf({ name: 'Ann', shape: 'person', detail: 2, modifiers }, { level: 1, sizeOf: () => 0.3, long: 0.3 })
+    expect(level([{ kind: 'sculpt', strokes: [] }, { kind: 'tag', name: 'Ear', select: 'all' }])).toMatchObject({ lies: true })
+    expect(level([{ kind: 'boolean', with: 'Knife' }]).lies).toBeUndefined()
+    expect(level([{ kind: 'delete', select: 'all' }]).lies).toBeUndefined()
   })
 
   it('keeps in its .glb what light does in its skin, and has it again when it comes back in', async () => {
@@ -288,6 +334,15 @@ describe('the tools on a person', () => {
     const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: vi.fn(), shown: vi.fn() })
     return { ...own, call: (name, input) => tools[name]({ model: 'ann', look: false, ...input }, { ...own.bridge, by: 'Claude Code' }) }
   }
+
+  it('a change of some of its pieces leaves the others, and null takes one away', async () => {
+    const { call, scene } = lab()
+    await call('add', { objects: [{ name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0, pieces: { iris: 'Gold', white: 'Ivory' } }], materials: { Gold: { color: '#ffcc00' }, Ivory: { color: '#eeeecc' } } })
+    await call('change', { objects: [{ name: 'Eyes', pieces: { pupil: 'Gold' } }] })
+    expect(scene('ann').objects.at(-1).pieces).toMatchObject({ iris: 'Gold', white: 'Ivory', pupil: 'Gold' })
+    await call('change', { objects: [{ name: 'Eyes', pieces: { white: null } }] })
+    expect(scene('ann').objects.at(-1).pieces).not.toHaveProperty('white')
+  })
 
   it('take the name of a place, and write down where it is', async () => {
     const { call, scene } = lab()

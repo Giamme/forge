@@ -1,6 +1,7 @@
 // sheet.js: a model as others are shown it: some views of it side by side, each lit from the same side, with a thin frame, a
 // caption and what it is called. The page and the tool export make the same (files.js, ai/tools.js).
 import { poseOf } from '../anim/pose.js'
+import { Space } from '../ai/place.js'
 import { RAD, boxSize, clamp, isNothing } from '../geo/vec.js'
 import { roomFor, pictured, sidesFor } from '../ai/look.js'
 import { VIEWS } from './eye.js'
@@ -92,7 +93,7 @@ function aboutOf({ painter, builder, pictures }, scene) {
     world.pose(poseOf(scene))
     const box = world.boxOf()
     if (isNothing(box)) return { points: [], size: '', triangles: 0 }
-    const long = boxSize(box)
+    const long = boxSize(new Space(scene, builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name))) // as every answer tells it
     const digits = Math.max(...long) < 1 ? 3 : 2
     return { points: world.pointsOf(), size: `${long.map((n) => Number(n.toFixed(digits))).join(' × ')} m`, triangles: world.count().triangles.toLocaleString('en') }
   } finally {

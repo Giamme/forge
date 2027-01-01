@@ -19,14 +19,14 @@ export const LEVELS = {
 }
 
 // LISTS are what a thing consists of, from the largest to what has happened to it. asks are the questions that find what a list
-// lacks: of a machine, a garment and a face alike.
+// lacks, of a machine and of a garment, and alive those of somebody or of a creature.
 export const LISTS = {
-  forms: { label: 'Large forms', about: 'what makes its outline', asks: 'What makes its outline from the front, from the side and from above?' },
-  parts: { label: 'Parts', about: 'what is put on, set in or stands out of these', asks: 'What is put on, set in or stands out, on each of its sides, behind, on top and beneath? What does a hand take hold of, what does it stand or hang on, what opens?' },
-  details: { label: 'Details', about: 'what holds the parts, moves, closes or folds: screws, seams, hinges, slots, creases', asks: 'What holds each part on: screws, rivets, welds, stitches, straps? What turns or slides, and on what? Where do two sheets, boards or skins meet, and what closes the gap? What lets air, light or water through? Of what lives: where does it fold, crease, swell, and where does a bone or a vein show?' },
-  materials: { label: 'Materials', about: 'each stuff that it is made of', asks: 'What is each part made of, and what was put on it: paint, varnish, glaze, oil? What is soft on it, what is clear, what shines?' },
-  marks: { label: 'Marks', about: 'what is written, printed, stamped or drawn on it, or grew there', asks: 'What is it called, who made it, what is its number? What warns, what explains, what shows which way is up? What did somebody add by hand? Of what lives: spots, scars, patterns.' },
-  wear: { label: 'Wear', about: 'what has happened to it, where, and why', asks: 'How old is it, and where do hands, feet, the ground, rain and sun touch it? What was hit, rubbed, bent, burnt, mended? Where does dirt stay?' },
+  forms: { label: 'Large forms', about: 'what makes its outline', asks: 'What makes its outline from the front, from the side and from above?', alive: 'What makes its outline: skull, ears, nose, chin, horns, neck, shoulders?' },
+  parts: { label: 'Parts', about: 'what is put on, set in or stands out of these', asks: 'What is put on, set in or stands out, on each of its sides, behind, on top and beneath? What does a hand take hold of, what does it stand or hang on, what opens?', alive: 'What does it have, wear or stand on: eyes, teeth, a tongue, horns, claws, rings, a collar, a base?' },
+  details: { label: 'Details', about: 'what holds the parts, moves, closes or folds: screws, seams, hinges, slots, creases', asks: 'What holds each part on: screws, rivets, welds, stitches, straps? What turns or slides, and on what? Where do two sheets, boards or skins meet, and what closes the gap? What lets air, light or water through?', alive: 'Where does it fold, crease and swell, and where does a bone, a sinew or a vein show?' },
+  materials: { label: 'Materials', about: 'each stuff that it is made of', asks: 'What is each part made of, and what was put on it: paint, varnish, glaze, oil? What is soft on it, what is clear, what shines?', alive: 'What of it is wet, greasy, dry or horny, and where is it so thin that light goes into it?' },
+  marks: { label: 'Marks', about: 'what is written, printed, stamped or drawn on it, or grew there', asks: 'What is it called, who made it, what is its number? What warns, what explains, what shows which way is up? What did somebody add by hand?', alive: 'Which spots, moles, patterns or paint does it have?' },
+  wear: { label: 'Wear', about: 'what has happened to it, where, and why', asks: 'How old is it, and where do hands, feet, the ground, rain and sun touch it? What was hit, rubbed, bent, burnt, mended? Where does dirt stay?', alive: 'What has happened to it: scars, torn ears, broken teeth or claws, dirt?' },
 }
 
 export const PLAN = {
@@ -66,11 +66,13 @@ export function namedPlan(plan, from, to) {
   return Object.fromEntries(Object.entries(plan).map(([key, value]) => [key, key in LISTS ? own(value) : value]))
 }
 
-// shortOf says how many more entries each list wants for its level: { details: 4 }.
-export function shortOf(plan) {
+// shortOf says how many more entries each list wants for its level: { details: 4 }. Somebody or a creature, alive, is of one piece: it has
+// fewer parts, and nobody put his name on it.
+const OF_LIFE = { forms: 1, parts: 0.4, details: 0.6, materials: 0.75, marks: 0.25, wear: 0.25 }
+export function shortOf(plan, alive = false) {
   const { least = {} } = LEVELS[plan?.level] ?? {}
   return Object.fromEntries(Object.entries(least).flatMap(([list, many]) => {
-    const more = many - Object.keys(plan[list] ?? {}).length
+    const more = Math.ceil(alive ? many * OF_LIFE[list] : many) - Object.keys(plan[list] ?? {}).length
     return more > 0 ? [[list, more]] : []
   })) // prettier-ignore
 }

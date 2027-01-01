@@ -196,6 +196,12 @@ export class Ground {
     return this.between(values)
   }
 
+  // hasTag says whether a face of the body is called so.
+  hasTag(name) {
+    this.tags ??= new Set((this.body?.tags ?? []).flat())
+    return this.tags.has(name)
+  }
+
   chosen(select) {
     if (select.soft || select.mark || select.points) return this.between(pointsOf(this.body, select))
     const own = new Uint8Array(this.body.faces.length)

@@ -134,7 +134,7 @@ export const MASKS = {
     fields: { name: { kind: 'text', of: null, most: 60, needed: true, about: 'the name' } },
     usual: { from: 0, to: 1, ragged: 0 },
     needs: 'body',
-    make: ({ name }, { ground }) => ground.chosen({ tag: name }),
+    make: ({ name, lent }, { ground }) => (lent && !ground.hasTag(name) ? () => 0 : ground.chosen({ tag: name })),
   },
 }
 

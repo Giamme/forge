@@ -4,7 +4,7 @@ import { isLost } from '../picture.js'
 import { say } from '../told.js'
 
 const KEPT = 3 // surfaces that wait for the next stroke,
-const ROOM = 400_000_000 // and how many bytes they take together: one of a million faces has some 200 million
+const ROOM = 200_000_000 // and how many bytes they take together: one of a million faces has about as many
 
 // A surface that a stroke has just left is the body that came of it: the next stroke goes on with it, and need not find
 // out again how it all hangs together. It is known by the lists of its points and faces, which stay what they are when

@@ -6,7 +6,7 @@
 // place on it is a face of that mesh and where in the face, so that a name or a fold is where it was whatever its form is.
 import { PUPILS, eyesOf } from './person/eyes.js'
 import { Finer, trimmed } from './person/finer.js'
-import { folded } from './person/folds.js'
+import { DRAWN, folded } from './person/folds.js'
 import { PLACES, regionsOf } from './person/places.js'
 import { drawn, hemmed, suited } from './person/suit.js'
 import { teethOf } from './person/teeth.js'
@@ -243,6 +243,7 @@ export function person(fields) {
   set(cut.points)
   const isWhole = part === 'figure'
   const regions = isWhole ? suited(of, cut, regionsOf(of, cut)) : regionsOf(of, cut)
+  if (detail > 1) for (const name of DRAWN) if (name === 'folds' || fields.moles) regions.marks[name] = new Float64Array(cut.points.length / 3)
   const fine = new Finer(cut, regions.marks, regions.tags)
   fine.lay(of, cut.lies)
   for (let i = 0; i < detail; i++) fine.step()
@@ -258,7 +259,7 @@ function inside(fields) {
   const made = formed(fields)
   const cut = trimmed(theHuman(), fields.part, made.skin)
   const { down, scale } = standing(cut.points, fields.size)
-  return { made, scale, set: ([x, y, z]) => [x * scale, (y - down) * scale, z * scale] }
+  return { made, cut, scale, set: ([x, y, z]) => [x * scale, (y - down) * scale, z * scale] }
 }
 
 // eyes are the eyes of a person, fields.person, where its matrix has them, or one alone.
@@ -269,19 +270,60 @@ export function eyes(fields) {
   return dressed(fields, placed(eyesOf(fields, [['left', 1], ['right', -1]].map(([name, side]) => ({ middle: set(made.eyes[name].middle), radius: size ?? made.eyes[name].radius * scale, side }))), fields.at)) // prettier-ignore
 }
 
-// teeth are the teeth, gums and tongue of a person.
+// teeth are the teeth, gums and tongue of a person. In a face with hollow cheeks the rows are as narrow as those leave them room.
 export function teeth(fields) {
   const of = theHuman()
-  const { made, set } = inside(fields.person ?? PLAIN)
+  const { made, cut, set } = inside(fields.person ?? PLAIN)
+  const narrow = Math.min(...[made.upper, made.lower].map((row) => roomFor(row, cut))) * fields.wide
   const all = (list) => {
     const out = new Float64Array(list.length)
-    for (let i = 0; i < list.length; i += 3) out.set(set(list.subarray(i, i + 3)), i)
+    for (let i = 0; i < list.length; i += 3) out.set(set([list[i] * narrow, list[i + 1], list[i + 2]]), i)
     return out
   }
   const tongue = new Finer({ points: all(made.tongue), ...fourSided(of.more.tongue.faces), from: new Int32Array(of.more.tongue.faces.length / 4) }, {}, [null])
   for (let i = 0; i < fields.detail; i++) tongue.step()
   return dressed(fields, placed(teethOf(fields, { upper: all(made.upper), lower: all(made.lower) }, tongue.body()), fields.at))
 }
+
+// roomFor is how wide a row of teeth may be for the cheeks to lie over its gums, as a part of how wide it is.
+const GUM = 0.0062 // how far the gums go out from the middle of a row, and
+const CHEEK = 0.0016 // how much of a cheek is over them at the least
+const TIGHT = 0.55 // no row is narrower than that
+function roomFor(row, { points, corners, starts }) {
+  let [low, high, front, back, wide] = [Infinity, -Infinity, -Infinity, Infinity, 0]
+  for (let i = 0; i < row.length; i += 3) {
+    wide = Math.max(wide, Math.abs(row[i]))
+    ;[low, high] = [Math.min(low, row[i + 1]), Math.max(high, row[i + 1])]
+    ;[back, front] = [Math.min(back, row[i + 2]), Math.max(front, row[i + 2])]
+  }
+  const deep = front - back
+  // Where a ray goes out to one side from the middle of the mouth, in the back two thirds of it: [height, how far forward, how wide the row is there].
+  const rays = []
+  for (const t of [0.05, 0.25, 0.45, 0.6]) for (const u of [0.15, 0.5, 0.85]) {
+    const a = Math.acos(Math.min(t / 0.985, 1) ** (1 / 0.72))
+    rays.push([low + (high - low) * u, back + deep * t, wide * 0.93 * Math.sin(a) ** 0.95])
+  } // prettier-ignore
+  const met = rays.flatMap(() => [Infinity, Infinity])
+  const p = (c) => corners[c] * 3
+  for (let f = 0; f + 1 < starts.length; f++) for (let c = starts[f] + 1; c + 1 < starts[f + 1]; c++) {
+    const [a, b, d] = [p(starts[f]), p(c), p(c + 1)]
+    const [ay, az, by, bz, dy, dz] = [points[a + 1], points[a + 2], points[b + 1], points[b + 2], points[d + 1], points[d + 2]]
+    const twice = (by - ay) * (dz - az) - (bz - az) * (dy - ay) // above 0 it looks to +x
+    if (!twice) continue
+    rays.forEach(([y, z], n) => {
+      const u = ((by - ay) * (z - az) - (bz - az) * (y - ay)) / twice
+      const v = ((y - ay) * (dz - az) - (z - az) * (dy - ay)) / twice
+      if (u < 0 || v < 0 || u + v > 1) return
+      const x = points[a] * (1 - u - v) + points[b] * v + points[d] * u
+      // What looks away from the middle is the outside of a cheek, and the first of it: an ear may hang further out.
+      if (twice > 0 && x > 0) met[n * 2] = Math.min(met[n * 2], x)
+      if (twice < 0 && x < 0) met[n * 2 + 1] = Math.min(met[n * 2 + 1], -x)
+    })
+  } // prettier-ignore
+  const parts = met.map((x, i) => (Number.isFinite(x) ? (x - GUM - CHEEK) / rays[i >> 1][2] : 1))
+  return Math.min(Math.max(Math.min(...parts), TIGHT), 1)
+}
+
 const PLAIN = { part: 'head', size: null, age: 30, feminine: 0.5, weight: 0, muscle: 0, descent: null, form: null, face: null, uneven: 0, seed: 1 }
 const fourSided = (faces) => ({ corners: Uint32Array.from(faces), starts: Uint32Array.from({ length: faces.length / 4 + 1 }, (_, f) => f * 4) })
 

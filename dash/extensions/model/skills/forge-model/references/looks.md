@@ -24,7 +24,7 @@ a change of one is then a change everywhere.
 | `worn varnished wood`, `flaking painted wood` | furniture, handles; doors, boats, fences | Varnish or Paint, Wear, Dirt, Dust |
 | `old leather`, `worn canvas` | bags, straps, seats; covers, tents, clothes | Leather, Wear, Creases, Dirt; Cloth, Wear, Stains, Dirt, Dust |
 | `dusty glass` | panes, lenses, bottles | Glass, Dust, Scratches |
-| `human skin`, `dark skin`, `old skin`, `green skin`, `grey skin` | what the shape `person` makes | Skin, Blood, Ruddy, Lips, Spots, Coarse, Shine |
+| `human skin`, `dark skin`, `old skin`, `green skin`, `grey skin` | what the shape `person` makes | the colours Skin, Blood, Lips and Moles; Ruddy, Spots, Coarse, Shine |
 | `teeth`, `gums`, `wet eye`, `iris` | teeth, claws and horns; eyes, which wear theirs by themselves | Teeth, Stains … (`shelf` says all) |
 
 ```text
@@ -36,7 +36,7 @@ texture  { "material": "Green paint", "base": "worn painted steel", "set": { "si
   different amounts.
 - **Paint is darker and greyer than one thinks.** Army green is `#4d5236`, machine yellow `#c99a2e`, a red fire door `#8f2a22`, white enamel
   `#dcd8cc`, black `#1c1d1f`. Light and chips make them lively; a bright colour looks like a toy.
-- **Skin lives by what is under it.** Red shows where it is thin: ears, nose, lids, lips, knuckles; Blood and Ruddy say how much. It is never one
+- **Skin lives by what is under it.** Red shows where it is thin: ears, nose, lids, lips, knuckles; Blood is its colour and Ruddy how much. It is never one
   colour and never evenly dull. Light goes into it, so put one behind an ear or beside the nose, and look from near with the light `dark`.
 - **One accent**, on what matters: a red handle, a yellow band, an orange lever, a lamp that is on.
 - `size` is for the largest body that has the material; the small ones get as many pixels to a metre by themselves. 1,000 to a metre are enough for what

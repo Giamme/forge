@@ -128,6 +128,8 @@ export const REGIONS = {
   scalp: { balls: [[0, 7.9, 0.1, 0.9, 1.15]], about: 'where hair grows on others' },
   throat: { balls: [[0, 5.75, 0.6, 0.3, 0.75]], about: 'the front of the neck' },
   palms: { balls: [[4.38, 2.0, 2.25, 0.3, 0.6]], about: 'the inside of the hands' },
+  folds: { about: 'the grooves of its folds' },
+  moles: { about: 'its moles' },
   knuckles: { balls: [[4.6, 1.95, 2.45, 0.1, 0.25]], about: 'the knuckles' },
   soles: { balls: [[2.2, -8.35, 0.7, 0.3, 0.9]], about: 'the soles of the feet' },
 } // prettier-ignore

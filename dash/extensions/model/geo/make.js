@@ -14,7 +14,7 @@ import { weighed } from '../rig/weigh.js'
 const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
 const LONG = 700 // ms that a step takes whose body is kept too, wherever it comes: what is done after it is soon done again
-const ROOM = 400_000_000 // bytes that they have at the most, all together
+const ROOM = 240_000_000 // bytes that they have at the most, all together: a browser ends a page that takes too much
 const PICTURES = 256 * 1024 * 1024 // bytes that the pictures have which are kept, with the reliefs of each
 
 // isHeavy says whether an object's body is made beside the page.
@@ -185,10 +185,10 @@ function roomOf(bodies) {
   }
   for (const { points, faces, uvs, looks, tags, colours, marks } of bodies) {
     add(points, 8)
-    add(faces, 44)
-    add(uvs, 88)
+    add(faces, 56)
+    add(uvs, 104)
     add(looks, 4)
-    add(tags, 4)
+    add(tags, 36)
     add(colours, 8)
     for (const values of Object.values(marks ?? {})) add(values, 8)
   }

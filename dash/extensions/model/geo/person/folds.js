@@ -46,6 +46,28 @@ export const FOLDS = {
     { at: [[0.07, 6.1], [0.085, 5.95], [0.08, 5.8], [0.07, 5.62]], deep: 1, wide: 2.6 } ] },
 } // prettier-ignore
 
+// A deep fold is not alone: fainter ones go along with it, a few millimetres away, on both sides or only on that away from the middle.
+const BESIDE = { 'forehead': [-1, 1], 'frown': [1], 'nose': [1], "crow's feet": [1], 'smile': [1], 'mouth corners': [1], 'cheeks': [-1, 1], 'chin': [-1, 1], 'neck': [-1, 1] } // prettier-ignore
+const LINES = Object.fromEntries(Object.entries(FOLDS).map(([name, { lines }]) => [name, [...lines, ...lines.flatMap((line, n) => (BESIDE[name] ?? []).map((side, k) => beside(line, side, n * 2 + k)))]]))
+
+function beside({ at, deep, wide, open }, side, n) {
+  const chance = (m) => { const x = Math.sin((n + 1) * 91.7 + m * 37.3) * 43758.5453; return x - Math.floor(x) } // prettier-ignore
+  const off = side * (0.034 + 0.016 * chance(1))
+  const line = at.map(([x, y, ...z], i) => {
+    const [a, b] = [at[Math.max(i - 1, 0)], at[Math.min(i + 1, at.length - 1)]]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    // Away from the middle for one that runs down, and upwards for one that runs across.
+    const way = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long]
+    const turned = (Math.abs(way[0]) > Math.abs(way[1]) ? way[0] : way[1]) < 0 ? -1 : 1
+    const much = off * turned * (0.85 + 0.3 * chance(i + 2))
+    return [open && i === 0 ? 0 : Math.max(x + way[0] * much, 0.004), y + way[1] * much, ...z]
+  })
+  const end = line.length - 1
+  line[end] = line[end].map((n, k) => n + (line[end - 1][k] - n) * 0.5 * chance(9))
+  if (!open) line[0] = line[0].map((n, k) => n + (line[1][k] - n) * 0.5 * chance(10))
+  return { at: line, deep: deep * (0.28 + 0.16 * chance(11)), wide: wide * 0.62, open, faint: true }
+}
+
 // foldsOf says how deep each fold of a person is: what is said of it, and else what its age and its face do.
 export function foldsOf({ age, face, folds }) {
   const out = {}
@@ -92,13 +114,16 @@ function spotsOf(of, name, n, { at }, seed) {
   return out
 }
 
-// folded presses the folds of a person into the finest of its points, and has its moles stand out.
+// folded presses the folds of a person into the finest of its points, and has its moles stand out. Both are marks as well (DRAWN), for a skin
+// to be darker in the one and another colour on the other.
+export const DRAWN = ['folds', 'moles']
 export function folded(of, fine, cut, fields, scale) {
   const { seed } = fields
   const unit = MM * scale
   const near = new Near(unit * 8)
   for (const [name, much] of Object.entries(foldsOf(fields))) {
-    FOLDS[name].lines.forEach((line, n) => {
+    LINES[name].forEach((line, n) => {
+      if (line.faint && much < 0.5) return
       const spots = spotsOf(of, name, n, line, seed)
       for (const side of [1, -1]) {
         let last = null
@@ -111,7 +136,7 @@ export function folded(of, fine, cut, fields, scale) {
           }
           const ends = soft((1 - t) / 0.5) * (line.open ? 1 : soft(t / 0.22))
           const uneven = 0.78 + 0.45 * noise([x * side * 5, y * 5, n * 3.1], seed + 11)
-          const now = { at: fine.spot(face, one.u, one.v).at, deep: line.deep * unit * much * ends * uneven, wide: line.wide * unit * (0.8 + 0.2 * Math.min(much, 1.5)) * (0.55 + 0.45 * ends), out: line.out ?? 0.5 }
+          const now = { at: fine.spot(face, one.u, one.v).at, deep: line.deep * unit * much * ends * uneven * (line.faint ? soft((much - 0.5) / 0.6) : 1), wide: line.wide * unit * (0.8 + 0.2 * Math.min(much, 1.5)) * (0.55 + 0.45 * ends), out: line.out ?? 0.5 }
           if (last && last.deep + now.deep > unit * 0.02) near.add(last, now)
           last = now
         }
@@ -120,9 +145,14 @@ export function folded(of, fine, cut, fields, scale) {
   }
   moles(of, fine, cut, fields, unit, near)
   const normals = fine.normals()
-  const { values, wide, many, corners } = fine
+  const { values, wide, many, corners, names } = fine
+  const [grooves, domes] = DRAWN.map((name) => names.indexOf(name))
   let by = new Float64Array(many)
-  for (let i = 0; i < many; i++) by[i] = near.at(values[i * wide], values[i * wide + 1], values[i * wide + 2])
+  for (let i = 0; i < many; i++) {
+    by[i] = near.at(values[i * wide], values[i * wide + 1], values[i * wide + 2])
+    if (grooves >= 0 && near.groove) values[i * wide + 3 + grooves] = Math.min(near.groove / (unit * 0.8), 1)
+    if (domes >= 0 && near.mole) values[i * wide + 3 + domes] = near.mole
+  }
   // A groove is hardly wider than a face: each point takes something of those round it, so that it does not run in steps.
   const [sum, of4] = [new Float64Array(many), new Uint8Array(many)]
   for (let c = 0; c < corners.length; c += 4) {
@@ -188,6 +218,7 @@ class Near {
 
   // at is how far a point goes out, or in: the deepest groove that it lies in, and the highest swelling.
   at(x, y, z) {
+    this.groove = this.mole = 0 // how deep a groove is there, and how much of a mole
     const bits = this.boxes.get(this.key(Math.floor(x / this.size), Math.floor(y / this.size), Math.floor(z / this.size)))
     if (!bits) return 0
     let [low, high] = [0, 0]
@@ -200,12 +231,14 @@ class Near {
       const deep = aDeep + (bDeep - aDeep) * t
       if (deep < 0) {
         high = Math.max(high, -deep * Math.sqrt(Math.max(1 - (far / 1.7) ** 2, 0)))
+        this.mole = Math.max(this.mole, 1 - soft((far - 1.5) / 0.7))
         continue
       }
       if (far < 1.15) low = Math.min(low, -deep * (1 - far / 1.15) ** 1.6)
       const swell = far < 1.3 ? soft(far / 1.3) : 1 - soft((far - 1.3) / 2.1)
       high = Math.max(high, deep * out * swell)
     }
+    this.groove = -low
     return low + high
   }
 }

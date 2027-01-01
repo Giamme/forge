@@ -195,7 +195,7 @@ export function fansOf(of, i) {
 
 // outOf is the way that a corner goes so that each of its faces goes out by one: with some directions it stands as far
 // beyond each of them as that is long. The corner of a box goes the root of three.
-const FAR = 12
+export const FAR = 12
 export function outOf(looks) {
   const own = []
   for (const look of looks) if (length(look) > 0.5 && !own.some((one) => dot(one, look) > 1 - 1e-10)) own.push(look)

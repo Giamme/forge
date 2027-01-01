@@ -1,7 +1,7 @@
 // shift.js: what moves the points of a body and leaves its faces as they hang together: moved, turned and sized, laid level,
 // made round, slid along the surface. relax.js evens them out.
 import { areaVector, pointOf } from '../body.js'
-import { aboutLines, fail, lookOf, middleOf, outOf, partsOf, someEdges, somePoints, square } from '../draft.js'
+import { FAR, aboutLines, fail, lookOf, middleOf, outOf, partsOf, someEdges, somePoints, square } from '../draft.js'
 import { denseIn, groundOf, onto } from '../lay.js'
 import { netOf, other } from '../net.js'
 import { facesOf, missed, wayOf } from '../select.js'
@@ -45,6 +45,15 @@ export function surfaceIn(of, ids, on, context) {
 export const meant = (own) => [...own.keys()].filter((i) => own[i] > 0)
 const looksAt = (net, i) => net.around(i).map((f) => net.looks[f])
 
+// swollen is the way a point goes outward, limit times as far at the most. On a thin edge, whose two sides look almost away from each other,
+// it would fly off far beyond the rest for both to go out evenly: a new change has it go no further than on a corner of sixty degrees.
+const POINTED = 2
+function swollen(looks, limit) {
+  const out = outOf(looks)
+  const long = length(out)
+  return long > limit ? mul(out, limit / long) : out
+}
+
 // islandsOf sorts points into those that hang together by edges.
 function islandsOf(of, ids) {
   const net = netOf(of)
@@ -68,11 +77,13 @@ export const move = {
     turn: { kind: 'turn', of: [0, 0, 0], about: 'how it is turned about x, y and z, in degrees' },
     size: { kind: 'scale', of: [1, 1, 1], about: 'how large it becomes, one number or one for each axis' },
     out: { kind: 'offset', of: 0, about: 'how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in' },
+    limit: { kind: 'factor', of: FAR, min: 1, max: FAR, about: 'how many times as far as out a point on an edge goes at the most, for both its sides to go out evenly: 2 keeps a thin edge from flying off' },
     about: { kind: 'point', place: true, of: null, about: 'the place that it is turned and sized about; when left out the middle of what is chosen' },
     each: { kind: 'flag', of: false, about: 'turns and sizes each patch that hangs together about its own middle' },
     on: ON,
   },
-  make: (of, { select, by, turn, size, out, about, each, on }, context) => {
+  fresh: ({ out, limit }) => (out && limit === undefined ? { limit: POINTED } : {}),
+  make: (of, { select, by, turn, size, out, limit, about, each, on }, context) => {
     if (on && out) fail('on has the points stay on a surface, and out takes them off it: say one of them')
     if (!on && isNear(by, 0) && isNear(turn, 0) && isNear(size, 1) && !out) fail('say by, turn, size or out: as it is nothing moves')
     if (each && about) fail('each has every patch turn about its own middle: leave out about')
@@ -98,7 +109,7 @@ export const move = {
       let v = times(sub(p, centre), size.map((n) => 1 + (n - 1) * much))
       if (spun) v = spin(much > 0.999999 ? spun : between(STILL, spun, much), v)
       const to = add(add(centre, v), mul(by, much))
-      return lie ? lie(i, to, p) : out ? add(to, mul(outOf(looksAt(net, i)), out * much)) : to
+      return lie ? lie(i, to, p) : out ? add(to, mul(swollen(looksAt(net, i), limit), out * much)) : to
     })
   },
 }

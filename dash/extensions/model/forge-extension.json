@@ -349,7 +349,7 @@
     },
     "plan": {
       "title": "Plan a model",
-      "description": "Writes down what a model is to become and everything that the real thing consists of, and tells what of it is there by now. Use it before you build anything that is to look good: what makes a model look professional is that nothing of the real thing is missing, and what is not written down is not made. level says for what it is and how much such a model has at the least: simple, phone, game, hero. forms, parts, details, materials, marks and wear are lists of names, or { name: [what it is called in the model] } where that is another name; the answer asks for each of them what to think of. With nothing said it tells the plan and what is still open.",
+      "description": "Writes down what a model is to become and everything that the real thing consists of, and tells what of it is there by now. Use it before you build anything that is to look good: what makes a model look professional is that nothing of the real thing is missing, and what is not written down is not made. level says for what it is and how much such a model has at the least: simple, phone, game, hero. forms, parts, details, materials, marks and wear are lists; the answer asks for each of them what to think of. With nothing said it tells the plan and what is still open.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -376,37 +376,37 @@
             "description": "Pictures of the project that it is to look like, by their paths"
           },
           "forms": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "The large forms that it consists of: what one still sees from ten steps away",
             "minItems": 0,
             "maxItems": 200
           },
           "parts": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "The parts: what opens, turns, holds, carries, protects, cools, connects",
             "minItems": 0,
             "maxItems": 200
           },
           "details": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "The small things: screws, seams, edges, ribs, holes, labels’ plates, cables",
             "minItems": 0,
             "maxItems": 200
           },
           "materials": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "What it is made of, each as it looks: \"olive paint, matt, worn at the edges\"",
             "minItems": 0,
             "maxItems": 200
           },
           "marks": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "What stands on it: names, numbers, warnings, arrows, scales",
             "minItems": 0,
             "maxItems": 200
           },
           "wear": {
-            "type": ["array", "object"],
+            "type": "array",
             "description": "What happened to it, and where: scratches, chips, rust, dust, stains, dents",
             "minItems": 0,
             "maxItems": 200
@@ -550,8 +550,8 @@
             "description": "Instead of side: these faces of it, as mesh chooses them, such as { \"tag\": \"panel\" }. A pattern follows their outline, round or askew"
           },
           "at": {
-            "type": ["array", "string"],
-            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface, or on a person a name, such as \"left temple\""
+            "type": "array",
+            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface"
           },
           "pattern": {
             "description": "Instead of at: corners, edges (all round, one in each corner too), row, column, ring or grid",
@@ -559,7 +559,7 @@
           },
           "inset": {
             "type": "number",
-            "description": "How far a pattern stays from the edges of that side, in metres. Left out: so far that nothing reaches over them"
+            "description": "How far a pattern stays from the edges of that side, in metres"
           },
           "count": {
             "description": "How many: in a row or a ring, along each edge, or [across, up]"

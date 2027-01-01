@@ -143,6 +143,13 @@ export class Bench {
     throw new Error(library.models.length ? `Say which model: there ${library.models.length === 1 ? 'is' : 'are'} ${listed(library.models.map((one) => one.name), 20)}.` : 'The project has no models yet: create makes one.')
   }
 
+  // isFree says whether a name is one for a new model: none has it, nor one that it may be meant for.
+  isFree(said) {
+    if (typeof said !== 'string' || !said.trim() || isFile(said)) return false
+    const words = said.trim().toLowerCase()
+    return !this.library.find(said) && !this.library.models.some(({ name }) => name.includes(words) || words.includes(name))
+  }
+
   // doc opens a model, and has its bodies ready. Where files will do as well, it may be a 3D file: see fileDoc.
   async doc(said, { reads = false, broken = false, files = false } = {}) {
     const path = files ? this.looked(said) : null

@@ -2,7 +2,9 @@
 // of, what of it is there by now, and the questions that find what is missing.
 import * as edit from '../doc/edit.js'
 import { LEVELS, LISTS, PLAN } from '../doc/plan.js'
-import { entriesOf, wantsOf } from '../doc/wants.js'
+import { entriesOf, isAlive, wantsOf } from '../doc/wants.js'
+import * as acts from '../doc/acts.js'
+import { EMPTY } from '../doc/scene.js'
 import { clip, count, headOf, listed } from './words.js'
 
 const SHORT = 6 // entries that are named in a line of the whole
@@ -37,21 +39,29 @@ export function planSay(scene) {
 }
 
 // asksSay are the questions that fill a plan.
-const asksSay = () => Object.values(LISTS).map(({ label, about, asks }) => `- ${label}: ${about}. ${asks}`)
+const asksSay = (alive) => Object.values(LISTS).map(({ label, about, asks, alive: own }) => `- ${label}: ${about}. ${alive ? own : `${asks} Of what lives: ${own[0].toLowerCase()}${own.slice(1)}`}`)
 
 export const planTools = ({ desk }) => ({
   plan({ model, ...fields }, call) {
     return desk.on(call, async (bench) => {
       const said = Object.fromEntries(Object.entries(fields).filter(([key]) => key in PLAN))
       const writes = Object.keys(said).length > 0
-      const doc = await bench.doc(model, { reads: !writes })
-      const done = writes ? await bench.change(doc, `Plan ${clip(Object.keys(said).join(', '), 60)}`, (scene) => edit.planned(scene, said)) : null
+      // What one begins with is a plan: for a name that no model has it makes the model that this is the plan of.
+      const isNew = writes && bench.isFree(model)
+      if (isNew) {
+        const scene = edit.planned(await bench.stocked(EMPTY), said)
+        bench.last.set(bench.by, await bench.act((on, by) => acts.create(on, model, scene, by)))
+      }
+      const doc = await bench.doc(isNew ? bench.last.get(bench.by) : model, { reads: !writes })
+      if (isNew) bench.tell(`New model: ${doc.name}`, { path: doc.folder, show: true })
+      const done = writes && !isNew ? await bench.change(doc, `Plan ${clip(Object.keys(said).join(', '), 60)}`, (scene) => edit.planned(scene, said)) : null
       const { scene } = doc
-      const lines = [headOf(doc.name, scene, bench.measured(scene)), ...(writes && !done ? ['Nothing changed: the plan said so already.'] : []), ...planSay(scene)]
-      if (!scene.plan) lines.push('It has no plan yet. Think of the real thing, or look at pictures of it, and answer these, each with names that the parts will have:', ...asksSay(), `level says for what it is: ${Object.entries(LEVELS).map(([key, { about }]) => `${key}, ${about}`).join('; ')}. story says what has happened to it.`)
+      const lines = [headOf(doc.name, scene, bench.measured(scene)), ...(isNew ? [`${doc.path} is there now, with this plan and nothing else: add puts its first objects into it.`] : []), ...(writes && !done && !isNew ? ['Nothing changed: the plan said so already.'] : []), ...planSay(scene)]
+      if (!scene.plan) lines.push('It has no plan yet. Think of the real thing, or look at pictures of it, and answer these, each with names that the parts will have:', ...asksSay(isAlive(scene)), `level says for what it is: ${Object.entries(LEVELS).map(([key, { about }]) => `${key}, ${about}`).join('; ')}. story says what has happened to it.`)
       const wants = wantsIn(bench, scene).filter(({ kind }) => kind === 'short' || (kind === 'plan' && scene.plan))
       if (wants.length) lines.push(...wants.map(({ say }) => `- ${say}`))
       else if (scene.plan) lines.push('The plan is as full as such a thing needs. An entry counts as there when an object, a material, a layer or a text has its words in the name; where it has another name, say what it became: { "details": { "Hex bolts": ["Guard bolts"] } }.')
+      if (done) lines.push('What you did not name stays as it was. null takes an entry away: { "details": { "Hex bolts": null } }.')
       return lines.join('\n')
     })
   },

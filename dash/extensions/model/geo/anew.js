@@ -31,8 +31,10 @@ const isPlain = (object) => {
   return modifiers.every((change) => (PLAIN.has(change.kind) || (CHANGES[change.kind]?.group === 'mesh' && !DENSE.has(change.kind))) && !/"(faces|edges|points)":\[+-?\d/.test(JSON.stringify(change)))
 }
 
-// isLaid says whether all that was done to an object by hand can be taken over by its places on a picture, as those are the same with any detail.
-const isLaid = ({ shape, modifiers = [] }) => Boolean(SHAPES[shape]?.lies) && !modifiers.some(({ kind }) => ['unwrap', 'remesh', 'flow', 'lighter'].includes(kind))
+// isLaid says whether all that was done to an object by hand can be taken over by its places on a picture, as those are the same with any detail:
+// it was pushed and painted. What was cut, filled or added has faces that the plain one has not.
+const PUSHED = new Set(['sculpt', 'move', 'slide', 'level', 'relax', 'smooth', 'displace', 'noise', 'drape', 'follow', 'circle', 'shade', 'bend', 'twist', 'taper', 'lattice', 'cast', 'stretch', 'shear', 'wrap', 'subdivide', 'finer', 'fewer', 'quads', 'tag', 'mark', 'dress', 'like'])
+const isLaid = ({ shape, modifiers = [] }) => Boolean(SHAPES[shape]?.lies) && modifiers.every(({ kind }) => PUSHED.has(kind))
 
 // anewOf is an object as it is built anew on a level: the object, with what counts for its form (countsIn), each part by a name of its own
 // that says in `anew` whose it is, and in `lies` that its points belong on the finished one. sizeOf gives how long the finished body of an object is, and long is that of all of it. What cannot be
