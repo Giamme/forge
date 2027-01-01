@@ -3,7 +3,7 @@ import { cut } from '../body.js'
 import { fewer } from '../fewer.js'
 import { finer, quads } from '../finer.js'
 import { LARGEST } from '../limits.js'
-import { remeshed } from '../remesh.js'
+import { FINE, remeshed } from '../remesh.js'
 import { facesOf } from '../select.js'
 
 const LEAST = 5000 // faces of a remesh when nothing is said
@@ -17,7 +17,7 @@ export const REMESH = {
     heavy: true,
     fields: {
       edge: { kind: 'length', of: null, some: true, about: 'how long its edges are, in metres: a quarter of the narrowest brush, and less than half of its thinnest part' },
-      faces: { kind: 'count', of: null, min: 50, max: LARGEST, about: `or about how many faces it has; when neither is said as many as it had, but ${LEAST} at least and ${USUAL} at the most` },
+      faces: { kind: 'count', of: null, min: 50, max: LARGEST, about: `or about how many faces it has; when neither is said as many as it had, but ${LEAST} at least and ${USUAL} at the most. Say it before you sculpt: with more than ${FINE} a body of few round faces comes out a little smaller` },
       sharp: { kind: 'flag', of: true, about: 'keeps its sharp edges; false rounds them off by the width of a face' },
       wall: { kind: 'length', of: 0, about: 'of a body that is not closed: makes a wall of this thickness of it. 0 closes its holes' },
     },

@@ -97,11 +97,11 @@ export const BRUSHES = {
   flatten: { about: 'makes it flat: what stands out goes down, what lies deep comes up', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   scrape: { about: 'takes off what stands out, down to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   fill: { about: 'fills what lies deep, up to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
-  pattern: { about: 'puts a pattern in it: pores, scales, bark, cracks', usual: 0.08, falloff: 'flat', high: true, finer: true },
+  pattern: { about: 'puts a pattern in it: pores, scales, bark, cracks, or a picture of yours that goes on and on', usual: 0.08, falloff: 'flat', high: true, finer: true },
   stamp: { about: 'presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way', usual: 0.1, falloff: null, high: true, finer: true, prints: true },
-  grab: { about: 'takes hold of what is under it and moves it `by` so much, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing', usual: 1, falloff: 'soft', holds: 'by' },
+  grab: { about: 'takes hold of what is under it and moves it along, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing', usual: 1, falloff: 'soft', holds: 'by' },
   snake: { about: 'pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place', usual: 1, falloff: 'flat', finer: true, moves: true },
-  twist: { about: 'turns what is under it by an `angle` about the way it looks there, or about `way`', usual: 1, falloff: 'soft', holds: 'angle' },
+  twist: { about: 'turns what is under it about the way that it looks there', usual: 1, falloff: 'soft', holds: 'angle' },
   grow: { about: 'makes what is under it larger about its place, or smaller with a strength below 0', usual: 0.35, falloff: 'soft', holds: 'strength' },
 }
 // What shapes the form beneath can leave what is finer on top of it: all but those that bring something fine themselves.
@@ -126,7 +126,7 @@ export const STROKE = {
   mask: { kind: 'select', of: null, about: 'only there: the name of a mark, or of a tag, or a choice; { "not": … } for all but that' },
   detail: { kind: 'length', of: null, about: `makes the mesh under it as fine as this, in metres, or as coarse. When left out the mesh stays as it is, but for ${named('finer')}, which make what they need; 0 keeps it there too` },
   through: { kind: 'flag', of: false, about: 'takes all within its radius, also what looks away or hangs together elsewhere: a thin wall is dented on both its sides' },
-  keep: { kind: 'length', of: null, about: `shapes the form below and leaves all that is smaller than this, in metres, as it is on top: it goes along and turns with the form. For ${KEEPERS.join(', ')}` },
+  keep: { kind: 'length', of: null, about: `shapes the form below, and all that is smaller than this, in metres, stays on top of it: as high as it was, turned with the form, and drawn out where that is. For ${KEEPERS.join(', ')}` },
   pattern: { kind: 'choice', of: 'pores', from: Object.keys(PATTERNS), about: 'for pattern: which one' },
   file: { ...PICTURE, about: 'for stamp, and for pattern in the place of a pattern: a picture of heights, by its path in the project (.png, .jpg, .webp). Light goes out by the height; best is a .png of 16 bits. Where it is clear nothing is done' },
   ground: { kind: 'part', of: null, about: 'the grey of the picture that stays where it is: 0 for white on black, 0.5 for one that goes both ways, 1 for black on white; when left out what its rim has, and for pattern what most of it is' },

@@ -351,7 +351,7 @@ Another mesh of the same form:
 **remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not
 
 - `edge` (metres): how long its edges are, in metres: a quarter of the narrowest brush, and less than half of its thinnest part
-- `faces` (a whole number, from 50 to 1000000): or about how many faces it has; when neither is said as many as it had, but 5000 at least and 125000 at the most
+- `faces` (a whole number, from 50 to 1000000): or about how many faces it has; when neither is said as many as it had, but 5000 at least and 125000 at the most. Say it before you sculpt: with more than 250000 a body of few round faces comes out a little smaller
 - `sharp` (true or false; when left out true): keeps its sharp edges; false rounds them off by the width of a face
 - `wall` (metres; when left out 0): of a body that is not closed: makes a wall of this thickness of it. 0 closes its holes
 
@@ -384,17 +384,17 @@ Another mesh of the same form:
   - `closed` (true or false; when left out false): with path: it goes on from its last place to its first, as round a mouth
   - `ring` ([x, y, z] in metres): or a place: the line goes from there all the way round, as round a neck, a wrist or an elbow
   - `way` (up, down, left, right, front, back, or [x, y, z]): with ring: which way that looks, as up for a level one; when left out the way in which it is shortest
-  - `round` ([x, y, z] in metres): or a place that rings lie about, as an eye
+  - `round` ([x, y, z] in metres): or a place that rings lie about, as an eye, or the middle of a hole that they go round
   - `radius` (metres): with round: how far from the place the outermost lies
   - `rings` (a whole number, from 1 to 12; when left out 2): with round: how many, evenly from the place out to there
   - `sharp` (degrees, from 5 to 170): or its sharp edges: all that turn by more than this
 
 **lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
 
-- `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out
+- `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out, but for a high-poly part: that is in it, and its own light version is not
 - `triangles` (a whole number, from 20 to 1000000; when left out 5000): how many triangles it has at most
-- `how` (fewer | soft | even): fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer
-- `loose` (metres): parts of the other that hang on nothing and are no longer than this stay out of its form, and are only in its bumps: bolts, rivets, stitches. As long as one of its faces when left out; 0 has all of them in it
+- `how` (fewer | soft | even): fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer, or soft where both lie about as near
+- `loose` (metres): parts of the other that hang on nothing and are no longer than this stay out of its form as a whole, and are only in its bumps: bolts, rivets, stitches. When left out it is as long as one of its faces, or as much longer as it takes to come down to so few triangles; 0 has all of them in it
 
 A place for pictures and paint:
 
@@ -405,6 +405,7 @@ A place for pictures and paint:
 - `seams` (a choice: see guide mesh): with smart: the edges along which it is cut open, in the place of those it would find, such as { "sharp": 60 } or { "loop": [0, 1, 0] }
 - `angle` (degrees, from 10 to 85; when left out 60): with smart: how far the faces of one piece look away from its middle: less makes more pieces with less stretch
 - `size` (metres; when left out 0): how many metres of the body one picture covers, which goes on beyond that again and again; 0 has all of the body in one picture
+- `strips` (true or false; when left out false): with smart: a long thin body, a blade or a pole, has its pieces cut across and laid side by side where they would leave most of the square empty. The cuts follow edges of the body: a few loops round it (loopcut) give them their place
 - `margin` (0 to 1; when left out 0.006): how far apart the pieces stand, as a part of the square
 - `from` (up, down, left, right, front, back, or [x, y, z]; when left out front): with plane: the side that it is seen from
 - `along` (x | y | z; when left out y): with cylinder and ball: the axis it goes round
@@ -650,7 +651,7 @@ A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1,
 - `any` ([choice, …]): what one of several choices says
 - `not` (choice): without what that choice says
 
-forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].
+forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. change keeps what you do not say of one, so { "forms": { "smile": { "value": 1 } } } shows it, and null takes one away. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].
 
 - `value` (a number, from -2 to 2; when left out 0): how much of it there is at rest: 0 none, 1 all
 - `from` (a text): of a body out of a 3D file, which form of the file it is
@@ -671,16 +672,16 @@ The brushes:
 - `flatten`: makes it flat: what stands out goes down, what lies deep comes up
 - `scrape`: takes off what stands out, down to a plane
 - `fill`: fills what lies deep, up to a plane
-- `pattern`: puts a pattern in it: pores, scales, bark, cracks
+- `pattern`: puts a pattern in it: pores, scales, bark, cracks, or a picture of yours that goes on and on
 - `stamp`: presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way
-- `grab`: takes hold of what is under it and moves it `by` so much, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing
+- `grab`: takes hold of what is under it and moves it along, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing
 - `snake`: pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place
-- `twist`: turns what is under it by an `angle` about the way it looks there, or about `way`
+- `twist`: turns what is under it about the way that it looks there
 - `grow`: makes what is under it larger about its place, or smaller with a strength below 0
 
 stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.
 
-keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top as it is, goes along and turns with it. So a nose can still be moved once the skin is done. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.
+keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top of it, as high as it was and turned with it. So a nose can still be moved once the skin is done. Where the form is drawn out its detail is too: the further a grab goes for its radius, the longer a round bolt becomes. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.
 
 The patterns, of the brush pattern and of the modifier displace:
 
@@ -721,7 +722,7 @@ Brushes:
   - `mask` (a choice: see guide mesh): only there: the name of a mark, or of a tag, or a choice; { "not": … } for all but that
   - `detail` (metres): makes the mesh under it as fine as this, in metres, or as coarse. When left out the mesh stays as it is, but for pattern, stamp, snake, which make what they need; 0 keeps it there too
   - `through` (true or false; when left out false): takes all within its radius, also what looks away or hangs together elsewhere: a thin wall is dented on both its sides
-  - `keep` (metres): shapes the form below and leaves all that is smaller than this, in metres, as it is on top: it goes along and turns with the form. For draw, clay, inflate, layer, crease, pinch, smooth, flatten, scrape, fill, grab, twist, grow
+  - `keep` (metres): shapes the form below, and all that is smaller than this, in metres, stays on top of it: as high as it was, turned with the form, and drawn out where that is. For draw, clay, inflate, layer, crease, pinch, smooth, flatten, scrape, fill, grab, twist, grow
   - `pattern` (soft | rough | ridged | cells | cracks | pores | warts | waves | bark | scales | bricks | weave; when left out pores): for pattern: which one
   - `file` (a text): for stamp, and for pattern in the place of a pattern: a picture of heights, by its path in the project (.png, .jpg, .webp). Light goes out by the height; best is a .png of 16 bits. Where it is clear nothing is done
   - `ground` (0 to 1): the grey of the picture that stays where it is: 0 for white on black, 0.5 for one that goes both ways, 1 for black on white; when left out what its rim has, and for pattern what most of it is
@@ -739,7 +740,7 @@ A sculpt of a million faces becomes a body for a game by a light mesh over it. T
 
 By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:
 
-- a head that speaks: { "round": the eye, "radius", "rings": 3 } about each eye, a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck
+- a head that speaks: about each eye a closed path along the rim of its lids, and a second one a little further out. Where the lids are cut open, probe tells that rim: { "object", "select": { "tag": what the cut was named, "outline": true }, "as": "edges" }. Of an eye that is shut, or one with the skin, { "round": the eye, "radius", "rings": 3 }. Then a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck
 - a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it
 - a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet
 

@@ -57,7 +57,9 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
 ## Fine detail, and the form beneath it
 
 - **`keep` is what a stroke leaves alone.** `keep: 0.02` on the call: the strokes shape the form, and all that is smaller than
-  2 cm rides on top, goes along and turns with it. Without it a `grab` pulls pores long, and `smooth`, `flatten` and `pinch` wipe them out.
+  2 cm rides on top, as high as it was and turned with the form. Without it a `grab` leaves it slanted, and `smooth`, `flatten` and
+  `pinch` wipe it out. Where the form is drawn out its detail is too, with `keep` as without: a `grab` further than its radius makes
+  long bolts of round ones, so move a machine's panel before its bolts are on it.
 - Take `keep` some two to four times as wide as the detail, and the brush wider than `keep`. More than about a third of the
   body leaves no form to work on: the tool says how much it takes.
 - `without: 0.02` alone changes nothing and shows the body as it is, and without that detail. Judge the large forms there.

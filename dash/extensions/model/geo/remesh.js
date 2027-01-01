@@ -12,7 +12,7 @@ import { HAIR, Volume, closedUp, facesIn, skinned } from './volume.js'
 
 const CRUMB = 60 // faces that a piece may have to be one that nobody made
 const ROUNDS = 4 // times that its points are moved to where they lie evenly
-const FINE = 250_000 // faces from which on a mesh is so fine that the body has to be round itself, and not only drawn so: one of fewer
+export const FINE = 250_000 // faces from which on a mesh is so fine that the body has to be round itself, and not only drawn so: one of fewer
 // comes out as it always did
 const OFF = 0.05 // of an edge: how far that may be from round
 const SMOOTH = 80 // degrees: what turns by less is smooth on a body that is all of small faces

@@ -18,8 +18,9 @@ again, and the game has it.
 
 1. **The rough form**, of balls, boxes and tubes (skills `model-build` and `model-form`), in real metres. Look at its outline from
    three sides: whatever comes later, that stays.
-2. **High-poly.** Give it a name that says so, "Helmet high". `remesh` it finely (a body may have a million faces), sculpt the
-   middle forms, then the fine ones. Do not save faces here: `check` leaves alone what says `high: true`.
+2. **High-poly.** Give it a name that says so, "Helmet high". `remesh` it finely, `smooth` it by about three of its edges (a new mesh has small steps), sculpt the
+   middle forms, then the fine ones. Do not save faces here: `check` leaves alone what says `high: true`. A body may have a
+   million: leave half of them for stamps and letters, which make the mesh finer where they are.
 3. **Its colours**, by `texture` and `paint`, on the high one: rust in its hollows and worn edges then know where those are.
 4. **`light`**: `{ "object": "Helmet high", "triangles": 5000 }`. It makes the body "Helmet", bakes bumps, colours and hollows
    onto it, marks and hides the sculpt, and answers with a picture of both, and of the edges of the one over the other.
@@ -71,7 +72,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   what is finer than its faces first: skin, stone, cloth. Its faces are even then, and its picture is of few pieces.
 - **What bends** (faces, shoulders, knees) needs rings of faces round its eyes, mouth and joints. The tool `flow` draws them:
   `light` with `flow: { "mirror": "x", "lines": [{ "round": [0.03, 1.6, 0.1], "radius": 0.02 }] }` makes the light body of
-  four-cornered faces along those lines. `lay` puts single faces down by hand.
+  four-cornered faces along those lines. An eye with open lids wants a closed path along their rim, as in the head below. `lay`
+  puts single faces down by hand.
 - **A person draws it in the page**, and it is the same text in the file: `Draw the edge flow…` on the sculpt, then lines, rings
   and smaller faces by dragging. Say so when somebody wants to place a loop by eye. Read the file again before you go on: lines
   that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
@@ -111,7 +113,7 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 ## Recipes
 
-Each is a list of calls: the tool, and what it takes. Both tested.
+Each is a list of calls: the tool, and what it takes. All tested.
 
 **A hard thing: a battery in a painted case**, 7,700 triangles down to 300. The bolts and the round of the edges are only in its
 bumps. `Vents` is what is cut out.
@@ -134,7 +136,7 @@ bumps. `Vents` is what is cut out.
 ```
 
 **A soft thing: a toad**, 117,000 triangles down to 1,800, warts and pores and all. Its eyes are bodies of their own in the
-sculpt, and one skin with it in the game.
+sculpt, and one skin with it in the game, as it is small there. A face that is seen from near keeps them apart.
 ```json
 [{ "add": { "materials": { "Hide": { "color": "#6f7a3c", "roughness": 0.55 }, "Eye": { "color": "#d9a02a", "roughness": 0.08 } }, "objects": [
    { "name": "Toad high", "children": [
@@ -160,6 +162,62 @@ sculpt, and one skin with it in the game.
    { "kind": "fill", "color": "#2c2f18", "opacity": 0.7, "mask": { "by": "hollows" } } ] } },
  { "light": { "object": "Toad high", "triangles": 1800, "size": 1024 } },
  { "export": { "for": "godot" } }]
+```
+
+**A head that speaks**, 210,000 triangles down to 7,800, with a smile. Skin and eyes stay apart: an eye that is baked into the
+skin can neither turn nor shine, and the lid has no edge. `Lid balls` make the lids, `Lid slits` open them. The first line of
+`flow` is the rim of a lid as a closed path; `probe` tells it: `{ "asks": [{ "object": "Head high", "select": { "tag": "lid rims",
+"outline": true }, "as": "edges" }] }`. The second goes round the eye a little further out, two go round the lips, and a ring is at the neck.
+```json
+[{ "add": { "materials": { "Skin": { "color": "#c08e72", "roughness": 0.55 },
+    "Eyeball": { "color": "#efe9e0", "roughness": 0.05, "size": 512, "layers": [
+      { "kind": "fill", "color": "#22343c", "mask": { "by": "formula", "formula": "smooth(0.86, 0.875, nz)" } },
+      { "kind": "fill", "color": "#4f7382", "mask": { "by": "formula", "formula": "smooth(0.88, 0.905, nz)" } },
+      { "kind": "fill", "color": "#0c0d0f", "mask": { "by": "formula", "formula": "smooth(0.968, 0.974, nz)" } } ] } }, "objects": [
+   { "name": "Head high", "join": "union", "blend": 0.012, "material": "Skin", "children": [
+     { "name": "Core", "join": "union", "blend": 0.03, "children": [
+       { "name": "Skull", "shape": "sphere", "radius": 0.085, "scale": [0.9, 1, 1.13], "position": [0, 0.215, -0.01] },
+       { "name": "Jaw", "shape": "sphere", "radius": 0.055, "scale": [0.98, 0.92, 1.03], "position": [0, 0.126, 0.029] },
+       { "name": "Neck", "shape": "capsule", "radius": 0.047, "height": 0.21, "position": [0, 0.07, -0.022], "rotation": [10, 0, 0] } ] },
+     { "name": "Nose", "join": "union", "blend": 0.006, "children": [
+       { "name": "Bridge", "shape": "tube", "points": [[0, 0.197, 0.078], [0, 0.176, 0.0845], [0, 0.155, 0.096]], "radius": [0.0075, 0.0105, 0.0105] },
+       { "name": "Wings", "shape": "sphere", "radius": 0.0078, "position": [0.0105, 0.1485, 0.087], "mirror": "x" } ] },
+     { "name": "Ears", "shape": "sphere", "radius": 0.028, "scale": [0.24, 1, 0.6], "position": [0.0775, 0.181, -0.014], "rotation": [-10, -28, -3], "mirror": "x" } ],
+     "modifiers": [{ "kind": "knife", "way": "up", "keep": "ahead" }, { "kind": "remesh", "edge": 0.0024, "sharp": false }, { "kind": "smooth", "size": 0.006 }] },
+   { "name": "Lid balls", "shape": "sphere", "radius": 0.0142, "position": [0.0315, 0.1875, 0.0605], "mirror": "x", "hidden": true },
+   { "name": "Lid slits", "shape": "extrude", "path": "M-0.0145 -0.0015C-0.009 0.005 0.005 0.006 0.0145 0.0008C0.008 -0.0055 -0.006 -0.006 -0.0145 -0.0015Z", "depth": 0.03, "position": [0.033, 0.1875, 0.078], "rotation": [0, 12, 0], "mirror": "x", "hidden": true },
+   { "name": "Left eye", "shape": "sphere", "radius": 0.0124, "sides": 24, "position": [0.0315, 0.1875, 0.0605], "material": "Eyeball" },
+   { "name": "Right eye", "shape": "sphere", "radius": 0.0124, "sides": 24, "position": [-0.0315, 0.1875, 0.0605], "material": "Eyeball" } ] } },
+ { "sculpt": { "object": "Head high", "mirror": "x", "strokes": [
+   { "brush": "draw", "at": [0.032, 0.187, 0.073], "radius": 0.024, "height": -0.008 },
+   { "brush": "draw", "path": [[0.01, 0.203, 0.085], [0.03, 0.2095, 0.079], [0.054, 0.2, 0.06]], "radius": [0.011, 0.014, 0.011], "height": 0.0045 },
+   { "brush": "draw", "path": [[0.036, 0.1655, 0.073], [0.056, 0.17, 0.056]], "radius": [0.016, 0.02], "height": 0.004 },
+   { "brush": "draw", "at": [0.042, 0.14, 0.064], "radius": 0.022, "height": -0.004 },
+   { "brush": "draw", "path": [[0, 0.1275, 0.087], [0.006, 0.1285, 0.0865], [0.016, 0.1255, 0.082], [0.026, 0.1215, 0.0745]], "radius": [0.0085, 0.0095, 0.0095, 0.0085], "height": 0.0036 },
+   { "brush": "draw", "path": [[0, 0.114, 0.0868], [0.013, 0.1148, 0.084], [0.0235, 0.1185, 0.0765]], "radius": [0.0105, 0.0105, 0.009], "height": 0.0042 },
+   { "brush": "draw", "at": [0, 0.092, 0.078], "radius": 0.02, "height": 0.006 },
+   { "brush": "draw", "at": [0.083, 0.184, -0.004], "radius": 0.013, "height": -0.005 } ] } },
+ { "mesh": { "object": "Head high", "ops": [
+   { "kind": "boolean", "with": "Lid balls", "how": "union" }, { "kind": "remesh", "edge": 0.0012, "sharp": false }, { "kind": "smooth", "size": 0.0036 },
+   { "kind": "boolean", "with": "Lid slits" }, { "kind": "tag", "select": { "tag": "new" }, "name": "lid rims" } ] } },
+ { "sculpt": { "object": "Head high", "mirror": "x", "strokes": [
+   { "brush": "draw", "path": [[0, 0.1206, 0.0905], [0.013, 0.1202, 0.087], [0.027, 0.1208, 0.079]], "radius": [0.0045, 0.0045, 0.0035], "height": -0.0028 },
+   { "brush": "draw", "at": [0.0062, 0.1445, 0.0975], "radius": 0.005, "height": -0.0035 },
+   { "brush": "smooth", "path": [[0.017, 0.194, 0.072], [0.031, 0.2005, 0.0735], [0.0475, 0.194, 0.064]], "radius": 0.007 },
+   { "brush": "crease", "path": [[0.0185, 0.152, 0.086], [0.0275, 0.139, 0.0815], [0.0345, 0.1245, 0.073]], "radius": 0.009, "height": 0.0016 } ] } },
+ { "sculpt": { "object": "Head high", "form": "smile", "mirror": "x", "keep": 0.006, "strokes": [
+   { "brush": "grab", "at": [0.0275, 0.1205, 0.0755], "radius": 0.022, "by": [0.004, 0.0075, -0.0035] },
+   { "brush": "draw", "at": [0.041, 0.153, 0.07], "radius": 0.022, "height": 0.0035 },
+   { "brush": "grab", "at": [0.032, 0.1825, 0.0735], "radius": 0.01, "by": [0, 0.0016, 0] } ] } },
+ { "light": { "object": "Head high", "name": "Head", "triangles": 8000, "size": 2048, "flow": { "mirror": "x", "lines": [
+     { "closed": true, "path": [[0.0174, 0.1861, 0.0739], [0.0212, 0.1895, 0.0725], [0.0276, 0.1912, 0.0735], [0.0364, 0.1914, 0.0732], [0.0432, 0.1894, 0.068], [0.0449, 0.1882, 0.0646], [0.0404, 0.1847, 0.0713], [0.0322, 0.1831, 0.074], [0.0238, 0.1837, 0.0716]] },
+     { "closed": true, "path": [[0.0138, 0.1862, 0.076], [0.0185, 0.1945, 0.073], [0.0305, 0.1985, 0.0735], [0.0425, 0.1965, 0.067], [0.0505, 0.1882, 0.057], [0.0435, 0.179, 0.0665], [0.0322, 0.1755, 0.0725], [0.02, 0.1785, 0.0745]] },
+     { "path": [[0, 0.1325, 0.0915], [0.014, 0.1325, 0.0865], [0.031, 0.121, 0.0735], [0.014, 0.109, 0.0855], [0, 0.1075, 0.0885]] },
+     { "path": [[0, 0.1385, 0.0905], [0.019, 0.1375, 0.084], [0.0385, 0.121, 0.068], [0.019, 0.102, 0.08], [0, 0.0995, 0.086]] },
+     { "ring": [0.045, 0.075, 0] } ],
+     "dense": [{ "at": [0, 0.16, 0.08], "radius": 0.07 }, { "at": [0.0175, 0.187, 0.073], "radius": 0.012, "times": 2 }] } } },
+ { "animate": { "clip": "Smile", "length": 2, "play": "swing", "tracks": { "Head": { "form smile": [[0, 0], [0.6, 0], [1.2, 1], [2, 1]] } } } },
+ { "export": { "for": "unity", "objects": ["Head", "Left eye", "Right eye"] } }]
 ```
 
 For more of the sculpting skill `model-form`; for layers and wear `model-looks` and `model-materials`; for bones `model-motion`.

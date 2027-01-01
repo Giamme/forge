@@ -227,8 +227,8 @@ export class Tray {
     const { keep } = ways.hand
     const last = LEVELS.length - 1
     const go = ({ detail }) => detail.value !== own.level && set({ level: Math.round(detail.value) })
-    const says = keep === null ? 'All of it, down to the finest detail.' : `${LEVELS[own.level].title}: what is smaller than ${Number((keep * (ways.held.copies()[0]?.size ?? 1)).toPrecision(2))} m stays as it is, and goes along.`
-    return html`${row('Works on', html`<fd-slider label="What the brush works on, from large forms to fine detail" min="0" max=${last} step="1" .value=${live(own.level)} @input=${go} @change=${go}></fd-slider>`, 'What is finer than that rides on top as it is')}
+    const says = keep === null ? 'All of it, down to the finest detail.' : `${LEVELS[own.level].title}: what is smaller than ${Number((keep * (ways.held.copies()[0]?.size ?? 1)).toPrecision(2))} m stays on it as high as it is, and is drawn out only where the form is.`
+    return html`${row('Works on', html`<fd-slider label="What the brush works on, from large forms to fine detail" min="0" max=${last} step="1" .value=${live(own.level)} @input=${go} @change=${go}></fd-slider>`, 'What is finer than that rides on top')}
       <p class="fd-caption level-ends"><span>${LEVELS[0].title}</span><span>${LEVELS[last].title}</span></p><p class="fd-caption" role="status">${says}</p>
       ${row('Hide detail', html`<fd-switch bare label="Hide the fine detail" ?disabled=${keep === null} .value=${live(own.bare && keep !== null)} @change=${({ detail }) => set({ bare: detail.value })}></fd-switch>`, 'Hides what rides on the form while you work on that')}`
   }

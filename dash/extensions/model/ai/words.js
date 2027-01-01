@@ -45,8 +45,14 @@ export function unreadSay({ problems = [] }) {
   return [...problems.slice(0, UNREAD).map(({ where, message }) => `Left out of ${where} when the file was read: ${message}`), ...(more > 0 ? [`… and ${more} more that were left out`] : [])]
 }
 
-export const plain = (n) => String(round(n, Math.abs(n) < 0.1 ? 4 : 3))
-export const point = (p) => `[${p.map(plain).join(', ')}]`
+// plain is a number as it is told, no longer than it has to be. What is smaller than a millimetre keeps two of its digits: a stroke on a
+// body of 4 mm has no radius of 0 m.
+export const plain = (n) => String(Math.abs(n) < 1e-3 && Math.abs(n) > 1e-6 ? Number(n.toPrecision(2)) : round(n, Math.abs(n) < 0.1 ? 4 : 3))
+// point is a place. What a part of it has less than the others have digits is there by chance alone: a place in the middle is not a hair off it.
+export const point = (p) => {
+  const isSmall = p.every((n) => Math.abs(n) < 0.01)
+  return `[${p.map((n) => round(n, isSmall ? 5 : Math.abs(n) < 0.1 ? 4 : 3)).join(', ')}]`
+}
 export const sizeSay = (size) => `${size.map(plain).join(' x ')} m`
 
 // brokenSay is why the file of a model does not read, with the lines round the place where it stops.
@@ -223,7 +229,7 @@ export const TOPICS = {
     'The brushes:',
     ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
     'stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.',
-    'keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top as it is, goes along and turns with it. So a nose can still be moved once the skin is done. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.',
+    'keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top of it, as high as it was and turned with it. So a nose can still be moved once the skin is done. Where the form is drawn out its detail is too: the further a grab goes for its radius, the longer a round bolt becomes. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.',
     'The patterns, of the brush pattern and of the modifier displace:',
     ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
     'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
@@ -233,7 +239,7 @@ export const TOPICS = {
   flow: () => [
     'A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.',
     'By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:',
-    '  a head that speaks: { "round": the eye, "radius", "rings": 3 } about each eye, a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck',
+    '  a head that speaks: about each eye a closed path along the rim of its lids, and a second one a little further out. Where the lids are cut open, probe tells that rim: { "object", "select": { "tag": what the cut was named, "outline": true }, "as": "edges" }. Of an eye that is shut, or one with the skin, { "round": the eye, "radius", "rings": 3 }. Then a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck',
     '  a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it',
     '  a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet',
     'Places need only be near the surface: probe says where an eye or a wrist is. Two lines need room for a face between them, or both cannot be followed: fewer lines, or more faces. Of the same on both sides say one, with mirror.',
