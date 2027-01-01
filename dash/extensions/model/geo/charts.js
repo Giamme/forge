@@ -5,6 +5,7 @@
 import { flat, rolledOut, stretchIn } from './flatten.js'
 import { joinLow, topOf } from './groups.js'
 import { nested, packed, upright } from './packing.js'
+import { unfolded } from './unfold.js'
 import { RAD } from './vec.js'
 
 const SHARP = 50 // degrees that two faces turn by at an edge where a piece ends
@@ -404,12 +405,15 @@ function mark(shell, lists) {
 // parted in smaller ones.
 function laid(shell, list, cone, deep = 0) {
   const piece = new Piece(shell, list)
+  const from = deep ? null : shell.starts?.(piece)
+  if (from && unfolded(piece, from)) return [piece]
   const [cut, first] = [shell.cut, piece.normal]
   // Most of it looks one way, if not each bump of it.
   const { areas, normals } = shell
   const [away, whole] = list.reduce((sum, t) => [sum[0] + (first && normals[t * 3] * first[0] + normals[t * 3 + 1] * first[1] + normals[t * 3 + 2] * first[2] > 0.05 ? 0 : areas[t]), sum[1] + areas[t]], [0, 0])
   const looks = away <= whole * 0.1
   if (looks ? flat(piece, first ?? [0, 0, 1]) : rolledOut(piece)) return [piece]
+  if (shell.wholly && unfolded(piece)) return [piece]
   if (list.length === 1 || deep > 24) return [flat(piece, first ?? [0, 0, 1], true) && piece]
   // By where they look, more narrowly each time; what looks one way alone and still lies on itself is halved.
   const parts = cone > 12 && deep < 6 ? parted(shell, list, cone * (looks ? 0.6 : 1)) : halves(shell, list)
@@ -591,9 +595,12 @@ function laidTo(pairs) {
 // far they stand apart, as a part of the square. With strips a body that would cover less than that part of it
 // has its long pieces cut across and laid side by side. Such a cut follows the edges that are there; crossed are those
 // that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js). closer()
-// gives places at which small pieces lie in the gaps of large ones as well.
-export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0 } = {}) {
+// gives places at which small pieces lie in the gaps of large ones as well. wholly has a piece between seams stay one that is too round to lie
+// flat with its angles kept, such as a face: it is stretched where it has to be (unfold.js). starts gives where
+// the points of such a piece lie to begin with, or null.
+export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0, wholly = false, starts = null } = {}) {
   const shell = new Shell(points, tris, group)
+  Object.assign(shell, { wholly, starts })
   const all = Array.from({ length: shell.count }, (_, t) => t)
   shell.harden(seams ? 180 : SHARP, seams)
   let lists = seams ? connected(shell, all) : parted(shell, all, cone)

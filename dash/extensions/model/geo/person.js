@@ -244,7 +244,7 @@ export function person(fields) {
   const isWhole = part === 'figure'
   const regions = isWhole ? suited(of, cut, regionsOf(of, cut)) : regionsOf(of, cut)
   const fine = new Finer(cut, regions.marks, regions.tags)
-  fine.lay()
+  fine.lay(of, cut.lies)
   for (let i = 0; i < detail; i++) fine.step()
   if (detail > 1) folded(of, fine, cut, fields, stands.scale)
   if (!isWhole) return fine.body()

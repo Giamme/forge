@@ -43,7 +43,8 @@ write down what is there. These questions find it:
 - **Wear.** Where do hands, feet, ground, rain and sun touch it? What was hit, rubbed, mended? Where does dirt stay?
 
 A thing that lives has the same lists: bones and fat are its forms, lids and nostrils its parts, folds and pores its details, spots and veins its
-marks, scars and dirt its wear.
+marks, scars and dirt its wear. **Somebody, or a creature that has the build of one, begins with the shape `person`**, which has real anatomy, lids,
+ears, folds and a skin that light goes into: `guide people`, then skill `model-form` under "Somebody". Never with a ball.
 
 If there is a picture of what is wanted, give it as `goal`, open it, and **write down all that you can count on it**. Then build that.
 
@@ -207,7 +208,8 @@ look inside: that needs a floor, walls of some thickness and a dark corner. For 
 | a stone, a treetop, a gem | `icosphere`, `flat: true`, with `noise` |
 | a limb, a pill, a cushion's edge | `capsule` |
 | anything else with corners | `mesh`, or a `box` that is cut and bevelled (skill `model-form`) |
-| a creature, a face, a shoe, a helmet, a body with panels | a body that is worked on by hand: skill `model-form` |
+| a head, a face, a figure, a hand, a foot, of a human being or of a creature that was one | `person`, with `eyes` and `teeth`: `guide people` |
+| an animal, a shoe, a helmet, a body with panels | a body that is worked on by hand: skill `model-form` |
 | in the project already as a `.glb`, `.gltf` or `.obj` | `bring` it, with `apart` where its parts or its colours are to change, or something moves |
 
 **Several into one.** `join: "subtract"` cuts all others out of the first: let what cuts reach past the surface. `union` with a `blend`

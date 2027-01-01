@@ -77,7 +77,7 @@ it('shows on the small ball of its material as soon as it is there, before all o
     const what = map?.uuid ?? `#${color.getHexString()}`
     return drawn.push(what), { toDataURL: () => what } // prettier-ignore
   }
-  const balls = new Balls({ studio: { pictures }, painter: { colours: {}, patch() {}, picture } }, () => {})
+  const balls = new Balls({ studio: { pictures, builder: {} }, painter: { colours: {}, patch() {}, picture } }, () => {})
   const plain = ['#112233', '#445566'].map((color) => ({ color }))
   const shows = (...looks) => looks.map(balls.of)
   expect(shows(...plain, oak)).toEqual([null, null, null])

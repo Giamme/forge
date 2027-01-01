@@ -41,6 +41,8 @@ line about it and a picture. When a user asks for one, it is done when it is the
 - **Lighter or darker of the same is `adjust`**, not a colour: `{ "kind": "adjust", "only": ["color"], "lightness": 0.2 }`
   with a mask. When the user turns the colour of the wood, its grain and its light edges go along. Wet is `adjust` as
   well: the colour darker, and `only` the roughness with `darkest` 0.06 and `lightest` 0.22.
+- **What light goes into** has `scattering` and a `scatterColor` beside its colour: skin 0.35 and the red of blood, wax, leaves, marble, jade, milk, soap.
+  It glows where it is thin and a light is behind it. In a `.glb` it goes along for those that can show it.
 - **What belongs together is a group** with one mask: a sticker and its print, wet with its dark and its shine.
 - Sizes are those of the real thing, in metres: `scale` of the noise in rust 0.03, of clouds in tarnish 0.1.
 
@@ -57,6 +59,7 @@ line about it and a picture. When a user asks for one, it is done when it is the
 | patches | `noise`, `from` and `to` near one another |
 | only in the joints of bricks, or only on top of them | `relief`, with `invert` for the joints |
 | as a pattern: dots, a weave, a picture | `pattern` |
+| on a part that a body has a name for: the ears, lids, lips or knuckles of a `person` | `mark` with its `name` (`guide people` has them) |
 | on this body here | `select`, `near`, or painted by hand with `brush` and `mask: true` |
 | all of these at once, or with a rule of its own | `formula` |
 

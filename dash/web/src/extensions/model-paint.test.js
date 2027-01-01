@@ -456,7 +456,9 @@ describe('the objects of a scene', () => {
     expect(READY.oak.layers).toBeUndefined() // one that was there before looks as it did
     // bareOn says which layers of some materials show nowhere on a box so wide.
     const bareOn = async (some, wide) => {
-      const { coats, scene } = await coated(some.map((name, i) => ({ name: `It ${i}`, shape: 'box', size: [wide, wide, wide], bevel: wide / 25, position: [i, 0, 0], material: name })), { materials: Object.fromEntries(some.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
+      // Skin goes by the places of a head.
+      const shape = (name) => (JSON.stringify(TEXTURED.looks[name]).includes('"by":"mark"') ? { shape: 'person', detail: 1 } : { shape: 'box', size: [wide, wide, wide], bevel: wide / 25 })
+      const { coats, scene } = await coated(some.map((name, i) => ({ name: `It ${i}`, ...shape(name), position: [i, 0, 0], material: name })), { materials: Object.fromEntries(some.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
       expect([...coats.wrongs]).toEqual([])
       return new Map(some.map((name, i) => {
         const rows = rowsOf(TEXTURED.looks[name].layers, { up: true })

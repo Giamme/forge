@@ -267,7 +267,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
           ...(plain.length ? [`${all.length ? 'And plain' : 'Plain'} materials, of one look all over, with nothing to turn:`, `  ${listed(plain, 60)}`] : []),
         ]
       })
-      if (!kind || kind === 'part') out.push('Ready parts (bolts, hinges, latches, lamps and more) are shapes: guide parts lists them.')
+      if (kind === 'part' || (!kind && !(words && out.length))) out.push('Ready parts (bolts, hinges, latches, lamps and more) are shapes: guide parts lists them.')
       return out.length ? [...out, ...(kind || words ? [] : ['kind or find tells more of some; do look shows one.'])].join('\n') : `The shelf has nothing ${words ? `for ${words}` : 'of that kind'}.`
     },
 

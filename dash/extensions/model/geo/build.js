@@ -249,7 +249,7 @@ export class Builder {
   }
 
   // anew is what an object is made of once it is built anew with few faces (anew.js), for each level the bodies as a change gets them that
-  // names it by itself; whole says of those that are in it as they are. There are none where nothing of it can be built anew, and null
+  // names it by itself; whole says of those that are in it as they are, and on which of parts one lies on by its places on a picture. There are none where nothing of it can be built anew, and null
   // while some are still being made. parts are those of the finished one, and triangles how many the light version may have: the plainest level
   // is built first, and none that is finer than one which has far too many.
   anew(scene, object, parts, triangles) {
@@ -270,7 +270,7 @@ export class Builder {
           continue
         }
         if (!own.some(({ object: one }) => one.anew)) return []
-        out.unshift(own.filter(({ made }) => made.mesh.index.length).map((one) => ({ ...packedIn(one), whole: !one.object.anew })))
+        out.unshift(own.filter(({ made }) => made.mesh.index.length).map((one) => ({ ...packedIn(one), whole: !one.object.anew, ...(one.object.lies ? { on: parts.findIndex(({ object: its }) => its.name === one.object.anew) } : {}) })))
         if (own.reduce((sum, { object: one, made }) => sum + (one.anew ? made.mesh.index.length / 3 : 0), 0) > triangles * TOO_MANY) level = 0
         break
       }

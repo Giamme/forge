@@ -39,6 +39,7 @@ const FULL = 0.7 // of the square: a light body that covers less of it is cut in
 const APART = 0.0035 // of the square: how far its pieces stand from one another, seven dots of 2048
 const WHOLE = 0.97 // of the skin: where so much of it cannot be built anew, all of it comes of the sculpt
 const TOO_MANY = 3 // times the triangles that it may have: a level with more is not looked at
+const OFF_PLACE = 1e-4 // of the square: what is further from every place of the other body is not on it
 const NEAR = 0.002 // of how long the sculpt is: how far off one built anew may lie in the mean
 const TOLD = 1000 // parts that are told of by their place
 
@@ -72,7 +73,7 @@ function lighter(_, { over, triangles, how, loose, inside }, { others = {} } = {
   }
   const { tags, marks, ...sculpt } = oneOf(parts)
   const anew = Object.keys(others).filter((name) => name.startsWith(`${over} anew `)).map((name) => others[name])
-  const out = lightOf(sculpt, { triangles, how, loose, inside, anew })
+  const out = lightOf(sculpt, { triangles, how, loose, inside, anew: laidOn(anew, parts) })
   out.body = named(out.body, { ...sculpt, tags, marks })
   for (const one of new Set([how, out.told.how])) {
     kept.delete(`${one} ${asked}`)
@@ -81,6 +82,82 @@ function lighter(_, { over, triangles, how, loose, inside }, { others = {} } = {
   for (const key of kept.keys()) if (kept.size > KEPT) kept.delete(key)
   say(out.told)
   return out.body
+}
+
+// laidOn has the parts that were built anew lie on those of the finished object whose places on a picture they share, each level of them. There is
+// none where one of them cannot.
+function laidOn(anew, parts) {
+  const out = []
+  for (const level of anew) {
+    const own = level.map((one) => {
+      if (one.on === undefined) return one
+      const high = parts[one.on]
+      const on = high && onPlace(unpack(one.packed), unpack(high.packed))
+      return on && { ...one, on, matrix: high.matrix }
+    })
+    if (own.every(Boolean)) out.push(own)
+  }
+  return out
+}
+
+// onPlace is a light body whose points lie on another one, where that has the same places on a picture: { points, faces, looks }, looks being of
+// which piece of the picture each face is, by a number. So it has all that was done by hand to the other, in rows of faces that
+// were drawn for it. null says that the other has no such places any more.
+function onPlace(light, high) {
+  if (!light.uvs || !high.uvs) return null
+  const of = cutUp(high)
+  const at = new Float64Array(of.faces.length * 9)
+  of.uvs.forEach((uv, f) => {
+    for (let k = 0; k < 3; k++) at.set([uv[k * 2], uv[k * 2 + 1], 0], f * 9 + k * 3)
+  })
+  const tree = new Tree(at, Uint32Array.from({ length: of.faces.length * 3 }, (_, i) => i))
+  const points = new Float64Array(light.points.length)
+  const times = new Uint16Array(points.length / 3)
+  const met = new Map()
+  let off = 0
+  light.faces.forEach((face, f) => face.forEach((i, k) => {
+    const [x, y] = [light.uvs[f][k * 2], light.uvs[f][k * 2 + 1]]
+    const key = `${i} ${x} ${y}`
+    if (met.has(key)) return
+    met.set(key, true)
+    tree.nearest(x, y, 0)
+    if (tree.far > OFF_PLACE) off++
+    const t = tree.found
+    const part = partsIn(at, t, tree.at)
+    for (let c = 0; c < 3; c++) for (let n = 0; n < 3; n++) points[i * 3 + n] += part[c] * of.points[of.faces[t][c] * 3 + n]
+    times[i]++
+  }))
+  if (off > met.size * 0.01) return null
+  for (let i = 0; i < points.length; i++) points[i] /= times[Math.floor(i / 3)] || 1
+  return { points, faces: light.faces, looks: sheetsIn(light) }
+}
+
+// partsIn are the shares that the three corners of a triangle have in a place on it.
+function partsIn(at, t, [x, y]) {
+  const [ax, ay, , bx, by, , cx, cy] = at.subarray(t * 9, t * 9 + 9)
+  const all = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+  if (!all) return [1, 0, 0]
+  const b = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / all
+  const c = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / all
+  return [1 - b - c, b, c]
+}
+
+// sheetsIn says of each face of which piece of its picture it is, by the number of that as a text.
+function sheetsIn({ faces, uvs }) {
+  const whose = new Map() // an edge with its places -> the faces at it
+  const join = faces.map((_, f) => f)
+  const root = (f) => {
+    while (join[f] !== f) f = join[f] = join[join[f]]
+    return f
+  }
+  faces.forEach((face, f) => face.forEach((i, k) => {
+    const n = (k + 1) % face.length
+    const [a, b] = [`${i} ${uvs[f][k * 2]} ${uvs[f][k * 2 + 1]}`, `${face[n]} ${uvs[f][n * 2]} ${uvs[f][n * 2 + 1]}`]
+    const key = a < b ? `${a},${b}` : `${b},${a}`
+    if (whose.has(key)) join[root(f)] = root(whose.get(key))
+    else whose.set(key, f)
+  }))
+  return faces.map((_, f) => String(root(f)))
 }
 
 const skinIn = (pieces) => pieces.reduce((sum, { area }) => sum + area, 0)
@@ -98,12 +175,12 @@ function named(light, { points, faces, tags, marks }) {
   return { ...light, ...(has ? { tags: its.tags } : {}), ...(marks ? { marks: its.marks } : {}) }
 }
 
-// placedOf is one part of an object in the place of that object.
-function placedOf({ packed, matrix }) {
-  const { points, faces, crease, tags, marks } = unpack(packed)
+// placedOf is one part of an object in the place of that object. looks are the pieces of a picture that it is cut in, where it lies on another.
+function placedOf({ packed, matrix, on }) {
+  const { points, faces, crease, tags, marks, looks } = { ...unpack(packed), looks: null, ...on }
   const places = new Array(points.length)
   for (let i = 0; i < points.length; i += 3) aimed(matrix, [points[i], points[i + 1], points[i + 2]]).forEach((n, k) => (places[i + k] = n + matrix[12 + k]))
-  return { points: places, faces: determinant(matrix) < 0 ? faces.map((face) => face.toReversed()) : faces, uvs: null, crease, ...(tags ? { tags } : {}), ...(marks ? { marks } : {}) }
+  return { points: places, faces: determinant(matrix) < 0 ? faces.map((face) => face.toReversed()) : faces, uvs: null, crease, ...(tags ? { tags } : {}), ...(marks ? { marks } : {}), ...(looks ? { looks } : {}) }
 }
 
 // oneOf is all parts of an object as one body, in the place of that object, with the names that it has for parts of itself. What they are
@@ -129,7 +206,7 @@ function lightOf(whole, { triangles, how, loose, inside, anew }) {
   const parted = how && how !== 'parts' ? null : fromParts(anew, sculpt, { triangles, most, loose: isFree ? null : loose, inside, skin: skinIn(pieces) })
   if (how === 'parts' && !parted) throw new Error('nothing of it can be built anew with fewer faces: it comes of a hand, a file or a pattern. how fewer, or none, takes faces of the sculpt away')
   const other = () => (trianglesIn(sculpt) <= triangles ? { how: how ?? 'fewer', body: sculpt, out: [], rest: sculpt, asked: placesOf(sculpt) } : best(sculpt, triangles, how, isFree))
-  const got = parted && (how || parted.off < long(sculpt) * NEAR) ? (how ? parted : nearer(sculpt, parted, other, triangles)) : other()
+  const got = parted && (how || parted.off < long(sculpt) * NEAR) ? (how || parted.body.looks ? parted : nearer(sculpt, parted, other, triangles)) : other()
   const { body: free, pieces: islands, form: whose, within } = finished(got, sculpt, triangles, inside)
   const body = standing(free, sculpt)
   const form = whose === sculpt ? sculpt : standing(whose, sculpt)
@@ -175,6 +252,7 @@ function fromParts(anew, sculpt, { triangles, most, loose, inside, skin }) {
     const slim = bodies.map(({ body, isWhole }, i) => {
       const share = Math.max(60, Math.round((triangles * skins[i]) / all))
       const key = `${parts[i].key} ${parts[i].matrix}`
+      if (parts[i].on) return body
       // Of one built anew only faces go that lie flat beside others.
       if (!isWhole) return slimmed(key, () => fewer(body, 4, { clean: EXACT, thin: NARROW }))
       return trianglesIn(body) > share ? slimmed(key, () => lined(body, share, { clean: CLEAN / 2 })) : body
@@ -294,8 +372,10 @@ function plainly(sculpt, triangles, isFree) {
     const pieces = piecesOf(rest)
     if (pieces.length < 2) return { body: lined(rest, triangles), out, rest }
     const looks = new Array(rest.faces.length)
-    pieces.forEach(({ faces }, n) => faces.forEach((f) => (looks[f] = String(n))))
-    const { looks: of, ...body } = lined({ ...rest, looks }, triangles, { clean: CLEAN })
+    pieces.forEach(({ faces }, n) => faces.forEach((f) => (looks[f] = `${n} ${rest.looks?.[f] ?? ''}`)))
+    const { looks: both, ...made } = lined({ ...rest, looks }, triangles, { clean: CLEAN })
+    const of = both.map((one) => parseInt(one, 10))
+    const body = rest.looks ? { ...made, looks: both.map((one) => one.slice(one.indexOf(' ') + 1) || null) } : made
     if (trianglesIn(body) <= triangles) return { body, out, rest }
     const left = isFree ? leaving(pieces, body, of, triangles) : []
     if (!left.length) return { body: lined(body, triangles), out, rest }
@@ -358,9 +438,12 @@ function finished({ how, body, rest, asked, seen: known, within: left }, sculpt,
     if (trianglesIn(its) <= triangles) [form, seen] = [more, its]
   }
   const within = inside ? 0 : left ?? trianglesIn(form) - trianglesIn(seen)
-  const done = (laid) => ({ ...laid, body: laid.tightened(), form: laid.form ?? form, within })
+  const done = (laid) => {
+    const { looks: _, ...own } = laid.tightened()
+    return { ...laid, body: own, form: laid.form ?? form, within }
+  }
   const laid = laidFlat(seen, wide)
-  if (!laid.crossed.length || how === 'even') return done(laid)
+  if (!laid.crossed.length || how === 'even' || seen.looks) return done(laid)
   // What is long and thin is cut across, so that its pieces lie side by side: the cuts take part in what it may have of triangles.
   const { looks: _, ...cut } = lined(crossedAlong(cutUp(seen), laid.crossed), triangles, { clean: piecesOf(seen).length > 1 ? CLEAN : 0, thin: NARROW })
   const parted = laidFlat(cut, wide)
@@ -437,11 +520,27 @@ function apartFrom(sculpt, light, asked, reach = 0) {
   return { mean: sum / asked.length, most, at: [0, 1, 2].map((k) => sculpt.points[at * 3 + k]), within }
 }
 
+// seamsIn are the edges between the pieces that a body is cut in, as layFlat takes them.
+function seamsIn({ points, faces, looks }) {
+  const count = points.length / 3
+  const first = new Map()
+  const seams = new Set()
+  faces.forEach((face, f) => face.forEach((i, k) => {
+    const j = face[(k + 1) % face.length]
+    const key = Math.min(i, j) * count + Math.max(i, j)
+    if (!first.has(key)) first.set(key, looks[f])
+    else if (first.get(key) !== looks[f]) seams.add(key)
+  }))
+  return seams
+}
+
 // laidFlat gives each face its place on the square: { tightened, pieces, full, crossed }, as layFlat has them, tightened() being the body. A body of soft forms is
 // cut where it is so by and large, `wide` being about how long its edges are: each bump would make a piece else.
 function laidFlat(body, wide) {
   const { tris, corners, group } = trianglesOf(body, body.faces.map((_, f) => f))
-  const flat = (points) => layFlat(points, tris, { group: body.faces.length * 3 < tris.length ? group : null, strips: FULL, margin: APART })
+  // One that says of which piece each face is, is cut between those and nowhere else.
+  const seams = body.looks && seamsIn(body)
+  const flat = (points) => layFlat(points, tris, { group: body.faces.length * 3 < tris.length ? group : null, margin: APART, ...(seams ? { seams, wholly: true } : { strips: FULL }) })
   let laid = flat(body.points)
   if (wide) {
     const calm = flat(DEFORM.smooth.make(body, { size: wide, part: 1, select: null }).points)

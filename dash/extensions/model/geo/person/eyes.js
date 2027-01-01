@@ -138,7 +138,7 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
 export function eyesOf(fields, eyes) {
   const all = { points: [], faces: [], uvs: null, crease: 60, tags: [], colours: [] }
   const shape = eyeBall(fields)
-  const [aside, up] = fields.look ?? [0, 0]
+  const [aside, up] = fields.gaze ?? [0, 0]
   for (const { middle, radius, side } of eyes) {
     // Both look at what is a little before them, as eyes do.
     const [a, b] = [((aside + (side ? -side * 2.5 : 0)) * Math.PI) / 180, (-up * Math.PI) / 180]

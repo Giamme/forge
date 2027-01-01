@@ -3,6 +3,7 @@
 import { closed, cut, some } from './body.js'
 import { joinLow, topOf } from './groups.js'
 import { Skin } from './near.js'
+import { netOf } from './net.js'
 import { SAME, distance } from './vec.js'
 
 const ROUND = 8 // times what a piece holds against its surface: about how thick it is, whatever its form
@@ -135,7 +136,40 @@ export function inSight(body) {
     return false
   }
   const seen = faces.map((_, f) => isSeen(f))
-  return seen.includes(false) ? some(body, (f) => seen[f]) : body
+  if (!seen.includes(false)) return body
+  const left = goneOn(body, seen)
+  return left.includes(false) ? some(body, (f) => left[f]) : body
+}
+
+const SOFT = Math.cos((40 * Math.PI) / 180) // so far two faces may turn for one to go on in the other
+const WORTH = 3 // faces that have to go for each edge of the hole that this makes
+
+// goneOn is which faces of a body stay, by those that are seen: where a soft form goes on out of sight, as into an ear or a fold, the next
+// faces stay too, and so does a small patch of it. A hole there would show from a side that nobody looked from, and cuts the picture up.
+function goneOn(body, seen) {
+  const net = netOf(body)
+  const { looks } = net
+  const nexts = (f) => net.sides(f).flatMap((e) => net.edges[e].faces.filter((g) => g !== f && looks[f][0] * looks[g][0] + looks[f][1] * looks[g][1] + looks[f][2] * looks[g][2] > SOFT))
+  const stays = seen.slice()
+  for (let f = 0; f < seen.length; f++) if (!seen[f] && nexts(f).some((g) => seen[g])) stays[f] = true
+  const met = stays.slice()
+  for (let f = 0; f < met.length; f++) {
+    if (met[f]) continue
+    met[f] = true
+    const patch = [f]
+    let rim = 0
+    for (let i = 0; i < patch.length; i++) {
+      for (const g of nexts(patch[i])) {
+        if (stays[g]) rim++
+        else if (!met[g]) {
+          met[g] = true
+          patch.push(g)
+        }
+      }
+    }
+    if (patch.length < rim * WORTH) for (const g of patch) stays[g] = true
+  }
+  return stays
 }
 
 // skinOf is one piece as what lies within it is told by, or null where it is open.

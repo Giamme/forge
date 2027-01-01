@@ -31,8 +31,11 @@ const isPlain = (object) => {
   return modifiers.every((change) => (PLAIN.has(change.kind) || (CHANGES[change.kind]?.group === 'mesh' && !DENSE.has(change.kind))) && !/"(faces|edges|points)":\[+-?\d/.test(JSON.stringify(change)))
 }
 
+// isLaid says whether all that was done to an object by hand can be taken over by its places on a picture, as those are the same with any detail.
+const isLaid = ({ shape, modifiers = [] }) => Boolean(SHAPES[shape]?.lies) && !modifiers.some(({ kind }) => ['unwrap', 'remesh', 'flow', 'lighter'].includes(kind))
+
 // anewOf is an object as it is built anew on a level: the object, with what counts for its form (countsIn), each part by a name of its own
-// that says in `anew` whose it is. sizeOf gives how long the finished body of an object is, and long is that of all of it. What cannot be
+// that says in `anew` whose it is, and in `lies` that its points belong on the finished one. sizeOf gives how long the finished body of an object is, and long is that of all of it. What cannot be
 // built anew is in it as it is, and so are those whose names are in asIs.
 export function anewOf(object, { level, sizeOf, long, asIs = new Set() }) {
   const { least, steps, detail } = LEVELS[level]
@@ -44,7 +47,8 @@ export function anewOf(object, { level, sizeOf, long, asIs = new Set() }) {
     const { fields } = SHAPES[one.shape]
     if (one.bevel) out.bevel = edge(one.bevel)
     if (fields.bevelSteps && out.bevel) out.bevelSteps = Math.min(steps, one.bevelSteps ?? steps)
-    if (!STRAIGHT.has(one.shape) && fields.detail) {
+    if (fields.detail?.kind === 'count') out.detail = Math.min(one.detail ?? fields.detail.of, Math.max(0, 2 - level)) // each step has four times as many faces, in rows that go round eyes and mouth
+    else if (!STRAIGHT.has(one.shape) && fields.detail) {
       // What is large and round needs more sides than what is small, for its outline to look as round.
       const much = one.shape === 'part' ? detail : detail * clamp(Math.sqrt((5 * sizeOf(one)) / long), 0.4, 1.4)
       const own = typeof one.detail === 'number' ? one.detail : { low: 0.5, high: 2 }[one.detail] ?? 1
@@ -59,7 +63,12 @@ export function anewOf(object, { level, sizeOf, long, asIs = new Set() }) {
     const kind = kindOf(one)
     if (kind === 'light' || kind === 'camera' || kind === 'bone') return null
     if (kind === 'group') return { ...named(one), children: one.children.map((child) => go(child)).filter(Boolean) }
-    if (asIs.has(one.name) || !isPlain(one)) return one
+    if (asIs.has(one.name)) return one
+    if (isLaid(one)) {
+      const { modifiers: _, forms: __, skin: ___, ...rest } = shaped(one)
+      return { ...rest, lies: true }
+    }
+    if (!isPlain(one)) return one
     let out
     if (kind === 'shape') out = shaped(one)
     else if (kind === 'join' && !one.blend) {

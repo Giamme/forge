@@ -1,9 +1,9 @@
 // finer.js: cuts the body of a person to the part that is wanted, and makes it finer as Catmull and Clark did, in lists of numbers, as
 // a head has hundreds of thousands of points. What is known of a point, such as how red it is, goes along with it.
 
-import { UNWRAP } from '../ops/unwrap.js'
+import { layFlat } from '../charts.js'
+import { flatOf, sheetsOf } from './sheets.js'
 
-const LAID = { how: 'smart', select: null, seams: null, size: 0, angle: 75, strips: false, margin: 0.006, turn: 0 }
 const DM = 1e-3 // of what people.js counts in: the numbers here are tenths of a metre, of a person who stands 1.66 m high
 const NEAR = 0.3 // of an edge: a point that is no further from a cut is on it
 
@@ -37,7 +37,7 @@ const CUTS = {
 }
 
 // trimmed is a part of a body: { points, starts, corners, from, was, cap }: from is the face of the body that each came from, or -1 for
-// the one that closes a cut, was the other way round for those that are whole, and cap the first of those that close one.
+// the one that closes a cut, was the other way round for those that are whole, and cap the first of those that close one. lies says for each point between which two of the body it is, and how far on.
 export function trimmed(of, part, skin) {
   if (part === 'head') slim(of, skin)
   const keeps = CUTS[part](of, skin)
@@ -103,7 +103,14 @@ export function trimmed(of, part, skin) {
     starts.push(corners.length)
     if (['head', 'hand', 'foot'].includes(part)) flat(points, rim)
   }
-  return { points: Float64Array.from(points), starts: Uint32Array.from(starts), corners: Uint32Array.from(corners), from: Int32Array.from(from), was, cap, index }
+  // Where each point was on the whole body: on one of its points, or between two.
+  const lies = new Array(points.length / 3)
+  for (const [i, n] of index) lies[n] = [i, i, 0]
+  for (const [key, n] of between) {
+    const [a, b] = [Math.floor(key / body), key % body]
+    lies[n] = [a, b, away[a] / (away[a] - away[b])]
+  }
+  return { points: Float64Array.from(points), lies, starts: Uint32Array.from(starts), corners: Uint32Array.from(corners), from: Int32Array.from(from), was, cap, index }
 }
 
 // slim has the neck of a head go straight down, where it would widen to the shoulders.
@@ -213,9 +220,30 @@ export class Finer {
   }
 
   // lay gives each corner its place on the square of a picture, from the coarse body: those of the finer ones lie between.
-  lay() {
-    const { uvs } = UNWRAP.unwrap.make({ points: this.points(), faces: this.faces(), uvs: null }, LAID)
-    this.uvs = Float64Array.from(uvs.flat())
+  // It is cut open along the sheets of the whole body (sheets.js), and each lies as on a plain one, as far as its form is that.
+  lay(of, lies) {
+    const { starts, corners, from, many } = this
+    const sheets = sheetsOf(of)
+    const sheetOf = (f) => (from[f] < 0 ? -1 : sheets[from[f]])
+    const { a, b, left, right, count } = this.edges()
+    const seams = new Set()
+    for (let e = 0; e < count; e++) if (right[e] < 0 || sheetOf(left[e]) !== sheetOf(right[e])) seams.add(a[e] * many + b[e])
+    const [tris, group, which] = [[], [], []]
+    for (let f = 0; f + 1 < starts.length; f++) for (let i = starts[f] + 1; i + 1 < starts[f + 1]; i++) {
+      tris.push(corners[starts[f]], corners[i], corners[i + 1])
+      which.push(starts[f], i, i + 1)
+      group.push(f)
+    }
+    const begin = (piece) => {
+      const flat = from[group[piece.list[0]]] < 0 ? null : flatOf(of, sheetOf(group[piece.list[0]]))
+      return flat && piece.from.flatMap((i) => {
+        const [a, b, t] = lies[i]
+        return [0, 1].map((k) => flat.get(a)[k] * (1 - t) + flat.get(b)[k] * t)
+      })
+    }
+    const { uvs } = layFlat(this.points(), Int32Array.from(tris), { group: Int32Array.from(group), seams, margin: 0.005, wholly: true, starts: begin })
+    this.uvs = new Float64Array(corners.length * 2)
+    which.forEach((c, i) => this.uvs.set([uvs[i * 2], uvs[i * 2 + 1]], c * 2))
   }
 
   get many() {

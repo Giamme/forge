@@ -219,8 +219,9 @@ export function check(scene, builder, missing = [], sign = undefined) {
   const thousands = (n) => Math.round(n / 1000)
   if (triangles > HEAVY) {
     say('heavy', most.map(([name]) => name), `It has ${thousands(triangles)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${thousands(n)} thousand)`).join(', ')}: detail makes them fewer.${sculptSay(scene, most.map(([name]) => name))}`)
-  } else if (triangles > FULL && weights.size > 1 && most[0][1] > triangles / 2) {
-    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.${sculptSay(scene, [most[0][0]])}`)
+  } else if (triangles > FULL && weights.size > 1 && most[0][1] > triangles / 2 && find(scene, most[0][0])?.object.shape !== 'person') {
+    // Somebody needs so many for the folds.
+    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, ${SHAPES[find(scene, most[0][0])?.object.shape]?.fields.detail?.kind === 'count' ? 'a lower detail makes' : 'detail "low", fewer sides or steps, or wider bumps make'} them fewer.${sculptSay(scene, [most[0][0]])}`)
   }
   const spare = unused(scene)
   if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)
@@ -364,10 +365,13 @@ function throughSay(name, there, changes) {
   return `The surface of ${name} runs through itself at ${there}: move or smooth it there, or let remesh make one skin of it.`
 }
 
+// isPeeled says whether an object is a light version without the faces that nobody sees: that is open there on purpose, and light told so.
+const isPeeled = ({ modifiers = [] }) => modifiers.some(({ kind, inside }) => kind === 'lighter' && !inside)
+
 // edgesTold tells of edges that have one face, where that is not meant, or more than two.
-function edgesTold({ name, made }, { rims, twice, forks }, { tell, there }, wasShut) {
+function edgesTold({ name, object, made }, { rims, twice, forks }, { tell, there }, wasShut) {
   if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
-  else if (rims.length && made.open && wasShut()) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
+  else if (rims.length && made.open && !isPeeled(object) && wasShut()) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
   if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
 }
 

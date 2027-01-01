@@ -61,6 +61,11 @@ brushes and stencils. Drag one onto a body, a layer or between two of them; save
 yours. What can be turned of a smart material is a slider. `Ask for a material…` opens the chat with what you have picked.
 `Export` has textures for Unity, Unreal, Godot, glTF or the web, called and packed as each wants them.
 
+**Make somebody.** `Add` has a head, a figure and a hand, with eyes that look where you say and teeth. In the pane on the right there
+is a slider for all that makes a face: age, build, more than a hundred features from the brow to the chin, what the face does, each fold, moles.
+Far beyond what people have it becomes a creature. Skins come with it: red where they are thin, with spots and pores, and light goes into them.
+Your AI says "left brow" or "corner of the mouth" where it wants to work, and the strokes find it. Then sculpt on.
+
 **Take a sculpt into a game.** Sculpt as finely as you like, a body may have a million faces, and mark it as high-poly:
 nobody tells you then that it is too heavy. `Make the light version…` gives it a twin of a few thousand triangles that looks
 the same: its bumps, colours and hollows are pictures on it. Look at the one, the other, or both, the edges of the light one
@@ -242,7 +247,7 @@ below:
 | `ai/` | The 38 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `draped.js` for the picture that lies there before it is pressed in, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions, `flow-start.js`, `pen.js`, `flowing.js`, `laying.js`, `tracing.js` and `beneath.js` for a light mesh that is drawn over one, `staying.js` for its points, which stay on it, `lying.js` for how it shows there, `covering.js` for what is picked of it, told by where it lies, and `about-flow.js` and `goodness.js` for how good it is), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The six starters, models as any other |
-| `vendor/` | three.js, Manifold, earcut and the decoder of Draco, and `faces.js`: the outlines of nine typefaces |
+| `vendor/` | three.js, Manifold, earcut and the decoder of Draco, `faces.js`: the outlines of nine typefaces, and `people.js`: the body of a human being with its forms |
 
 `index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a
 piece shows (`pieces.html`).
@@ -278,8 +283,8 @@ What holds it together:
   (`studio.went`).
 
 `vendor/` is written by `npm run kit` in `dash/web`, out of the packages its `package.json` pins; `kit.mjs --check` fails
-when a file is not what they give. Only `vendor/faces.js` has another writer, `dash/web/scripts/faces.py`, which makes it out
-of the typefaces' own files. `skills/forge-model/references/` is written by
+when a file is not what they give. Two have another writer: `vendor/faces.js`, which `dash/web/scripts/faces.py` makes out of the typefaces' own files, and
+`vendor/people.js`, which `people.py` beside it makes out of MakeHuman's body and its forms, as far as these are free for any use (CC0). `skills/forge-model/references/` is written by
 `UPDATE_SKILLS=1 npx vitest run src/extensions/model-ai`.
 
 ### Trying it

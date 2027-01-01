@@ -12,8 +12,9 @@ import { filled } from './fields.js'
 import { isBright } from './looks.js'
 import { highsIn, lightsIn } from './pair.js'
 import { LEVELS, LISTS, shortOf } from './plan.js'
-import { walk } from './scene.js'
+import { find, walk } from './scene.js'
 
+const SOFT = 60 // how much smaller than somebody the folds are that the shape of a person has of its own
 const KNIFE = 50 // degrees between two faces from which on an edge that nobody rounded looks like a knife's
 const ROUGH = 40_000 // faces of a body whose edges are looked at
 const EVEN = 0.04 // of the surface: an even colour on less of it is nobody's trouble
@@ -79,7 +80,7 @@ export function wantsOf(scene, builder, { dotsOf = null } = {}) {
   even(seen, all, say)
   // What a light version was made of has no texture that anybody comes near: the light one has.
   const shown = withoutGround(bodies(scene, builder))
-  knives(all, long, say)
+  knives(scene, all, long, say)
   living(scene, say)
   if (dotsOf) dots(shown, { long, level, dotsOf }, say)
   weight(scene, builder, { lights, level }, say)
@@ -152,10 +153,17 @@ const sizeOfPart = (object) => {
   }
 }
 
+// lives says whether an object is somebody, or a light version of one: that is soft, and has folds and pores instead of bevels and seams.
+function lives(scene, object) {
+  const over = object.modifiers?.findLast(({ kind }) => kind === 'lighter')?.over
+  return Boolean(SHAPES[(over ? find(scene, over)?.object : object)?.shape]?.lives)
+}
+
 // smallest tells where nothing on a model is as small as the smallest things on a real one are.
 function smallest(scene, all, { long, level }, say) {
-  // A ready part has screws, links and slots of its own, about a fifth as large as it is.
-  const sizes = all.map(({ name, object, box }) => ({ name, size: Math.max(...boxSize(box)) / (object.shape === 'part' ? 5 : 1) }))
+  // A ready part has screws, links and slots of its own, about a fifth as large as it is, and somebody lids, lips and folds.
+  const isSoft = new Set(all.filter(({ object }) => lives(scene, object)).map(({ name }) => name))
+  const sizes = all.map(({ name, object, box }) => ({ name, size: Math.max(...boxSize(box)) / (object.shape === 'part' ? 5 : isSoft.has(name) ? SOFT : 1) }))
   walk(scene, (object) => {
     if (object.join) walk({ objects: object.children ?? [] }, ({ name, ...part }) => {
       const size = sizeOfPart(part)
@@ -169,7 +177,7 @@ function smallest(scene, all, { long, level }, say) {
   }) // prettier-ignore
   const small = sizes.filter(({ size }) => size > 0).sort((a, b) => a.size - b.size)[0]
   const least = long / level.finest
-  if (small && small.size > least * 2.5) say('coarse', [small.name], `The smallest thing on it is ${small.name}, ${metres(small.size)} long, which is 1/${Math.round(long / small.size)} of its length. ${level.label} the smallest that shows is about ${metres(least)}: what holds the parts on, seams, slots, the edge of a label, creases.`)
+  if (small && small.size > least * 2.5) say('coarse', [small.name], `The smallest thing on it is ${small.name}, ${metres(small.size)} long, which is 1/${Math.round(long / small.size)} of its length. ${level.label} the smallest that shows is about ${metres(least)}: ${isSoft.size === all.length ? 'folds, veins, scars, moles and pores, by strokes and by its skin' : 'what holds the parts on, seams, slots, the edge of a label, creases'}.`)
 }
 
 // even tells of materials that are one even colour on a good part of the surface.
@@ -216,11 +224,11 @@ function areaOf({ positions: p, index }, { start, count }) {
 const sharp = new WeakMap() // a mesh -> how much of its edges are like knives, as a part of the edges of its box
 
 // knives tells of bodies with edges that nobody rounded: in a picture these have no line of light.
-function knives(all, long, say) {
+function knives(scene, all, long, say) {
   const found = new Map()
   for (const { name, object, made, box } of all) {
     const size = Math.max(...boxSize(box))
-    if (found.has(name) || size < long / 30 || (object.shape === 'file' && !object.modifiers) || object.shape === 'plane' || object.shape === 'part') continue
+    if (found.has(name) || size < long / 30 || (object.shape === 'file' && !object.modifiers) || object.shape === 'plane' || object.shape === 'part' || lives(scene, object)) continue
     if (!sharp.has(made.mesh)) sharp.set(made.mesh, sharpOf(made))
     if (sharp.get(made.mesh) > 0.2) found.set(name, size)
   }

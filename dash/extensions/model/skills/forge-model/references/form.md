@@ -8,15 +8,29 @@ be told other numbers later.
 
 | It is | Begin with | Then |
 |---|---|---|
-| a creature, a figure, a hand, fruit, a cushion | a blockout: 4 to 12 balls and tubes in a `join` with `blend` | `remesh` and `smooth` in its modifiers, then `sculpt` |
-| a head | the same: skull, jaw, neck, shoulders | large strokes, lids, nose, lips, last the folds |
-| hair | a cap and tapered tubes, one for each lock, in a `join` with a small `blend` | `remesh`, `smooth`, a crease along each lock |
+| anybody with the build of a person: a face, a figure, a hand, an elf, an ogre, a ghoul | the shape `person`, with `eyes` and `teeth`: `guide people` | its age, forms, face and folds, then strokes that go by the names of its places |
+| a beast, a fish, fruit, a cushion | a blockout: 4 to 12 balls and tubes in a `join` with `blend` | `remesh` and `smooth` in its modifiers, then `sculpt`; for its eyes the shape `eyes` |
 | clothes on a body | the body's own shapes a little larger, in a join | `remesh`, and creases from where it is held to where it hangs |
 | a shoe, a helmet, a mask, a bowl that is not round | the solid outside, and inside it the hollow as a second body | `boolean`, then `smooth` round the rim |
 | a machine, a case, a weapon, furniture | one `box` or `cylinder` | `bevel`, `loopcut`, `inset`, `extrude`, `boolean`, a fine `bevel` last |
 | a strap, a stripe, a badge on a body | a `plane`, or a thin `extrude` without its back | `wrap` onto the body, `solidify` to the outside |
 
-## In this order
+## Somebody
+
+A head made of balls stays a toy, however long you work on it. The shape `person` has real anatomy, and is told in words what it is:
+
+1. **Who is it?** Say it in a sentence before the first call: an old miller who has laughed a lot, a greedy thing that lives under
+   a bridge. Then five to fifteen `form`s, some of them strong, `age`, a `face` that does something and `folds`. A creature
+   goes further than people do, up to 4, and in few places: what goes everywhere at once is only swollen.
+2. **Look at it in clay, from the front, the side and half from the side**, and go on with the numbers until the outline alone
+   says who it is. This is where most of the time belongs. Nothing that comes later mends a dull form.
+3. **Strokes on top, by name**: `"at": "left cheekbone"`, `"path": ["left nostril", "left smile fold", "left corner of the mouth"]`.
+   What people do not have, such as horns, a crest or a broken nose, and what is to be deeper than its fold: `clay` and `crease` with `keep`.
+4. **Skin, eyes, light.** One of the ready skins with its colours and knobs set, its eyes wet and turned a little to one side, and a light from
+   behind it (`world` with `light: "dark"` has one), so that its ears and its nose glow.
+5. **Something of its own on one side**: a scar, a torn ear, a mole where it is seen. Two alike halves look like a mask.
+
+## In this order, where it is a blockout
 
 1. **The blockout is most of the work.** Look at it from the front, the right and the corner in `mode: "clay"` until the
    outline is right. A ball moved now costs nothing, and later all strokes hang on it. The `blend` is about half as thick as
@@ -145,26 +159,22 @@ the last remesh, and the eyes lie behind. Pull the balls of the blockout about, 
    { "kind": "fewer", "part": 0.4 } ] } }]
 ```
 
-**Skin on a face, and the face changed after it.** `textures/scar.png` is a picture of yours: a dark line with light sides on
-grey. The last call moves cheeks and chin, and scar and pores stay what they are.
+**Somebody with a scar, and the face changed after it.** `textures/scar.png` is a picture of yours: a dark line with light sides on
+grey. The strokes go by the names of places. The last call draws chin and cheeks another way, and scar and folds stay what they are.
 ```json
-[{ "add": { "materials": { "Skin": { "color": "#b98a6c", "roughness": 0.6 } }, "objects": [
-   { "name": "Face", "join": "union", "blend": 0.025, "material": "Skin", "children": [
-     { "name": "Skull", "shape": "sphere", "radius": 0.075, "scale": [0.9, 1, 1.1], "position": [0, 0.17, 0] },
-     { "name": "Jaw", "shape": "sphere", "radius": 0.05, "scale": [0.95, 0.9, 1], "position": [0, 0.105, 0.03] },
-     { "name": "Neck", "shape": "cylinder", "radius": 0.035, "height": 0.09, "position": [0, 0.045, -0.015] },
-     { "name": "Nose", "shape": "sphere", "radius": 0.013, "scale": [0.9, 1.6, 1.1], "position": [0, 0.145, 0.083] } ],
-     "modifiers": [{ "kind": "remesh", "edge": 0.003, "sharp": false }, { "kind": "smooth", "size": 0.007 }] } ] } },
- { "sculpt": { "object": "Face", "mirror": "x", "strokes": [
-   { "brush": "draw", "at": [0.028, 0.168, 0.075], "radius": 0.022, "height": -0.008 },
-   { "brush": "draw", "path": [[0.008, 0.185, 0.083], [0.028, 0.192, 0.076], [0.05, 0.182, 0.058]], "radius": [0.012, 0.014, 0.01], "height": 0.005 },
-   { "brush": "crease", "path": [[0, 0.107, 0.079], [0.014, 0.108, 0.075], [0.025, 0.106, 0.066]], "radius": 0.008, "height": 0.003, "detail": 0.0015 } ] } },
- { "sculpt": { "object": "Face", "strokes": [
-   { "brush": "stamp", "file": "textures/scar.png", "at": [0.042, 0.138, 0.066], "radius": 0.026, "turn": 60, "height": 0.003 },
-   { "brush": "pattern", "pattern": "pores", "path": [[-0.045, 0.21, 0.06], [0, 0.22, 0.075], [0.045, 0.21, 0.06]], "radius": 0.03, "size": 0.005, "height": 0.0006 } ] } },
- { "sculpt": { "object": "Face", "mirror": "x", "keep": 0.02, "without": 0.02, "strokes": [
-   { "brush": "grab", "at": [0.044, 0.135, 0.066], "radius": 0.04, "by": [0.006, -0.004, 0.006] },
-   { "brush": "grab", "at": [0, 0.085, 0.065], "radius": 0.035, "by": [0, -0.008, 0.012] } ] } }]
+[{ "add": { "objects": [
+   { "name": "Smuggler", "shape": "person", "age": 58, "feminine": 0.1, "weight": -0.3, "material": "old skin",
+     "form": { "nose hump": 0.8, "nose wide": 0.5, "jaw bones": 0.7, "brow ridge": 0.5, "eyes large": -0.4, "ears out": 0.6 },
+     "face": { "eyes narrow": 0.5, "brows down": 0.3, "sneer": 0.3 }, "folds": { "crow's feet": 1.4, "smile": 1.2 }, "moles": 6 },
+   { "name": "Eyes", "shape": "eyes", "of": "Smuggler", "iris": "#7d8f99", "gaze": [-12, 2] },
+   { "name": "Teeth", "shape": "teeth", "of": "Smuggler", "uneven": 0.5 } ] } },
+ { "sculpt": { "object": "Smuggler", "mirror": "x", "keep": 0.012, "strokes": [
+   { "brush": "clay", "path": ["left inner brow", "left brow", "left outer brow"], "radius": [0.014, 0.018, 0.012], "height": 0.001 },
+   { "brush": "draw", "at": "left hollow of the cheek", "radius": 0.024, "height": -0.004 } ] } },
+ { "sculpt": { "object": "Smuggler", "strokes": [
+   { "brush": "stamp", "file": "textures/scar.png", "at": "left cheekbone", "radius": 0.026, "turn": 60, "height": 0.002 } ] } },
+ { "sculpt": { "object": "Smuggler", "keep": 0.012, "strokes": [
+   { "brush": "grab", "at": "chin", "radius": 0.035, "by": [0.003, -0.004, 0.005] } ] } }]
 ```
 
 **A shell with a rim.** The outside is solid, `Hollow` is all that is not there. The places of the seal are what `probe` said.

@@ -164,11 +164,13 @@ function laidIn(outlines, order, columns, cell) {
 const ROWS = 640 // of cells that the square has when pieces are laid into the gaps of others
 const NESTS = [0.68, 0.72, 0.76, 0.8, 0.84, 0.88, 0.92, 0.96] // sides of the square that are tried, against how large it is without that
 
+const FEW = 800 // pieces that are laid so: of more, as thousands of loose leaves, each is hardly larger than a cell, and it takes long
+
 // nested gives places as packed does, and lays small pieces into what the large ones leave empty: into a frame, beside a slanted edge. It
 // takes longer, and is as good at the least.
 export function nested(pieces, margin) {
   const plain = packed(pieces, margin)
-  if (pieces.length < 2) return plain
+  if (pieces.length < 2 || pieces.length > FEW) return plain
   const all = pieces.map(upright)
   const reachOf = (uv, first) => {
     let [from, to] = [Infinity, -Infinity]
@@ -209,6 +211,7 @@ function filledIn(all, order, side, gap) {
   const taken = new Uint32Array(ROWS * words)
   const [band, wide, blocked] = [new Uint32Array(words), new Uint32Array(words), new Uint32Array(words)]
   const places = []
+  const free = new Uint16Array(ROWS).fill(ROWS) // the longest row of free cells in each row
   // Where a plain piece had no room, one that is as large both ways has none either.
   const full = []
   for (const i of order) {
@@ -220,7 +223,10 @@ function filledIn(all, order, side, gap) {
       if (columns > ROWS || rows > ROWS) continue
       const from = !shapes[turn].plain ? 0 : full.reduce((most, one) => (one.columns <= columns && one.rows <= rows ? Math.max(most, one.y) : most), 0)
       let found = null
+      // Most rows are told at once: no gap in them is as long as the piece is wide there.
+      const needs = runs.map(({ from: a, to: b, spans }) => [a, b, Math.max(0, ...spans.map(([c, d]) => d - c))]).sort((a, b) => b[2] - a[2])
       for (let y = from; y + rows <= (best ? Math.min(best.y + best.rows - 1, ROWS) : ROWS); y++) {
+        if (!fits(free, y, needs)) continue
         const x = roomAt(taken, words, y, runs, columns, { band, wide, blocked })
         if (x < 0) continue
         found = { turn, x, y, rows, runs }
@@ -231,10 +237,29 @@ function filledIn(all, order, side, gap) {
     }
     if (!best) return null
     for (const { from, to, spans } of best.runs)
-      for (let r = from; r < to; r++) for (const [a, b] of spans) setBits(taken, (best.y + r) * words, best.x + a, best.x + b)
+      for (let r = best.y + from; r < best.y + to; r++) {
+        for (const [a, b] of spans) setBits(taken, r * words, best.x + a, best.x + b)
+        free[r] = longestIn(taken, r * words)
+      }
     places[i] = { turn: best.turn, x: best.x * cell + gap / 2, y: best.y * cell + gap / 2 }
   }
   return places
+}
+
+// fits says whether each row that a piece would lie in has a gap as long as it needs there.
+function fits(free, y, needs) {
+  for (const [from, to, wide] of needs) for (let r = y + from; r < y + to; r++) if (free[r] < wide) return false
+  return true
+}
+
+// longestIn is how many cells the longest gap of a row has.
+function longestIn(taken, start) {
+  let [most, have] = [0, 0]
+  for (let x = 0; x < ROWS; x++) {
+    if ((taken[start + (x >> 5)] >>> (x & 31)) & 1) have = 0
+    else if (++have > most) most = have
+  }
+  return most
 }
 
 // roomAt is the first column at which a piece has room with its foot in row y, or -1.

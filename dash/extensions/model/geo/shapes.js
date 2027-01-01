@@ -648,6 +648,8 @@ export const SHAPES = {
     about: 'a head, a bust, a figure, a hand or a foot of a human being, or of a creature that was one: something living to begin from, with its front to +z. It stands on its foot or its cut. Guide people has its forms, its faces, its folds and the names of its places',
     heavy: true,
     needs: human,
+    lies: true, // on a picture as it does with any detail
+    lives: true,
     tags: ['suit'],
     wears: { suit: 'cloth' },
     fields: {
@@ -675,6 +677,7 @@ export const SHAPES = {
     heavy: true,
     needs: human,
     inside: 'person',
+    lives: true,
     tags: ['white', 'iris', 'pupil', 'clear'],
     wears: { white: 'wet eye', iris: 'iris', pupil: 'iris', clear: 'clear eye' },
     fields: {
@@ -685,7 +688,7 @@ export const SHAPES = {
       white: { kind: 'colour', of: '#e9e0d4', about: 'the colour of the white' },
       pupil: { kind: 'choice', of: 'round', from: PUPILS, about: 'its form: slit is that of a cat, level slit that of a goat' },
       open: { kind: 'part', of: 0.36, about: 'how wide the pupil is, of the iris' },
-      look: { kind: 'pair', of: [0, 0], min: -60, max: 60, about: 'where they look, in degrees: [to its left, up]' },
+      gaze: { kind: 'pair', of: [0, 0], min: -60, max: 60, about: 'where they look, in degrees: [to its left, up]' },
       veins: { kind: 'part', of: 0.4, about: 'how red the white is with veins' },
       clear: { kind: 'flag', of: true, about: 'has the clear skin over them, which makes them wet' },
       pieces: { kind: 'pieces', of: null, about: 'another material for some of its pieces: white, iris, pupil, clear' },
@@ -700,6 +703,7 @@ export const SHAPES = {
     heavy: true,
     needs: human,
     inside: 'person',
+    lives: true,
     tags: ['teeth', 'gums', 'tongue'],
     wears: { teeth: 'teeth', gums: 'gums', tongue: 'gums' },
     fields: {

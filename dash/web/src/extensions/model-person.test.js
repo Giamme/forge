@@ -24,6 +24,21 @@ const sizeOf = ({ points }) => [0, 1, 2].map((k) => { let [low, high] = [Infinit
 const pointsOf = ({ points }) => Array.from(points, (n) => Math.round(n * 1e6))
 const ends = (body) => netOf(body).odd()
 
+// sheetsOf says of each face of a body of which piece of its picture it is.
+function sheetsOf({ faces, uvs }) {
+  const whose = new Map()
+  const join = faces.map((_, f) => f)
+  const root = (f) => (join[f] === f ? f : root(join[f]))
+  faces.forEach((face, f) => face.forEach((i, k) => {
+    const n = (k + 1) % face.length
+    const key = [[i, k], [face[n], n]].map(([one, c]) => [one, uvs[f][c * 2].toFixed(5), uvs[f][c * 2 + 1].toFixed(5)].join()).sort().join(' ')
+    if (whose.has(key)) join[root(f)] = root(whose.get(key))
+    else whose.set(key, f)
+  }))
+  return faces.map((_, f) => root(f))
+} // prettier-ignore
+const areaOn = (uv) => uv.reduce((sum, _, i) => (i % 2 ? sum : sum + uv[i] * uv[(i + 3) % uv.length] - uv[(i + 2) % uv.length] * uv[i + 1]), 0) / 2
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('a person', () => {
@@ -77,6 +92,26 @@ describe('a person', () => {
     expect(worn).toBeLessThan(0.5)
     expect(body.uvs).toHaveLength(body.faces.length)
     expect(body.tags).toHaveLength(body.faces.length)
+  })
+
+  it('lies on a picture in few pieces, its face in one, and no face of it is turned or lies outside', async () => {
+    for (const more of [{ part: 'head' }, { part: 'head', age: 85, form: { 'nose hooked': 1, 'ears drawn out': 1.6, 'chin drawn out': 0.6 }, face: { grin: 1 } }, { part: 'hand' }]) {
+      const body = await made(more)
+      const of = sheetsOf(body)
+      expect(new Set(of).size, more.part).toBeLessThanOrEqual(24)
+      expect(body.uvs.flat().every((n) => n >= 0 && n <= 1)).toBe(true)
+      const areas = body.uvs.map(areaOn)
+      expect(areas.filter((n) => n < -1e-9)).toHaveLength(0)
+      expect(areas.reduce((sum, n) => sum + n, 0), more.part).toBeGreaterThan(0.4)
+      if (more.part !== 'head') continue
+      // What looks to the front between the eyes and the chin is of one piece.
+      const { looks, middles } = netOf(body)
+      const { left, right } = formed(all(more)).eyes
+      const low = sizeOf(body)[1]
+      const front = of.filter((_, f) => looks[f][2] > 0.75 && Math.abs(middles[f][0]) < (left.middle[0] - right.middle[0]) * 0.4 && middles[f][1] > low * 0.45 && middles[f][1] < low * 0.9 && middles[f][2] > 0)
+      const most = Math.max(...[...new Set(front)].map((one) => front.filter((n) => n === one).length))
+      expect(most / front.length).toBeGreaterThan(0.85)
+    }
   })
 
   it('takes names as people write them, and says which are near where there is none', () => {
@@ -154,6 +189,12 @@ describe('eyes and teeth', () => {
     expect(await wants([{ ...ANN, form }, { name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0 }])).toBe('')
     expect(await wants([{ ...ANN, form: { 'nose long': 1 } }])).toMatch(/features of nobody/)
   })
+
+  it('nothing is said of bevels, seams or bolts where all there is is somebody', async () => {
+    const scene = sceneOf([{ ...ANN, form: { 'nose long': 1, 'chin out': 1, 'ears large': 1 } }, { name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0 }])
+    const said = wantsOf(scene, await built(scene))
+    expect(said.filter(({ kind }) => kind === 'knife' || kind === 'coarse').map(({ say }) => say)).toEqual([])
+  })
 })
 
 describe('a person in a game', () => {
@@ -167,6 +208,21 @@ describe('a person in a game', () => {
     expect(count).toBeGreaterThan(1500)
     const full = (await one({ ...high, hidden: undefined })).made.box
     for (const k of [0, 1, 2]) expect(Math.abs(made.box.max[k] - full.max[k])).toBeLessThan(0.004)
+  })
+
+  it('has what was sculpted in its light version, in the rows of faces that the head begins with and with the same few pieces on its picture', async () => {
+    const brow = [0.03, 0.2, 0.14]
+    const strokes = [{ brush: 'clay', at: brow, radius: 0.03, height: 0.01, mirror: ['x'] }, { brush: 'crease', path: [[0, 0.24, 0.1], [0, 0.22, 0.13]], radius: 0.012, detail: 0.002 }]
+    const high = { name: 'Ann high', shape: 'person', detail: 1, hidden: true, high: true, modifiers: [{ kind: 'sculpt', strokes }] }
+    const scene = sceneOf([high, { name: 'Ann', shape: 'mesh', modifiers: [{ kind: 'lighter', over: 'Ann high', triangles: 9200 }] }])
+    const light = (await built(scene)).of(scene.objects[1], scene)
+    expect(light.error).toBeUndefined()
+    const told = light.packed.told.find((one) => one.how)
+    expect(told.how).toBe('parts')
+    expect(told.islands).toBeLessThanOrEqual(24)
+    // As many rows as a plain one has, whatever the strokes cut finer, and no point of the clay, which is 10 mm high, is missed by it.
+    expect(light.mesh.index.length / 3).toBe((await made()).faces.reduce((sum, face) => sum + face.length - 2, 0))
+    expect(told.most).toBeLessThan(0.006)
   })
 
   it('keeps in its .glb what light does in its skin, and has it again when it comes back in', async () => {

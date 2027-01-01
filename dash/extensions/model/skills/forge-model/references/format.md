@@ -270,7 +270,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `white` (a colour such as #d9a83a; when left out #e9e0d4): the colour of the white
 - `pupil` (round | slit | level slit; when left out round): its form: slit is that of a cat, level slit that of a goat
 - `open` (0 to 1; when left out 0.36): how wide the pupil is, of the iris
-- `look` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
+- `gaze` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
 - `veins` (0 to 1; when left out 0.4): how red the white is with veins
 - `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
 - `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
@@ -1062,7 +1062,7 @@ A figure wears a plain suit, the piece "suit", with a material of its own. Dress
 
 Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see, and paint adds scars, dirt and paint. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little.
 
-For a game: light makes the version with few faces as for everything else; eyes and teeth stay objects of their own, so that they can move.
+For a game: light makes the version with few faces as for everything else, and it keeps the rows of faces round eyes and mouth. Eyes and teeth stay objects of their own, so that they can move: detail 0 is enough for them there.
 
 A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "person", "age": 52, "feminine": 0.2, "detail": 3, "weight": -0.8, "material": "grey skin", "form": { "ears pointed": 1, "ears large": 0.6, "nose hooked": 1, "nose long": 0.7, "cheek bones": 1, "cheeks full": -1, "chin pointed": 0.8, "brows slanted": 0.8, "brow ridge": 0.5, "eyes forward": -0.6, "forehead tall": 0.7 }, "face": { "sneer": 0.5, "lips apart": 0.6, "brows down": 0.4 }, "folds": { "smile": 1.2, "forehead": 0.5 } }, { "name": "Eyes of Count", "shape": "eyes", "of": "Count", "iris": "#b3261e", "veins": 0.8 }, { "name": "Teeth of Count", "shape": "teeth", "of": "Count", "pointed": 0.8 }] }, and world with { "light": "dark" }.
 
@@ -1091,7 +1091,7 @@ A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "per
 - `white` (a colour such as #d9a83a; when left out #e9e0d4): the colour of the white
 - `pupil` (round | slit | level slit; when left out round): its form: slit is that of a cat, level slit that of a goat
 - `open` (0 to 1; when left out 0.36): how wide the pupil is, of the iris
-- `look` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
+- `gaze` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
 - `veins` (0 to 1; when left out 0.4): how red the white is with veins
 - `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
 - `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
