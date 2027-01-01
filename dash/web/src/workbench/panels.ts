@@ -236,7 +236,7 @@ export const PANELS = [
     title: 'Marketplace',
     icon: 'blocks',
     role: 'main',
-    summary: 'The eight harnesses forge works with, installed or not: what each offers with forge, and its sources.',
+    summary: 'The eleven harnesses forge works with, installed or not: what each offers with forge, and its sources.',
     load: () => import('@/panels/marketplace'),
   }),
   panel({

@@ -28,7 +28,7 @@ const CATALOGUE = {
   home: HOME,
   repo: null,
   scanned_at: now - 10 * 86400 - 20,
-  installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false, pi: false, kimi: false },
+  installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false, pi: false, kimi: false, copilot: false, qwen: false, vibe: false },
   evidence: { claude: 'probed claude 2.1', openclaude: 'docs', codex: 'probed codex 0.1', opencode: 'probed opencode 1.1', antigravity: 'docs', grok: 'docs' },
   broken: [],
   skills: [
@@ -156,7 +156,7 @@ describe('Skills', () => {
     expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
     // forge's reason names the harness itself: said of it once
     expect(within(full).getByText('Reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
-    expect(within(full).getByText('Not on PATH here: openclaude, antigravity, grok, pi and kimi.')).toBeInTheDocument()
+    expect(within(full).getByText('Not on PATH here: openclaude, antigravity, grok, pi, kimi, copilot, qwen and vibe.')).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
@@ -199,7 +199,7 @@ describe('Skills', () => {
     await render(<SkillsPanel />)
     await screen.findByRole('listbox', { name: 'Installed skills' })
     expect(screen.getByText('Catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
-    expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok, pi, kimi.')).toBeInTheDocument()
+    expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok, pi, kimi, copilot, qwen, vibe.')).toBeInTheDocument()
   })
 
   it('removes a marketplace skill through its command, asked first', async () => {

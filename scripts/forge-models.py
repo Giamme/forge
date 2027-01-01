@@ -40,7 +40,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_models  # noqa: E402
 
-HARNESSES = ('codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi')  # forge doctor's order
+HARNESSES = ('codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')  # forge doctor's order
 BINARIES = {'antigravity': 'agy'}
 DISPATCH = Path(_SCRIPTS) / 'forge-dispatch.sh'
 DEFAULT_EFFORT = 'medium'  # forge-dispatch.sh's default
@@ -122,35 +122,6 @@ def registry_models(found: dict, rows=None, ladder=None) -> list:
 
 # --- opencode's own providers ------------------------------------------------------------
 
-def _strip_jsonc(text: str) -> str:
-    """JSON with comments and trailing commas (opencode.jsonc) as plain JSON."""
-    out, i, n, string = [], 0, len(text), False
-    while i < n:
-        c = text[i]
-        if string:
-            out.append(c)
-            if c == '\\' and i + 1 < n:
-                out.append(text[i + 1])
-                i += 1
-            elif c == '"':
-                string = False
-        elif c == '"':
-            string = True
-            out.append(c)
-        elif text.startswith('//', i):
-            while i < n and text[i] != '\n':
-                i += 1
-            continue
-        elif text.startswith('/*', i):
-            end = text.find('*/', i + 2)
-            i = n if end < 0 else end + 2
-            continue
-        else:
-            out.append(c)
-        i += 1
-    return re.sub(r',(\s*[}\]])', r'\1', ''.join(out))
-
-
 def opencode_config(env=None) -> Path | None:
     env = os.environ if env is None else env
     base = Path(env['XDG_CONFIG_HOME']).expanduser() if env.get('XDG_CONFIG_HOME') else Path(env.get('HOME') or Path.home()) / '.config'
@@ -168,7 +139,7 @@ def opencode_models(found: dict, env=None) -> tuple:
         return [], None
     try:
         text = path.read_text(encoding='utf-8', errors='replace')
-        data = json.loads(_strip_jsonc(text))
+        data = json.loads(forge_models.plain_json(text))
     except (OSError, ValueError) as exc:
         return [], '%s could not be read: %s' % (path, exc)
     providers = data.get('provider') if isinstance(data, dict) else None

@@ -32,7 +32,7 @@ const card = (id: string) => screen.getByRole('listitem', { name: id })
 describe('Marketplace', () => {
   it('shows a card per harness, each claim linked to its source', async () => {
     await render()
-    expect(within(screen.getByRole('list', { name: 'Harnesses' })).getAllByRole('listitem')).toHaveLength(8)
+    expect(within(screen.getByRole('list', { name: 'Harnesses' })).getAllByRole('listitem')).toHaveLength(11)
     expect(within(card('codex')).getByText('0.178.0')).toBeInTheDocument()
     expect(within(card('codex')).getByText('2')).toBeInTheDocument() // models forge's registry runs on it
     expect(within(card('antigravity')).getByText('Not installed')).toBeInTheDocument()
@@ -84,13 +84,13 @@ describe('Marketplace', () => {
     await waitFor(() => expect(asked()).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'brew' }]))
   })
 
-  it('lays the eight side by side, each cell linked to the page that says so', async () => {
+  it('lays the eleven side by side, each cell linked to the page that says so', async () => {
     await render()
     const table = within(screen.getByRole('region', { name: 'Side by side' })).getByRole('table')
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(OFFER_ROWS.length + 1)
     const fast = rows.find((row) => row.textContent?.startsWith('Fast tier'))!
-    expect(within(fast).getAllByRole('link').map((link) => link.textContent)).toEqual(['Yes', 'Yes', 'No', 'No', 'No', 'No', 'No', 'No'])
+    expect(within(fast).getAllByRole('link').map((link) => link.textContent)).toEqual(['Yes', 'Yes', 'No', 'No', 'No', 'No', 'No', 'No', 'No', 'No', 'No'])
     const shots = rows.find((row) => row.textContent?.startsWith('Screenshots'))!
     expect(within(shots).getAllByRole('link')[0]).toHaveTextContent('Attached')
     expect(within(shots).getAllByRole('link')[0]).toHaveAttribute('href', 'https://example.test/codex/offers')

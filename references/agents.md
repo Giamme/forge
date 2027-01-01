@@ -88,6 +88,9 @@ task that stopped as `ERROR` before its harness started has the reason in `tasks
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` | yes: skill permissions |
 | pi | `--skill` for each | yes: `--no-skills`, and only the agent's given |
 | kimi | a skills folder for the attempt (`--skills-dir`) in place of its own | yes: that folder holds only the agent's |
+| copilot | a skills folder for the attempt (`COPILOT_SKILLS_DIRS`) | no: refused, or additive with `fallback: additive` |
+| qwen | a skills folder in the settings of the run | yes: the rest turned off there |
+| vibe | a skills folder for the attempt (`VIBE_SKILL_PATHS`) | yes: `VIBE_ENABLED_SKILLS` |
 | antigravity, grok | inlined into the prompt (from their docs) | no: refused, or additive with `fallback: additive` |
 
 Inlined skills are capped at 48 KB together (`FORGE_SKILLS_INLINE_MAX`); over it the attempt is

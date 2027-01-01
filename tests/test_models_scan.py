@@ -71,7 +71,7 @@ class ModelsScan(unittest.TestCase):
         # opus's first harness (claude) is not here: its spec names opencode, which has no effort dial
         opus = models['opus']
         self.assertEqual((opus['harness'], opus['spec'], opus['efforts']), ('opencode', 'opus:medium:opencode', []))
-        self.assertEqual([r['here'] for r in opus['runs_on']], [False, False, True, False])
+        self.assertEqual([r['here'] for r in opus['runs_on']], [False, False, True, False, False])
         # only antigravity serves gpt-oss
         self.assertEqual((models['gpt-oss']['usable'], models['gpt-oss']['spec']), (False, None))
         self.assertTrue(models['sol-6.1']['older'])

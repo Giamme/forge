@@ -28,6 +28,13 @@ antigravity come from their docs and say so (`evidence`):
   kimi 2.12.0          ${KIMI_CODE_HOME:-~/.kimi-code}/skills and ~/.agents/skills; any depth, hidden folders
                        too; needs valid YAML with a name and a description; a repository's .kimi-code/skills and
                        .agents/skills
+  copilot 1.0.129      ${COPILOT_HOME:-~/.copilot}/skills and, unless COPILOT_HOME is set, ~/.agents/skills; any
+                       depth, hidden folders skipped; the frontmatter name, else the folder's; needs valid YAML. A
+                       repository's .github/skills, .agents/skills and .claude/skills
+  qwen 0.35.1          ${QWEN_HOME:-~/.qwen}/skills and ~/.agents/skills; one level, hidden folders too; needs a
+                       name and a description; a repository's .qwen/skills and .agents/skills
+  vibe 3.2.10          ${VIBE_HOME:-~/.vibe}/skills and ~/.agents/skills; the same rules; a repository's .vibe/skills
+                       and .agents/skills, which it reads where it is trusted, as forge says it is for a run
 
 Scanning only reads: it follows symlinks and junctions (one skill linked into three folders is one entry
 seen by three harnesses), hashes each skill folder's files (two different skills with the same name are
@@ -57,9 +64,9 @@ if _SCRIPTS not in sys.path:
 import forge_prefs  # noqa: E402
 
 VERSION = 1
-HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi')
+HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')
 BINARIES = {'claude': 'claude', 'openclaude': 'openclaude', 'codex': 'codex', 'opencode': 'opencode',
-            'antigravity': 'agy', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi'}
+            'antigravity': 'agy', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi', 'copilot': 'copilot', 'qwen': 'qwen', 'vibe': 'vibe'}
 # How each harness reads a skills folder. depth: how deep below the folder a SKILL.md may be (1 is
 # <root>/<name>/SKILL.md); hidden: whether folders named .something load; name: what the harness calls
 # the skill (dir = the folder name as found, frontmatter = its `name`, frontmatter-or-dir = the name,
@@ -82,6 +89,12 @@ RULES = {
            'evidence': 'probed pi 1.12.0'},
     'kimi': {'depth': 6, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': True,
              'evidence': 'probed kimi 2.12.0'},
+    'copilot': {'depth': 6, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': '', 'strict': True,
+                'evidence': 'probed copilot 1.0.129'},
+    'qwen': {'depth': 1, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': False,
+             'evidence': 'probed qwen 0.35.1'},
+    'vibe': {'depth': 1, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': False,
+             'evidence': 'probed vibe 3.2.10'},
 }
 MAX_DEPTH = 6
 WALK_BUDGET = 5000           # folders looked at below one root
@@ -456,6 +469,9 @@ def harness_dirs(env=None, home=None) -> dict:
         'grok': _dir(env, 'GROK_HOME', home / '.grok'),
         'pi': _dir(env, 'PI_CODING_AGENT_DIR', home / '.pi' / 'agent'),
         'kimi': _dir(env, 'KIMI_CODE_HOME', home / '.kimi-code'),
+        'copilot': _dir(env, 'COPILOT_HOME', home / '.copilot'),
+        'qwen': _dir(env, 'QWEN_HOME', home / '.qwen'),
+        'vibe': _dir(env, 'VIBE_HOME', home / '.vibe'),
     }
 
 
@@ -507,9 +523,9 @@ def harness_roots(env=None, home=None, repo=None) -> list:
     add('grok', 'user', home / '.agents' / 'skills')
     add('grok', 'user', home / '.claude' / 'skills', grok_claude)
     add('grok', 'user', home / '.cursor' / 'skills', grok_cursor)
-    for harness in ('pi', 'kimi'):
+    for harness in ('pi', 'kimi', 'copilot', 'qwen', 'vibe'):
         add(harness, 'user', d[harness] / 'skills')
-        add(harness, 'user', home / '.agents' / 'skills')
+        add(harness, 'user', home / '.agents' / 'skills', 'COPILOT_HOME is set' if harness == 'copilot' and env.get('COPILOT_HOME') else None)
     add(None, 'ignored', d['gemini'] / 'skills',
         note='antigravity ignores loose skills in ~/.gemini/skills (only its plugins and ~/.gemini/config/skills load)')
     if repo:
@@ -530,6 +546,10 @@ def harness_roots(env=None, home=None, repo=None) -> list:
         add('pi', 'project', repo / '.agents' / 'skills', untrusted)
         add('kimi', 'project', repo / '.kimi-code' / 'skills')
         add('kimi', 'project', repo / '.agents' / 'skills')
+        for harness, folders in (('copilot', ('.github', '.agents', '.claude')), ('qwen', ('.qwen', '.agents')),
+                                 ('vibe', ('.vibe', '.agents'))):
+            for folder in folders:
+                add(harness, 'project', repo / folder / 'skills')
     return rows
 
 

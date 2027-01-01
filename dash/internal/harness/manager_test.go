@@ -132,7 +132,7 @@ func TestTheReportShowsEachHarnessWithWhatItsKeysDo(t *testing.T) {
 	}
 	r.m.Scan(context.Background())
 	report := r.m.Report()
-	if len(report.Harnesses) != 8 || report.Scanning || report.Checks != "daily" || report.Updates != "ask" ||
+	if len(report.Harnesses) != 11 || report.Scanning || report.Checks != "daily" || report.Updates != "ask" ||
 		report.Platform != runtime.GOOS || !report.Forge || report.ReadOnly {
 		t.Fatalf("report %+v", report)
 	}
@@ -142,7 +142,7 @@ func TestTheReportShowsEachHarnessWithWhatItsKeysDo(t *testing.T) {
 	if got := report.Update["claude"].Lines; !reflect.DeepEqual(got, []string{"claude update", "claude --version", "forge doctor"}) {
 		t.Errorf("claude's update runs %v", got)
 	}
-	if len(report.Update) != 2 || len(report.Install) != 6 || len(report.Install["grok"]) == 0 {
+	if len(report.Update) != 2 || len(report.Install) != 9 || len(report.Install["grok"]) == 0 {
 		t.Errorf("updates for %d, installs for %d", len(report.Update), len(report.Install))
 	}
 	if report.Link == nil || !reflect.DeepEqual(report.Link.Lines, []string{"forge install"}) {
@@ -253,7 +253,7 @@ func TestASessionIsGoneOnWithInItsHarnesssOwnWords(t *testing.T) {
 			words[entry.ID] = entry.Resume.Text
 		}
 	}
-	if !maps.Equal(words, map[string]string{"codex": "resume", "claude": "--resume", "openclaude": "--resume", "pi": "--session", "kimi": "--session"}) {
+	if !maps.Equal(words, map[string]string{"codex": "resume", "claude": "--resume", "openclaude": "--resume", "pi": "--session", "kimi": "--session", "copilot": "--session-id", "qwen": "--resume"}) {
 		t.Errorf("resumed with %v", words)
 	}
 	if _, _, _, err := r.m.Resume("claude", "-p", "", ""); err == nil {
@@ -267,7 +267,7 @@ func TestTheLastScanAndChecksOutliveARestart(t *testing.T) {
 	r.m.Check(context.Background(), true)
 	again := NewManager(r.opts)
 	report := again.Report()
-	if len(report.Harnesses) != 8 || report.Newest["codex"].Version != "0.180.0" || report.LastCheck == 0 {
+	if len(report.Harnesses) != 11 || report.Newest["codex"].Version != "0.180.0" || report.LastCheck == 0 {
 		t.Errorf("after a restart: %+v", report)
 	}
 	if again.checkDue() {
@@ -338,7 +338,7 @@ func TestRunScansThenChecksUntilStopped(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop")
 	}
-	if len(r.m.Report().Harnesses) != 8 || len(r.channels.requests()) != 2 {
+	if len(r.m.Report().Harnesses) != 11 || len(r.channels.requests()) != 2 {
 		t.Errorf("Run: %d harnesses, asked %v (one daily check)", len(r.m.Report().Harnesses), r.channels.requests())
 	}
 }

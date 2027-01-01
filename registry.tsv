@@ -2,7 +2,7 @@
 #
 # Columns (tab-separated):
 #   alias    short name you type in --dwarf / --qa
-#   harness  which CLI runs it: codex | claude | openclaude | opencode | antigravity | grok | pi | kimi
+#   harness  which CLI runs it: codex | claude | openclaude | opencode | antigravity | grok | pi | kimi | copilot | qwen | vibe
 #   model    the exact model id that harness expects
 #   effort   which reasoning efforts this pairing accepts, in one of four forms:
 #              <=X      any effort on the harness ladder up to and including X
@@ -53,14 +53,17 @@ sol	codex	gpt-6.2-sol	<=ultra
 sol	openclaude	gpt-6.2-sol	<=max
 sol	opencode	github-copilot/gpt-6.2-sol	-
 sol	pi	gpt-6.2-sol	<=max
+sol	copilot	gpt-6.2-sol	<=max
 astra	codex	gpt-6.2-astra	<=ultra
 astra	openclaude	gpt-6.2-astra	<=max
 astra	opencode	github-copilot/gpt-6.2-astra	-
 astra	pi	gpt-6.2-astra	<=max
+astra	copilot	gpt-6.2-astra	<=max
 terra	codex	gpt-6.1-terra	<=ultra
 terra	openclaude	gpt-6.1-terra	<=max
 terra	opencode	github-copilot/gpt-6.1-terra	-
 terra	pi	gpt-6.1-terra	<=max
+terra	copilot	gpt-6.1-terra	<=max
 # The terra before 6.1. Dispatches recorded as `terra` on this model are counted under
 # terra-5.6, not under the newer terra (forge_dataset/names.py).
 terra-5.6	codex	gpt-5.6-terra	<=ultra
@@ -73,10 +76,12 @@ sol-6.1	opencode	github-copilot/gpt-6.1-sol	-
 astra-6	codex	gpt-6-astra	<=ultra
 astra-6	openclaude	gpt-6-astra	<=max
 astra-6	opencode	github-copilot/gpt-6-astra	-
+astra-6	copilot	gpt-6-astra	<=max
 luna	codex	gpt-6-luna	<=max
 luna	openclaude	gpt-6-luna	<=max
 luna	opencode	opencode-go/gpt-6-luna	-
 luna	pi	gpt-6-luna	<=max
+luna	copilot	gpt-6-luna	<=max
 # Claude models by exact id, not the claude CLI's moving `opus`/`sonnet` names, so the
 # approval table, statistics and forge-ui show the version that runs. A new Claude release is
 # a registry edit: move the alias and keep the old model under `<alias>-<version>`.
@@ -84,30 +89,37 @@ opus	claude	claude-opus-5-6	<=max
 opus	openclaude	claude-opus-5-6	<=ultracode
 opus	opencode	github-copilot/claude-opus-5.6	-
 opus	pi	claude-opus-5-6	<=max
+opus	copilot	claude-opus-5.6	<=max
 sonnet	claude	claude-sonnet-5-6	<=max
 sonnet	openclaude	claude-sonnet-5-6	<=ultracode
 sonnet	opencode	github-copilot/claude-sonnet-5.6	-
 sonnet	pi	claude-sonnet-5-6	<=max
+sonnet	copilot	claude-sonnet-5.6	<=max
 fable	claude	claude-fable-5-2	<=max
 fable	openclaude	claude-fable-5-2	<=ultracode
 fable	pi	claude-fable-5-2	<=max
+fable	copilot	claude-fable-5.2	<=max
 haiku	claude	claude-haiku-5-5	<=max
 haiku	openclaude	claude-haiku-5-5	<=ultracode
 haiku	opencode	github-copilot/claude-haiku-5.5	-
 haiku	pi	claude-haiku-5-5	<=max
+haiku	copilot	claude-haiku-5.5	<=max
 # The opus and sonnet before 5.6, kept the same way as sol-6.1. On a Claude plan and the Claude
 # API only opus-5.5 has a fast mode (references/harnesses.md, Fast service tier).
 opus-5.5	claude	claude-opus-5-5	<=max
 opus-5.5	openclaude	claude-opus-5-5	<=ultracode
 opus-5.5	opencode	github-copilot/claude-opus-5.5	-
+opus-5.5	copilot	claude-opus-5.5	<=max
 sonnet-5.5	claude	claude-sonnet-5-5	<=max
 sonnet-5.5	openclaude	claude-sonnet-5-5	<=ultracode
 sonnet-5.5	opencode	github-copilot/claude-sonnet-5.5	-
+sonnet-5.5	copilot	claude-sonnet-5.5	<=max
 # Older Claude models some harnesses still serve. An alias names one model on every harness
 # (tests/test_model_registry.py checks it), so these have aliases of their own.
 opus-4.6	antigravity	claude-opus-4-6-thinking	none
 sonnet-4.6	antigravity	claude-sonnet-4-6	none
 fable-5.1	opencode	github-copilot/claude-fable-5.1	-
+fable-5.1	copilot	claude-fable-5.1	<=max
 # Antigravity (agy). Gemini models take effort as a flag on the UNSUFFIXED id;
 # the suffixed ids agy lists (gemini-3.7-flash-low) conflict with --effort.
 gemini	antigravity	gemini-3.7-flash	low,medium,high
@@ -122,10 +134,14 @@ gemini-3.5	antigravity	gemini-3.5-flash	low,medium,high
 gpt-oss	antigravity	gpt-oss-120b	medium
 grok	grok	grok-4.7	<=xhigh
 grok	pi	grok-4.7	<=xhigh
+grok	copilot	grok-4.7	<=xhigh
 grok-4.6	opencode	github-copilot/grok-4.6	-
 # Kimi Code calls Kimi K3 `k3`, under the name of the plan it is signed in to; so does pi for that plan.
 kimi	kimi	kimi-code/k3	low,high,max
 kimi	opencode	github-copilot/kimi-k3	-
 kimi	pi	kimi-coding/k3	low,high,max
 glm	opencode	opencode-go/glm-5.2	-
+qwen	qwen	qwen3.8-max	<=max
 qwen	opencode	opencode-go/qwen3.8-max	-
+# Vibe names a model as its settings do: this one is built in.
+mistral	vibe	mistral-large-4-0	low,medium,high

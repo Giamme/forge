@@ -568,6 +568,7 @@ var sessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
 // homes are the variables that say where a harness keeps its sessions, when that is not its usual folder.
 var homes = map[string]string{
 	"claude": "CLAUDE_CONFIG_DIR", "openclaude": "OPENCLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "pi": "PI_CODING_AGENT_DIR", "kimi": "KIMI_CODE_HOME",
+	"copilot": "COPILOT_HOME", "qwen": "QWEN_HOME",
 }
 
 // Resume is the command that goes on with a session of a harness in a terminal, its title, and what it needs in its

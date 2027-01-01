@@ -1468,7 +1468,7 @@ last whole line, so the page can poll it). The format is told from the log itsel
 | Log | Written by | Read as |
 |---|---|---|
 | one JSON event per line: `thread.started`, `item.*`, `turn.*` | codex `--json` | `format` `codex` |
-| one message per line in Claude's shape: `system`, `assistant`, `user`, `result` | grok `--output-format streaming-messages-json`; claude and openclaude `--output-format stream-json` | `claude` |
+| one message per line in Claude's shape: `system`, `assistant`, `user`, `result` | grok `--output-format streaming-messages-json`; claude and openclaude `--output-format stream-json`; copilot, qwen and vibe through `forge-stream.py` | `claude` |
 | one event per line: `text`, `reasoning`, `tool_use`, `step_finish`, `error` | opencode `--format json` | `opencode` |
 | one event per line: `session`, `message_end`, `tool_execution_end`, `agent_end` | pi `--mode json`, through `forge-stream.py` | `pi` |
 | one message per line with a `role`: `assistant`, `tool`, `meta` | kimi `--output-format stream-json`, through `forge-stream.py` | `kimi` |
@@ -1505,9 +1505,9 @@ with `same: true` when the last message said it; `tokens`), `error` (`text`), `t
 may have `t` (epoch seconds), `id` (the harness's call id), `error` (`true` for a failed call or a
 non-zero exit, `false` for a call answered without one) and `running: true` (a call not finished yet); an
 answered `command`, `edit` or `tool` may have `ended` (epoch seconds). Times are the harness's own when
-its lines carry them (claude's and opencode's), else read from `<role>.clock` beside the log: a line
+its lines carry them (claude's, opencode's, copilot's and vibe's), else read from `<role>.clock` beside the log: a line
 is timed by the first sample that saw the log reach its end, to within the clock's second (codex,
-grok and kimi write no times; a run from before the clock has none). `tokens` are the run's totals
+grok, kimi and qwen write no times; a run from before the clock has none). `tokens` are the run's totals
 (`input` counts cached input too). A message, a reasoning or a result keeps 20,000 characters, a
 command, an input or an output its first two thirds and last third of 8,000 around `… n
 characters …` (`<key>_cut` holds n). A log over 32 MB is read from its end; past 5,000 events or
@@ -2582,7 +2582,7 @@ scanned for that answer only.
 `~/...`, as the CLI's tables do. A market name matches `[a-z0-9][a-z0-9-]{0,63}`, an agent name
 `[a-z0-9][a-z0-9_-]{0,63}`, a skill reference (an agent's skills) `[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}`, optionally
 `#` and 8 hex (a catalogue id); `harnesses` is a list of `claude`, `openclaude`, `codex`, `opencode`,
-`antigravity`, `grok`, `pi`, `kimi`. An agent has at most 64 skills, a one-line description of at most 300 characters and at most
+`antigravity`, `grok`, `pi`, `kimi`, `copilot`, `qwen`, `vibe`. An agent has at most 64 skills, a one-line description of at most 300 characters and at most
 32,000 characters of instructions. A save without `create` replaces the agent at its level with exactly the
 editor's fields (`--force`); `create: true` is refused when the agent exists. A `repo` agent needs `run` or
 `project`, whose repository keeps it in `.forge/agents`. A run whose repository folder is gone lists your agents only.
