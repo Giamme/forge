@@ -300,13 +300,21 @@ export function closed(spots, out, normal, span, { all = false, glows = false } 
 export const spanOf = () => [[1, 1, 1, 1], [0, 0, 0, 0]]
 
 // put writes four numbers from 0 to 1 at a spot, and keeps in a span between which they lie.
-export function put(to, at, [low, top], ...values) {
-  for (let k = 0; k < 4; k++) {
-    const n = values[k]
-    to[at + k] = n * 255
-    if (n < low[k]) low[k] = n
-    if (n > top[k]) top[k] = n
-  }
+export function put(to, at, span, a, b, c, d) {
+  const low = span[0]
+  const top = span[1]
+  to[at] = a * 255
+  to[at + 1] = b * 255
+  to[at + 2] = c * 255
+  to[at + 3] = d * 255
+  if (a < low[0]) low[0] = a
+  if (a > top[0]) top[0] = a
+  if (b < low[1]) low[1] = b
+  if (b > top[1]) top[1] = b
+  if (c < low[2]) low[2] = c
+  if (c > top[2]) top[2] = c
+  if (d < low[3]) low[3] = d
+  if (d > top[3]) top[3] = d
 }
 
 // ---- from heights to bumps

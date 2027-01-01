@@ -299,16 +299,23 @@ function stiffened(piece, sides) {
     }
   }
   const rounds = Math.min(8, Math.max(2, Math.round(60_000 / m)))
+  const own = new Float64Array(6) // where the corners of a triangle are in its own place: the first at 0, the second to the right of it
   for (let round = 0; round < rounds; round++) {
     b.fill(0)
     for (let i = 0; i < m; i++) {
-      const own = [0, 0, sides[i * 3], 0, sides[i * 3 + 1], sides[i * 3 + 2]]
+      own[2] = sides[i * 3]
+      own[4] = sides[i * 3 + 1]
+      own[5] = sides[i * 3 + 2]
       // The turn that brings the triangle nearest to where it lies now.
-      let [c, s] = [0, 0]
+      let c = 0
+      let s = 0
       for (let k = 0; k < 3; k++) {
-        const [one, two] = [(k + 1) % 3, (k + 2) % 3]
-        const [ex, ey] = [own[one * 2] - own[two * 2], own[one * 2 + 1] - own[two * 2 + 1]]
-        const [fx, fy] = [uv[ids[i * 3 + one] * 2] - uv[ids[i * 3 + two] * 2], uv[ids[i * 3 + one] * 2 + 1] - uv[ids[i * 3 + two] * 2 + 1]]
+        const one = (k + 1) % 3
+        const two = (k + 2) % 3
+        const ex = own[one * 2] - own[two * 2]
+        const ey = own[one * 2 + 1] - own[two * 2 + 1]
+        const fx = uv[ids[i * 3 + one] * 2] - uv[ids[i * 3 + two] * 2]
+        const fy = uv[ids[i * 3 + one] * 2 + 1] - uv[ids[i * 3 + two] * 2 + 1]
         c += (ex * fx + ey * fy) * hold[i * 3 + k]
         s += (ex * fy - ey * fx) * hold[i * 3 + k]
       }
@@ -316,10 +323,15 @@ function stiffened(piece, sides) {
       c /= long
       s /= long
       for (let k = 0; k < 3; k++) {
-        const [one, two, h] = [(k + 1) % 3, (k + 2) % 3, hold[i * 3 + k]]
-        const [ex, ey] = [own[one * 2] - own[two * 2], own[one * 2 + 1] - own[two * 2 + 1]]
-        const [x, y] = [(ex * c - ey * s) * h, (ex * s + ey * c) * h]
-        const [to, from] = [ids[i * 3 + one] * 2, ids[i * 3 + two] * 2]
+        const one = (k + 1) % 3
+        const two = (k + 2) % 3
+        const h = hold[i * 3 + k]
+        const ex = own[one * 2] - own[two * 2]
+        const ey = own[one * 2 + 1] - own[two * 2 + 1]
+        const x = (ex * c - ey * s) * h
+        const y = (ex * s + ey * c) * h
+        const to = ids[i * 3 + one] * 2
+        const from = ids[i * 3 + two] * 2
         b[to] += x
         b[to + 1] += y
         b[from] -= x

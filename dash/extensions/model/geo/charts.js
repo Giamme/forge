@@ -16,6 +16,8 @@ export const EMPTY = 0.2 // of the square: what covers less of it is long and th
 const STRIPS = [1.25, 1, 0.75, 0.55] // how long a strip may be that is tried, against the side of a square that would hold all
 const GAINS = 1.15 // times as much of the square has to be covered for a piece to be cut for it
 const COARSE = 0.35 // of a strip: where its triangles are longer than that, they have to be cut themselves
+const FEW = 24 // sides at one point that are held against one another as they are
+const PIECES = 2 ** 21 // more than a body may have triangles: a triangle and a piece as one number
 const nextOf = (h) => (h % 3 === 2 ? h - 2 : h + 1)
 
 // Shell is the triangles of a body with what lies beside each: tris holds three points a triangle, and group says which
@@ -93,12 +95,24 @@ export function twinsOf(count, tris) {
   for (let h = 0; h < tris.length; h++) lists[at[low(h)]++] = h
   const twins = new Int32Array(tris.length).fill(-1)
   const seen = new Map()
+  const otherOf = (h, i) => (tris[h] === i ? tris[nextOf(h)] : tris[h])
   for (let i = 0; i < count; i++) {
-    const [from, to] = [start[i], start[i + 1]]
+    const from = start[i]
+    const to = start[i + 1]
+    // Of the few that nearly every point has each is held against the others: a list for each edge of a million faces is half a gigabyte.
+    if (to - from <= FEW) {
+      for (let k = from; k < to; k++) {
+        const other = otherOf(lists[k], i)
+        let [twin, many] = [-1, 0]
+        for (let l = from; l < to; l++) if (l !== k && otherOf(lists[l], i) === other) [twin, many] = [lists[l], many + 1]
+        if (many === 1 && tris[twin] !== tris[lists[k]]) twins[lists[k]] = twin
+      }
+      continue
+    }
     seen.clear()
     for (let k = from; k < to; k++) {
       const h = lists[k]
-      const other = tris[h] === i ? tris[nextOf(h)] : tris[h]
+      const other = otherOf(h, i)
       const known = seen.get(other)
       if (known === undefined) seen.set(other, [h])
       else known.push(h)
@@ -114,7 +128,8 @@ export function twinsOf(count, tris) {
 
 // ---- which triangles are of one piece ------------------------------------------------------------------------
 
-// Heap gives the least of what was put in it; of what is alike, the one that came first.
+// Heap gives the least of what was put in it; of what is alike, the one that came first. The pieces of a sculpt put millions of sides into
+// one, so nothing is made on the way but the three lists.
 export class Heap {
   constructor() {
     this.costs = []
@@ -123,32 +138,47 @@ export class Heap {
     this.last = 0
   }
 
-  before = (i, j) => this.costs[i] < this.costs[j] || (this.costs[i] === this.costs[j] && this.orders[i] < this.orders[j])
-  swap(i, j) {
-    for (const list of [this.costs, this.values, this.orders]) [list[i], list[j]] = [list[j], list[i]]
-  }
-
   put(cost, value) {
-    let i = this.costs.push(cost) - 1
-    this.values.push(value)
-    this.orders.push(this.last++)
-    while (i && this.before(i, (i - 1) >> 1)) {
-      this.swap(i, (i - 1) >> 1)
-      i = (i - 1) >> 1
+    const { costs, values, orders } = this
+    const order = this.last++
+    let i = costs.push(cost) - 1
+    values.push(value)
+    orders.push(order)
+    while (i) {
+      const up = (i - 1) >> 1
+      if (!(cost < costs[up] || (cost === costs[up] && order < orders[up]))) break
+      costs[i] = costs[up]
+      values[i] = values[up]
+      orders[i] = orders[up]
+      i = up
     }
+    costs[i] = cost
+    values[i] = value
+    orders[i] = order
   }
 
   take() {
-    const out = this.values[0]
-    this.swap(0, this.costs.length - 1)
-    for (const list of [this.costs, this.values, this.orders]) list.pop()
-    for (let i = 0; ; ) {
-      let least = i
-      for (const j of [i * 2 + 1, i * 2 + 2]) if (j < this.costs.length && this.before(j, least)) least = j
-      if (least === i) return out
-      this.swap(i, least)
+    const { costs, values, orders } = this
+    const out = values[0]
+    const [cost, value, order] = [costs.pop(), values.pop(), orders.pop()]
+    const many = costs.length
+    if (!many) return out
+    let i = 0
+    for (;;) {
+      let least = i * 2 + 1
+      if (least >= many) break
+      const other = least + 1
+      if (other < many && (costs[other] < costs[least] || (costs[other] === costs[least] && orders[other] < orders[least]))) least = other
+      if (!(costs[least] < cost || (costs[least] === cost && orders[least] < order))) break
+      costs[i] = costs[least]
+      values[i] = values[least]
+      orders[i] = orders[least]
       i = least
     }
+    costs[i] = cost
+    values[i] = value
+    orders[i] = order
+    return out
   }
 
   get size() {
@@ -169,11 +199,13 @@ export function parted(shell, list, cone) {
 
   const grow = (heap) => {
     while (heap.size) {
-      const { t, piece } = heap.take()
+      const both = heap.take()
+      const piece = both % PIECES
+      const t = (both - piece) / PIECES
       if (of[t] !== -1) continue
       const { sum } = pieces[piece]
-      const long = Math.hypot(...sum) || 1
-      if (areas[t] > 0 && shell.dot(t, ...sum) / long < least) continue
+      const long = Math.hypot(sum[0], sum[1], sum[2]) || 1
+      if (areas[t] > 0 && shell.dot(t, sum[0], sum[1], sum[2]) / long < least) continue
       // All of its face goes along.
       let [from, to] = [t, t]
       if (group) {
@@ -190,18 +222,18 @@ export function parted(shell, list, cone) {
   }
   const reach = (heap, t, piece) => {
     const { sum, at } = pieces[piece]
-    const long = Math.hypot(...sum) || 1
+    const long = Math.hypot(sum[0], sum[1], sum[2]) || 1
     for (let h = t * 3; h < t * 3 + 3; h++) {
       if (hard[h]) continue
       const other = Math.floor(twins[h] / 3)
       if (of[other] !== -1) continue
       const far = Math.hypot(middle(other, 0) - at[0], middle(other, 1) - at[1], middle(other, 2) - at[2])
-      heap.put(1 - shell.dot(other, ...sum) / long + (0.05 * far) / wide, { t: other, piece })
+      heap.put(1 - shell.dot(other, sum[0], sum[1], sum[2]) / long + (0.05 * far) / wide, other * PIECES + piece)
     }
   }
   const begin = (heap, seed) => {
     const piece = pieces.push({ sum: Array.from(normals.subarray(seed * 3, seed * 3 + 3)), seed, at: [0, 1, 2].map((k) => middle(seed, k)) }) - 1
-    heap.put(-1, { t: seed, piece })
+    heap.put(-1, seed * PIECES + piece)
     return piece
   }
   const large = Array.from(list).sort((a, b) => areas[b] - areas[a] || a - b)
