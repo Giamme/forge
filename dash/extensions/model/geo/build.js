@@ -163,7 +163,7 @@ export class Builder {
     let skin
     try {
       skin = skinOf(object, scene)
-      const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
+      const own = place ? inverse(product(placeOf(place.path), localOf(place.object))) : SAME
       const all = [changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat()
       for (const { name, own: alone, key } of namedIn(all)) {
         const found = find(scene, name)

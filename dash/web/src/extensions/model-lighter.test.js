@@ -146,3 +146,15 @@ describe('faces that nobody can see', () => {
     expect(seenOf(both({ ...large, faces: large.faces.slice(1) }, small)).faces).toHaveLength(23)
   })
 })
+
+describe('a light version of what another body cuts', () => {
+  it('has the cut, wherever both of them stand', async () => {
+    const block = { name: 'Block', shape: 'box', size: [0.4, 0.3, 0.3], bevel: 0.01, position: [0.7, 0.15, -0.2], rotation: [0, 30, 0], modifiers: [{ kind: 'boolean', with: 'Bite' }] }
+    const bite = { name: 'Bite', shape: 'sphere', radius: 0.12, position: [0.7, 0.3, -0.2], hidden: true }
+    const scene = sceneOf([block, bite, { name: 'Light', shape: 'mesh', modifiers: [{ kind: 'lighter', over: 'Block', triangles: 1500, how: 'fewer' }] }])
+    const builder = await built(scene)
+    const [whole, light] = ['Block', 'Light'].map((name) => builder.of(find(scene, name).object, scene))
+    expect([whole.error, light.error]).toEqual([undefined, undefined])
+    expect(bodyIn(light).told.find((one) => one.how).of).toBe(whole.mesh.index.length / 3)
+  })
+})
