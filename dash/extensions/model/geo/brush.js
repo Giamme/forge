@@ -47,7 +47,7 @@ import { slots } from './large.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
 import { through } from './path.js'
-import { EACH, FEWEST, PICTURE, needHeights, pictureIn, reliefOf } from './picture.js'
+import { EACH, FEWEST, PICTURE, lackOf, needHeights, pictureIn, reliefOf } from './picture.js'
 import { Riding } from './riding.js'
 import { FRESH, fade, pointsOf, wayOf } from './select.js'
 import { Stamp } from './stamp.js'
@@ -68,6 +68,8 @@ const EVEN = 4 // times that what a fold leaves uneven along it is evened out
 const LOOKS = 24 // places of a long edge at which it is asked how near a brush comes to it
 const CHANCE = 1e-3 // of an edge: how far two points that mirror one another may be apart by rounding alone
 const PARTS = 0.7 // of its radius: how far the sides of a mirror are apart for them to be two brushes and not one
+const LOOKED = 2000 // points at which it is asked how long the edges are under a picture,
+const EVERY = Math.sqrt(3) / 2 // and how much surface one of them has on an even mesh, by the square of its edges
 const TILE = 12_000 // triangles that one time of a picture is worth in a pattern of one's own,
 const DAB = 40_000 // and those under one place of its brush
 const MOST = Math.floor(LARGEST * 0.99) // faces that a brush makes of a body: what is cut last may come out a few more
@@ -990,9 +992,19 @@ class Live {
       if (far > moved.far) Object.assign(moved, { far, from: Array.from(was.subarray(i * 3, i * 3 + 3)), to: Array.from(state.points.subarray(i * 3, i * 3 + 3)) })
     }
     const anew = !!this.anew
+    const lacks = this.stamp ? this.stamp.lacks : this.relief && live.length && !this.form ? this.lacksIn(live) : null
     this.leave()
     state.settle()
-    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}), ...(this.full ? { full: this.fullSay, left: this.stamp?.missed ?? 0 } : {}) }
+    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}), ...(lacks ? { lacks } : {}), ...(this.full ? { full: this.fullSay, left: this.stamp?.missed ?? 0 } : {}) }
+  }
+
+  // lacksIn is what of the picture of a pattern does not come through on some points, by how long the edges are between them: see lackOf.
+  lacksIn(list) {
+    const { state, relief, size } = this
+    const step = Math.ceil(list.length / LOOKED)
+    const some = list.filter((_, n) => n % step === 0)
+    const edge = some.reduce((sum, i) => sum + state.edgeNear(i, state.ground), 0) / some.length
+    return lackOf(relief, { file: this.p.file, lost: relief.lost(edge / size), edge, wide: size, area: list.length * edge ** 2 * EVERY })
   }
 
   // across are some points with those that mirror them.

@@ -7,9 +7,10 @@ import { finer } from '../finer.js'
 import { largeOf } from '../large.js'
 import { through } from '../path.js'
 import { PATTERNS, patternOf, repeated } from '../pattern.js'
-import { EACH, PICTURE, isLost, pictureIn, reliefOf } from '../picture.js'
+import { EACH, PICTURE, isLost, lackOf, pictureIn, reliefOf } from '../picture.js'
 import { pointsOf, wayOf } from '../select.js'
 import { Surface } from '../surface.js'
+import { say } from '../told.js'
 import { RAD, add, boxCentre, boxOf, boxSize, dot, length, mix, mul, spin, sub, times, turnBetween, turnOf, unit } from '../vec.js'
 
 const AXES = ['x', 'y', 'z']
@@ -416,7 +417,8 @@ function stretch(of, { by, along: from, ends, select }, { form = false } = {}) {
 function displace(of, change, { form = false, pictures } = {}) {
   const { pattern, height, size, turn, seed, way, select, detail, file } = change
   if (isLost(pictures, change)) return of
-  const { body, at } = file ? pictured(of, change, pictureIn(pictures, file), form) : { body: fine(of, detail ?? size / 6, form), at: patternOf(pattern, size, seed, [turn].flat().some((n) => n) ? turnOf(typeof turn === 'number' ? [0, 0, turn] : turn) : null) }
+  const { body, at, lacks } = file ? pictured(of, change, pictureIn(pictures, file), form) : { body: fine(of, detail ?? size / 6, form), at: patternOf(pattern, size, seed, [turn].flat().some((n) => n) ? turnOf(typeof turn === 'number' ? [0, 0, turn] : turn) : null) }
+  if (lacks) say({ lacks })
   const looks = looksOf(body)
   const go = way && wayOf(way)
   const out = movedBy(body, holding(body, select), (p, i) => {
@@ -428,14 +430,16 @@ function displace(of, change, { form = false, pictures } = {}) {
 
 const ONCE = 60_000 // triangles that one time of a picture over a body is worth at the most
 
-// pictured is a body that is fine enough for a picture, and how far that goes out at each of its points: { body, at }.
-function pictured(of, { size, turn, ground, lay, detail }, picture, form) {
-  if (lay === 'places') return byPlaces(of, { ground, detail }, picture, form)
+// pictured is a body that is fine enough for a picture, and how far that goes out at each of its points: { body, at, lacks }. lacks is what
+// of the picture does not come through where the mesh stays too coarse for it (lackOf).
+function pictured(of, { file, size, turn, ground, lay, detail }, picture, form) {
+  if (lay === 'places') return byPlaces(of, { file, ground, detail }, picture, form)
   const relief = reliefOf(picture, { ground, again: true })
-  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE) * size, leastOn(areaOf(finish(of)))), form)
+  const area = areaOf(finish(of))
+  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE) * size, leastOn(area)), form)
   const show = repeated(relief, size, turn)
   const apart = edgeOf(body)
-  return { body, at: (x, y, z, n) => show(x, y, z, n, apart) }
+  return { body, at: (x, y, z, n) => show(x, y, z, n, apart), lacks: lackOf(relief, { file, lost: relief.lost(apart / size), edge: apart, wide: size, area }) }
 }
 
 // leastOn is the shortest edge for which so much surface still has fewer faces than a body may have.
@@ -450,7 +454,7 @@ function edgeOf({ points, faces }) {
 
 // byPlaces has a picture lie as the uv of the body says. A point where pieces of it meet has several places on the picture: it goes as
 // far as they say in the mean, so that the body stays closed.
-function byPlaces(of, { ground, detail }, picture, form) {
+function byPlaces(of, { file, ground, detail }, picture, form) {
   if (!of.uvs) throw new Error('lay places: the body has no places for a picture. unwrap gives it some, or lay sides needs none')
   const relief = reliefOf(picture, { ground, again: true, blends: false })
   const area = areaOf(finish(of))
@@ -464,7 +468,9 @@ function byPlaces(of, { ground, detail }, picture, form) {
     sum[i] += relief.at(body.uvs[f][c * 2], body.uvs[f][c * 2 + 1], apart)
     many[i]++
   }))
-  return { body, at: (_x, _y, _z, _n, i) => (many[i] ? sum[i] / many[i] : 0) }
+  // How wide it lies is not said by a size there.
+  const lacks = lackOf(relief, { file, lost: relief.lost(apart), edge: apart * wide, wide, area })
+  return { body, at: (_x, _y, _z, _n, i) => (many[i] ? sum[i] / many[i] : 0), lacks: lacks && { ...lacks, size: null } }
 }
 
 function smooth(of, { size, part, form, select }) {

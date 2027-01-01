@@ -262,6 +262,9 @@ const FAINT = 0.015 // of its whole height: what a coarser mesh may be off by
 const BLANK = 5e-4 // of its whole height: what goes up and down by less has nothing in it
 const COARSE = 1 / 10 // of its width: the coarsest mesh that a picture asks for where there is anything in it
 const GROWS = 1 // of the way from there: how much coarser it may be further away
+const MUCH = 0.15 // of what goes up and down in it: when more than that does not come through on a mesh, somebody has to hear of it,
+const LITTLE = 0.06 // and where no more than that is missing it looks as it is
+const TRIES = 4000 // places at which that is asked
 
 export class Relief {
   constructor(picture, { ground, again, blends }) {
@@ -304,6 +307,47 @@ export class Relief {
     if (level === l) return one
     const other = curved(levels[l + 1], u, 1 - v, l + 1, levels[0], again)
     return one + (other - one) * (level - l)
+  }
+
+  // mean is how far it goes out in the mean.
+  get mean() {
+    if (this.middle === undefined) this.middle = this.levels[0].data.reduce((sum, n) => sum + n, 0) / this.levels[0].data.length
+    return this.middle
+  }
+
+  // lost is how much of what goes up and down in it does not come through on an even mesh whose edges are so long, as a part of its width:
+  // from 0 to 1. It is how far from the picture the middle of a face lies, which is where the corners of that face have it. blur says
+  // how much of what is finer than an edge is evened out for those: see at.
+  lost(apart, blur = 1) {
+    const { mean, shape } = this
+    const far = apart / Math.sqrt(3)
+    let [off, all] = [0, 0]
+    for (let n = 1; n <= TRIES; n++) {
+      // Places that lie evenly, each with a face that is turned another way.
+      const [u, v, turn] = [(n * 0.7548776662466927) % 1, (n * 0.5698402909980532) % 1, n * 2.399963229728653]
+      let has = 0
+      for (let k = 0; k < 3; k++) has += this.at(u + far * Math.cos(turn + (k * 2 * Math.PI) / 3), v + (far * Math.sin(turn + (k * 2 * Math.PI) / 3)) / shape, apart * blur) / 3
+      const is = this.at(u, v)
+      off += Math.abs(is - has)
+      all += Math.abs(is - mean)
+    }
+    return all ? off / all : 0
+  }
+
+  // needs is how long the edges of a mesh may be at the most for it to come through there, as a part of its width.
+  needs(blur = 1) {
+    this.longest ??= new Map()
+    if (this.longest.has(blur)) return this.longest.get(blur)
+    let [low, high] = [1 / this.levels[0].width, 1]
+    while (low * 2 < high && this.lost(low * 2, blur) <= LITTLE) low *= 2
+    high = Math.min(high, low * 2)
+    for (let i = 0; i < 4; i++) {
+      const middle = Math.sqrt(low * high)
+      if (this.lost(middle, blur) <= LITTLE) low = middle
+      else high = middle
+    }
+    this.longest.set(blur, low)
+    return low
   }
 
   // wide is how far from its middle there is anything in it, as a part of half its longer side: all of it that a print needs the surface for.
@@ -428,6 +472,17 @@ export class Relief {
     return sum / width
   }
 }
+
+// lackOf says of a picture on a mesh what of it does not come through, or null where that is too little to be seen: { file, shows, edge,
+// needs, faces, size }. lost is how much that is, edge how long the edges are there, and it lies `wide` wide on so much area. shows is then what
+// does come through, from 0 to 1; needs how long the edges would have to be, and faces how many of them that makes there; size how wide the
+// picture would have to be for the edges that there are.
+export function lackOf(relief, { file, lost, edge, wide, area, blur }) {
+  if (!(lost > MUCH)) return null
+  const needs = relief.needs(blur) * wide
+  return { file, shows: 1 - lost, edge, needs, faces: (area * EACH) / needs ** 2, size: (edge * wide) / needs }
+}
+
 export const EACH = 2.8 // triangles on a square whose side is as long as their edges are, as fit.js makes them
 export const FEWEST = 400 // and those that a body has to have room for: of fewer nothing would be seen
 

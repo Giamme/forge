@@ -707,8 +707,9 @@ class Stroke {
       if (this.moves) sculpting.ways.says(stroke.full ? FULL : `Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
       return true
     }
-    const { stroke: record, full } = held.end()
+    const { stroke: record, full, lacks } = held.end()
     if (full) sculpting.ways.says(FULL)
+    else if (lacks) sculpting.ways.says(`Only about ${Math.round(lacks.shows * 100)} % of what goes up and down in the picture shows, as the mesh is too coarse for it. A Detail of ${Number(lacks.needs.toPrecision(2))} m, in More about the brush, shows all of it`)
     else if (deepOf(record) >= this.thick) sculpting.ways.says(`It goes deeper than the wall, which is ${Number((this.thick * this.copy.size).toPrecision(2))} m thick there, and comes out on the other side`)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
     held.kept()

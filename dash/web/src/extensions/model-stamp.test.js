@@ -39,6 +39,7 @@ const pictures = {
   'ramp8.png': await picture(ramp, { size: 512, depth: 8 }),
   'letter.png': await picture(letter),
   'both.png': await picture((u, v) => 0.5 + 0.5 * (dome(u * 2, v) - dome(u * 2 - 1, v))),
+  'lines.png': await picture((u, v) => (dome(u, v) > 0 ? 0.5 + 0.5 * Math.cos(u * 2 * Math.PI * 40) : 0), { size: 512 }),
 }
 
 function stroked(of, ...list) {
@@ -256,6 +257,28 @@ describe('a stamp', () => {
     }
     expect(off({})).toBeLessThan(0.25)
     for (const detail of [0.01, 0.006]) expect(off({ detail }), `detail ${detail}`).toBeLessThan(0.25)
+  })
+
+  it('tells how much of its picture shows where the mesh is too coarse for that, and how fine one would do', () => {
+    const plate = done(slab(), 'remesh', { edge: 0.05 })
+    const lacks = (kind, said) => done(plate, kind, said, { pictures }).told.at(-1).lacks
+    const print = (more) => ({ strokes: [{ brush: 'stamp', at: [0, 0.1, 0], radius: 0.1, height: 0.001, ...more }] })
+    expect(lacks('sculpt', print({ file: 'letter.png' }))).toBeUndefined()
+    const few = lacks('sculpt', print({ file: 'lines.png' }))
+    expect(few).toMatchObject({ file: 'lines.png', shows: expect.any(Number), faces: expect.any(Number) })
+    expect(few.shows).toBeLessThan(0.85)
+    expect(few.needs).toBeLessThan(few.edge)
+    expect(lacks('sculpt', print({ file: 'lines.png', detail: few.needs }))).toBeUndefined()
+    // A mesh that is to stay as it is shows less of all.
+    expect(lacks('sculpt', print({ file: 'letter.png', detail: 0 })).shows).toBeLessThan(0.8)
+    // One that lies all over goes by the edges there, for the brush as for the change.
+    const all = lacks('sculpt', { strokes: [{ brush: 'pattern', file: 'lines.png', at: [0, 0.1, 0], radius: 0.15, size: 0.1, height: 0.001 }] })
+    expect(all.shows).toBeLessThan(0.85)
+    const over = { file: 'lines.png', size: 0.1, height: 0.001, detail: 0.01 }
+    const wide = lacks('displace', over)
+    expect(wide.shows).toBeLessThan(0.5)
+    expect(wide.size).toBeGreaterThan(over.size)
+    expect(lacks('displace', { ...over, size: wide.size })).toBeUndefined()
   })
 
   it('has no steps, from eight bits as from sixteen', () => {
@@ -570,6 +593,16 @@ describe('the tool sculpt', () => {
     await expect(sculpt({ strokes: [{ brush: 'stamp', file: 'Splat', ...at }] })).rejects.toThrow(/or one of these from the shelf: Old scar, Weave, and Splat is none/)
   })
 
+  it('says of fine lines on a coarse mesh that they do not show, and with the detail that it names it does not', async () => {
+    const lines = pngOf(512, 64, (u, v) => (v > 0.1 && v < 0.9 && u > 0.05 && u < 0.95 ? 0.5 + 0.5 * Math.cos(u * 2 * Math.PI * 100) : 0))
+    const { sculpt } = open([{ name: 'Blade', shape: 'box', size: [0.05, 0.4, 0.006], modifiers: [{ kind: 'remesh', edge: 0.002 }] }], { 'textures/lines.png': lines })
+    const one = { brush: 'stamp', file: 'textures/lines.png', at: [0, 0, 0.003], radius: 0.15, turn: 90, height: -0.0005 }
+    const first = await sculpt({ object: 'Blade', strokes: [one] })
+    const [, shows, detail] = first.match(/Blade shows only about (\d+) % of what goes up and down in textures\/lines\.png: its edges there are [\d.]+ m long, which is too coarse for it\. Detail ([\d.]+) with the stroke shows all of it, for about \d+ thousand faces\./)
+    expect(Number(shows)).toBeLessThan(85)
+    expect(await sculpt({ object: 'Blade', change: [{ at: 1, set: { detail: Number(detail) } }] })).not.toContain('shows only')
+  })
+
   it('says what is wrong with a picture before anything is done', async () => {
     const { sculpt, text } = open()
     const was = text('models/thing/scene.json')
@@ -664,6 +697,17 @@ describe('in the view', () => {
     expect(held.length).toBe(points.length)
     expect(Math.max(...held.map((n, i) => Math.abs(n - points[i])))).toBe(0)
     key('z', { ctrlKey: true })
+  })
+
+  it('of a picture that is finer than the mesh gets, the hand hears how much shows, and which Detail shows all of it', async () => {
+    const { ways, drag, rest, put } = await view()
+    put('textures/lines.png', pngOf(256, 256, (u, v) => (dome(u, v) > 0 ? 0.5 + 0.5 * Math.cos(u * 2 * Math.PI * 40) : 0)))
+    ways.change({ brush: 'stamp', file: 'textures/lines.png' })
+    await vi.waitFor(() => expect(ways.hand.picture).toBeTruthy())
+    await rest()
+    drag([middle])
+    await rest()
+    expect(ways.told).toMatch(/^Only about \d+ % of what goes up and down in the picture shows, as the mesh is too coarse for it\. A Detail of [\d.]+ m, in More about the brush, shows all of it$/)
   })
 
   it('a radius that somebody typed is that of the print, however near they look, and the field follows the eye', async () => {

@@ -6,6 +6,7 @@ import { closed } from '../geo/body.js'
 import { boxAround, placed } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
+import { LARGEST } from '../geo/limits.js'
 import { Skin, gapOf } from '../geo/near.js'
 import { SHAPES, shaped } from '../geo/shapes.js'
 import { add, areaWithin, boxSize, cross, determinant, dot, isNothing, leftOf, length, moved, round, sub } from '../geo/vec.js'
@@ -281,7 +282,7 @@ function wasClosed(object, scene, builder) {
 // meshes finds what is wrong with the bodies by themselves. What a shape is without anything done to it is right, and a
 // 3D file is as others made it: only what was worked on is looked at closely.
 function meshes(all, scene, builder, { long, several, highs }) {
-  const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
+  const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [], coarse: [] }
   for (const body of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
     const { name, object, made, matrix } = body
     // What tells of a body has tell(kind, text), and there(p), which says a place of it as it is in the scene.
@@ -296,6 +297,7 @@ function meshes(all, scene, builder, { long, several, highs }) {
     const fine = count > FINE && !highs.has(name) ? fineOf(made) * sizeIn(matrix) : Infinity
     if (fine < long / 1500) say.tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.${sculptSay(scene, [name])}`)
     layTold(body, say, scene)
+    picturesTold(body, say)
   }
   for (const [kind, list] of Object.entries(found)) several(kind, list, (one) => one, (more) => `${more.length} more bodies have the same: ${listed(more.flatMap(({ names }) => names), 12)}.`)
 }
@@ -355,6 +357,20 @@ function layTold({ name, object, made, material }, { tell, there }, scene) {
   if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)
   else if (lay?.stretched > 0.5) tell('lay', `The picture on ${name} is stretched more than six times as far one way as the other on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
   else if (lay?.over > 0.03 && object.paint) tell('lay', `${Math.round(lay.over * 100)} % of what is painted on ${name} shows in two places of it: unwrap gives each its own.`)
+}
+
+// picturesTold tells of pictures that were pressed into a body whose mesh is too coarse for them, each once: of the change that shows the
+// least of it.
+function picturesTold({ name, made, matrix }, { tell }) {
+  const worst = new Map()
+  for (const { kind, lacks } of made.packed?.told ?? []) if (lacks && !(lacks.shows >= worst.get(lacks.file)?.shows)) worst.set(lacks.file, { kind, ...lacks })
+  const long = (n) => Number((n * sizeIn(matrix)).toPrecision(2))
+  for (const { kind, file, shows, edge, needs, faces, size } of worst.values()) {
+    const ways = []
+    if (made.packed.starts.length + faces < LARGEST) ways.push(`detail ${long(needs)} with ${kind === 'sculpt' ? 'the stroke' : kind} shows all of it, for about ${Math.max(1, Math.round(faces / 1000))} thousand faces`)
+    if (size && kind !== 'sculpt') ways.push(`${ways.length ? 'or ' : ''}a size of ${long(size)} does on the edges that there are`)
+    tell('coarse', `${name} shows only about ${Math.round(shows * 100)} % of what goes up and down in ${file}: its edges there are ${long(edge)} m long, which is too coarse for it. ${ways.length ? `${ways.join(', ').replace(/^./, (one) => one.toUpperCase())}.` : `It would need them at ${long(needs)} m, and more faces than a body may have: press it in larger, or take a picture with less in it.`}`)
+  }
 }
 
 // layFor is how the pictures of an object's materials lie on it, or null where it wears none.

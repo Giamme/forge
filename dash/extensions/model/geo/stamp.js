@@ -9,7 +9,7 @@
 // One print takes longer than a picture on the screen may. So a stroke only notes where they go (`waiting`), and presses them in bit
 // by bit, one after the other (goOn): at once for a file, and from picture to picture for a hand. Either gives the same body.
 import { mixed } from './pattern.js'
-import { EACH, FEWEST } from './picture.js'
+import { EACH, FEWEST, lackOf } from './picture.js'
 import { fade } from './select.js'
 import { isTorn, unrolled } from './unroll.js'
 import { RAD, between2, cross, dot, tangent, unit } from './vec.js'
@@ -31,6 +31,7 @@ const COARSER = 1.7 // times as coarse as the shortest edge: where the picture a
 const WALL = 3.5 // triangles of a row for each edge that it is long
 const BLUR = 0.25 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
+const LOOKS = 20_000 // faces of a print that are looked at to see how much of the picture comes through
 const FAR = 9 // widths away: a point that no print has reached
 const ROUGH = 2 // times the shortest edge: how wide a tear in a picture that goes all about a body stays
 
@@ -49,6 +50,7 @@ export class Stamp {
     const { relief, p } = live
     Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null, job: null })
     this.missed = 0 // prints that there was no room for
+    this.lacks = null // what of the picture does not come through, of the print of which the most is missing: see lackOf
     this.waiting = [] // the prints that are not pressed in yet, in their order: { place, r, up, across, turn, own, high, aside }
     const [w, h] = relief.shape > 1 ? [1 / relief.shape, 1] : [1, relief.shape]
     this.half = [w, h] // of a print, as parts of its radius
@@ -187,8 +189,45 @@ export class Stamp {
       for (const i of yield* live.walling([...under], this.steep(print), { off: edge * OFF, hem: edge * HEM, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
       yield
     }
+    if (!form) this.seen(print, under)
     this.settle(print, under)
     this.now = null
+  }
+
+  // seen finds out how much of its picture a print shows: how far from that the middle of a face lies, in all that goes up and down in it.
+  // A mesh that is too coarse smears it, and nobody would know why.
+  seen(print, under) {
+    const { live, relief } = this
+    const { state } = live
+    const { corners, first, sides, owner, head, gone } = state
+    const [spots, fars, mask] = ['spots', 'fars', 'mask'].map(live.layer)
+    const all = live.signs.length * 2
+    const { wide, high, tall, edge } = print
+    const step = Math.max(1, Math.ceil(under.size / LOOKS))
+    const mean = relief.mean * high
+    let [off, sum, longest, count, n] = [0, 0, 0, 0, 0]
+    for (const i of under) {
+      if (n++ % step || gone[i] || head[i] < 0) continue
+      const [from, many] = [first[owner[head[i]]], sides[owner[head[i]]]]
+      const [a, b, c] = [corners[from] * all, corners[from + 1] * all, corners[from + 2] * all]
+      if (this.torn(print, corners[from], corners[from + 1], 0) || this.torn(print, corners[from], corners[from + 2], 0)) continue
+      let [u, v, far, much] = [0, 0, 0, 0]
+      for (let k = from; k < from + many; k++) {
+        u += spots[corners[k] * all] / many
+        v += spots[corners[k] * all + 1] / many
+        far += fars[corners[k]] / many
+        if (mask) much += mask[corners[k]] / many
+      }
+      if (!(u > 0 && u < 1 && v > 0 && v < 1)) continue
+      const is = this.farOf(print, u, v, 0) * (mask ? much : 1)
+      const area = Math.abs((spots[b] - spots[a]) * (spots[c + 1] - spots[a + 1]) - (spots[b + 1] - spots[a + 1]) * (spots[c] - spots[a]))
+      off += area * Math.abs(is - far)
+      sum += area * Math.abs(is - mean)
+      longest += state.edgeNear(i, state.ground)
+      count++
+    }
+    const lost = sum ? off / sum : 0
+    if (lost > (1 - (this.lacks?.shows ?? 1))) this.lacks = lackOf(relief, { file: live.p.file, lost, edge: edge || longest / count, wide, area: wide * tall, blur: BLUR }) ?? this.lacks
   }
 
   // torn says whether the picture ends between two points, for one of the sides that it is mirrored to: where it goes all about a body its
@@ -303,12 +342,12 @@ export class Stamp {
     return [...out]
   }
 
-  // farOf is how far a print goes out at a place of its picture.
-  farOf({ apart, rim, wide, tall, high }, u, v) {
+  // farOf is how far a print goes out at a place of its picture, where what is smaller than `even` of its width is evened out.
+  farOf({ apart, rim, wide, tall, high }, u, v, even = apart * BLUR) {
     if (!(u > 0 && u < 1 && v > 0 && v < 1)) return 0
     const { live, relief } = this
     const inside = Math.min(Math.min(u, 1 - u) * wide, Math.min(v, 1 - v) * tall)
-    const far = relief.at(u, v, apart * BLUR) * high * (inside < rim ? 1 - fade(inside / rim) : 1)
+    const far = relief.at(u, v, even) * high * (inside < rim ? 1 - fade(inside / rim) : 1)
     return live.fall ? far * live.fall(Math.min(1, Math.hypot(u * 2 - 1, v * 2 - 1))) : far
   }
 
