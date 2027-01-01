@@ -533,9 +533,12 @@ export function appMethods(env: FrameEnv): PageMethods {
     'chat.send': (params, call) => {
       const { panel, place } = chatAt(params, call)
       const talk = talkOf(params)
+      // A chat that is not on the page sends nothing: it has to come for that.
+      const behind = params.behind === true && env.store.hasPanel(panel)
       if (talk !== undefined) showChat(place, talk)
-      changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), focus: deskAt(place).focus + 1 })
+      changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), behind, ...(!behind && { focus: deskAt(place).focus + 1 }) })
       pickFor(env, call)
+      if (behind) return {}
       env.store.openHere(panel)
       return { opened: panel }
     },

@@ -837,6 +837,24 @@ describe('the chats of an extension, from its page', () => {
     p.close()
   })
 
+  it('stay behind what is in front for words that the page sends so, where they are on the page', async () => {
+    const p = page(canvas(), 'c2')
+    const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const has = vi.spyOn(h.store, 'hasPanel').mockReturnValue(true)
+    pressIn(canvas())
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const { focus } = deskAt(place)
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go', behind: true })).result).toEqual({})
+    expect([deskAt(place).send, deskAt(place).behind, deskAt(place).focus - focus, open.mock.calls.length]).toEqual(['Go', true, 0, 0])
+    has.mockReturnValue(false)
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go', behind: true })).result).toEqual({ opened: 'ext.draw.artist' })
+    expect([deskAt(place).behind, deskAt(place).focus - focus, open.mock.calls.length]).toEqual([false, 1, 1])
+    p.close()
+  })
+
   it('turn to the talk that the page names, to a new one for null, and stay where they are for none', async () => {
     const p = page(canvas(), 'c3')
     vi.spyOn(h.store, 'openHere').mockImplementation(() => {})

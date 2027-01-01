@@ -139,7 +139,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `call.talk` in a tool |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool |
 
 ### With TypeScript or React
 
@@ -377,7 +377,8 @@ What goes with your next message stands over the text box as chips, each with a 
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
 you paste or drop, and what you attach from an extension. A page can open the chat with words written in
 for you to send (`forge.chat.open`), or send the words you typed in the page (`forge.chat.send`, after a
-click).
+click). With `behind: true` the chat stays behind what is in front, for a page that shows the answer itself: the status at
+the top says that the agent is at work, and the chat comes to the front where the words cannot go out.
 
 **A talk for each thing.** A chat holds many talks, and you can go back to each. Where every document of yours has a talk
 of its own, keep which one it is: a [live tool](#tools-for-your-ai) hears in `call.talk` in which talk the agent uses it, so
@@ -2300,7 +2301,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `sound.play` | none | the page | With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app |
 | `sound.stop` | none | the page | Stops one: {id} |
 | `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask |
-| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer |
+| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out |
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |

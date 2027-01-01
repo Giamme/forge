@@ -280,6 +280,21 @@ describe("an extension's chat", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('comes to the front for words that it was to send from behind, where they cannot go out', async () => {
+    const { h, sent, say } = await open({ chats: [summary()] })
+    const comes = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    await screen.findByText('form')
+    act(() => changeDesk(PLACE, { send: 'Align these', behind: true }))
+    await waitFor(() => expect(sent.map((s) => s.body.text)).toEqual(['Align these']))
+    expect(comes).not.toHaveBeenCalled()
+    say({ one: chat({ state: 'replying', messages: [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Align these', at: NOW }] }) })
+    await screen.findByRole('button', { name: 'Stop the answer' })
+    act(() => changeDesk(PLACE, { send: 'And centre them', behind: true }))
+    await waitFor(() => expect(box()).toHaveValue('And centre them'))
+    expect(comes.mock.calls).toEqual([['ext.design.designer']])
+    expect(sent).toHaveLength(1)
+  })
+
   it('sends them once the app knows its models, where they are still being read', async () => {
     let know = (_: unknown) => {}
     const { sent } = await open({ setup: () => new Promise((done) => (know = done)) })

@@ -40,6 +40,7 @@ export interface Desk {
   chat: string | null | undefined
   model: string | null // picked for the next message, where the chat has another
   send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
+  behind: boolean // whether the panel stays where it is for them, unless they cannot go out
   focus: number // counts up when the composer is to take the keys
   sending: Sending | null // the message on its way
   doing: Doing | null // what a key of the chat asked for, until forge has it
@@ -47,7 +48,7 @@ export interface Desk {
   problem: string | null
 }
 
-const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, doing: null, answered: null, problem: null }
+const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
 // What was being written in a chat when its desk was turned to another: it is there again once the desk comes back.

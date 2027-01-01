@@ -22,6 +22,7 @@ import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
 import { ModelChip } from '@/panels/chat-parts'
 import { Questions } from '@/panels/chat-questions'
+import { useCommands } from './context'
 import type { ExtensionPanelDef, PanelChat } from './registry'
 import { useLast } from './use-last'
 
@@ -29,6 +30,7 @@ type ChatDef = ExtensionPanelDef & { chat: PanelChat }
 
 export function ExtensionChat({ def }: { def: ChatDef }) {
   const { agent } = def.chat
+  const commands = useCommands()
   const picked = usePickedRow()
   const project = picked?.exists ? picked.root : ''
   const readOnly = useAppStatus()?.read_only ?? false
@@ -66,14 +68,15 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension })
   const retry = () => void actIn(place, () => chatApi.retry(key!, changedModel, { extension, repo: project }), 'It could not be tried again', 'again')
 
-  // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers. Just after the
-  // app was opened it does not know its models yet: then they go out once it does.
+  // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers, where the user
+  // has to see them. Just after the app was opened it does not know its models yet: then they go out once it does.
   const out = known && (model || !reading) ? desk.send : null
   useEffect(() => {
     if (out === null) return
-    changeDesk(place, { send: null })
-    if (busy || !able) writeFor(place, out)
-    else send(out)
+    changeDesk(place, { send: null, behind: false })
+    if (!busy && able) return send(out)
+    writeFor(place, out)
+    if (desk.behind) commands.openPanel(def.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given
   }, [out])
 
