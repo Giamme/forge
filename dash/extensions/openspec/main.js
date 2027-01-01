@@ -9,7 +9,7 @@ import { calledBy } from './read/change.js'
 import { changePane } from './view/change.js'
 import { openHelp } from './view/help.js'
 import { Growing } from './view/growing.js'
-import { firstIn, isTyping, Place } from './view/keys.js'
+import { firstIn, focusOn, isTyping, Place } from './view/keys.js'
 import { listPane, SECTIONS } from './view/list.js'
 import { News, soon } from './view/news.js'
 import { oldPane } from './view/old.js'
@@ -294,6 +294,14 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault()
   paneKey.set(!paneKey.open)
 })
+// Where the list lies over the page, it goes away once somebody has picked from it: that is what they want to read.
+const putAway = () => {
+  if (!paneKey.over) return
+  paneKey.set(false)
+  focusOn(readingOf())
+}
+$('left').addEventListener('click', ({ target }) => target.closest('#rows .row') && putAway())
+$('left').addEventListener('keydown', ({ key, target }) => key === 'Enter' && target.id === 'rows' && putAway())
 
 // ---- which project, and what of it
 

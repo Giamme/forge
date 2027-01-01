@@ -59,6 +59,27 @@ describe('the open changes', () => {
     expect(document.activeElement).toBe($('#find input'))
   })
 
+  it('go away where they lie over the page, once one of them was picked', async () => {
+    await open()
+    const side = $('fd-pane-key')
+    side.fits(1200)
+    press($$('#rows .row')[1])
+    expect(side.open).toBe(true)
+    side.fits(600) // less than both need side by side
+    expect(side.open).toBe(false)
+    press('Show the list')
+    await key($('#rows'), 'ArrowDown') // the keys go on through them
+    expect(side.open).toBe(true)
+    await key($('#rows'), 'Enter')
+    expect([side.open, document.activeElement.id, heading()]).toEqual([false, 'reading', 'Search while typing'])
+    press('Show the list')
+    press($$('#rows .row')[3])
+    await drawn()
+    expect([side.open, document.activeElement.id, heading()]).toEqual([false, 'reading', 'Add discount codes'])
+    side.fits(1200)
+    expect(side.open).toBe(true)
+  })
+
   it('come and go as somebody writes them, and what is open stays open', async () => {
     await open()
     await change('add-gift-cards')
