@@ -110,6 +110,7 @@ afterEach(() => {
   HTMLCanvasElement.prototype.getContext = context
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('a window that is carried to another screen', () => {
@@ -647,6 +648,7 @@ describe('the cloud of runs', () => {
   })
 
   it('leaves out every second day of the timeline until the others have room', async () => {
+    vi.setSystemTime(new Date('2026-06-01T12:00:00')) // a day of another year has its year too, and takes more room
     const drawn = vi.spyOn(engine, 'line')
     const cloud = await clouded()
     const days = async () => {
