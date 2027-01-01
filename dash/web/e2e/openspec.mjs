@@ -175,14 +175,14 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   await wish.pressSequentially(WORDS)
   await picture('new')
   const wrongNew = await serious(frame, axe)
-  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('ControlOrMeta+Enter') // on a Mac, Ctrl Enter is the key of the menu
   const waits = await shown(frame.locator('#reading'), /This waits for your answer: does a code for a discount count .*This waits for your answer: who pays the way back of a part\?/, 60)
   const listed = await shown(frame.locator('#rows'), /^Waits for you \d+ Send back a part asks you orders, returns/)
   const asks = await shown(chat, /Who pays the way back of a part\? .*The person .*Does a code for a discount count for what stays\? .*Yes, as before/, 30)
   await picture('asks')
   const wrongAsks = [...(await serious(frame, axe)), ...(await axeIn('[data-slot=extension-chat]'))]
   const began = read(`changes/${NAME}/specs/orders/spec.md`) ?? ''
-  if (!waits || !listed || !asks || read(`changes/${NAME}/tasks.md`) !== null || !/## MODIFIED Requirements[^]*### Requirement: Cancelling an order/.test(began) || wrongNew.length || wrongAsks.length) fail(`a change from words: it waits ${waits}, in the list ${listed}, in the chat ${asks}; ${began.slice(0, 300)}; axe ${[...wrongNew, ...wrongAsks].join('; ')}; the chat says ${(await chat.innerText().catch(() => 'nothing')).slice(-700)}`)
+  if (!waits || !listed || !asks || read(`changes/${NAME}/tasks.md`) !== null || !/## MODIFIED Requirements[^]*### Requirement: Cancelling an order/.test(began) || wrongNew.length || wrongAsks.length) fail(`a change from words: its dialog ${(await frame.locator('dialog.new-change').count()) ? 'is still there' : 'is closed'}, it waits ${waits}, in the list ${listed}, in the chat ${asks}; ${began.slice(0, 300)}; axe ${[...wrongNew, ...wrongAsks].join('; ')}; the chat says ${(await chat.innerText().catch(() => 'nothing')).slice(-700)}`)
   else step('a person says what should be different, and a change comes of it while they look on; its questions stand in it where the answer matters, and in the chat with answers to press')
 
   plays(GOES_ON)

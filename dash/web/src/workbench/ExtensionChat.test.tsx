@@ -97,7 +97,9 @@ const api = { id: 'ext.design.designer' } as unknown as IDockviewPanelProps['api
 
 const SHOP = { id: 'aaaaaaaa', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }
 
-async function open({ chats = [], one = chat(), projects = [SHOP], design = DESIGN }: { chats?: ChatSummary[]; one?: Chat; projects?: (typeof SHOP)[]; design?: Extension } = {}) {
+const SETUP = { profiles: { default: { name: 'b' }, profiles: [{ name: 'b', default: true, body: { routing: { planner: 'opus:high', dwarf: { low: ['sol'] } } } }] } }
+
+async function open({ chats = [], one = chat(), projects = [SHOP], design = DESIGN, setup = () => SETUP }: { chats?: ChatSummary[]; one?: Chat; projects?: (typeof SHOP)[]; design?: Extension; setup?: () => unknown } = {}) {
   syncPanels([design])
   const sent: { path: string; body: Record<string, unknown> }[] = []
   let list = chats
@@ -111,7 +113,7 @@ async function open({ chats = [], one = chat(), projects = [SHOP], design = DESI
     {
       routes: {
         '/api/projects': { projects },
-        '/app/setup': { profiles: { default: { name: 'b' }, profiles: [{ name: 'b', default: true, body: { routing: { planner: 'opus:high', dwarf: { low: ['sol'] } } } }] } },
+        'GET /app/setup': setup,
         'GET /app/chats': () => ({ chats: list }),
         'GET /app/chats/c1?events=40': () => now,
         // (jsdom reads its own Blob, and a Response's is Node's)
@@ -276,6 +278,18 @@ describe("an extension's chat", () => {
     act(() => changeDesk(PLACE, { send: 'And centre them' }))
     await waitFor(() => expect(box()).toHaveValue('And centre them'))
     expect(sent).toHaveLength(1)
+  })
+
+  it('sends them once the app knows its models, where they are still being read', async () => {
+    let know = (_: unknown) => {}
+    const { sent } = await open({ setup: () => new Promise((done) => (know = done)) })
+    await screen.findByRole('heading', { name: 'Designer' })
+    act(() => changeDesk(PLACE, { send: 'Draw a card' }))
+    await new Promise((done) => setTimeout(done, 30))
+    expect([sent, (box() as HTMLTextAreaElement).value]).toEqual([[], ''])
+    await act(async () => know(SETUP))
+    await waitFor(() => expect(sent.map((s) => [s.path, s.body.text, s.body.model])).toEqual([['new', 'Draw a card', 'opus:high']]))
+    expect(box()).toHaveValue('')
   })
 
   it('asks with answers to press at the end of the talk, until somebody says something there', async () => {
