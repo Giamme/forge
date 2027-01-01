@@ -1,7 +1,7 @@
 // What the page knows of a chat beside what forge says: which answers a try again takes back, and whether what a key
 // answered is ahead of the chat as it was read.
 import { describe, expect, it } from 'vitest'
-import { alsoIn, chatRepos, isNewer, others, saidIn, type Chat, type ChatMessage } from './chats'
+import { alsoIn, chatRepos, isNewer, others, partsOf, saidIn, type Chat, type ChatMessage } from './chats'
 
 const user = (n: number, at = n): ChatMessage => ({ n, role: 'user', kind: 'message', text: 'hi', at })
 const answer = (n: number, kind: ChatMessage['kind'] = 'message', at = n): ChatMessage => ({ n, role: 'assistant', kind, text: 'yes', at })
@@ -16,6 +16,18 @@ describe('a chat', () => {
     expect(saidIn([user(1), answer(2), user(3), answer(4, 'stopped'), answer(5, 'error')]).map((m) => m.n)).toEqual([1, 2, 3])
     expect(saidIn([user(1), answer(2, 'error'), user(3), answer(4, 'goal')]).map((m) => m.n)).toEqual([1, 2, 3, 4])
     expect(saidIn([])).toEqual([])
+  })
+
+  it('has an answer in parts: each thing that the model said, and between them what it did', () => {
+    const [look, find, run] = ['read', 'search', 'command'].map((kind) => ({ kind, title: kind, text: '' }))
+    const say = (text: string) => ({ kind: 'say', title: '', text })
+    expect(partsOf([look, find, say('One'), say('Two'), run])).toEqual([
+      { from: 0, did: [look, find] },
+      { from: 2, said: 'One' },
+      { from: 3, said: 'Two' },
+      { from: 4, did: [run] },
+    ])
+    expect(partsOf()).toEqual([])
   })
 
   it('about several repositories names them, and says of a message only where others were picked', () => {

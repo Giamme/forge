@@ -1672,8 +1672,10 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   before the one in which the run started, or from the first where 20 or fewer would be left before those. `before` and `after` are how many there are besides. `since` is when one began:
   the agent worked from then until `at`. What the person took back (a rewind) is not among them, and neither is what the
   harness put between their words. An agent's `kind` is `stopped` where the person stopped it (`wrote` is what it had
-  written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`.
-- `starts`: the runs that began in this session, this one first, and the message of the agent each began in.
+  written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`, a
+  `say`, and `at` is when it wrote that.
+- `starts`: the runs that began in this session, this one first, and the message of the agent each began in. Where the agent
+  wrote something after that on its way to the end of the message, `step` is the place of that among the `steps`, from 0.
 - `open`: what Claude Code says of a session that is open in some terminal now (`idle`, `busy`, `waiting`), `false` when it is open
   in none, `null` where the harness does not say: openclaude does not while one is open that went on with an earlier session.
   `busy`: whether the agent is at work on an answer.

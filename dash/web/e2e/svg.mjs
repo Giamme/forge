@@ -495,7 +495,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await pressOn(page, frame.locator('#ways').getByRole('radio', { name: '2', exact: true }))
   await words.press('Enter')
   const ideas = await until(() => frame.evaluate(() => window.studio.takes.list.filter((take) => take.request).map((take) => take.title).sort().join()).then((names) => names === 'teapot,teapot-hot' && names), 60)
-  const answered = await shown(page.locator('main'), /says best that it is ready/, 60)
+  const answered = await shown(page.locator('main'), /They are lines.*says best that it is ready/, 60) // what it said first stays as it goes on
   await picture('svg-words')
   const along = await page.getByRole('list', { name: 'Goes with the message' }).count() // what was marked before is not
   await drawn(frame)
