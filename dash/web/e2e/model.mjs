@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { attachFrom, caller, openIn, pageOf, projectAt, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
@@ -41,6 +42,25 @@ const CRATE = `o crate\n${CORNERS.map((at) => `v ${at.map((n) => n * 0.25).join(
 const PAINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR42mO45mrgtSCMQTvp5Kf9+gAl/wXCG+oDXAAAAABJRU5ErkJggg==', 'base64')
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const ANCHOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#1b3a57" d="M22 14h4v22c5-1 9-4 10-9l3 3 3-5-9-3 1 4c-1 3-4 5-8 6V20h6v-4h-6v-2z"/><circle cx="24" cy="9" r="5" fill="#c4312b"/></svg>\n'
+
+// RING is a picture of heights to stamp with: a light ring on a black ground, 96 dots wide, one byte for each.
+const RING = (() => {
+  const wide = 96
+  const rows = Buffer.alloc((wide + 1) * wide) // each row begins with a 0: it is written as it is
+  for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) rows[y * (wide + 1) + x + 1] = Math.round(255 * Math.min(1, Math.max(0, 4 - Math.abs(Math.hypot(x - 47.5, y - 47.5) - 32) / 2)))
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind, 'latin1'), data])
+    const [long, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    long.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([long, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(wide, 0)
+  head.writeUInt32BE(wide, 4)
+  head[8] = 8 // bits
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+})()
 
 // PIECES are crates as other programs write them, in files that belong together: a .gltf with its numbers in a .bin, and an
 // .obj with its colours in an .mtl. Either has PAINT on each of its sides.
@@ -640,6 +660,110 @@ async function onItsTexture({ page, step, fail, picture, bin, env, read, dir, ax
   if ([saved, brought, off].some(({ code }) => code) || !/^red/.test(row) || !tile || !told || !bare || read(file) !== before) fail(`an AI beside whoever paints: ${JSON.stringify({ saved, brought, off, row, tile: !!tile, told: !!told, bare: !!bare })}`)
   else step('what an AI keeps on the shelf lies there at once, it opens the texture of a body on one map, and is told what is picked in it')
   await studio(() => (window.model.studio.showMap(null), window.model.studio.ways.go('objects')))
+}
+
+// intoAGame takes a fine sculpt to what a game can have, by hand: a picture is stamped into it, its form is moved and the stamp
+// stays on top as it was; its light version is made in the dialog, with the bumps as pictures; and over another one the edges
+// follow a ring that is drawn round the neck. An AI can go on with each, and undo takes all of it back.
+async function intoAGame({ page, step, fail, picture, bin, env, dir, at, read, write, frame, studio, view, keys, drag, corner }) {
+  const file = 'models/figurehead/scene.json'
+  const parts = [{ name: 'Skull', shape: 'sphere', radius: 0.2, position: [0, 0.5, 0] }, { name: 'Neck', shape: 'capsule', radius: 0.08, height: 0.5, position: [0, 0.22, 0] }]
+  write(file, scene('Figurehead', [{ name: 'Head high', high: true, join: 'union', blend: 0.05, children: parts, material: 'oak', modifiers: [{ kind: 'remesh', edge: 0.012 }] }], { materials: { oak: { color: '#8a6a45', roughness: 0.6 } } }))
+  write('textures/ring.png', RING)
+  const before = read(file)
+  const all = () => JSON.parse(read(file)).objects
+  const one = (name) => all().find((object) => object.name === name)
+  const settled = (name, fits, seconds = 20) => until(() => one(name) && fits(one(name)) && one(name), seconds)
+  await studio(() => window.model.studio.open('models/figurehead'))
+  await studio(() => window.model.studio.pick(['Head high']))
+  await view.focus()
+  const ready = (way) => frame.waitForFunction((way) => { const { ways, builder } = window.model.studio; return ways.way === way && !builder.waiting.size && ways.held?.ready(true) }, way, { polling: 50, timeout: 30_000 })
+  // spotOf is where a place of the scene is seen, as one of the page.
+  const spotOf = async (place) => {
+    const [x, y] = await corner()
+    const [u, v] = await studio((place) => {
+      const { left, top } = document.querySelector('#view').getBoundingClientRect()
+      const [a, b] = window.model.stage.spot(place)
+      return [left + a, top + b]
+    }, place)
+    return [x + u, y + v]
+  }
+
+  await keys('KeyC')
+  await ready('sculpt')
+  await frame.getByRole('button', { name: 'Stamp', exact: true }).click()
+  await frame.getByRole('button', { name: /^(Choose a picture|Picture) to stamp/ }).click()
+  await pressOn(page, page.locator('[role^=menuitem]').filter({ hasText: 'textures/ring.png' }))
+  await until(() => studio(() => window.model.studio.ways.hand.picture), 20)
+  await drawn(frame)
+  await page.mouse.click(...(await spotOf([0, 0.5, 0])))
+  const stamped = await settled('Head high', ({ modifiers }) => modifiers.at(-1).strokes?.at(-1).brush === 'stamp')
+  await ready('sculpt')
+  // Once up from all there is: a brush then works on the form beneath the ring.
+  await frame.getByRole('button', { name: 'Grab', exact: true }).click()
+  await view.focus()
+  await keys('PageUp')
+  await ready('sculpt')
+  await drag(await spotOf([0, 0.5, 0]), [30, -12], 10)
+  const moved = await settled('Head high', ({ modifiers }) => modifiers.at(-1).strokes?.at(-1).brush === 'grab')
+  const [print, grab] = [stamped, moved].map((object) => object?.modifiers.at(-1).strokes.at(-1))
+  await ready('sculpt')
+  await drawn(frame)
+  await picture('model-stamp')
+  if (!print?.file?.endsWith('ring.png') || print.path || !(grab?.keep > 0)) fail(`a stamp, and the form beneath it moved: ${JSON.stringify(one('Head high').modifiers)}`)
+  else step('a picture is stamped into a sculpt, and stays on top as it was while a brush moves the form beneath it')
+
+  // Its light version, in the dialog: one step, of which the game gets the light body with its pictures.
+  const sculpted = read(file)
+  await view.focus()
+  await keys('Escape')
+  await frame.getByRole('button', { name: 'Make the light version…', exact: true }).click()
+  const dialog = frame.getByRole('dialog', { name: 'The light version' })
+  await dialog.getByRole('radio', { name: '1,500', exact: true }).click()
+  await dialog.getByRole('button', { name: /^Make/ }).click()
+  await dialog.waitFor({ state: 'detached', timeout: 120_000 })
+  const light = one('Head')
+  await studio(async () => { const { builder, pictures, scene } = window.model.studio; await builder.ready(scene); await pictures.ready(scene) })
+  await drawn(frame)
+  await picture('model-light')
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  const heavy = await studio(() => { const { builder, scene } = window.model.studio; return ['Head', 'Head high'].map((name) => builder.of(scene.objects.find((object) => object.name === name), scene).mesh.index.length / 3) })
+  const pictures = light?.baked && readdirSync(at('models/figurehead/textures')).filter((name) => name.endsWith('.png'))
+  const out = await call('export', { model: 'figurehead' })
+  if (light?.looksOf?.join() !== 'Head high' || !one('Head high').hidden || !(heavy[0] <= 1500) || !(heavy[1] > 10_000) || !(pictures?.length > 0) || !/Left out, as it is high-poly: Head high/.test(out.text)) {
+    fail(`a light version by hand: ${JSON.stringify({ light, heavy, pictures, out: out.text.slice(0, 400) })}`)
+  } else step(`its light version is made in the dialog: ${heavy[0]} triangles for ${heavy[1]}, with its bumps as pictures, and the game gets that one alone`)
+
+  // The edges of another one follow what a hand draws.
+  await view.focus()
+  await keys('Control+KeyZ') // what was written out
+  await until(() => !existsSync(at('models/figurehead/figurehead.glb')), 20)
+  await keys('Control+KeyZ')
+  const alone = await until(() => read(file) === sculpted, 20)
+  await studio(() => window.model.studio.pick(['Head high']))
+  await frame.getByRole('button', { name: 'Draw the edge flow…', exact: true }).click()
+  const flowOf = (object) => object?.modifiers?.find(({ kind }) => kind === 'flow')
+  const begun = await settled('Head', flowOf, 60)
+  await ready('mesh')
+  await view.focus()
+  await keys('KeyO')
+  const neck = await spotOf([0, 0.14, 0])
+  await page.mouse.move(...neck)
+  await drawn(frame)
+  await page.mouse.click(...neck)
+  const drawnOn = await settled('Head', (object) => flowOf(object)?.lines?.length === 1, 30)
+  await ready('mesh')
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await drawn(frame)
+  await picture('model-flow')
+  const told = await studio(() => window.model.studio.ways.hand.of.told.find(({ kind }) => kind === 'flow').flow)
+  const [ring] = flowOf(drawnOn)?.lines ?? []
+  const check = await call('check', { model: 'figurehead' })
+  if (!alone || !begun || !(Math.abs(ring?.ring?.[1] - 0.17) < 0.1) || told.wrong?.length || !(told.lines?.[0] > 3) || check.code) fail(`edges along a ring that is drawn: ${JSON.stringify({ alone, begun: !!begun, ring, told, check: check.text.slice(0, 300) })}`)
+  else step(`a light mesh of four-cornered faces lies over the sculpt, and ${told.lines[0]} of its edges follow the ring that is drawn round the neck`)
+  await view.focus()
+  await keys('Escape', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ')
+  if (!(await until(() => read(file) === before, 20))) fail(`after all steps back the figurehead is ${read(file).slice(0, 600)}`)
 }
 
 // fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
@@ -1269,7 +1393,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 
-const PARTS = { byKeys, byHand, onOneBody, onItsTexture, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
+const PARTS = { byKeys, byHand, onOneBody, onItsTexture, intoAGame, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 
