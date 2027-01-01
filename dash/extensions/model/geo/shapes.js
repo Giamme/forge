@@ -8,6 +8,8 @@ import { PARTS, partOf } from './parts.js'
 import { OUTLINES, SECTIONS, loft, sweep } from './sweep.js'
 import { crossing, drawIn, linesOf, nest, reach, roundOff, signed, through } from './path.js'
 import { FONTS, LINE, typeset } from '../paint/type.js'
+import { DOES, FORMS, PARTS_OF, PUPILS, WHO, eyes, human, person, teeth } from './person.js'
+import { FOLDS } from './person/folds.js'
 import { RAD, add, clamp, cross, dot, mul, spin, sub, turnAbout, turnBetween, unit } from './vec.js'
 
 const FULL = 360
@@ -641,6 +643,78 @@ export const SHAPES = {
     },
     make: (p) => partOf(p, finer(p), piece),
   },
+  person: {
+    label: 'Person',
+    about: 'a head, a bust, a figure, a hand or a foot of a human being, or of a creature that was one: something living to begin from, with its front to +z. It stands on its foot or its cut. Guide people has its forms, its faces, its folds and the names of its places',
+    heavy: true,
+    needs: human,
+    tags: ['suit'],
+    wears: { suit: 'cloth' },
+    fields: {
+      part: { kind: 'choice', of: 'head', from: PARTS_OF, about: 'how much of it; a figure stands with its arms a little away from it, in a plain suit from its neck to its thighs' },
+      size: { kind: 'length', of: null, some: true, about: 'how high it is; none has it as large as people are, a head about .28' },
+      pieces: { kind: 'pieces', of: null, about: 'another material for the suit of a figure: suit' },
+      age: { kind: 'factor', of: 30, min: 18, max: 110, about: 'its years: folds, hanging skin and a bent nose come by themselves' },
+      feminine: { kind: 'part', of: 0.5, about: 'from the build of a man, 0, to that of a woman, 1' },
+      weight: { kind: 'factor', of: 0, min: -1.5, max: 1.5, about: 'from gaunt, -1, to heavy, 1' },
+      muscle: { kind: 'factor', of: 0, min: -1.5, max: 1.5, about: 'from slack, -1, to strong, 1' },
+      descent: { kind: 'mix', of: null, from: WHO, min: 0, max: 1, about: 'where its forebears are from, in parts; none is a mix of all' },
+      form: { kind: 'mix', of: null, from: FORMS, min: -4, max: 4, about: 'its features, each from -1 to 1 within what people have, and further for a creature' },
+      face: { kind: 'mix', of: null, from: DOES, min: 0, max: 1.5, about: 'what its face does' },
+      folds: { kind: 'mix', of: null, from: Object.fromEntries(Object.entries(FOLDS).map(([name, { about }]) => [name, about])), min: 0, max: 2.5, about: 'how deep its folds are; those that are not named are as its age and its face have them' },
+      moles: { kind: 'count', of: 0, min: 0, max: 60, about: 'how many moles it has' },
+      uneven: { kind: 'part', of: 0.4, about: 'how unlike its left and its right are, as nobody is the same on both' },
+      detail: { kind: 'count', of: 2, min: 0, max: 4, about: 'how fine it is, each step four times as many faces: a head has 9,000 triangles at 0, 140,000 at 2 and 570,000 at 3, which its folds need from near' },
+      seed: { kind: 'count', of: 1, min: 0, max: 9999, about: 'another number has other folds, moles and sides' },
+    },
+    make: person,
+  },
+  eyes: {
+    label: 'Eyes',
+    about: 'the eyes of a person, in their place behind its lids wherever that person stands, or one alone that looks to +z: a white with veins, a real iris, a pupil, and a clear wet skin over them. Their colours are their own',
+    heavy: true,
+    needs: human,
+    inside: 'person',
+    tags: ['white', 'iris', 'pupil', 'clear'],
+    wears: { white: 'wet eye', iris: 'iris', pupil: 'iris', clear: 'clear eye' },
+    fields: {
+      of: { kind: 'object', of: null, about: 'the person whose they are; none makes one eye alone, for a creature of your own' },
+      size: { kind: 'length', of: null, some: true, about: 'how wide an eye is; none has them as they fit, or .024' },
+      iris: { kind: 'colour', of: '#6b4a2b', about: 'the colour of the iris' },
+      wide: { kind: 'factor', of: 0.5, min: 0.3, max: 0.8, about: 'how wide the iris is, of the eye: .5 is human, .7 an animal or a creature that shows little white' },
+      white: { kind: 'colour', of: '#e9e0d4', about: 'the colour of the white' },
+      pupil: { kind: 'choice', of: 'round', from: PUPILS, about: 'its form: slit is that of a cat, level slit that of a goat' },
+      open: { kind: 'part', of: 0.36, about: 'how wide the pupil is, of the iris' },
+      look: { kind: 'pair', of: [0, 0], min: -60, max: 60, about: 'where they look, in degrees: [to its left, up]' },
+      veins: { kind: 'part', of: 0.4, about: 'how red the white is with veins' },
+      clear: { kind: 'flag', of: true, about: 'has the clear skin over them, which makes them wet' },
+      pieces: { kind: 'pieces', of: null, about: 'another material for some of its pieces: white, iris, pupil, clear' },
+      detail: { kind: 'count', of: 2, min: 0, max: 3, about: 'how fine they are' },
+      seed: { kind: 'count', of: 1, min: 0, max: 9999, about: 'another number has other veins and fibres' },
+    },
+    make: eyes,
+  },
+  teeth: {
+    label: 'Teeth',
+    about: 'the teeth, gums and tongue of a person, in their place behind its lips: seen where its mouth is open. They open and shut with its face',
+    heavy: true,
+    needs: human,
+    inside: 'person',
+    tags: ['teeth', 'gums', 'tongue'],
+    wears: { teeth: 'teeth', gums: 'gums', tongue: 'gums' },
+    fields: {
+      of: { kind: 'object', of: null, about: 'the person whose they are' },
+      pointed: { kind: 'part', of: 0, about: 'how pointed they are, up to those of a beast' },
+      gaps: { kind: 'part', of: 0.05, about: 'how far apart they stand' },
+      uneven: { kind: 'part', of: 0.15, about: 'how crooked they are' },
+      missing: { kind: 'part', of: 0, about: 'how many of them are gone, in parts of all' },
+      tongue: { kind: 'flag', of: true, about: 'has a tongue' },
+      pieces: { kind: 'pieces', of: null, about: 'another material for some of its pieces: teeth, gums, tongue' },
+      detail: { kind: 'count', of: 2, min: 0, max: 3, about: 'how fine they are' },
+      seed: { kind: 'count', of: 1, min: 0, max: 9999, about: 'another number has other ones crooked or gone' },
+    },
+    make: teeth,
+  },
 }
 
 // piece is the body of a shape of which only some fields are said: what a ready part is put together of.
@@ -649,8 +723,12 @@ const piece = (kind, said) => SHAPES[kind].make({ ...Object.fromEntries(Object.e
 for (const [kind, shape] of Object.entries(SHAPES)) {
   shape.kind = kind
   const plain = kind === 'plane' || kind === 'mesh' || kind === 'icosphere'
+  if (shape.heavy) continue // what is so has its own fields for that
   Object.assign(shape.fields, kind === 'box' || plain ? { flat } : { detail, flat })
 }
+
+// piecesOf says of an object which pieces it has that may be of another material, and of what they are when nobody says: { tags, wears }.
+export const piecesOf = ({ shape, part }) => (shape === 'person' && part !== 'figure' ? {} : shape === 'part' ? PARTS[part ?? SHAPES.part.fields.part.of] : SHAPES[shape]) ?? {}
 
 // shaped is the body of a shape with all its fields filled in.
 export function shaped(kind, fields) {

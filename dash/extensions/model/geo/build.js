@@ -3,7 +3,7 @@
 import { SHAPES, shaped } from './shapes.js'
 import { CHANGES, namedBy, upTo } from './change.js'
 import { closed, edges, finish, pack, unpack, weld } from './body.js'
-import { Maker, isHeavy, shiftOf } from './make.js'
+import { Maker, isHeavy, readied, shiftOf } from './make.js'
 import { LEVELS, TOO_MANY, anewOf, sizeIn } from './anew.js'
 import { linear } from '../doc/looks.js'
 import { saidIn } from '../doc/refs.js'
@@ -13,7 +13,7 @@ import { Bends, pointsAs } from '../rig/bend.js'
 import { brought, fleshIn } from '../rig/bring.js'
 import { skinOf } from '../rig/rest.js'
 import { solved } from '../rig/solve.js'
-import { NOTHING, SAME, STILL, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
+import { NOTHING, SAME, STILL, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, round, turnOf, inverse } from './vec.js'
 
 // ---- where things stand --------------------------------------------------------------------------------------
 
@@ -96,7 +96,7 @@ export class Builder {
     this.most = { many: KEPT, bytes: ROOM }
     this.join = join
     this.load = load
-    this.make = make ?? ((_, order) => (this.maker ??= new Maker()).make(order))
+    this.make = make ?? (async (_, order) => (await readied(order), (this.maker ??= new Maker()).make(order)))
     this.pictures = pictures
     this.changed = changed
   }
@@ -154,6 +154,12 @@ export class Builder {
     let open = false
     if (kindOf(object) === 'shape') {
       const fields = filled(SHAPES[object.shape].fields, object)
+      if (SHAPES[object.shape].inside && fields.of) {
+        const whose = this.whose(object, scene)
+        if (whose.waiting) return wait()
+        if (whose.error) return { ...NONE, key: `wrong ${object.name}`, error: whose.error }
+        Object.assign(fields, whose)
+      }
       base = { key: JSON.stringify([object.shape, fields]), shape: object.shape, fields }
     } else {
       const made = this.of({ ...plainly, flesh: fleshIn(object) }, scene, `${slot}\n`)
@@ -226,6 +232,20 @@ export class Builder {
       const { why, ...made } = await this.make(object.name, await this.whole(order))
       return { ...made, ...(why ? { error: `${object.name}: ${why}` } : {}), ...more }
     }, slot)
+  }
+
+  // whose says of what lies in a person, such as its eyes, which person that is, and where it stands from here: { person, at }.
+  whose(object, scene) {
+    const { inside } = SHAPES[object.shape]
+    const found = find(scene, object.of)
+    if (!found) return { error: `${object.name}: there is no object called ${object.of}` }
+    if (found.object.shape !== inside) return { error: `${object.name}: ${object.of} is no ${inside}: ${object.shape} lie in an object whose shape is ${inside}` }
+    const made = this.of(found.object, scene)
+    if (made.waiting) return { waiting: true }
+    const place = find(scene, object.anew ?? object.name)
+    const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
+    const at = product(product(own, product(placeOf(found.path), localOf(found.object))), matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1]))
+    return { person: filled(SHAPES[inside].fields, found.object), at: at.map((n) => round(n, 7)) }
   }
 
   // anew is what an object is made of once it is built anew with few faces (anew.js), for each level the bodies as a change gets them that
@@ -365,6 +385,8 @@ export class Builder {
 
   // ready waits until nothing is being made for a scene, also what is made of what was made.
   async ready(scene) {
+    // What a shape is made from is needed here too, for where its places are.
+    await Promise.all([...allOf(scene)].map((object) => readied(object)).filter(Boolean))
     for (let i = 0; i < 40; i++) {
       for (const object of allOf(scene)) this.of(object, scene)
       if (!this.waiting.size) return

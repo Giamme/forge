@@ -25,6 +25,18 @@ const list = (value, least, what) => {
 
 const lengths = (value, count, what) => list(value, count, what).slice(0, count).map((n) => round(within(number(n, what), 0, FAR, what), 5))
 
+// named finds a name among some, also where it is written a little differently; where there is none it says which are near.
+export function named(said, names) {
+  const plain = (one) => String(one).toLowerCase().replace(/[^a-z]+/g, ' ').replace(/\bthe\b /g, '').replace(/\beyebrow\b/g, 'brow').trim()
+  const own = plain(said)
+  const sorted = (one) => one.split(' ').sort().join(' ')
+  const found = names.find((one) => plain(one) === own) ?? names.find((one) => sorted(plain(one)) === sorted(own)) // "corner of the left eye" too
+  if (found) return found
+  const words = new Set(own.split(' ').map((one) => one.slice(0, 4)))
+  const near = names.map((one) => [one, plain(one).split(' ').filter((word) => words.has(word.slice(0, 4))).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1])
+  throw new Error(`one of ${names.length} names, and ${said} is none of them: ${near.length ? `near to it are ${near.slice(0, 8).map(([one]) => one).join(', ')}` : `they are ${names.slice(0, 40).join(', ')}${names.length > 40 ? ', …' : ''}`}`)
+}
+
 const isNone = (value) => Array.isArray(value) && !value.length
 const places = (value, count, least, most, what) => {
   const out = list(value, least, what)
@@ -76,6 +88,14 @@ const KINDS = {
     const all = Object.entries(value).filter(([, one]) => one !== null)
     if (all.some(([name, one]) => !name.trim() || typeof one !== 'string' || !one.trim())) throw new Error(what)
     return all.length ? Object.fromEntries(all.map(([name, one]) => [name.trim(), one.trim()])) : null
+  },
+  // mix is how much there is of some things, by their names: { name: a number }.
+  mix: (value, { from, min, max }) => {
+    const names = Array.isArray(from) ? from : Object.keys(from)
+    const what = `an object such as { "${names[0]}": ${max > 1 ? '.5' : max} }: names, and for each a number from ${min} to ${max}`
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(what)
+    const all = Object.entries(value).filter(([, n]) => n !== null).map(([said, n]) => [named(said, names), round(within(number(n, what), min, max, what), 4)])
+    return all.some(([, n]) => n) || all.length ? Object.fromEntries(all) : null
   },
   lengths: (value) => {
     if (!Array.isArray(value)) return KINDS.length(value, {})
@@ -166,10 +186,11 @@ const KINDS = {
   },
   // spots are places on something, one or several: each in the scene, or from the middle of a side.
   spots: (value) => {
-    const what = 'a place, or a list of them, each [x, y, z] in the scene, or [right, up] from the middle of that side'
-    const all = Array.isArray(value) && value.length && !Array.isArray(value[0]) ? [value] : list(value, 1, what)
+    const what = 'a place, or a list of them, each [x, y, z] in the scene, [right, up] from the middle of that side, or on a person a name such as "left brow"'
+    const all = typeof value === 'string' || (Array.isArray(value) && typeof value[0] === 'number') ? [value] : list(value, 1, what)
     if (all.length > 500) throw new Error('500 places at most')
     return all.map((one) => {
+      if (typeof one === 'string' && one.trim()) return one.trim()
       if (!Array.isArray(one) || (one.length !== 2 && one.length !== 3)) throw new Error(what)
       return one.map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
     })

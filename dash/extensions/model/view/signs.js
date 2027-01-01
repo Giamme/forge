@@ -19,6 +19,10 @@ Object.assign(ICONS, {
   part: '<path d="m12 2.500 8.200 4.750v9.500L12 21.500l-8.200-4.750v-9.500Z"/><circle cx="12" cy="12" r="3.600"/>',
   'shape-loft': '<ellipse cx="12" cy="5" rx="4" ry="1.800"/><ellipse cx="12" cy="12" rx="8" ry="3"/><ellipse cx="12" cy="19" rx="5" ry="2.200"/><path d="M8 5c0 3-4 4-4 7s3 4 3 7M16 5c0 3 4 4 4 7s-3 4-3 7"/>',
   'shape-sweep': '<path d="M4 15h4v5H4Z"/><path d="M4 15c0-8 5-11 12-11h4v4h-3c-6 0-9 3-9 7"/><path d="M8 20c0-5 4-8 9-8h3V8"/>',
+  'shape-person': '<path d="M12 2.500c-3.500 0-5.500 2.400-5.500 6 0 2 .5 3.300 1.200 4.600.8 1.600 2.300 3.400 4.300 3.400s3.500-1.800 4.300-3.400c.7-1.300 1.200-2.600 1.200-4.600 0-3.600-2-6-5.500-6Z"/><path d="M9.500 15.800V19c-2 .6-4 1.200-5 2.500M14.500 15.800V19c2 .6 4 1.200 5 2.500"/>',
+  'shape-eyes': '<path d="M2 12c2.500-4.300 6-6.500 10-6.500s7.500 2.200 10 6.500c-2.500 4.300-6 6.500-10 6.500S4.500 16.300 2 12Z"/><circle cx="12" cy="12" r="3.800"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  'shape-teeth': '<path d="M3 8c3-2 6-3 9-3s6 1 9 3c-1 6-4.500 10-9 10S4 14 3 8Z"/><path d="M4 11.500h16M8 6v5.500M12 5v13M16 6v5.500"/>',
+  'shape-hand': '<path d="M8 13V5.500a1.500 1.500 0 0 1 3 0V11M11 10.500V4a1.500 1.500 0 0 1 3 0v6.500M14 11V5.500a1.500 1.500 0 0 1 3 0V14c0 4.500-2 7.500-5.500 7.500-3 0-4.300-1.600-5.500-4l-2-4.200c-.6-1.300 1.200-2.400 2.100-1.300L8 14.500"/>',
   'shape-text': '<path d="M5 7V4h14v3"/><path d="M12 4v16"/><path d="M8.500 20h7"/>',
   'light-spot': '<path d="M9 3h6l2 7H7Z"/><path d="M7 14 4.500 20M17 14l2.500 6M12 14v6"/>',
   turntable: '<ellipse cx="12" cy="15" rx="9" ry="4"/><path d="M8 11V6h8v5"/><path d="m18 21 3-1.500-1.500-3"/>',
@@ -32,7 +36,7 @@ Object.assign(ICONS, {
   once: '<path d="M4 12h15"/><path d="m14 7 5 5-5 5"/>',
 })
 
-const SHAPES = { box: 'box', cylinder: 'shape-cylinder', sphere: 'shape-sphere', icosphere: 'shape-icosphere', capsule: 'shape-capsule', torus: 'shape-torus', plane: 'shape-plane', lathe: 'shape-lathe', extrude: 'shape-extrude', tube: 'shape-tube', sweep: 'shape-sweep', loft: 'shape-loft', text: 'shape-text', part: 'part', mesh: 'shape-mesh' }
+const SHAPES = { box: 'box', cylinder: 'shape-cylinder', sphere: 'shape-sphere', icosphere: 'shape-icosphere', capsule: 'shape-capsule', torus: 'shape-torus', plane: 'shape-plane', lathe: 'shape-lathe', extrude: 'shape-extrude', tube: 'shape-tube', sweep: 'shape-sweep', loft: 'shape-loft', text: 'shape-text', part: 'part', person: 'shape-person', eyes: 'shape-eyes', teeth: 'shape-teeth', mesh: 'shape-mesh' }
 const JOINS = { union: 'squares-unite', subtract: 'squares-subtract', intersect: 'squares-intersect', hull: 'package' }
 const LIGHTS = { point: 'lightbulb', spot: 'light-spot', sun: 'sun' }
 

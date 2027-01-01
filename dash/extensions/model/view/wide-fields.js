@@ -4,12 +4,13 @@ import { html, live, nothing, typing } from '../~kit/html.js'
 import { alike, filled } from '../doc/fields.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { PARTS, sizeOf } from '../geo/parts.js'
+import { piecesOf } from '../geo/shapes.js'
 import { WAYS } from '../geo/select.js'
 import { sectionOf } from '../geo/sweep.js'
 import { round, rounded } from '../geo/vec.js'
 import { SAYS } from '../paint/formula.js'
 import { Outline } from './outline.js'
-import { choice, control, labelOf, number, row, text, three } from './fields.js'
+import { choice, control, labelOf, number, part, row, text, three } from './fields.js'
 import { LINES } from './flowing.js'
 import { LAID } from './laying.js'
 
@@ -77,6 +78,14 @@ const opened = new Set() // the long lists that somebody wants to see all of
 const cutOff = (list, of, draw) => (list.length > MANY && !opened.has(of) ? html`<button type="button" class="fd-key wide-key" data-size="small" data-variant="ghost" @click=${() => (opened.add(of), draw?.())}>And ${list.length - MANY} more</button>` : nothing)
 const shownOf = (list, of) => (opened.has(of) ? list : list.slice(0, MANY))
 
+// grouped sorts the names of what a person can have by what of it they are about: [[title, names]].
+const ABOUT = [['Ears', /^ear/], ['Nose', /^nos/], ['Mouth', /^(mouth|upper lip|lower lip|lip|cupid|philtrum|dimples|smile)/], ['Brows and eyes', /^(brow|eye|lid)/], ['Cheeks, chin and jaw', /^(cheek|chin|jaw)/], ['Head', /^(head|forehead|temples|skull)/], ['Neck', /^(neck|double)/], ['Arms and hands', /^(upper arms|lower arms|shoulders muscle|hand|finger)/], ['Legs and feet', /^(thighs|calves|knock|feet)/], ['Body', /./]] // prettier-ignore
+function grouped(names) {
+  const out = new Map(ABOUT.map(([title]) => [title, []]))
+  for (const name of names) out.get(ABOUT.find(([, is]) => is.test(name))[0]).push(name)
+  return [...out].filter(([, list]) => list.length)
+}
+
 // wide is the control of such a field, or undefined where fields.js has one. studio is what a choice of objects and of what
 // is picked goes by; adds gives the menu of what a list of kinds can have more of, where that is another one.
 export function wide(field, { name, value, set, disabled, of, studio, adds, layers }) {
@@ -138,8 +147,28 @@ export function wide(field, { name, value, set, disabled, of, studio, adds, laye
       return html`<div class="wide-field">${choice({ label, disabled, value: isOwn ? 'own' : (value ?? ''), set: (next) => set(next === '' ? null : next === 'own' ? SQUARE : next), options: [...(field.of === null ? [{ value: '', title: 'As the others' }] : []), ...field.from.map((one) => ({ value: one, title: cap(one) })), { value: 'own', title: 'An outline of its own' }] })}
         ${isOwn ? text({ value: typeof value === 'string' ? value : JSON.stringify(value), of: own, label: `${label}, as a path`, disabled, set: (words) => set(words ? read(words) : null) }) : nothing}</div>`
     }
+    case 'mix': {
+      const has = Object.entries(value ?? {})
+      const all = Object.entries(field.from)
+      // One that is at 0 stays in the list, as somebody is just moving it, and as a fold at 0 is one that is not there.
+      const put = (key, n, now) => {
+        const { [key]: _, ...next } = value ?? {}
+        if (n !== undefined) Object.assign(next, { [key]: n })
+        set(Object.keys(next).length ? Object.fromEntries(all.map(([one]) => one).filter((one) => one in next).map((one) => [one, next[one]])) : null, now)
+      }
+      const fresh = (key) => ({ title: cap(key), run: () => studio.attempt(() => put(key, 0.5)) })
+      const open = all.map(([key]) => key).filter((key) => value?.[key] === undefined)
+      // A menu has a hundred entries at most, so of many one first says which part of the body they are about.
+      const add = ({ currentTarget: from }) => studio.bridge.menu(from, all.length > 30 ? grouped(open).map(([title, keys]) => ({ title: `${title} …`, run: () => studio.bridge.menu(from, keys.map(fresh)) })) : open.map(fresh))
+      // Most of it is within what people have: a slider goes that far, and on where somebody went on.
+      const end = (n) => (n > 1 ? field.max : Math.min(1, field.max))
+      const low = (n) => (n < -1 ? field.min : Math.max(-1, field.min))
+      return html`<div class="wide-field ${has.length ? 'mix' : ''}">${has.map(([key, n]) => row(cap(key), html`<div class="mixed">${part({ value: n, set: (next, now) => put(key, next, now), min: low(n), max: end(n), least: field.min, most: field.max, label: cap(key), disabled })}${disabled ? nothing : less(`Without ${key}`, () => put(key, undefined))}</div>`, field.from[key]))}
+        ${disabled || !open.length ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" aria-label=${`Add to ${label.toLowerCase()}`} @click=${add}><fd-icon name="plus" size="13"></fd-icon>${has.length ? 'Another' : 'Add'}</button>`}</div>`
+    }
     case 'pieces': {
-      const tags = PARTS[studio && find(studio.scene, of.split('\n')[0])?.object.part]?.tags ?? Object.keys(value ?? {})
+      const whose = studio && find(studio.scene, of.split('\n')[0])?.object
+      const tags = (whose && piecesOf(whose).tags) ?? Object.keys(value ?? {})
       const all = Object.keys(studio?.scene.materials ?? {})
       if (!tags.length) return html`<p class="fd-caption with-key">It is of one piece</p>`
       const put = (tag, name) => set(nothingIn({ ...value, [tag]: name || undefined }))

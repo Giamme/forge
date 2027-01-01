@@ -4,6 +4,7 @@
 import { EMPTY, Shell, fullOf, layFlat, twinsOf } from '../geo/charts.js'
 import { facesOf, pointsOf } from '../geo/select.js'
 import { boxOf } from '../geo/vec.js'
+import { REGIONS } from '../geo/person/places.js'
 import { chance, step } from './noise.js'
 import { Tiles } from './strokes.js'
 import { Tree } from './tree.js'
@@ -189,6 +190,8 @@ export class Ground {
   // marked is a mask that a mark of the body says, and chosen one that a choice means.
   marked(name) {
     const values = this.body?.marks?.[name]
+    // A skin goes by the places of a person: on a hand there is no nose, and a beast of one's own may have none of them.
+    if (!values && Object.hasOwn(REGIONS, name)) return () => 0
     if (!values) throw new Error(`the body has no mark called ${name}${told(Object.keys(this.body?.marks ?? {}))}`)
     return this.between(values)
   }

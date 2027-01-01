@@ -2,6 +2,7 @@
 // says oak or stone looks as it always did. All their lengths are those of the real thing: `scale` on a material makes
 // them larger or smaller at once.
 import { MATERIALS } from './smarts.js'
+import { LIVING } from './living.js'
 import { WORN } from './worn.js'
 
 const looks = {
@@ -138,12 +139,6 @@ const looks = {
     { kind: 'scratches', scale: 0.04, amount: 0.4, width: 0.0005, color: '#a57d5a', opacity: 0.6 },
   ] },
   // ---- living things
-  'human skin': { color: '#dfa588', roughness: 0.5, sheen: 0.2, layers: [
-    { kind: 'noise', scale: 0.05, detail: 4, color: '#e6ae92', color2: '#d18f76', height: 0 },
-    { kind: 'noise', style: 'cells', scale: 0.0018, height: 0.00012, roughness: 0.55, roughness2: 0.42 },
-    { kind: 'speckle', scale: 0.012, amount: 0.25, width: 0.18, color: '#a9654a', opacity: 0.4 },
-    { kind: 'fill', color: '#b5604d', opacity: 0.35, blend: 'multiply', mask: { by: 'hollows' } },
-  ] },
   'dragon scales': { color: '#3f6b44', roughness: 0.4, layers: [
     { kind: 'scales', form: 'pointed', color: '#4f8453', color2: '#152a1c', scale: 0.035, vary: 0.4, roughness: 0.32, roughness2: 0.7 },
     { kind: 'noise', scale: 0.2, color: '#1d4a4f', opacity: 0.5, blend: 'soft', height: 0 },
@@ -186,10 +181,11 @@ const looks = {
 
 const groups = {
   'Textured: worn': Object.keys(WORN),
+  'Textured: living': Object.keys(LIVING),
   'Textured: wood': ['oak wood', 'walnut wood', 'pine wood', 'floor boards', 'old planks', 'tree bark', 'painted game wood'],
   'Textured: stone': ['rough stone', 'mossy stone', 'granite', 'white marble', 'dark marble', 'terrazzo', 'bare concrete', 'plaster', 'brick wall', 'floor tiles', 'cobblestones', 'roof tiles', 'wet mossy rock'],
   'Textured: metal': ['brushed steel', 'scratched metal', 'worn painted metal', 'rusty iron', 'old copper', 'hammered brass', 'carbon fibre', 'verdigris brass', 'candy paint', 'sticker case'],
-  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'quilted leather', 'human skin', 'dragon scales'],
+  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'quilted leather', 'dragon scales'],
   'Textured: ground': ['grass ground', 'dry earth', 'forest floor', 'desert sand', 'fresh snow', 'lava'],
 }
 

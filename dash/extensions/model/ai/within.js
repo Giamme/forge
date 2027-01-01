@@ -32,7 +32,8 @@ export function frameOf(space, name) {
   if (!made || made.error || !made.mesh.index.length) throw new Error(made?.error ?? `${name} has no body of its own: name a shape, a join or a file`)
   const placed = space.parts(name).find((one) => one.object.name === name)?.matrix
   if (!placed) throw new Error(`${name} cannot be seen, so it has no place in the scene`)
-  return { made, ...framed(product(placed, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])), name) }
+  const frame = framed(product(placed, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])), name)
+  return { made, ...frame, spot: (said) => frame.toBody(space.spot(said, name).at) }
 }
 
 // frameFor is that also for a body in which nothing is made yet, as a light mesh before its first face is laid.
@@ -87,6 +88,9 @@ export function tunedOf(fields, was, set, frame, name) {
 }
 
 const isPlace = (value) => Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n))
+// isSaid is a place by its name, such as "left brow" of a person (place.js).
+const isSaid = (value, { spot }) => typeof value === 'string' && Boolean(value.trim()) && Boolean(spot)
+const placeOf = (p, frame) => (isPlace(p) ? frame.toBody(p) : isSaid(p, frame) ? frame.spot(p) : p)
 const longs = (n, { size }) => (typeof n === 'number' ? round(n / size, 6) : n)
 const aim = (value, frame) => (isSame(frame) ? value : typeof value === 'string' ? (WAYS[value.trim().toLowerCase()] ? frame.wayToBody(wayOf(value.trim().toLowerCase())) : value) : isPlace(value) ? frame.wayToBody(value) : value)
 
@@ -99,11 +103,11 @@ function taken(field, value, frame) {
     case 'lengths':
       return Array.isArray(value) ? value.map((n) => longs(n, frame)) : longs(value, frame)
     case 'point':
-      return isPlace(value) ? (field.place ? frame.toBody(value) : frame.wayToBody(value)) : value
+      return field.place ? placeOf(value, frame) : isPlace(value) ? frame.wayToBody(value) : value
     case 'points':
-      return each((p) => (isPlace(p) ? frame.toBody(p) : p))
+      return each((p) => placeOf(p, frame))
     case 'paths':
-      return each((path) => (Array.isArray(path) ? path.map((p) => (isPlace(p) ? frame.toBody(p) : p)) : path))
+      return each((path) => (Array.isArray(path) ? path.map((p) => placeOf(p, frame)) : path))
     case 'way':
       return aim(value, frame)
     case 'turn':
@@ -136,7 +140,8 @@ function sized(value, { matrix, upright }) {
 export function choiceIntoBody(choice, frame) {
   if (choice === null || typeof choice !== 'object' || Array.isArray(choice)) return choice
   const out = { ...choice }
-  for (const key of ['near', 'loop', 'ring', 'rim', 'part', 'side']) if (isPlace(out[key])) out[key] = frame.toBody(out[key])
+  for (const key of ['near', 'loop', 'ring', 'rim', 'part', 'side']) out[key] = placeOf(out[key], frame)
+  for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key]
   for (const key of ['radius', 'soft']) if (out[key] !== undefined) out[key] = longs(out[key], frame)
   if (out.facing !== undefined && out.facing !== null) out.facing = aim(out.facing, frame)
   if (Array.isArray(out.box) && out.box.every(isPlace)) {

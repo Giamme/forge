@@ -8,7 +8,7 @@ import { baseOf } from '../doc/library.js'
 import { FILE, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
 import { bodyIn } from '../geo/build.js'
 import { JOINS } from '../geo/join.js'
-import { SHAPES } from '../geo/shapes.js'
+import { SHAPES, piecesOf } from '../geo/shapes.js'
 import { length, round } from '../geo/vec.js'
 import { BONE } from '../rig/fields.js'
 import { AboutChanges, ofChange } from './about-changes.js'
@@ -23,7 +23,7 @@ import { pairPage } from './pairing.js'
 import { tidy } from './wide-fields.js'
 
 const AXES = ['x', 'y', 'z']
-const DRAWN = ['lathe', 'extrude', 'tube', 'mesh', 'file'] // these stand where their points are, not about their middle
+const DRAWN = ['lathe', 'extrude', 'tube', 'mesh', 'file', 'person', 'eyes', 'teeth'] // these stand where their points are, not about their middle
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
 
 export class AboutObject {
@@ -159,7 +159,7 @@ export class AboutObject {
       return row(labelOf(key), control(field, { name: key, value: has[key], disabled: readOnly, of: name, studio, set: (value, now) => this.set(labelOf(key), { [key]: value }, now) }), field.about)
     }
     const drawn = { lathe: 'profile', extrude: Array.isArray(has.path) ? 'path' : null }[object.shape]
-    const said = Object.keys(fields).filter((key) => key !== drawn && !['points', 'faces', 'detail', 'flat'].includes(key) && !(key === 'bevelSteps' && !has.bevel))
+    const said = Object.keys(fields).filter((key) => key !== drawn && !['points', 'faces', 'detail', 'flat'].includes(key) && !(key === 'bevelSteps' && !has.bevel) && !(key === 'pieces' && !piecesOf(object).tags))
     const kinds = Object.entries(SHAPES).filter(([kind]) => kind !== 'mesh' || object.shape === 'mesh').map(([value, { label: title }]) => ({ value, title }))
     const made = studio.builder.of(object, studio.scene)
     return html`<section class="fd-section"><h3><span>${label}</span><span class="fd-spacer"></span>${readOnly ? nothing : html`<span class="kind">${choice({ label: 'Shape', value: object.shape, options: kinds, set: (shape) => this.set('Shape', { shape }) })}</span>`}</h3>
@@ -194,7 +194,7 @@ export class AboutObject {
     const drawn = DRAWN.includes(object.shape)
     const value = object.origin === undefined ? (drawn ? 'drawn' : 'center') : typeof object.origin === 'string' ? object.origin : 'own'
     const options = [
-      ...(drawn ? [{ value: 'drawn', title: object.shape === 'file' ? 'As in the file' : 'Where it was drawn' }] : []),
+      ...(drawn ? [{ value: 'drawn', title: { file: 'As in the file', person: 'Where it stands', eyes: 'Where that person stands', teeth: 'Where that person stands' }[object.shape] ?? 'Where it was drawn' }] : []),
       ...Object.keys(SIDES).map((side) => ({ value: side, title: side === 'center' ? 'Its middle' : `Its ${side}` })),
       ...(value === 'own' ? [{ value: 'own', title: object.origin.join(', ') }] : []),
     ]

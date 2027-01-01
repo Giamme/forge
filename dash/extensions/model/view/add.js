@@ -5,8 +5,9 @@ import { html, nothing, render } from '../~kit/html.js'
 import { insert, need, ordered, resized, withLook } from '../doc/edit.js'
 import { READY } from '../doc/looks.js'
 import { LIGHTS, find, freshName, kindOf, namesOf } from '../doc/scene.js'
+import { take } from '../doc/take.js'
 import { SHAPES } from '../geo/shapes.js'
-import { inverse, moved, rounded } from '../geo/vec.js'
+import { inverse, moved, round, rounded } from '../geo/vec.js'
 import { signOf } from './signs.js'
 import { newSize, standing } from './spot.js'
 
@@ -55,6 +56,22 @@ export function add(studio, value, { title = 'Add' } = {}) {
 }
 
 export const addShape = (studio, kind, how) => add(studio, { ...plain(kind), name: labelOf(kind) }, how)
+// PEOPLE are the parts of a person that the menu has. One with a head comes with eyes, and all of them are as large as people are.
+export const PEOPLE = { head: 'Head', figure: 'Figure', hand: 'Hand' }
+const WIDE = { head: 0.15, figure: 0.6, hand: 0.12 } // metres from its middle to what stands beside it
+export function addPerson(studio, part) {
+  const label = PEOPLE[part]
+  const objects = [{ name: label, shape: 'person', part }, ...(part === 'hand' ? [] : [{ name: `Eyes of ${label.toLowerCase()}`, shape: 'eyes', of: label }])]
+  // Beside all that is there, on the ground.
+  const { max } = studio.stage.world.boxOf(studio.scene.objects.map((one) => one.name))
+  const { into, position } = placeFor(studio, [Number.isFinite(max[0]) ? round(max[0] + WIDE[part], 3) : 0, 0, 0])
+  if (position.some(Boolean)) objects[0].position = position
+  const made = take(studio.doc.scene, { objects }, { where: { into }, strict: true })
+  const [name] = made.objects.map((one) => one.name)
+  studio.commit(made.scene, `Add ${name}`, { pick: [name] })
+  studio.stage.fit([name]) // it has a size of its own, whatever the view shows
+  return name
+}
 export const addLight = (studio, light, how) => add(studio, { light, name: LIGHTS[light].label, lift: light === 'sun' ? 1.5 : 1, ...(light === 'sun' ? { rotation: [35, 0, 25], intensity: 2 } : {}) }, how)
 export function addCamera(studio) {
   // It sees what the view shows now.
@@ -117,6 +134,7 @@ export class Add {
           })}
         </div>
         <div class="lines">
+          ${Object.entries(PEOPLE).map(([part, label]) => key(label, part === 'hand' ? 'shape-hand' : 'shape-person', () => addPerson(studio, part)))}
           ${Object.entries(LIGHTS).map(([light, { label }]) => key(label, signOf({ light }), () => addLight(studio, light)))}
           ${key('Camera', 'camera', () => addCamera(studio))}
           ${key('Empty group', 'folder', () => addGroup(studio))}

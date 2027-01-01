@@ -60,9 +60,10 @@ export function setAll(scene, builder, made, sets) {
 
 // setOnto sets objects on the surface of another: { scene, notes }. One of them goes to every place of the pattern, as copies; several are
 // dealt out, one to a place.
-export function setOnto(scene, builder, names, how) {
+export function setOnto(scene, builder, names, said) {
   const space = new Space(scene, builder)
-  const target = find(scene, how.object)?.object.name ?? need(scene, how.object).object.name
+  const target = find(scene, said.object)?.object.name ?? need(scene, said.object).object.name
+  const how = { ...said, at: said.at?.map((one) => space.spotted(one, target)) }
   const own = new Set()
   for (const name of names) {
     const { object, path } = need(scene, name)

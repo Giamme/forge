@@ -80,9 +80,24 @@ export function wantsOf(scene, builder, { dotsOf = null } = {}) {
   // What a light version was made of has no texture that anybody comes near: the light one has.
   const shown = withoutGround(bodies(scene, builder))
   knives(all, long, say)
+  living(scene, say)
   if (dotsOf) dots(shown, { long, level, dotsOf }, say)
   weight(scene, builder, { lights, level }, say)
   return out
+}
+
+// living says of persons (geo/person.js) what one misses at once: eyes behind open lids, teeth in an open mouth, and a character.
+function living(scene, say) {
+  const all = []
+  walk(scene, (object) => void all.push(object))
+  const has = (shape, name) => all.some((one) => one.shape === shape && one.of === name)
+  for (const { name, shape, part = 'head', face, form, hidden } of all) {
+    if (shape !== 'person' || hidden || ['hand', 'foot'].includes(part)) continue
+    const does = (...names) => names.reduce((sum, one) => sum + (face?.[one] ?? 0), 0)
+    if (!has('eyes', name) && does('eyes shut') < 0.8) say('living', [name], `${name} has no eyes behind its lids: an object with the shape eyes, of ${name}, finds its place by itself.`)
+    if (!has('teeth', name) && does('mouth open', 'lips apart', 'grin', 'sneer') > 0.25) say('living', [name], `The mouth of ${name} is open and empty: an object with the shape teeth, of ${name}, puts teeth, gums and a tongue there.`)
+    if (Object.keys(form ?? {}).length < 3 && part !== 'figure') say('living', [name], `${name} has the features of nobody: five or more forms make it somebody (guide people).`)
+  }
 }
 
 // withoutGround leaves out what a model only stands on: a sheet, or a flat slab beneath all the rest.

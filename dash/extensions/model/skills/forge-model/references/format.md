@@ -243,6 +243,52 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `detail` (low, normal, high or a number; when left out normal): how finely its curves are drawn: low, normal, high, or a number such as 0.5
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
+**person**: a head, a bust, a figure, a hand or a foot of a human being, or of a creature that was one: something living to begin from, with its front to +z. It stands on its foot or its cut. Guide people has its forms, its faces, its folds and the names of its places
+
+- `part` (head | bust | figure | hand | foot; when left out head): how much of it; a figure stands with its arms a little away from it, in a plain suit from its neck to its thighs
+- `size` (metres): how high it is; none has it as large as people are, a head about .28
+- `pieces` ({ a piece: a material, … }): another material for the suit of a figure: suit
+- `age` (a number, from 18 to 110; when left out 30): its years: folds, hanging skin and a bent nose come by themselves
+- `feminine` (0 to 1; when left out 0.5): from the build of a man, 0, to that of a woman, 1
+- `weight` (a number, from -1.5 to 1.5; when left out 0): from gaunt, -1, to heavy, 1
+- `muscle` (a number, from -1.5 to 1.5; when left out 0): from slack, -1, to strong, 1
+- `descent` ({ a name: a number from 0 to 1, … }, the names being in guide people): where its forebears are from, in parts; none is a mix of all
+- `form` ({ a name: a number from -4 to 4, … }, the names being in guide people): its features, each from -1 to 1 within what people have, and further for a creature
+- `face` ({ a name: a number from 0 to 1.5, … }, the names being in guide people): what its face does
+- `folds` ({ a name: a number from 0 to 2.5, … }, the names being in guide people): how deep its folds are; those that are not named are as its age and its face have them
+- `moles` (a whole number, from 0 to 60; when left out 0): how many moles it has
+- `uneven` (0 to 1; when left out 0.4): how unlike its left and its right are, as nobody is the same on both
+- `detail` (a whole number, from 0 to 4; when left out 2): how fine it is, each step four times as many faces: a head has 9,000 triangles at 0, 140,000 at 2 and 570,000 at 3, which its folds need from near
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other folds, moles and sides
+
+**eyes**: the eyes of a person, in their place behind its lids wherever that person stands, or one alone that looks to +z: a white with veins, a real iris, a pupil, and a clear wet skin over them. Their colours are their own
+
+- `of` (the name of an object): the person whose they are; none makes one eye alone, for a creature of your own
+- `size` (metres): how wide an eye is; none has them as they fit, or .024
+- `iris` (a colour such as #d9a83a; when left out #6b4a2b): the colour of the iris
+- `wide` (a number, from 0.3 to 0.8; when left out 0.5): how wide the iris is, of the eye: .5 is human, .7 an animal or a creature that shows little white
+- `white` (a colour such as #d9a83a; when left out #e9e0d4): the colour of the white
+- `pupil` (round | slit | level slit; when left out round): its form: slit is that of a cat, level slit that of a goat
+- `open` (0 to 1; when left out 0.36): how wide the pupil is, of the iris
+- `look` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
+- `veins` (0 to 1; when left out 0.4): how red the white is with veins
+- `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
+- `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other veins and fibres
+
+**teeth**: the teeth, gums and tongue of a person, in their place behind its lips: seen where its mouth is open. They open and shut with its face
+
+- `of` (the name of an object): the person whose they are
+- `pointed` (0 to 1; when left out 0): how pointed they are, up to those of a beast
+- `gaps` (0 to 1; when left out 0.05): how far apart they stand
+- `uneven` (0 to 1; when left out 0.15): how crooked they are
+- `missing` (0 to 1; when left out 0): how many of them are gone, in parts of all
+- `tongue` (true or false; when left out true): has a tongue
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: teeth, gums, tongue
+- `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other ones crooked or gone
+
 **file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.
 
 - `file` (a text): a .glb, .gltf or .obj file, by its path in the project
@@ -358,7 +404,7 @@ onto has an object of create or add stand on the surface of another, and the too
 - `object` (the name of an object; needed): what it is set on: an object, or a group with all in it
 - `side` (a text): on which side of that, or on several, such as "left right": front (when left out), back, left, right, top, bottom
 - `faces` (a choice: see guide mesh): on these faces of it instead, chosen as mesh chooses them, such as { "tag": "panel" } or { "near": [0, 0.3, 0.2] }: the pattern follows their outline
-- `at` (a place, or a list of them): where: [right, up] from the middle of that side, or [x, y, z] in the scene, and the surface next to it is what it stands on. A list for several
+- `at` (a place, or a list of them): where: [right, up] from the middle of that side, or [x, y, z] in the scene, and the surface next to it is what it stands on; on a person also a name, such as "left lobe of the ear". A list for several
 - `pattern` (corners | edges | row | column | ring | grid): instead of at: corners (one in each of its corners), edges (all along its edges, one in each corner too), row (side by side), column (one above the other), ring (in a circle), grid (in rows and columns)
 - `inset` (metres): how far a pattern stays from the edges of that side. Left out: so far that what stands there does not reach over them, and 0 for what belongs to a corner or an edge
 - `count` (a whole number, or [across, up]): how many a pattern has: in a row or a ring, along each edge, or [across, up]
@@ -990,6 +1036,80 @@ Brushes:
   - `vary` (0 to 1; when left out 0): for stamp along a path: how much prints differ in size, turn and height
   - `seed` (a whole number, from 0 to 99999; when left out 1): for pattern, scatter and vary: another number gives another one of the kind
 
+## People
+
+Something living begins with the shape person, and not with a ball: a head, a bust, a figure, a hand or a foot with real anatomy, lids with a thickness, ears with a rim and a hollow, rows of faces that go round the eyes and the mouth, and a place for a texture. It goes from any human being to a creature that was one. Its front looks to +z, and its left is x above 0.
+
+A whole one is three objects and a material each: { "name": "Head", "shape": "person", "age": 70, "detail": 3, "material": "old skin" }, { "name": "Eyes", "shape": "eyes", "of": "Head", "iris": "#6f8a5a" } and, where its mouth is open, { "name": "Teeth", "shape": "teeth", "of": "Head" }. Eyes and teeth find their place behind its lids and lips by themselves, also where the head moves, and need no position.
+
+Give it a character before you touch a brush: five to fifteen forms, some of them strong, a face that does something, folds, moles. A head with all its forms at 0 is nobody. What makes a creature is far from human and goes together: a form may go on to 4. What shows from a distance first are the outline, the ears, the nose, the chin and the eyes; then the folds; then the skin.
+
+form, how much there is of each, from -1 to 1 within what people have, and up to 4 where it is to be no human being: head wide, head tall, head deep (from front to back), head fat, head old (hanging, with hollows), head angular (from round to square), head oval (from 0), head long (from 0), head diamond (from 0: wide at the cheekbones), head pointed (from wide below to wide above), head back (how far the back of the head stands out), forehead tall, forehead round, forehead forward, temples full, brows forward, brows high, brows slanted (the inner ends lower, as in anger), eyes large, eyes high, eyes apart, eyes open, eyes open inside, eyes open outside, eye inner corners high, eye outer corners high, eyes forward (from deep-set to bulging), eye sockets full, lid folds low, lid folds full, lid folds slanted, eye inner folds (over the inner corners), eye bags, eye bags out, eye bags tall, cheek bones, cheeks full, cheeks inner, cheeks high, nose long, nose wide, nose out, nose high, nose forward, nose hump, nose straight to the brow, nose hooked (from hollow to hooked), nose tip high, nose tip wide, nose base high, nose bridge wide, nose middle wide, nose wings wide, nostrils wide, nostrils high, nostrils flared, nose full, nose flat, nose septum low, mouth wide, mouth tall, mouth out, mouth high, mouth forward, mouth corners high, upper lip tall, upper lip full, upper lip wide, lower lip tall, lower lip full, lower lip wide, cupid's bow, philtrum (the groove under the nose), dimples, smile folds, chin tall, chin wide, chin out, jaw forward, jaw low, jaw bones, chin cleft, chin pointed (from 0), ears large, ears tall, ears deep, ears pointed (from 0), ears round (from 0), ears square (from 0), ears three-cornered (from 0), ear lobes, ear rims, ears out, ears turned back, ears high, ears forward, neck wide, neck deep, neck long, double chin, neck back, neck forward, chest wide, chest deep, body long, shoulders over hips, chest muscle, back muscle, hips wide, hips deep, waist high, belly, belly firm, upper arms muscle, upper arms fat, upper arms long, shoulders muscle, lower arms muscle, lower arms fat, lower arms long, thighs muscle, thighs fat, thighs long, calves muscle, calves fat, calves long, knock knees, hands large, fingers long, fingers thick, fingers apart, feet large, feet wide, feet long, ears drawn out (from 0: draws the ears out to long points, sideways and back), ears drawn up (from 0: draws the ears out to long points, upwards), nose drawn out (from 0: draws the nose out to the front), nose drawn down (from 0: has the nose hang down over the mouth), chin drawn out (from 0: draws the chin out to a point), brow ridge (from 0: has the bone over the eyes stand out), skull long (from 0: draws the skull out to the back and up)
+
+face, what it does, from 0 to 1, several at once: eyes shut, eyes wide, eyes narrow, brows down, brows up, brows up inside, brows up outside, nose wrinkled, nostrils open, nose down, nostrils narrow, mouth open, smile, grin, mouth drawn back, sneer, corners down, lips down, lips apart, lips pressed, lips up, pout, kiss, lips turned out, neck tight
+
+folds, how deep they are, from 0 to 2.5: forehead (lines across the forehead), frown (upright lines between the brows), nose (lines across the root of the nose and down its sides), crow's feet (lines that fan out from the outer corners of the eyes), bags (folds under the eyes), lids (folds of the upper lids, which hang), smile (the folds from the nose down past the mouth), mouth corners (the folds from the corners of the mouth down), cheeks (long folds down the cheeks), lips (short upright lines over and under the lips), chin (the crease over the chin, and what goes round it), neck (lines round the neck). Those that you do not name are as its age and its face have them. They need detail 2, and 3 from near.
+
+descent, in parts: african, asian, european.
+
+Places have names, which the tools take instead of [x, y, z]: sculpt and brush ("at": "left brow", "path": ["left inner brow", "left brow", "left outer brow"]), look (at), probe (at), attach and onto (at), place (to), and near in a choice of mesh. With several persons say "left brow of Head". In the middle: crown, back of the head, hairline, forehead, between the brows, bridge of the nose, middle of the nose, tip of the nose, under the nose, upper lip, middle of the mouth, lower lip, under the lip, chin, under the chin, throat, pit of the throat, nape, breastbone, navel, middle of the back, small of the back. With left or right before them: eye, brow, inner brow, outer brow, temple, upper lid, lower lid, inner corner of the eye, outer corner of the eye, bag under the eye, cheekbone, cheek, hollow of the cheek, nostril, wing of the nose, corner of the mouth, smile fold, jaw, side of the chin, ear, top of the ear, rim of the ear, hollow of the ear, lobe of the ear, side of the head, side of the neck, collarbone, shoulder, armpit, elbow, inside of the elbow, wrist, palm, back of the hand, tip of the thumb, tip of the forefinger, tip of the middle finger, tip of the ring finger, tip of the little finger, hip, knee, back of the knee, shin, calf, ankle, heel, top of the foot, sole, big toe, little toe. A part has those that are on it.
+
+Regions are marks on it, which a mask takes ({ "by": "mark", "name": "ears" }) and a brush too (mask): nose (the nose, most of all its tip and wings), ears (the ears, most of all their rims), lips (the red of the lips), lids (the lids, round the eyes), lid rims (the wet rims of the lids, where they touch the eye), cheeks (the cheeks), chin (the chin), brow (the ridge over the eyes), forehead (the forehead), scalp (where hair grows on others), throat (the front of the neck), palms (the inside of the hands), knuckles (the knuckles), soles (the soles of the feet).
+
+Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. Their knobs are Skin, Blood, Ruddy, Lips, Spots, Coarse and Shine, and with a copy of one every other colour is a skin. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.
+
+A figure wears a plain suit, the piece "suit", with a material of its own. Dress it with objects over that: a cloak from a sheet with cloth, plates with attach. rig gives it bones.
+
+Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see, and paint adds scars, dirt and paint. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little.
+
+For a game: light makes the version with few faces as for everything else; eyes and teeth stay objects of their own, so that they can move.
+
+A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "person", "age": 52, "feminine": 0.2, "detail": 3, "weight": -0.8, "material": "grey skin", "form": { "ears pointed": 1, "ears large": 0.6, "nose hooked": 1, "nose long": 0.7, "cheek bones": 1, "cheeks full": -1, "chin pointed": 0.8, "brows slanted": 0.8, "brow ridge": 0.5, "eyes forward": -0.6, "forehead tall": 0.7 }, "face": { "sneer": 0.5, "lips apart": 0.6, "brows down": 0.4 }, "folds": { "smile": 1.2, "forehead": 0.5 } }, { "name": "Eyes of Count", "shape": "eyes", "of": "Count", "iris": "#b3261e", "veins": 0.8 }, { "name": "Teeth of Count", "shape": "teeth", "of": "Count", "pointed": 0.8 }] }, and world with { "light": "dark" }.
+
+- `part` (head | bust | figure | hand | foot; when left out head): how much of it; a figure stands with its arms a little away from it, in a plain suit from its neck to its thighs
+- `size` (metres): how high it is; none has it as large as people are, a head about .28
+- `pieces` ({ a piece: a material, … }): another material for the suit of a figure: suit
+- `age` (a number, from 18 to 110; when left out 30): its years: folds, hanging skin and a bent nose come by themselves
+- `feminine` (0 to 1; when left out 0.5): from the build of a man, 0, to that of a woman, 1
+- `weight` (a number, from -1.5 to 1.5; when left out 0): from gaunt, -1, to heavy, 1
+- `muscle` (a number, from -1.5 to 1.5; when left out 0): from slack, -1, to strong, 1
+- `descent` ({ a name: a number from 0 to 1, … }, the names being in guide people): where its forebears are from, in parts; none is a mix of all
+- `form` ({ a name: a number from -4 to 4, … }, the names being in guide people): its features, each from -1 to 1 within what people have, and further for a creature
+- `face` ({ a name: a number from 0 to 1.5, … }, the names being in guide people): what its face does
+- `folds` ({ a name: a number from 0 to 2.5, … }, the names being in guide people): how deep its folds are; those that are not named are as its age and its face have them
+- `moles` (a whole number, from 0 to 60; when left out 0): how many moles it has
+- `uneven` (0 to 1; when left out 0.4): how unlike its left and its right are, as nobody is the same on both
+- `detail` (a whole number, from 0 to 4; when left out 2): how fine it is, each step four times as many faces: a head has 9,000 triangles at 0, 140,000 at 2 and 570,000 at 3, which its folds need from near
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other folds, moles and sides
+
+**eyes**:
+
+- `of` (the name of an object): the person whose they are; none makes one eye alone, for a creature of your own
+- `size` (metres): how wide an eye is; none has them as they fit, or .024
+- `iris` (a colour such as #d9a83a; when left out #6b4a2b): the colour of the iris
+- `wide` (a number, from 0.3 to 0.8; when left out 0.5): how wide the iris is, of the eye: .5 is human, .7 an animal or a creature that shows little white
+- `white` (a colour such as #d9a83a; when left out #e9e0d4): the colour of the white
+- `pupil` (round | slit | level slit; when left out round): its form: slit is that of a cat, level slit that of a goat
+- `open` (0 to 1; when left out 0.36): how wide the pupil is, of the iris
+- `look` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
+- `veins` (0 to 1; when left out 0.4): how red the white is with veins
+- `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
+- `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other veins and fibres
+
+**teeth**:
+
+- `of` (the name of an object): the person whose they are
+- `pointed` (0 to 1; when left out 0): how pointed they are, up to those of a beast
+- `gaps` (0 to 1; when left out 0.05): how far apart they stand
+- `uneven` (0 to 1; when left out 0.15): how crooked they are
+- `missing` (0 to 1; when left out 0): how many of them are gone, in parts of all
+- `tongue` (true or false; when left out true): has a tongue
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: teeth, gums, tongue
+- `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
+- `seed` (a whole number, from 0 to 9999; when left out 1): another number has other ones crooked or gone
+
 ## Flow
 
 A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.
@@ -1085,6 +1205,7 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `transmission` (0 to 1; when left out 0): 1 lets light through as glass does
 - `ior` (a number, from 1 to 2.6; when left out 1.5): how much glass bends light: water 1.33, glass 1.5, diamond 2.4
 - `thickness` (metres; when left out 0): how thick glass is where light goes through it, in metres
+- `scattering` (0 to 1; when left out 0): how far light goes into it and comes out again beside, as in skin, wax, jade, milk and leaves: its shadows begin softly and in scatterColor
 - `clearcoat` (0 to 1; when left out 0): a coat of clear varnish over it
 - `sheen` (0 to 1; when left out 0): the soft light on the rim of cloth
 - `map` (a text): a picture on it: a .png, .jpg or .webp file of the project
@@ -1112,6 +1233,7 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `cutout` (0 to 1; when left out 0): what is less solid than this is not there, with a clean edge: leaves, grilles, lace
 - `doubleSided` (true or false): whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one
 - `colours` (true or false; when left out true): whether colours that a body has at its corners show through it, as those of a soft join
+- `scatterColor` (a colour such as #d9a83a; when left out #c8452a): the colour of the light that goes through it: red in flesh, green in leaves
 - `clearcoatRoughness` (0 to 1; when left out 0.08): how rough the varnish is
 - `sheenColor` (a colour such as #d9a83a): the colour of that light on cloth; left out a lighter one of its own
 - `sheenRoughness` (0 to 1; when left out 0.5): how wide it spreads: 0.3 satin, 0.8 velvet
@@ -1131,13 +1253,15 @@ Ready ones:
 - Metal: steel, chrome, aluminium, iron, brass, gold, copper, bronze, black metal
 - Wood and stone: oak, walnut, pine, bark, stone, marble, concrete, brick
 - Soft: cloth, leather, paper, skin
+- Eyes: wet eye, iris, clear eye
 - Outdoors: leaf, grass, earth, sand, snow, water
 - Clear and bright: glass, frosted glass, warm light, cold light, neon, screen
 - Textured: worn: worn painted steel, worn steel, worn gunmetal, old aluminium, cast iron, chipped enamel, worn brass, worn plastic, old rubber, worn varnished wood, flaking painted wood, old leather, worn canvas, dusty glass
+- Textured: living: human skin, dark skin, old skin, green skin, grey skin, teeth, gums
 - Textured: wood: oak wood, walnut wood, pine wood, floor boards, old planks, tree bark, painted game wood
 - Textured: stone: rough stone, mossy stone, granite, white marble, dark marble, terrazzo, bare concrete, plaster, brick wall, floor tiles, cobblestones, roof tiles, wet mossy rock
 - Textured: metal: brushed steel, scratched metal, worn painted metal, rusty iron, old copper, hammered brass, carbon fibre, verdigris brass, candy paint, sticker case
-- Textured: cloth and hide: linen, tweed, knitted wool, denim, grained leather, worn leather, quilted leather, human skin, dragon scales
+- Textured: cloth and hide: linen, tweed, knitted wool, denim, grained leather, worn leather, quilted leather, dragon scales
 - Textured: ground: grass ground, dry earth, forest floor, desert sand, fresh snow, lava
 
 Bare metal has metalness 1 and shows what is around it. Glass has transmission 1 and a thickness.

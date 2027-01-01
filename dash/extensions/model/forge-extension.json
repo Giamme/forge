@@ -69,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (73 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). marks (words, labels, signs and barcodes on a body). And how it is done well: build (read it before you make anything that is to look good: what a professional model has and a first try lacks, the order of work, rounds of review, one whole tested example), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (worn materials and their knobs, words, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (73 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). marks (words, labels, signs and barcodes on a body), people (read it for anything living with a face, a hand or a figure, creatures too: a real body to begin from, its forms, faces, folds, named places, skins, eyes and teeth). And how it is done well: build (read it before you make anything that is to look good: what a professional model has and a first try lacks, the order of work, rounds of review, one whole tested example), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (worn materials and their knobs, words, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "marks", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
+            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "people", "flow", "bones", "materials", "textures", "marks", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }
@@ -168,14 +168,14 @@
           "bones": { "type": "boolean", "description": "Shows the bones through the bodies" },
           "weights": { "type": "string", "description": "Of bodies with a skin: all shows which bone holds what, each in a colour of its own; the name of a bone shows how much it holds", "minLength": 1, "maxLength": 200 },
           "grid": { "type": "boolean", "description": "Shows the ground’s grid" },
-          "at": { "type": "array", "description": "Near: the place [x, y, z] in the scene that is in the middle. Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "at": { "type": ["array", "string"], "description": "Near: the place [x, y, z] in the scene that is in the middle, or on a person its name, such as \"left eye\". Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "wide": { "type": "number", "description": "How many metres of it the picture is wide", "minimum": 1e-05, "maximum": 100000 },
-          "from": { "type": "array", "description": "The place [x, y, z] of the eye, in place of a side; it looks to at, or to the middle", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "from": { "type": ["array", "string"], "description": "The place [x, y, z] of the eye, in place of a side; it looks to at, or to the middle", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "inside": {
             "type": "object",
             "description": "Cuts it open: what lies to one side of a place is taken away, and the cut faces are filled",
             "properties": {
-              "at": { "type": "array", "description": "The place; the middle when left out", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "at": { "type": ["array", "string"], "description": "The place; the middle when left out", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
               "way": { "description": "Which side goes: front when left out, up, down, left, right, back, or [x, y, z]" }
             },
             "additionalProperties": false
@@ -494,7 +494,7 @@
             "minLength": 1,
             "maxLength": 40
           },
-          "to": { "type": "array", "description": "Goes to this point of the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "to": { "type": ["array", "string"], "description": "Goes to this point of the scene, [x, y, z], or on a person a place by its name", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "point": {
             "type": "string",
             "description": "With to: which point of them goes there: bottom (when left out), center, top, left, right, front, back",
@@ -550,8 +550,8 @@
             "description": "Instead of side: these faces of it, as mesh chooses them, such as { \"tag\": \"panel\" }. A pattern follows their outline, round or askew"
           },
           "at": {
-            "type": "array",
-            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface"
+            "type": ["array", "string"],
+            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface, or on a person a name, such as \"left temple\""
           },
           "pattern": {
             "description": "Instead of at: corners, edges (all round, one in each corner too), row, column, ring or grid",
@@ -1128,11 +1128,11 @@
               "type": "object",
               "properties": {
                 "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "stamp", "grab", "snake", "twist", "grow"] },
-                "at": { "type": "array", "description": "The place, [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "at": { "type": ["array", "string"], "description": "The place, [x, y, z], or on a person its name, such as \"left brow\" (guide people lists them)", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "path": {
                   "type": "array",
-                  "description": "Or the places it goes through",
-                  "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                  "description": "Or the places it goes through, each as at",
+                  "items": { "type": ["array", "string"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                   "minItems": 1,
                   "maxItems": 2000
                 },
@@ -1237,8 +1237,8 @@
               "properties": {
                 "x": { "type": "number", "description": "Dots from the left of the picture", "minimum": 0, "maximum": 20000 },
                 "y": { "type": "number", "description": "Dots from its top", "minimum": 0, "maximum": 20000 },
-                "at": { "type": "array", "description": "A place [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-                "from": { "type": "array", "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "at": { "type": ["array", "string"], "description": "A place [x, y, z], or on a person its name", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "from": { "type": ["array", "string"], "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "way": { "description": "Where it goes: up, down, left, right, front, back, or [x, y, z]" },
                 "select": { "description": "A choice, as mesh takes it: see guide mesh" },
                 "as": { "description": "With select: what of it is told of. Of edges also the places that their lines go through: a path for a tube, a stroke or a seam along a rim", "enum": ["faces", "edges", "points"] },
@@ -1257,7 +1257,7 @@
             "properties": {
               "turn": { "type": "number", "minimum": -360, "maximum": 360 },
               "lift": { "type": "number", "minimum": -90, "maximum": 90 },
-              "at": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "at": { "type": ["array", "string"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
               "wide": { "type": "number", "minimum": 1e-05, "maximum": 100000 },
               "fov": { "type": "number", "minimum": 1, "maximum": 150 },
               "size": { "type": "array", "description": "The dots of the picture, [across, down]", "items": { "type": "integer", "minimum": 1, "maximum": 20000 }, "minItems": 2, "maxItems": 2 }
@@ -1476,7 +1476,7 @@
           "does": { "description": "paint when left out", "enum": ["paint", "erase", "clone", "smudge", "blur", "sharpen"] },
           "strokes": {
             "type": "array",
-            "description": "One after the other, each [[x, y, z], …], or { \"points\": …, \"radius\", \"soft\", \"strength\", \"tip\" } for one of its own",
+            "description": "One after the other, each [[x, y, z], …] (on a person a place can be a name, such as \"left cheek\"), or { \"points\": …, \"radius\", \"soft\", \"strength\", \"tip\" } for one of its own",
             "items": { "type": ["array", "object"] },
             "minItems": 1,
             "maxItems": 200
@@ -1498,7 +1498,7 @@
           "glow": { "type": "string", "description": "A colour that it shines in", "minLength": 1, "maxLength": 40 },
           "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
           "blend": { "type": "string", "description": "How it mixes with what is beneath, as guide textures has it", "minLength": 1, "maxLength": 20 },
-          "from": { "type": "array", "description": "Of clone: the place that is taken", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "from": { "type": ["array", "string"], "description": "Of clone: the place that is taken", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "turn": { "type": "number", "description": "Of clone: how far that is turned, in degrees", "minimum": -360, "maximum": 360 },
           "length": { "type": "number", "description": "Of smudge: how far it is drawn along, in metres", "minimum": 0.00001 },
           "width": { "type": "number", "description": "Of blur and sharpen: how wide, in metres", "minimum": 0.00001 },

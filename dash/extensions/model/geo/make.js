@@ -3,7 +3,7 @@
 // again.
 import { CHANGES, namedBy, step } from './change.js'
 import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
-import { shaped } from './shapes.js'
+import { SHAPES, shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
 import { saidIn } from '../doc/refs.js'
@@ -18,7 +18,10 @@ const ROOM = 400_000_000 // bytes that they have at the most, all together
 const PICTURES = 256 * 1024 * 1024 // bytes that the pictures have which are kept, with the reliefs of each
 
 // isHeavy says whether an object's body is made beside the page.
-export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
+export const isHeavy = (object) => Boolean(SHAPES[object.shape]?.heavy || object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
+
+// readied is there once what the shape of an order is made from has been read, or null where that takes nothing.
+export const readied = ({ shape }) => SHAPES[shape]?.needs?.() ?? null
 
 // shiftOf is how far a body goes so that the point of its box that its origin names is where it stands.
 export function shiftOf(box, origin) {

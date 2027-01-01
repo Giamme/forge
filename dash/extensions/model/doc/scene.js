@@ -5,7 +5,7 @@
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { PARTS } from '../geo/parts.js'
-import { SHAPES } from '../geo/shapes.js'
+import { SHAPES, piecesOf } from '../geo/shapes.js'
 import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
@@ -269,10 +269,10 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
 // readPieces leaves out what a ready part has no piece of.
 function readPieces(out, problem) {
   const { part = SHAPES.part.fields.part.of, pieces } = out
-  const has = PARTS[part].tags ?? []
+  const has = piecesOf(out).tags ?? []
   const strange = Object.keys(pieces).filter((one) => !has.includes(one))
   if (!strange.length) return
-  problem('pieces', `a ${part} has no piece called ${strange.join(', ')}: ${has.length ? `it has ${has.join(', ')}` : 'it is all of one'}`)
+  problem('pieces', `${out.shape === 'part' ? `a ${part} has` : `${out.shape} have`} no piece called ${strange.join(', ')}: ${has.length ? `it has ${has.join(', ')}` : 'it is all of one'}`)
   const left = Object.entries(pieces).filter(([one]) => has.includes(one))
   if (left.length) out.pieces = Object.fromEntries(left)
   else delete out.pieces

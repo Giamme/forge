@@ -1461,9 +1461,26 @@ textarea.words {
 }
 /* a list of things with fields, and places in it, have all of the width below their name */
 .field:has(> .value > .items),
-.items .field:has(> .value > .three, > .value > .wide-field > .points) {
+.items .field:has(> .value > .three, > .value > .wide-field > .points),
+.field:has(> .value > .mix) {
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+}
+.field:has(> .value > .mix) > .name {
+  line-height: 20px;
+}
+.mix .field {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.mixed {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.mixed > .part {
+  flex: 1;
+  min-width: 0;
 }
 .done-to .fd-section {
   padding-inline: 0;

@@ -18,7 +18,7 @@ import { bared, hidSay, nearer, shownWith, sideFor, sidesFor, sidesOf, squares, 
 import { rayOf } from './notes.js'
 import { Space } from './place.js'
 import { choiceIntoBody, frameOf } from './within.js'
-import { boxSay, clipSay, count, headOf, lineOf, listed, plain, point, sizeSay, unreadSay } from './words.js'
+import { boxSay, clipSay, count, headOf, lineOf, listed, plain, point, quoted, sizeSay, unreadSay } from './words.js'
 
 const IMAGES = ['png', 'jpg', 'jpeg', 'webp']
 
@@ -240,8 +240,9 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         lines.push(...bench.found(scene).filter(({ kind, names: whose }) => kind === 'broken' && (!fit || whose.some((name) => fit.includes(name)))).slice(0, 8).map(({ say }) => `- Not as it should be: ${say}`))
         if (fit && !lit) lines.push(...fit.map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`))
         const box = space.around(fit ?? scene.objects.map((one) => one.name))
-        const plane = inside && { at: inside.at ?? boxCentre(box), way: readWay(inside.way ?? 'front', 'inside.way') }
-        const near = Object.fromEntries(Object.entries({ at, wide, from }).filter(([, value]) => value !== undefined))
+        const whose = objects?.length === 1 ? objects[0] : undefined
+        const plane = inside && { at: space.spotted(inside.at, whose) ?? boxCentre(box), way: readWay(inside.way ?? 'front', 'inside.way') }
+        const near = Object.fromEntries(Object.entries({ at: space.spotted(at, whose), wide, from: space.spotted(from, whose) }).filter(([, value]) => value !== undefined))
         const close = Object.keys(near).length > 0
 
         // From which sides: those that were asked for, and else what shows best what was asked for.
@@ -499,6 +500,8 @@ function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) 
   let now = pose
   let hit
   let asked
+  const spotted = (place) => new Space(scene, bench.builder, now).spotted(place, name ?? undefined)
+  if (typeof view?.at === 'string') view = { ...view, at: spotted(view.at) }
   if (ask.x !== undefined || ask.y !== undefined) {
     if (ask.x === undefined || ask.y === undefined) throw new Error('A dot of a picture is x and y.')
     const tile = tileAt(ask, view, last, doc)
@@ -513,17 +516,19 @@ function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) 
   } else if (ask.from !== undefined) {
     if (ask.way === undefined) throw new Error('A ray is from, a place, and way: a direction, or up, down, left, right, front or back.')
     const way = readWay(ask.way, 'way')
-    asked = `the ray from ${point(ask.from)} along ${wayPoint(way)}`
-    hit = new Reach(partsIn(bench, scene, now, { name })).meet(ask.from, way)
+    const from = spotted(ask.from)
+    asked = `the ray from ${point(from)} along ${wayPoint(way)}`
+    hit = new Reach(partsIn(bench, scene, now, { name })).meet(from, way)
     if (!hit) throw new Error(`${asked[0].toUpperCase()}${asked.slice(1)} meets ${name ? `nothing of ${name}` : 'nothing'}.`)
     words.push(`  it goes ${plain(hit.far)} m until there`)
   } else if (ask.at !== undefined) {
     const reach = new Reach(partsIn(bench, scene, now, { name }))
     if (!reach.parts.length) throw new Error(`${name ?? doc.name} has no body.`)
     if (places === 'body' && !name) throw new Error('Say of which object: a place of its own is about one body.')
-    const at = places === 'body' ? moved(reach.parts[0].matrix, ask.at) : ask.at
+    const isNamed = typeof ask.at === 'string'
+    const at = isNamed ? spotted(ask.at) : places === 'body' ? moved(reach.parts[0].matrix, ask.at) : ask.at
     hit = reach.nearest(at)
-    asked = `nearest to ${point(ask.at)}`
+    asked = isNamed ? quoted(ask.at) : `nearest to ${point(ask.at)}`
     if (hit.far > 1e-6) words.push(`  the place itself is ${plain(hit.far)} m ${!hit.part.made.open && surfaceOf(hit.part.made).skin.holds(moved(hit.part.back, at)) ? 'inside it, below its surface' : 'off its surface'}`)
   } else throw new Error('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
   const { lines, edge, head } = placeSay(bench, scene, now, hit, places)
@@ -566,6 +571,12 @@ function placeSay(bench, scene, pose, hit, places) {
   if (told.uv) second.unshift(`uv [${told.uv.map((n) => round(n, 3)).join(', ')}]`)
   const third = [part.made.open ? (told.thick ? `${say.one(told.thick * size)} m through to the next face behind it; not closed` : 'open: nothing behind it') : told.thick ? `${say.one(told.thick * size)} m thick, straight through` : 'of no thickness', bendSay(told.bend, size, say, along)]
   const lines = [words.join('; '), second.join('; '), third.join('; ')]
+  if (part.object?.shape === 'person') {
+    // The places with names that lie next to it: words that a brush takes too.
+    const named = new Space(scene, bench.builder, pose).persons(part.name).flatMap((one) => Object.entries(one.places).map(([word, there]) => ({ word, far: distance(there.at, hit.at) })))
+    const near = named.sort((one, other) => one.far - other.far).slice(0, 3)
+    if (near.length) lines.push(`near its ${near.map(({ word, far }) => `${word} (${say.one(far)} m)`).join(', ')}`)
+  }
 
   // Tools take a place of the first of several copies.
   const first = firstOf(bench, scene, pose, part)

@@ -1,0 +1,247 @@
+// Something living to begin from: heads, figures, hands and feet, what lies in them, and the names of their places.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deskOf } from '../../../extensions/model/ai/desk.js'
+import { Space } from '../../../extensions/model/ai/place.js'
+import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { filled, read } from '../../../extensions/model/doc/fields.js'
+import { take } from '../../../extensions/model/doc/take.js'
+import { wantsOf } from '../../../extensions/model/doc/wants.js'
+import { netOf } from '../../../extensions/model/geo/net.js'
+import { DOES, FORMS, formed, human, person, placesOf } from '../../../extensions/model/geo/person.js'
+import { SHAPES } from '../../../extensions/model/geo/shapes.js'
+import { Shelf } from '../../../extensions/model/in/files.js'
+import { apart } from '../../../extensions/model/in/apart.js'
+import { glbOf } from '../../../extensions/model/out/glb.js'
+import { addPerson } from '../../../extensions/model/view/add.js'
+import { Inspector } from '../../../extensions/model/view/inspector.js'
+import { opened } from './model-hand-kit.js'
+import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
+
+const { fields } = SHAPES.person
+const all = (more = {}) => filled(fields, { detail: 0, uneven: 0, ...more })
+const made = async (more) => (await human(), person(all(more)))
+const sizeOf = ({ points }) => [0, 1, 2].map((k) => { let [low, high] = [Infinity, -Infinity]; for (let i = k; i < points.length; i += 3) ((low = Math.min(low, points[i])), (high = Math.max(high, points[i]))); return high - low }) // prettier-ignore
+const pointsOf = ({ points }) => Array.from(points, (n) => Math.round(n * 1e6))
+const ends = (body) => netOf(body).odd()
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('a person', () => {
+  it('is as large as people are in each of its parts, or as large as somebody says', async () => {
+    for (const [part, [low, high]] of Object.entries({ head: [0.24, 0.32], bust: [0.35, 0.5], figure: [1.55, 1.8], hand: [0.17, 0.28], foot: [0.12, 0.25] })) {
+      const high_ = sizeOf(await made({ part }))[1]
+      expect(high_, part).toBeGreaterThan(low)
+      expect(high_, part).toBeLessThan(high)
+    }
+    expect(sizeOf(await made({ size: 2 }))[1]).toBeCloseTo(2, 2)
+  })
+
+  it('has no hole but where its eyes are, and stands on y 0', async () => {
+    for (const part of ['hand', 'foot']) expect(ends(await made({ part })), part).toHaveLength(0)
+    for (const part of ['head', 'figure', 'hand']) {
+      const { points } = await made({ part })
+      let low = Infinity
+      for (let i = 1; i < points.length; i += 3) low = Math.min(low, points[i])
+      expect(Math.abs(low), part).toBeLessThan(0.006)
+    }
+  })
+
+  it('is always the same for the same words, and another one for others', async () => {
+    const words = { age: 70, folds: { smile: 1.5 }, moles: 5, uneven: 0.6, detail: 2 }
+    expect(pointsOf(await made(words))).toEqual(pointsOf(await made(words)))
+    expect(pointsOf(await made({ ...words, seed: 2 }))).not.toEqual(pointsOf(await made(words)))
+  })
+
+  it('is as its forms and its face say, also far beyond what people have', async () => {
+    const plain = await made()
+    for (const form of [{ 'nose long': 1 }, { 'ears drawn out': 2 }, { 'chin drawn out': 1 }, { 'skull long': 1 }]) expect(pointsOf(await made({ form })), Object.keys(form)[0]).not.toEqual(pointsOf(plain))
+    expect(sizeOf(await made({ form: { 'ears drawn out': 2 } }))[0]).toBeGreaterThan(sizeOf(plain)[0] * 1.5)
+    for (const face of Object.keys(DOES)) expect(pointsOf(await made({ face: { [face]: 1 } })), face).not.toEqual(pointsOf(plain))
+  })
+
+  it('every form that it has moves something', async () => {
+    await human()
+    const moved = (more) => formed(all({ part: 'figure', ...more })).skin.reduce((sum, n, i) => sum + Math.abs(n - plain[i]), 0)
+    const plain = formed(all({ part: 'figure' })).skin
+    for (const form of Object.keys(FORMS)) expect(moved({ form: { [form]: 1 } }), form).toBeGreaterThan(0.001)
+  })
+
+  it('a figure wears a plain suit of another material, and a head has none', async () => {
+    const taken = take(sceneOf([]), { objects: [{ name: 'Ann', shape: 'person', part: 'figure' }, { name: 'Bo', shape: 'person' }] }, { strict: true })
+    expect(taken.scene.objects[0].pieces).toEqual({ suit: 'cloth' })
+    expect(taken.scene.materials.cloth).toBeTruthy()
+    expect(taken.scene.objects[1].pieces).toBeUndefined()
+    const body = await made({ part: 'figure', detail: 1, pieces: { suit: 'cloth' } })
+    const worn = body.looks.filter((name) => name === 'cloth').length / body.faces.length
+    expect(worn).toBeGreaterThan(0.1)
+    expect(worn).toBeLessThan(0.5)
+    expect(body.uvs).toHaveLength(body.faces.length)
+    expect(body.tags).toHaveLength(body.faces.length)
+  })
+
+  it('takes names as people write them, and says which are near where there is none', () => {
+    const form = (value) => read(fields.form, value)
+    expect(form({ 'Nose-Long': 0.5 })).toEqual({ 'nose long': 0.5 })
+    expect(() => form({ 'nose longer': 0.5 })).toThrow(/nose longer is none of them: near to it are .*nose long/)
+    expect(() => form({ 'nose long': 9 })).toThrow(/from -4 to 4/)
+    expect(() => form('long')).toThrow(/an object such as/)
+  })
+})
+
+describe('the places of a person', () => {
+  it('are on its left where x is above 0, and where they are whatever its form is', async () => {
+    await human()
+    const plain = placesOf(all())
+    expect(plain['left brow'].at[0]).toBeGreaterThan(0.01)
+    expect(plain['right brow'].at[0]).toBeCloseTo(-plain['left brow'].at[0], 3)
+    expect(plain['tip of the nose'].at[1]).toBeLessThan(plain['forehead'].at[1])
+    expect(plain['tip of the nose'].out[2]).toBeGreaterThan(0.5)
+    expect(placesOf(all({ form: { 'nose drawn out': 2 } }))['tip of the nose'].at[2]).toBeGreaterThan(plain['tip of the nose'].at[2] + 0.01)
+    expect(plain['left palm']).toBeUndefined()
+    expect(placesOf(all({ part: 'hand' }))['tip of the nose']).toBeUndefined()
+  })
+
+  it('are told in the scene, wherever the person stands and however it is turned', async () => {
+    const scene = sceneOf([{ name: 'Stand', position: [1, 0, 0], rotation: [0, 90, 0], children: [{ name: 'Ann', shape: 'person', detail: 0, uneven: 0 }] }])
+    const space = new Space(scene, await built(scene))
+    const nose = space.spot('tip of the nose', 'Ann')
+    expect(nose.at[0]).toBeGreaterThan(1.1) // it looks to the right now
+    expect(nose.out[0]).toBeGreaterThan(0.5)
+    expect(space.spot('Tip of Nose').at).toEqual(nose.at)
+    expect(space.spot('the left eyebrow').at).toEqual(space.spot('left brow').at)
+    expect(space.spot('inner corner of the left eye').at).toEqual(space.spot('left inner corner of the eye').at)
+    expect(() => space.spot('brow')).toThrow(/near to it are .*left brow/)
+  })
+
+  it('are asked for by whose they are where there are several persons, and there are none on a box', async () => {
+    const scene = sceneOf([{ name: 'Ann', shape: 'person', detail: 0 }, { name: 'Bo', shape: 'person', detail: 0, position: [1, 0, 0] }, { name: 'Box', shape: 'box' }]) // prettier-ignore
+    const space = new Space(scene, await built(scene))
+    expect(() => space.spot('chin')).toThrow(/Ann and Bo: say of which/)
+    expect(space.spot('chin of Bo').at[0]).toBeCloseTo(1, 2)
+    expect(space.spot('chin', 'Ann').at[0]).toBeCloseTo(0, 2)
+    expect(() => space.spot('chin', 'Box')).toThrow(/only a person/)
+  })
+})
+
+describe('eyes and teeth', () => {
+  const ANN = { name: 'Ann', shape: 'person', detail: 0, uneven: 0 }
+  it('lie in the head of their person, and go where it goes', async () => {
+    const scene = sceneOf([{ ...ANN, position: [2, 1, 0] }, { name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0 }, { name: 'Teeth', shape: 'teeth', of: 'Ann', detail: 0 }]) // prettier-ignore
+    const space = new Space(scene, await built(scene))
+    const [head, eyes, teeth] = ['Ann', 'Eyes', 'Teeth'].map((name) => space.around([name]))
+    for (const inner of [eyes, teeth]) for (const k of [0, 1, 2]) expect(inner.min[k] > head.min[k] && inner.max[k] < head.max[k]).toBe(true) // prettier-ignore
+    expect(eyes.min[1]).toBeGreaterThan(teeth.max[1])
+    expect((eyes.min[0] + eyes.max[0]) / 2).toBeCloseTo(2, 3)
+  })
+
+  it('say so where the person is none, and one eye alone needs nobody', async () => {
+    const scene = sceneOf([{ name: 'Box', shape: 'box' }, { name: 'Eyes', shape: 'eyes', of: 'Box' }])
+    const builder = await built(scene)
+    expect(builder.of(scene.objects[1], scene).error).toMatch(/Box is no person/)
+    const { made: eye } = await one({ name: 'Eye', shape: 'eyes', size: 0.1, detail: 0 })
+    expect(eye.box.max[0] - eye.box.min[0]).toBeCloseTo(0.1, 2)
+  })
+
+  it('the list of what a model wants names a head without eyes, and an open mouth without teeth', async () => {
+    const wants = async (objects) => {
+      const scene = sceneOf(objects)
+      return wantsOf(scene, await built(scene)).filter(({ kind }) => kind === 'living').map(({ say }) => say).join('\n')
+    }
+    const form = { 'nose long': 1, 'chin out': 1, 'ears large': 1 }
+    const open = await wants([{ ...ANN, form, face: { 'mouth open': 1 } }])
+    expect(open).toMatch(/no eyes behind its lids/)
+    expect(open).toMatch(/open and empty/)
+    expect(await wants([{ ...ANN, form }, { name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0 }])).toBe('')
+    expect(await wants([{ ...ANN, form: { 'nose long': 1 } }])).toMatch(/features of nobody/)
+  })
+})
+
+describe('a person in a game', () => {
+  it('has a light version with its own places, and no more triangles than were asked for', async () => {
+    const high = { name: 'Ann high', shape: 'person', form: { 'ears drawn out': 1.5 }, hidden: true, high: true }
+    const scene = sceneOf([high, { name: 'Ann', shape: 'mesh', modifiers: [{ kind: 'lighter', over: 'Ann high', triangles: 3000 }] }])
+    const made = (await built(scene)).of(scene.objects[1], scene)
+    expect(made.error).toBeUndefined()
+    const count = made.mesh.index.length / 3
+    expect(count).toBeLessThanOrEqual(3000)
+    expect(count).toBeGreaterThan(1500)
+    const full = (await one({ ...high, hidden: undefined })).made.box
+    for (const k of [0, 1, 2]) expect(Math.abs(made.box.max[k] - full.max[k])).toBeLessThan(0.004)
+  })
+
+  it('keeps in its .glb what light does in its skin, and has it again when it comes back in', async () => {
+    const scene = sceneOf([{ name: 'Ann', shape: 'person', detail: 0, material: 'skin' }], { materials: { skin: { color: '#d9a07e', roughness: 0.5, scattering: 0.6, scatterColor: '#4aa832' } } })
+    const file = glbOf(scene, await built(scene))
+    const { materials, extensionsUsed, extensionsRequired = [] } = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + new DataView(file.buffer).getUint32(12, true))))
+    expect(materials[0].extensions.KHR_materials_diffuse_transmission.diffuseTransmissionFactor).toBeCloseTo(0.21, 3)
+    expect(extensionsUsed).toContain('KHR_materials_diffuse_transmission')
+    expect(extensionsRequired).not.toContain('KHR_materials_diffuse_transmission')
+    const shelf = new Shelf(async () => file)
+    const { materials: back } = apart(await shelf.open('assets/ann.glb'), 'assets/ann.glb', { dress: true })
+    expect(Object.values(back)).toMatchObject([{ scattering: 0.6, scatterColor: '#4aa832' }])
+  })
+})
+
+describe('a person by hand', () => {
+  it('comes with eyes, beside what is there, and as one step', async () => {
+    const { studio, rest } = await opened([{ name: 'Box', shape: 'box', size: [1, 1, 1] }])
+    for (let i = 0; i < 2; i++) {
+      addPerson(studio, 'head')
+      await studio.builder.ready(studio.scene)
+      studio.stage.flight = null // it goes by the clock of the page, and the pictures of a test have one of their own
+      await rest()
+    }
+    const [box, first, eyes, second, others] = studio.scene.objects
+    expect([box.name, first.name, eyes.of, second.name, others.of]).toEqual(['Box', 'Head', 'Head', 'Head 2', 'Head 2'])
+    expect(first.position[0]).toBeGreaterThan(0.55)
+    expect(second.position[0]).toBeGreaterThan(first.position[0] + 0.15)
+    for (const own of [eyes, others]) expect(studio.builder.of(own, studio.scene).error).toBeUndefined()
+    await studio.back()
+    expect(studio.scene.objects.map(({ name }) => name)).toEqual(['Box', 'Head', 'Eyes of head'])
+  })
+
+  it('has a slider for each form that it has, and a menu of no more than a hundred for another', async () => {
+    const { studio, bridge } = await opened([{ name: 'Ann', shape: 'person', detail: 0, form: { 'nose long': 0.4 } }])
+    studio.pick(['Ann'])
+    const el = document.createElement('div')
+    document.body.append(el)
+    const inspector = new Inspector(studio, el, { of: () => '' }, { more() {}, rename() {} })
+    studio.draw = () => inspector.draw()
+    studio.draw()
+    const button = (name) => [...el.querySelectorAll('button')].find((one_) => (one_.getAttribute('aria-label') ?? one_.textContent).trim() === name)
+    expect(button('Without nose long')).toBeTruthy()
+    const menus = []
+    bridge.menu = (_, list) => void menus.push(list)
+    button('Add to form').click()
+    for (const { run } of menus[0]) run()
+    expect(menus.every((list) => list.length <= 100)).toBe(true)
+    expect(menus.slice(1).flat()).toHaveLength(Object.keys(FORMS).length - 1)
+    menus.slice(1).flat().find(({ title }) => title === 'Chin out').run() // prettier-ignore
+    expect(studio.scene.objects[0].form).toEqual({ 'nose long': 0.4, 'chin out': 0.5 })
+    studio.draw()
+    button('Without nose long').click()
+    expect(studio.scene.objects[0].form).toEqual({ 'chin out': 0.5 })
+  })
+})
+
+describe('the tools on a person', () => {
+  const files = { 'models/ann/scene.json': JSON.stringify({ forge_model: 1, objects: [{ name: 'Ann', shape: 'person', detail: 1, uneven: 0 }, { name: 'Ring', shape: 'torus', radius: 0.01, tube: 0.002 }] }) } // prettier-ignore
+  const lab = () => {
+    const own = project(files)
+    serve(own)
+    const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: vi.fn(), shown: vi.fn() })
+    return { ...own, call: (name, input) => tools[name]({ model: 'ann', look: false, ...input }, { ...own.bridge, by: 'Claude Code' }) }
+  }
+
+  it('take the name of a place, and write down where it is', async () => {
+    const { call, scene } = lab()
+    await call('sculpt', { object: 'Ann', strokes: [{ brush: 'clay', path: ['left inner brow', 'left brow', 'left outer brow'], radius: 0.012, mirror: ['x'] }] })
+    const [{ strokes }] = scene('ann').objects[0].modifiers
+    expect(strokes[0].path).toHaveLength(3)
+    for (const place of strokes[0].path) expect(place.every(Number.isFinite) && place[0] > 0).toBe(true)
+    expect(await call('probe', { object: 'Ann', asks: [{ at: 'left cheekbone' }] })).toMatch(/near its left cheekbone/)
+    await call('attach', { objects: ['Ring'], onto: 'Ann', at: 'left lobe of the ear' })
+    expect(scene('ann').objects[1].position[0]).toBeGreaterThan(0.05)
+    await expect(call('sculpt', { object: 'Ann', strokes: [{ brush: 'clay', at: 'left wheel', radius: 0.01 }] })).rejects.toThrow(/left wheel is none of them/)
+  })
+})

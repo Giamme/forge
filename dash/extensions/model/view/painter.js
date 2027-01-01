@@ -68,7 +68,15 @@ const MAPS = ShaderChunk.lights_fragment_maps
   .replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += skyShare * max( getIBLIrradiance( geometryNormal ) - keyLight * max( dot( geometryNormal, keyFrom ), 0.0 ), vec3( 0.0 ) );')
   .replace('radiance += iblRadiance;', 'radiance += ( 1.0 - byLamps( material.roughness ) ) * iblRadiance;')
   .replace('clearcoatRadiance += getIBLRadiance(', 'clearcoatRadiance += ( 1.0 - byLamps( material.clearcoatRoughness ) ) * getIBLRadiance(')
+// What light goes into comes back to the eye a little beside where it went in: where the light fades it goes on in the colour of what is
+// inside, and hollows that little light comes to are not grey but of that colour.
 const DIRECT = `uniform float skyShare, inMean, spread;
+#ifdef SCATTERS
+  uniform vec4 scatters;
+  vec3 scattered( const in float dotNL ) { return mix( vec3( dotNL ), pow( vec3( dotNL ), 1.0 - 0.52 * scatters.rgb ) * ( 1.0 - 0.14 * scatters.rgb ), scatters.a ); }
+#else
+  vec3 scattered( const in float dotNL ) { return vec3( dotNL ); }
+#endif
 uniform vec3 skyFrom, keyFrom, keyLight;
 float byLamps( const in float rough ) { return inMean * ( 1.0 - skyShare ) * smoothstep( 0.1, 0.3, rough ); }
 ${ShaderChunk.lights_physical_pars_fragment
@@ -91,6 +99,7 @@ ${ShaderChunk.lights_physical_pars_fragment
     if ( ofSky ) cavity = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;
   #endif`)
   .replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color * cavity;')
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert', 'reflectedLight.directDiffuse += scattered( dotNL ) * directLight.color * cavity * BRDF_Lambert')
   .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss * irradiance * specularBRDF')
   .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += coat * ccIrradiance')}`
 
@@ -381,7 +390,7 @@ export class Painter {
   patch = (material) => {
     const { shown } = material.userData
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms)
+      Object.assign(shader.uniforms, this.uniforms, material.userData.scatters ? { scatters: { value: material.userData.scatters } } : {})
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS)
       // What shines in glass is added to what is seen through it.
       if (material.transmission) shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '')

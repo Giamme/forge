@@ -3,7 +3,7 @@
 // with these extensions where a material or a light needs them, all of the Khronos Group's own.
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
-import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
+import { MAPS, MATERIAL, PLAIN, THROUGH, glowOf, linear } from '../doc/looks.js'
 import { isBrought, isOff } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { isBaked, stemOf } from '../doc/library.js'
@@ -136,6 +136,8 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     }
     if (l.ior !== 1.5) put('KHR_materials_ior', { ior: l.ior })
     if (l.clearcoat) put('KHR_materials_clearcoat', { clearcoatFactor: l.clearcoat, clearcoatRoughnessFactor: l.clearcoatRoughness })
+    // What knows it lets some light through thin parts, such as ears; all others show the red that the texture has there.
+    if (l.scattering) put('KHR_materials_diffuse_transmission', { diffuseTransmissionFactor: round(l.scattering * THROUGH, 4), diffuseTransmissionColorFactor: linear(l.scatterColor).map((n) => round(n, 5)) })
     if (l.sheen) put('KHR_materials_sheen', { sheenColorFactor: (l.sheenColor ? linear(l.sheenColor) : linear(l.color).map((n) => Math.min(1, n * 0.6 + 0.3))).map((n) => round(n * l.sheen, 5)), sheenRoughnessFactor: l.sheenRoughness })
     if (l.specularIntensity !== 1 || l.specularColor !== '#ffffff') put('KHR_materials_specular', { specularFactor: l.specularIntensity, specularColorFactor: linearly(l.specularColor) })
     if (l.iridescence) put('KHR_materials_iridescence', { iridescenceFactor: l.iridescence, iridescenceIor: 1.3, iridescenceThicknessMaximum: l.iridescenceThickness })

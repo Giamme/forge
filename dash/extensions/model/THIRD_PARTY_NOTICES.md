@@ -20,11 +20,16 @@ Model is forge's, under forge's MIT licence. It is built on the works below, whi
   ([google/fonts](https://github.com/google/fonts), SIL Open Font License 1.1). `dash/web/scripts/faces.py` of forge wrote
   them out of the fonts' files, with fewer letters and curves. What is made with a typeface, a label or a model, is not
   bound by its licence.
+- `vendor/people.js`: the body of a human being and what changes its form, for the shape person: the base mesh of
+  **MakeHuman** and its targets ([makehumancommunity/makehuman](https://github.com/makehumancommunity/makehuman), CC0 1.0;
+  released as such in September 2020 by Data Collection AB, Joel Palmius and Jonas Hauquier).
+  `dash/web/scripts/people.py` of forge wrote it: it keeps what is body, half of it, as one side is the other's mirror, and
+  the forms that the shape has, without those of children. The program MakeHuman is not in it, nor anything of its code.
 - `view/signs.js`: the icons marked there are **Lucide**'s ([lucide.dev](https://lucide.dev), ISC). The other icons of the
   page come from the app's kit, whose notices are in `dash/THIRD_PARTY_NOTICES.md` of forge.
 
 What a model looks like is its own: the ready materials, the signs on labels (`paint/emblems.js`), the ready parts, the
-starters and the light around them are made of numbers in this folder, and no picture or model of others is in it.
+starters and the light around them are made of numbers in this folder, and no picture or model of others is in it but the body in `vendor/people.js`.
 
 ## Their texts
 

@@ -1,9 +1,14 @@
 // place.js: where the objects of a scene stand, and how far they have to go: beside another until they touch, onto the
 // ground, about a place. All of it is told in the scene's own directions, whatever groups the objects lie in.
 import { Cannot, need, shift } from '../doc/edit.js'
+import { filled, named } from '../doc/fields.js'
+import { find, walk } from '../doc/scene.js'
 import { boxAround, localOf, placed } from '../geo/build.js'
 import { Skin, gapOf, until } from '../geo/near.js'
-import { SAME, STILL, boxCentre, isNothing, matrixOf, mul, product, turnOf } from '../geo/vec.js'
+import { placesOf } from '../geo/person.js'
+import { SHAPES } from '../geo/shapes.js'
+import { SAME, STILL, aimed, boxCentre, isNothing, matrixOf, moved, mul, product, round, turnOf, unit } from '../geo/vec.js'
+import { quoted } from './words.js'
 
 const LARGE = 60_000 // triangles of a body of which only the box is looked at
 
@@ -34,6 +39,44 @@ export class Space {
   }
 
   around = (names) => boxAround(names.flatMap((name) => this.parts(name)))
+
+  // persons are those among an object, or in the whole scene, with their named places (geo/person/places.js): { name, places: { "left
+  // brow": { at, out } } }, all as the scene has it. What lies in a person, such as its eyes, means that person.
+  persons(name) {
+    const key = `persons\n${name ?? ''}`
+    if (this.known.has(key)) return this.known.get(key)
+    const out = []
+    const own = name === undefined || name === null ? null : need(this.scene, name).object
+    walk({ objects: own ? [own.of && SHAPES[own.shape]?.inside ? (find(this.scene, own.of)?.object ?? own) : own] : this.scene.objects }, (one) => {
+      if (one.shape !== 'person') return
+      const { path } = find(this.scene, one.name)
+      const made = this.builder.of(one, this.scene)
+      const matrix = product(product(this.base(path), localOf(one, this.pose)), matrixOf(made?.shift ?? [0, 0, 0], STILL, [1, 1, 1]))
+      const places = Object.entries(placesOf(filled(SHAPES.person.fields, one))).map(([word, { at, out: way }]) => [word, { at: moved(matrix, at).map((n) => round(n, 5)), out: unit(aimed(matrix, way)) }])
+      out.push({ name: one.name, places: Object.fromEntries(places) })
+    })
+    this.known.set(key, out)
+    return out
+  }
+
+  // spot is a place that somebody said by its name, such as "left brow", or "left brow of old man" where there are several: { at, out }.
+  spot(said, name) {
+    const text = String(said).trim()
+    const persons = this.persons(name)
+    if (!persons.length) throw new Cannot(`${quoted(said)} is no place here: only a person (the shape person) has places with names${name ? `, and ${name} is none` : ''}. Give it as [x, y, z]; probe tells where something is`)
+    const one = persons.find((it) => text.toLowerCase().endsWith(` of ${it.name.toLowerCase()}`))
+    const among = one ? [one] : persons
+    if (among.length > 1) throw new Cannot(`${quoted(said)} is there on ${among.map((it) => it.name).join(' and ')}: say of which, such as "${said} of ${among[0].name}"`)
+    const [{ places }] = among
+    try {
+      return places[named(one ? text.slice(0, -one.name.length - 4) : text, Object.keys(places))]
+    } catch (error) {
+      throw new Cannot(`a place of ${among[0].name} is ${error.message}`, { cause: error })
+    }
+  }
+
+  // spotted is a place as a tool got it: numbers stay, and a name becomes the place that it means.
+  spotted = (value, name) => (typeof value === 'string' ? this.spot(value, name).at : value)
 
   // pivot is the place that an object stands at and turns about.
   pivot(name) {

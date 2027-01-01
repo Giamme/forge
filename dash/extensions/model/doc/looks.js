@@ -11,6 +11,9 @@ export const PLAIN = { color: '#c9ccd0', metalness: 0, roughness: 0.62 }
 
 const picture = (about) => ({ kind: 'text', of: null, most: 300, about })
 
+// THROUGH is the part of its light that a body of full scattering lets through where it is thin, as a .glb says it.
+export const THROUGH = 0.35
+
 export const MATERIAL = {
   color: { kind: 'colour', of: PLAIN.color, about: 'its colour' },
   metalness: { kind: 'part', of: 0, about: '1 for bare metal, 0 for all else' },
@@ -21,6 +24,7 @@ export const MATERIAL = {
   transmission: { kind: 'part', of: 0, about: '1 lets light through as glass does' },
   ior: { kind: 'factor', of: 1.5, min: 1, max: 2.6, about: 'how much glass bends light: water 1.33, glass 1.5, diamond 2.4' },
   thickness: { kind: 'length', of: 0, about: 'how thick glass is where light goes through it, in metres' },
+  scattering: { kind: 'part', of: 0, about: 'how far light goes into it and comes out again beside, as in skin, wax, jade, milk and leaves: its shadows begin softly and in scatterColor' },
   clearcoat: { kind: 'part', of: 0, about: 'a coat of clear varnish over it' },
   sheen: { kind: 'part', of: 0, about: 'the soft light on the rim of cloth' },
   map: { kind: 'text', of: null, about: 'a picture on it: a .png, .jpg or .webp file of the project' },
@@ -45,6 +49,7 @@ export const MATERIAL = {
   cutout: { kind: 'part', of: 0, about: 'what is less solid than this is not there, with a clean edge: leaves, grilles, lace' },
   doubleSided: { kind: 'flag', of: null, about: 'whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one' },
   colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
+  scatterColor: { kind: 'colour', of: '#c8452a', about: 'the colour of the light that goes through it: red in flesh, green in leaves' },
   clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
   sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },
   sheenRoughness: { kind: 'part', of: 0.5, about: 'how wide it spreads: 0.3 satin, 0.8 velvet' },
@@ -106,6 +111,9 @@ const written = {
   leather: { color: '#6a3f2a', roughness: 0.55, sheen: 0.15 },
   paper: matt('#f3f0e8', 0.95),
   skin: { color: '#e3a889', roughness: 0.55, sheen: 0.25 },
+  'wet eye': { color: '#ffffff', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 },
+  iris: { color: '#ffffff', roughness: 0.5 },
+  'clear eye': { color: '#ffffff', roughness: 0.01, transmission: 1, ior: 1.376, thickness: 0 },
   // Out of doors
   leaf: matt('#4f8b3b', 0.7),
   grass: matt('#6c9f43', 0.95),
@@ -131,6 +139,7 @@ export const EVEN = {
   Metal: ['steel', 'chrome', 'aluminium', 'iron', 'brass', 'gold', 'copper', 'bronze', 'black metal'],
   'Wood and stone': ['oak', 'walnut', 'pine', 'bark', 'stone', 'marble', 'concrete', 'brick'],
   Soft: ['cloth', 'leather', 'paper', 'skin'],
+  Eyes: ['wet eye', 'iris', 'clear eye'],
   Outdoors: ['leaf', 'grass', 'earth', 'sand', 'snow', 'water'],
   'Clear and bright': ['glass', 'frosted glass', 'warm light', 'cold light', 'neon', 'screen'],
 }

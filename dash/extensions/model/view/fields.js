@@ -78,10 +78,11 @@ export const text = ({ value, set, of, label, placeholder, disabled, area }) =>
 export const choice = ({ value, options, set, label, disabled, placeholder }) =>
   html`<fd-select label=${label} placeholder=${placeholder ?? 'Mixed'} ?disabled=${disabled} .options=${options} .value=${live(value)} @change=${({ detail }) => set(detail.value)}></fd-select>`
 
-const part = ({ value, set, min = 0, max = 1, label, disabled, step = 0.01 }) =>
+// part is a slider with its number. least and most are how far the number goes where that is further than the slider.
+export const part = ({ value, set, min = 0, max = 1, least = min, most = max, label, disabled, step = 0.01 }) =>
   html`<div class="part">
     <fd-slider label=${label} min=${min} max=${max} step=${step} ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => set(detail.value, true)} @change=${({ detail }) => set(detail.value, false)}></fd-slider>
-    ${number({ tip: label, value, set: (n, now) => n !== null && set(n, now), min, max, step: Math.max(step, 0.01), digits: 2, disabled })}
+    ${number({ tip: label, value, set: (n, now) => n !== null && set(n, now), min: least, max: most, step: Math.max(step, 0.01), digits: 2, disabled })}
   </div>`
 
 // said is what somebody wrote for a choice of faces, a way or a list: JSON where it is that, else the words themselves.

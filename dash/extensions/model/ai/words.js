@@ -20,6 +20,9 @@ import { JOINS } from '../geo/join.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { ONTO } from '../geo/onto.js'
 import { PARTS } from '../geo/parts.js'
+import { DOES, FORMS, WHO } from '../geo/person.js'
+import { FOLDS } from '../geo/person/folds.js'
+import { MIDDLE, REGIONS as MARKED, SIDED } from '../geo/person/places.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
@@ -178,6 +181,7 @@ const fieldSay = ([name, { kind, of, from, min, max, most, about, needed, item, 
   if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
   if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
+  if (kind === 'mix') return `  ${name} ({ a name: a number from ${min} to ${max}, … }, the names being in guide people): ${about}`
   const takes = from && kind !== 'section' ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${kind === 'turn' && single ? 'degrees, or [x, y, z] of them' : (kind === 'span' && most === 2 ? 'metres, or [width, height]' : (RULE[kind] ?? kind))}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
@@ -188,6 +192,9 @@ const namesSay = (of) => Object.entries(of).map(([name, { about }]) => `${name} 
 const table = (of) => Object.entries(of).flatMap(([name, { about, fields = {} }]) => [`${name}: ${about}`, ...fieldsSay(fields)])
 
 const changesOf = (group) => [`${KINDS[group]}:`, ...table(Object.fromEntries(Object.entries(CHANGES).filter(([, one]) => one.group === group)))]
+
+// saidOnce is a list of names with what there is to say of each.
+const saidOnce = (all) => Object.entries(all).map(([name, about]) => `${name}${about ? ` (${about})` : ''}`).join(', ') // prettier-ignore
 
 export const TOPICS = {
   objects: () => [
@@ -262,6 +269,27 @@ export const TOPICS = {
     'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
     'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
     ...changesOf('sculpt'),
+  ],
+  people: () => [
+    'Something living begins with the shape person, and not with a ball: a head, a bust, a figure, a hand or a foot with real anatomy, lids with a thickness, ears with a rim and a hollow, rows of faces that go round the eyes and the mouth, and a place for a texture. It goes from any human being to a creature that was one. Its front looks to +z, and its left is x above 0.',
+    'A whole one is three objects and a material each: { "name": "Head", "shape": "person", "age": 70, "detail": 3, "material": "old skin" }, { "name": "Eyes", "shape": "eyes", "of": "Head", "iris": "#6f8a5a" } and, where its mouth is open, { "name": "Teeth", "shape": "teeth", "of": "Head" }. Eyes and teeth find their place behind its lids and lips by themselves, also where the head moves, and need no position.',
+    'Give it a character before you touch a brush: five to fifteen forms, some of them strong, a face that does something, folds, moles. A head with all its forms at 0 is nobody. What makes a creature is far from human and goes together: a form may go on to 4. What shows from a distance first are the outline, the ears, the nose, the chin and the eyes; then the folds; then the skin.',
+    `form, how much there is of each, from -1 to 1 within what people have, and up to 4 where it is to be no human being: ${saidOnce(FORMS)}`,
+    `face, what it does, from 0 to 1, several at once: ${saidOnce(DOES)}`,
+    `folds, how deep they are, from 0 to 2.5: ${saidOnce(Object.fromEntries(Object.entries(FOLDS).map(([name, { about }]) => [name, about])))}. Those that you do not name are as its age and its face have them. They need detail 2, and 3 from near.`,
+    `descent, in parts: ${Object.keys(WHO).join(', ')}.`,
+    `Places have names, which the tools take instead of [x, y, z]: sculpt and brush ("at": "left brow", "path": ["left inner brow", "left brow", "left outer brow"]), look (at), probe (at), attach and onto (at), place (to), and near in a choice of mesh. With several persons say "left brow of Head". In the middle: ${Object.keys(MIDDLE).join(', ')}. With left or right before them: eye, ${Object.keys(SIDED).join(', ')}. A part has those that are on it.`,
+    `Regions are marks on it, which a mask takes ({ "by": "mark", "name": "ears" }) and a brush too (mask): ${saidOnce(Object.fromEntries(Object.entries(MARKED).map(([name, { about }]) => [name, about])))}.`,
+    'Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. Their knobs are Skin, Blood, Ruddy, Lips, Spots, Coarse and Shine, and with a copy of one every other colour is a skin. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.',
+    'A figure wears a plain suit, the piece "suit", with a material of its own. Dress it with objects over that: a cloak from a sheet with cloth, plates with attach. rig gives it bones.',
+    'Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see, and paint adds scars, dirt and paint. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little.',
+    'For a game: light makes the version with few faces as for everything else; eyes and teeth stay objects of their own, so that they can move.',
+    'A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "person", "age": 52, "feminine": 0.2, "detail": 3, "weight": -0.8, "material": "grey skin", "form": { "ears pointed": 1, "ears large": 0.6, "nose hooked": 1, "nose long": 0.7, "cheek bones": 1, "cheeks full": -1, "chin pointed": 0.8, "brows slanted": 0.8, "brow ridge": 0.5, "eyes forward": -0.6, "forehead tall": 0.7 }, "face": { "sneer": 0.5, "lips apart": 0.6, "brows down": 0.4 }, "folds": { "smile": 1.2, "forehead": 0.5 } }, { "name": "Eyes of Count", "shape": "eyes", "of": "Count", "iris": "#b3261e", "veins": 0.8 }, { "name": "Teeth of Count", "shape": "teeth", "of": "Count", "pointed": 0.8 }] }, and world with { "light": "dark" }.',
+    ...fieldsSay(SHAPES.person.fields),
+    'eyes:',
+    ...fieldsSay(SHAPES.eyes.fields),
+    'teeth:',
+    ...fieldsSay(SHAPES.teeth.fields),
   ],
   flow: () => [
     'A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.',

@@ -415,7 +415,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
             if (!found.met) notes.push(`Nothing of ${other} is on their way there, so they do not touch it: they stand level with its ${side}.`)
             next = goBy(next, names, found.by)
           }
-          if (to) next = goBy(next, names, sub(to, pointOf(own(), at)))
+          if (to) next = goBy(next, names, sub(space().spotted(to), pointOf(own(), at)))
           if (by) next = goBy(next, names, by)
           if (ground) next = goBy(next, names, [0, -own().min[1], 0])
           return next
