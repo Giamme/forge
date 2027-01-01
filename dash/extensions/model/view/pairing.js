@@ -172,6 +172,7 @@ function stateSay(scene, pair, sign) {
   if (state.none) return 'Nothing was baked on it yet.'
   const plain = state.off ? ' Its pictures do not fit its new form: it is plain until it is baked again.' : ''
   if (!state.changed.length && state.files.length) return `${listed(state.files)} ${its(state.files, 'holds', 'hold')} something else since it was baked.${plain}`
+  if (!state.changed.length && !state.own) return 'An earlier version of Model baked it, and laid its faces elsewhere on the pictures: it is plain until it is baked again.'
   return `${state.own ? 'It was' : `${listed(state.changed)} ${its(state.changed, 'was', 'were')}`} changed since it was baked.${plain}`
 }
 

@@ -271,11 +271,12 @@ export function aged(scene, pairs, sign) {
     const { name } = object
     const state = bakedState(scene, { object, of }, sign)
     if (!state) return []
-    const { none, changed, files, off } = state
+    const { none, changed, own, files, off } = state
     const until = off ? ` Until then it is plain, as its pictures do not fit the form that it has now.` : ''
     if (none) return [{ kind: 'unbaked', names: [name], say: `${name} is the light version of ${listed(of)}, and nothing was baked on it yet: bake puts the bumps and colours on it.` }]
     if (changed.length) return [{ kind: 'stale', names: [name, ...changed], say: `${listed(changed)} ${changed.length === 1 ? 'is' : 'are'} not as ${changed.length === 1 ? 'it was' : 'they were'} when ${name} was baked: bake ${name} again.${until}` }]
     if (files.length) return [{ kind: 'stale', names: [name], say: `${listed(files)} ${files.length === 1 ? 'holds' : 'hold'} something else than when ${name} was baked: bake ${name} again.${until}` }]
+    if (!own) return [{ kind: 'stale', names: [name], say: `${name} was baked by an earlier version of Model, which laid its faces elsewhere on the pictures: bake ${name} again.${until}` }]
     return [{ kind: 'stale', names: [name], say: `${name} itself was changed since it was baked${off ? '' : ', and its pictures may not lie right any more'}: bake it again.${until}` }]
   })
 }

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
-import { check } from '../../../extensions/model/doc/check.js'
+import { aged, check } from '../../../extensions/model/doc/check.js'
 import * as edit from '../../../extensions/model/doc/edit.js'
 import { bakedState, forGame, highsIn, lightName, lightsIn, notedOn, pairsOf, seenAs, seenOf, signsOf } from '../../../extensions/model/doc/pair.js'
 import { find, readScene } from '../../../extensions/model/doc/scene.js'
@@ -149,6 +149,15 @@ describe('a scene with a sculpt and its light version', () => {
     expect(after((one) => edit.relook(one, 'Stone', { color: '#335577' }))).toEqual(rough)
     expect(after(change('Rock high', { paint: { layers: [{ kind: 'fill', color: '#ff0000' }] } }))).toEqual(rough)
     expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true, files: [], off: true })
+  })
+
+  it('says it of what an earlier Model baked, which laid the same body in other places', () => {
+    const scene = notedOn(pair(), 'Light', ['Rock high'], { size: 256 })
+    const { baked } = find(scene, 'Light').object
+    const old = edit.change(scene, 'Light', { baked: { ...baked, laid: '1s0hk0a' } })
+    expect(bakedState(old, lightsIn(old)[0])).toEqual({ changed: [], own: false, files: [], off: true })
+    expect(aged(old, lightsIn(old))).toMatchObject([{ kind: 'stale', names: ['Light'], say: expect.stringContaining('an earlier version of Model') }])
+    expect(aged(scene, lightsIn(scene))).toEqual([])
   })
 
   it('knows it too where another picture is pressed into the one or the other', () => {
