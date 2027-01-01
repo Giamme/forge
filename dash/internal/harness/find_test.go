@@ -43,6 +43,12 @@ func TestDiscoveryTellsHowEachHarnessWasInstalled(t *testing.T) {
 	pi := program(t, filepath.Join(home, ".pi", "agent", "bin", "pi"), "1.12.0")
 	link(t, pi, filepath.Join(home, ".local", "bin", "pi"))
 	kimi := program(t, filepath.Join(home, ".kimi-code", "bin", "kimi"), "2.12.0")
+	// copilot: its installer puts the program itself beside the others. qwen's and uv, for vibe, link to theirs.
+	copilot := program(t, filepath.Join(home, ".local", "bin", "copilot"), "GitHub Copilot CLI 1.0.129.")
+	qwen := program(t, filepath.Join(home, ".local", "lib", "qwen-code", "bin", "qwen"), "0.35.1")
+	link(t, qwen, filepath.Join(home, ".local", "bin", "qwen"))
+	vibe := program(t, filepath.Join(home, ".local", "share", "uv", "tools", "mistral-vibe", "bin", "vibe"), "vibe 3.2.10")
+	link(t, vibe, filepath.Join(home, ".local", "bin", "vibe"))
 
 	sys := System{GOOS: runtime.GOOS, Home: home,
 		Path: pathList(filepath.Join(node, "bin"), filepath.Join(home, ".local", "bin"), filepath.Join(global, "bin"), filepath.Join(brew, "bin"))}
@@ -71,6 +77,12 @@ func TestDiscoveryTellsHowEachHarnessWasInstalled(t *testing.T) {
 			Install{ID: "installer", Name: channelName(t, cat, "pi", "installer", runtime.GOOS)}},
 		"kimi": {OffPath, kimi, kimi, "2.12.0",
 			Install{ID: "installer", Name: channelName(t, cat, "kimi", "installer", runtime.GOOS)}},
+		"copilot": {Ready, copilot, copilot, "1.0.129",
+			Install{ID: "installer", Name: channelName(t, cat, "copilot", "installer", runtime.GOOS)}},
+		"qwen": {Ready, filepath.Join(home, ".local", "bin", "qwen"), qwen, "0.35.1",
+			Install{ID: "installer", Name: channelName(t, cat, "qwen", "installer", runtime.GOOS)}},
+		"vibe": {Ready, filepath.Join(home, ".local", "bin", "vibe"), vibe, "3.2.10",
+			Install{ID: "installer", Name: channelName(t, cat, "vibe", "installer", runtime.GOOS)}},
 	}
 	for _, f := range scan.Harnesses {
 		w := want[f.ID]
@@ -188,11 +200,16 @@ func TestDiscoveryOnWindowsFollowsForgesOwnLookup(t *testing.T) {
 	// Off PATH, where forge does not look: grok's installer and kimi's.
 	file(t, filepath.Join(home, ".grok", "bin", "grok.exe"), "")
 	file(t, filepath.Join(home, ".kimi-code", "bin", "kimi.exe"), "")
+	// The same: qwen's installer. npm's copilot and uv's vibe are where forge looks.
+	file(t, filepath.Join(local, "qwen-code", "bin", "qwen.cmd"), "")
+	file(t, filepath.Join(npm, "copilot.cmd"), "@ECHO off\r\nnode \"%dp0%\\node_modules\\@github\\copilot\\npm-loader.js\" %*\r\n")
+	file(t, filepath.Join(home, ".local", "bin", "vibe.exe"), "")
 
 	sys := System{GOOS: "windows", Home: home, Path: npm,
 		Getenv: environment(map[string]string{"APPDATA": appData, "LOCALAPPDATA": local, "USERPROFILE": home, "PATHEXT": ".COM;.EXE;.BAT;.CMD"}),
 		Version: versions(map[string]string{"codex": "codex-cli 0.178.0", "claude": "2.1.349 (Claude Code)", "openclaude": "0.30.1",
-			"opencode-cli": "1.19.6", "agy": "1.2.0", "grok": "grok 1.0.77", "pi": "1.12.0", "kimi": "2.12.0"})}
+			"opencode-cli": "1.19.6", "agy": "1.2.0", "grok": "grok 1.0.77", "pi": "1.12.0", "kimi": "2.12.0",
+			"copilot": "GitHub Copilot CLI 1.0.129.", "qwen": "0.35.1", "vibe": "vibe 3.2.10"})}
 	scan := Discover(context.Background(), sys, cat)
 
 	want := map[string]struct {
@@ -212,6 +229,11 @@ func TestDiscoveryOnWindowsFollowsForgesOwnLookup(t *testing.T) {
 		"pi": {Ready, filepath.Join(npm, "pi.cmd"), Install{ID: "npm", Name: "npm", Package: "@earendil-works/pi-coding-agent", Prefix: npm}},
 		"kimi": {OffPath, filepath.Join(home, ".kimi-code", "bin", "kimi.exe"),
 			Install{ID: "installer", Name: channelName(t, cat, "kimi", "installer", "windows")}},
+		"copilot": {Ready, filepath.Join(npm, "copilot.cmd"), Install{ID: "npm", Name: "npm", Package: "@github/copilot", Prefix: npm}},
+		"qwen": {OffPath, filepath.Join(local, "qwen-code", "bin", "qwen.cmd"),
+			Install{ID: "installer", Name: channelName(t, cat, "qwen", "installer", "windows")}},
+		"vibe": {Ready, filepath.Join(home, ".local", "bin", "vibe.exe"),
+			Install{ID: "installer", Name: channelName(t, cat, "vibe", "installer", "windows")}},
 	}
 	for _, f := range scan.Harnesses {
 		w := want[f.ID]
@@ -345,7 +367,8 @@ func TestTheAppFindsWhatForgeDoctorFinds(t *testing.T) {
 	for _, f := range scan.Harnesses {
 		states[f.ID] = f.State
 	}
-	want := map[string]string{"codex": Ready, "claude": Ready, "openclaude": Ready, "opencode": Missing, "antigravity": Missing, "grok": OffPath, "pi": Missing, "kimi": Missing}
+	want := map[string]string{"codex": Ready, "claude": Ready, "openclaude": Ready, "opencode": Missing, "antigravity": Missing, "grok": OffPath, "pi": Missing, "kimi": Missing,
+		"copilot": Missing, "qwen": Missing, "vibe": Missing}
 	if !reflect.DeepEqual(states, want) {
 		t.Errorf("states %v, want %v", states, want)
 	}

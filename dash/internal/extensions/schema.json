@@ -8,7 +8,7 @@
   "required": ["forge_dash_extension", "id", "name"],
   "properties": {
     "$schema": { "type": "string", "maxLength": 256 },
-    "forge_dash_extension": { "description": "The version of the contract that it needs: 1, or 2 for what came with it.", "enum": [1, 2] },
+    "forge_dash_extension": { "description": "The version of the contract that it needs: 1, or a later one for what came with it.", "enum": [1, 2, 3] },
     "id": { "description": "Unique among installed extensions. Panel ids become ext.<id>.<panel>.", "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 60 },
     "about": { "description": "One paragraph, shown as plain text on the consent card.", "type": "string", "maxLength": 600 },
@@ -109,7 +109,7 @@
           },
           "stdin": { "description": "A field piped in as text, 64 KB at most.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
           "cwd": { "enum": ["project", "none"] },
-          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
+          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh, glab and openspec that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
           "destructive": { "type": "boolean" },
           "timeout": { "description": "Seconds.", "type": "integer", "minimum": 1, "maximum": 600 }
         }
@@ -254,6 +254,8 @@
           "agent": { "description": "One of its agents.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
           "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 96, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
           "hello": { "description": "What an empty chat says it is for.", "type": "string", "maxLength": 300 },
+          "start": { "description": "What one would pick it for on Home, in a few words: Draw a screen. Its title when left out.", "type": "string", "minLength": 1, "maxLength": 32 },
+          "hint": { "description": "What the empty composer asks for once it is picked: Say what to draw: a screen, a flow.", "type": "string", "minLength": 1, "maxLength": 120 },
           "starters": { "description": "First messages to pick from.", "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
         }
       }
@@ -363,6 +365,8 @@
         }
       }
     },
+    "planning": { "description": "Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+    "tasks": { "description": "Tools that the agent of a run's task gets, when the plan has the task use this extension: ones that the background page answers, which need nobody's yes. Left out, it gets all of those but `show`, `selection`, `ask` and `tell`.", "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
     "skills": { "description": "Skill folders, offered for install through forge's skills commands.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
   }
 }

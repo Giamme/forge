@@ -21,7 +21,7 @@
                                               the app runs these: see its page of the extension
 
 The catalogue is <config home>/forge/skills.json (beside setup.json). Scanning reads the skills folders
-of claude, openclaude, codex, opencode, antigravity, grok, pi and kimi, their installed plugins and, inside a
+of claude, openclaude, codex, opencode, antigravity, grok, pi, kimi, copilot, qwen and vibe, their installed plugins and, inside a
 repository, its own skills folders; it changes nothing outside that file. docs/skills-and-agents.md
 says where each harness looks.
 

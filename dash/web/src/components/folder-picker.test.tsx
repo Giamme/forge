@@ -130,7 +130,7 @@ describe('Folder picker', () => {
     await act(async () => own.asks({ kind: 'folder', id: question(own).id, paths: ['/home/me/notes'] }))
     const popover = await screen.findByRole('dialog', { name: 'The folder of your repository' })
     expect(within(popover).getByRole('alert')).toHaveTextContent('There is no folder at /home/me/notes.')
-    const field = within(popover).getByRole('textbox', { name: 'Another folder' })
+    const field = within(popover).getByRole('combobox', { name: 'Find a repository' })
     expect(field).toHaveValue('/home/me/notes')
     await waitFor(() => expect(field).toHaveFocus())
     expect(picked).toEqual([])
@@ -157,12 +157,6 @@ describe('Folder picker', () => {
   it('finds one of many repositories by its name or its folder, with the keys alone', async () => {
     const picked: string[] = []
     const h = await renderPanel(<RepoChip repo="/src/r3" onPick={(path) => picked.push(path)} />)
-    h.send('runs', runs(8))
-    await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
-    // A few are read at a glance: a key each, and no field to find one.
-    expect(await screen.findByRole('button', { name: 'r7' })).toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
-    await userEvent.keyboard('{Escape}')
     h.send('runs', runs(30))
     await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
     const find = await screen.findByRole('combobox', { name: 'Find a repository' })
@@ -211,7 +205,7 @@ describe('Folder picker', () => {
     })
     const open = async () => {
       await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
-      return screen.findByRole('textbox', { name: 'Another folder' })
+      return screen.findByRole('combobox', { name: 'Find a repository' })
     }
     // Whoever does not want notes to be a repository picks another folder.
     await userEvent.type(await open(), '~/notes{Enter}')
@@ -233,7 +227,7 @@ describe('Folder picker', () => {
     await userEvent.clear(field)
     await userEvent.type(field, '/home/me/src/shop/api{Enter}')
     await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
-    expect(screen.queryByRole('textbox', { name: 'Another folder' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
   })
 
   it('takes the path of any other folder in the field that finds one of many', async () => {
@@ -274,8 +268,8 @@ describe('Folder picker', () => {
     })
     h.send('runs', { runs: [] })
     await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
-    const plain = await screen.findByRole('button', { name: /^notes.*no repository yet$/ })
-    expect(screen.getByRole('button', { name: 'shop' }).compareDocumentPosition(plain)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const plain = await screen.findByRole('option', { name: /^notes.*no repository yet$/ })
+    expect(screen.getByRole('option', { name: 'shop' }).compareDocumentPosition(plain)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     await userEvent.click(plain)
     await makeIt(h, '/w/notes')
     await waitFor(() => expect(picked).toEqual(['/w/notes']))

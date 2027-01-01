@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 2,
+  "forge_dash_extension": 3,
   "id": "model",
   "name": "Model",
   "about": "A 3D modeller for you and your AI: shapes that stay what they are, joins and cuts, materials, light and movement, kept as one readable file per model and exported as .glb for browsers, game engines and other modellers.",

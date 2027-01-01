@@ -596,7 +596,14 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	if r := h.call("drawer__draw", map[string]any{"shape": "circle", "size": 40}); r.IsError || r.Content[0].Text != "drawn" {
 		t.Fatalf("a change: %+v", r)
 	}
-	if c := <-calls; !c.Changes {
+	if c := <-calls; !c.Changes || c.Talk != "" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	// The agent of a chat of the app's says which chat it is in.
+	if r := startHarness(t, l.project, "--extension", "drawer", "--by", "Designer", "--talk", "0a1b2c3d4e5f").call("drawer__look", nil); r.IsError {
+		t.Fatalf("a look from a chat: %+v", r)
+	}
+	if c := <-calls; c.By != "Designer" || c.Talk != "0a1b2c3d4e5f" {
 		t.Fatalf("the page was asked %+v", c)
 	}
 	if r := h.call("drawer__draw", map[string]any{"shape": "hexagon"}); !r.IsError || !strings.Contains(r.Content[0].Text, "circle or square") {
@@ -635,10 +642,10 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	// As an agent whose harness takes no tools server calls it: the whole input on the standard input,
 	// under the agent's name, and a picture in a file it can look at.
 	withStdin(t, `{"shape": "square", "size": 7}`)
-	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--talk", "../0a1b", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
 		t.Fatalf("ext call --fields -: %d %q %q", code, out, errOut)
 	}
-	if c := <-calls; c.By != "Designer" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" {
+	if c := <-calls; c.By != "Designer" || c.Talk != "" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" { // no chat has such a key
 		t.Fatalf("the page was asked %+v", c)
 	}
 	// A large one comes through whole, and one that is too large is told of as that.

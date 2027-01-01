@@ -222,8 +222,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const address = await page.evaluate(() => location.hash)
   await pressOn(page, frame.locator('#row-issue-16'))
   await pressOn(page, frame.getByRole('button', { name: 'Start a run', exact: true }))
-  const newRun = page.getByRole('group', { name: 'Start a run' })
-  const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
+  const newRun = page.locator('[data-slot=home]')
+  const goalBox = newRun.getByRole('textbox', { name: 'Your message', exact: true })
   const written = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.includes('(#16)') && text, () => null))
   // The chip's title is the project's folder as forge keeps it: on Windows perhaps in its short form.
   const folders = await page.locator('[title]').evaluateAll((all) => all.map((el) => el.getAttribute('title')))

@@ -21,6 +21,7 @@ import (
 //	POST   /app/chats/{key}/say       {text, model?, repo?, also?, …}: the user's message; the model answers in the background
 //	POST   /app/chats/{key}/goal      {model?, repo?, also?}: the model drafts the run's goal from the talk
 //	POST   /app/chats/{key}/retry     {model?, repo?, also?, …}: what failed or was stopped last, again
+//	POST   /app/chats/{key}/hand      {repo, extension?}: who answers from now on, forge itself without extension
 //	POST   /app/chats/{key}/stop      stops the answer on its way
 //	DELETE /app/chats/{key}           removes the chat
 //
@@ -36,6 +37,10 @@ import (
 // [{data}], in base64). An extension's chat sends extension: {key, chat} with each message: the app looks
 // the chat up in the manifest the user accepted, and hands forge that chat's agent, its skills and the
 // tools it lists, as a server the harness starts (forge dash mcp). The page never names any of those.
+// A message that forge answers itself goes with what it is told of the extensions: what each is for, so that it can suggest one,
+// and the tools that read for it (planning in the manifest). declined: ["design"] are those the user does not want there.
+// Any chat can be handed to an extension, and back to forge: whoever answers next has read all that was said, and each
+// answer says whose it is (by, the about of who gave it; none is forge).
 
 const maxChatBody = chats.MaxText*4 + chats.MaxContext*8 + chats.MaxPictures*(chats.MaxPicture*4/3+1<<10) + 64<<10
 
@@ -53,6 +58,8 @@ type chatBody struct {
 	Text      string          `json:"text"`
 	Context   []chats.Item    `json:"context"`
 	Pictures  []chats.Picture `json:"pictures"`
+	Reads     []chats.Read    `json:"reads"`
+	Declined  []string        `json:"declined"`
 	Extension *struct {
 		Key  string `json:"key"`
 		Chat string `json:"chat"`
@@ -61,11 +68,12 @@ type chatBody struct {
 
 // message is what the page sent, with who answers it when the chat is an extension's.
 func (s *Server) message(body chatBody) (chats.Message, error) {
-	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures}
+	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures, Reads: body.Reads}
 	if body.Also != nil {
 		m.Repos = append([]string{body.Repo}, *body.Also...)
 	}
 	if body.Extension == nil {
+		m.Knows = s.chatKnows(body)
 		return m, nil
 	}
 	if s.opts.Extensions == nil || s.opts.Program == "" {
@@ -79,6 +87,53 @@ func (s *Server) message(body chatBody) (chats.Message, error) {
 	return m, nil
 }
 
+// chatKnows is what forge is told of the extensions while it answers in a chat itself. nil where there is nobody to ask about
+// them, or the page named no project.
+func (s *Server) chatKnows(body chatBody) *chats.Knows {
+	if s.opts.Extensions == nil || s.opts.Program == "" || body.Repo == "" {
+		return nil
+	}
+	useful := s.opts.Extensions.Useful(body.Repo)
+	knows := &chats.Knows{Text: extensions.ChatKnows(useful, body.Declined)}
+	reads := map[string]bool{}
+	for _, u := range useful {
+		for _, name := range u.Reads {
+			reads[name] = true
+		}
+	}
+	var tools []extensions.ToolInfo
+	for _, t := range s.opts.Extensions.Tools(body.Repo) {
+		if reads[t.Name] {
+			tools = append(tools, t)
+		}
+	}
+	if len(tools) > 0 {
+		knows.Servers = []chats.Server{s.toolsServer(tools, "", body.Repo, "Forge")}
+	}
+	return knows
+}
+
+// toolsServer is the server that gives a chat these tools, in the name of who calls them. extension narrows it to one's.
+func (s *Server) toolsServer(tools []extensions.ToolInfo, extension, project, by string) chats.Server {
+	server := chats.Server{Name: toolServer, Env: s.opts.ProgramEnv}
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.Name
+		if extension != "" {
+			names[i] = t.Tool
+		}
+		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
+	}
+	of := []string{"--project", project, "--by", by, "--talk", "{chat}"}
+	server.Command = []string{s.opts.Program, "mcp"}
+	if extension != "" {
+		server.Command = append(server.Command, "--extension", extension)
+	}
+	server.Command = append(append(server.Command, "--tools", strings.Join(names, ",")), of...)
+	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
+	return server
+}
+
 // chatSetup is an extension's chat as forge takes it.
 func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup {
 	setup := &chats.Setup{
@@ -86,24 +141,14 @@ func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup 
 		Agent: &chats.Agent{Name: c.Agent.Title, Instructions: c.Instructions, Mode: "isolated", Fallback: "additive"},
 		// The extension's author wrote what this agent is told, and nobody is asked before a command of its runs.
 		Commands: chats.CommandsRead,
-		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title},
+		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title, "name": c.Name()},
 	}
 	for _, skill := range c.Skills {
 		setup.Agent.Skills = append(setup.Agent.Skills, chats.Skill{Path: skill.Path, Name: skill.Name})
 	}
-	if len(c.Tools) == 0 {
-		return setup
+	if len(c.Tools) > 0 {
+		setup.Servers = []chats.Server{s.toolsServer(c.Tools, c.Extension.ID, project, c.Agent.Title)}
 	}
-	server := chats.Server{Name: toolServer, Env: s.opts.ProgramEnv}
-	names := make([]string, len(c.Tools))
-	for i, t := range c.Tools {
-		names[i] = t.Tool
-		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
-	}
-	of := []string{"--project", project, "--by", c.Agent.Title}
-	server.Command = append([]string{s.opts.Program, "mcp", "--extension", c.Extension.ID, "--tools", strings.Join(names, ",")}, of...)
-	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
-	setup.Servers = []chats.Server{server}
 	return setup
 }
 
@@ -163,7 +208,7 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			return
 		}
 		var body chatBody
-		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" {
+		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" || verb == "hand" {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxChatBody)).Decode(&body); err != nil {
 				chatError(w, &chats.Invalid{Detail: "the request must be a JSON object"})
 				return
@@ -190,6 +235,8 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			out, err = s.opts.Chats.Goal(ctx, key, message)
 		case "retry":
 			out, err = s.opts.Chats.Retry(ctx, key, message)
+		case "hand":
+			out, err = s.opts.Chats.Hand(ctx, key, message.Setup)
 		case "stop":
 			out, err = s.opts.Chats.Stop(ctx, key)
 		case "rm":

@@ -1,6 +1,6 @@
 // What waits for the person, shown where they deal with it, with the keys in place: in the answer of a task, on its first
 // choice, on the key that goes on with a run that stopped, or on Approve and run. A task and a run are dealt with on the
-// run's own page or, from anywhere else, in Home's "Needs you"; a plan on its page. The words come with the run, which is
+// run's own page or, from anywhere else, in Home's "Needs you", which opens for it; a plan on its page. The words come with the run, which is
 // read first; the keys go there once they are drawn, unless the person did something else meanwhile.
 import type { WorkbenchStore } from './store'
 
@@ -50,9 +50,9 @@ function giveOnce(find: () => HTMLElement | null) {
   last = stop
 }
 
-export function goToNeed(store: Pick<WorkbenchStore, 'go' | 'openRun' | 'selection'>, run: string, task?: string) {
+export function goToNeed(store: Pick<WorkbenchStore, 'openOnHome' | 'openRun' | 'selection'>, run: string, task?: string) {
   let onHome = !needAt(run, task)
-  if (onHome) store.go('#/home')
+  if (onHome) store.openOnHome('needs')
   if (task) store.selection.pickTask(task, run)
   else store.selection.pickRun(run)
   giveOnce(() => {

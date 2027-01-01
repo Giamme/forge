@@ -184,7 +184,7 @@ class CatalogueTests(Home):
         self.populate()
         catalogue = self.scan()
         reviewer = self.entry(catalogue, 'reviewer')
-        self.assertEqual(sorted(reviewer['harnesses']), ['claude', 'codex', 'grok', 'kimi', 'opencode', 'pi'])
+        self.assertEqual(sorted(reviewer['harnesses']), ['claude', 'codex', 'copilot', 'grok', 'kimi', 'opencode', 'pi', 'qwen', 'vibe'])
         self.assertEqual(len(reviewer['paths']), 1)
         self.assertEqual(len(reviewer['installs']), 3)
         self.assertEqual(reviewer['source']['kind'], 'link')
@@ -326,7 +326,7 @@ class CatalogueTests(Home):
         self.assertEqual(style['harnesses']['claude']['kind'], 'project')
         self.assertIn('opencode', style['harnesses'])
         self.assertEqual(sorted(self.entry(catalogue, 'house-tests')['harnesses']),
-                         ['antigravity', 'codex', 'grok', 'kimi', 'opencode'])
+                         ['antigravity', 'codex', 'copilot', 'grok', 'kimi', 'opencode', 'qwen', 'vibe'])
         self.assertEqual(forge_skills.scan(env=self.env, home=self.home, repo=None)['skills'], [])
 
     def test_pi_loads_a_repositorys_skills_only_where_the_user_trusts_it(self):

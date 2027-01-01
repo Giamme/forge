@@ -3,6 +3,7 @@
 // (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { EFFECTS_KEY, useCanShow, useEffects } from '@/backdrop/use-effects'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { PathKeys } from '@/components/path-keys'
@@ -146,6 +147,8 @@ function Appearance() {
   const [theme, setTheme] = useTheme()
   const scale = usePrefState<UIScale>(UI_SCALE_KEY, DEFAULT_UI_SCALE, isUIScale)
   const motion = usePrefState<Motion>(MOTION_KEY, 'system', isMotion)
+  const effects = useEffects()
+  const canShow = useCanShow()
   return (
     <Group id="appearance">
       <SettingRow id="set-theme" label="Light or dark" setting="theme" state={{ changed: theme !== 'system', reset: () => setTheme('system') }} was="System">
@@ -180,6 +183,19 @@ function Appearance() {
           <ToggleGroupItem value="less">Less</ToggleGroupItem>
         </ToggleGroup>
       </SettingRow>
+      <SwitchRow
+        label="Background effects"
+        about={
+          canShow
+            ? 'What moves behind Home and answers to the pointer: molten metal, and now and then a season. It lies still with less motion.'
+            : 'There is none to show here: it takes a graphics card that this browser can draw with.'
+        }
+        setting={EFFECTS_KEY}
+        state={effects}
+        checked={effects.value}
+        disabled={!canShow}
+        onChange={effects.set}
+      />
     </Group>
   )
 }

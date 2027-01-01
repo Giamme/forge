@@ -40,7 +40,8 @@ const RunSession = obj('the session of a run', {
   messages: arr(obj('a message of a session', { ...ChatMessage.fields, since: num })), // since: when it began
   before: int,
   after: int,
-  starts: arr(obj('where a run started', { run: str, message: int })), // the run asked for first
+  // The run asked for first. step: the first of its message's steps that the agent wrote after the run began, if it wrote one.
+  starts: arr(obj('where a run started', { run: str, message: int, step: optional(int) })),
 })
 export type RunSession = Infer<typeof RunSession>
 
@@ -131,10 +132,21 @@ export function useRunChat(run: string, seen: boolean): RunChatLive {
   }
 }
 
-// startsIn is where each run began in a session: which runs, by the number of the message that began them.
-export function startsIn(chat: Pick<RunSession, 'starts'>): ReadonlyMap<number, readonly string[]> {
-  const starts = new Map<number, string[]>()
-  for (const { run, message } of chat.starts) starts.set(message, [...(starts.get(message) ?? []), run])
+// Start is where runs began in a message of the agent: before that one of its steps, or, without one, after them all.
+export interface Start {
+  step?: number
+  runs: string[]
+}
+
+// startsIn is where each run began in a session, by the number of the message that began it.
+export function startsIn(chat: Pick<RunSession, 'starts'>): ReadonlyMap<number, readonly Start[]> {
+  const starts = new Map<number, Start[]>()
+  for (const { run, message, step } of chat.starts) {
+    const here = starts.get(message) ?? []
+    const same = here.find((start) => start.step === step)
+    if (same) same.runs.push(run)
+    else starts.set(message, [...here, { step, runs: [run] }])
+  }
   return starts
 }
 

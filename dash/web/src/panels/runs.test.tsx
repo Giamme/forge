@@ -357,12 +357,12 @@ describe('the run gate', () => {
     expect(m.store.selection.get().run).toBe('k2')
   })
 
-  it('offers New run when there is no run to pick', async () => {
+  it('offers to start one when there is no run to pick', async () => {
     const m = await renderPanel(<PanelFrame def={PANEL_BY_ID.tasks} Body={Body} />)
-    const openPlan = vi.spyOn(m.store, 'openPlan')
+    const begin = vi.spyOn(m.store, 'begin')
     m.send('runs', { runs: [] })
-    await userEvent.click(await screen.findByRole('button', { name: 'New run' }))
-    expect(openPlan).toHaveBeenCalledWith(null)
+    await userEvent.click(await screen.findByRole('button', { name: 'Start a run' }))
+    expect(begin).toHaveBeenCalledOnce()
   })
 
   it('says when the picked run is gone, and shows the body while it is there', async () => {

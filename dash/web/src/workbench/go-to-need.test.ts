@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { goToNeed, goToPlan, needAt } from './go-to-need'
 
-const store = { go: vi.fn(), openRun: vi.fn(), openPlan: vi.fn(), selection: { pickTask: vi.fn(), pickRun: vi.fn() } }
+const store = { openOnHome: vi.fn(), openRun: vi.fn(), openPlan: vi.fn(), selection: { pickTask: vi.fn(), pickRun: vi.fn() } }
 const go = (run: string, task?: string) => goToNeed(store as never, run, task)
 
 const draw = (need: string, inside: string) => {
@@ -27,7 +27,7 @@ afterEach(() => {
 describe('going to what waits', () => {
   it('goes to Home and picks the task, whose answer has the keys once it is there', () => {
     go('k2', 'tests')
-    expect(store.go).toHaveBeenCalledWith('#/home')
+    expect(store.openOnHome).toHaveBeenCalledWith('needs')
     expect(store.selection.pickTask).toHaveBeenCalledWith('tests', 'k2')
     vi.advanceTimersByTime(300)
     draw('k1:tests', '<input>') // another run's task of the same name
@@ -47,7 +47,7 @@ describe('going to what waits', () => {
     go('k2', 'tests')
     vi.advanceTimersByTime(100)
     expect(item.querySelector('input')).toHaveFocus()
-    expect(store.go).not.toHaveBeenCalled()
+    expect(store.openOnHome).not.toHaveBeenCalled()
     expect(store.selection.pickTask).toHaveBeenCalledWith('tests', 'k2')
     expect(dataset.keyboard).toBeUndefined()
     // By the key the panel in front has a border until the keys are somewhere else.
@@ -60,7 +60,7 @@ describe('going to what waits', () => {
 
   it('goes to a run that stopped, on the key that goes on with it, once that is read', () => {
     go('k2')
-    expect(store.go).toHaveBeenCalledWith('#/home')
+    expect(store.openOnHome).toHaveBeenCalledWith('needs')
     expect(store.selection.pickRun).toHaveBeenCalledWith('k2')
     const item = draw('k2', '<a href="#">the run</a><button>Not now</button>')
     item.setAttribute('aria-busy', 'true')

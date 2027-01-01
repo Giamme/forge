@@ -73,10 +73,10 @@ func TestAnExtensionHasNinetySixToolsAndSaysThatItNeedsTheForgeThatTakesThem(t *
 		want           string
 	}{
 		{32, 1, ""},
-		{33, 1, "/tools: it has 33 tools, and a forge that takes only version 1 of the extension contract stops at 32"},
-		{33, 2, ""},
-		{96, 2, ""},
-		{97, 2, "/tools: "},
+		{33, 2, "/tools: it has 33 tools, and a forge that takes no version after 2 of the extension contract stops at 32"},
+		{33, 3, ""},
+		{96, 3, ""},
+		{97, 3, "/tools: "},
 	} {
 		if got := said(c.tools, c.version); (c.want == "") != (got == "") || !strings.HasPrefix(got, c.want) {
 			t.Errorf("%d tools in version %d: %q, want %q", c.tools, c.version, got, c.want)

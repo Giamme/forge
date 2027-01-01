@@ -5,7 +5,7 @@ import { ended, joined, quoted, upper } from './words'
 
 // ---- the provider
 
-export const HARNESSES: Record<string, string> = { claude: 'Claude', codex: 'Codex', openclaude: 'OpenClaude', opencode: 'OpenCode', antigravity: 'Antigravity', grok: 'Grok', pi: 'Pi', kimi: 'Kimi Code' }
+export const HARNESSES: Record<string, string> = { claude: 'Claude', codex: 'Codex', openclaude: 'OpenClaude', opencode: 'OpenCode', antigravity: 'Antigravity', grok: 'Grok', pi: 'Pi', kimi: 'Kimi Code', copilot: 'Copilot CLI', qwen: 'Qwen Code', vibe: 'Mistral Vibe' }
 const PROVIDER = 'The provider'
 
 export function providerOf(stop: { harness: string | null; model: string | null }): string {
@@ -56,7 +56,7 @@ export function helpText({ cause, hint, harness, lifts }: { cause: string | null
 }
 
 // The commands that sign a person in, of the harnesses that have one.
-const SIGN_IN: Record<string, string> = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login', kimi: 'kimi login' }
+const SIGN_IN: Record<string, string> = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login', kimi: 'kimi login', copilot: 'copilot login', vibe: 'vibe --setup' }
 
 // signInTo is the harness to sign in to after such a stop, where there is a command for it.
 export const signInTo = (cause: string | null | undefined, harness: string | null | undefined): string | undefined => (cause === 'auth' && harness && SIGN_IN[harness] ? harness : undefined)

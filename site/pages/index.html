@@ -1,6 +1,6 @@
 <!--
 title: forge: multi-model coding where a second model reviews every diff
-description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi and Kimi Code. It plans your goal into tasks, routes each to the model and CLI you choose, has a second model review every real diff, and merges only what passes. From your agent, a terminal, or an app of its own.
+description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi, Kimi Code, Copilot CLI, Qwen Code and Mistral Vibe. It plans your goal into tasks, routes each to the model and CLI you choose, has a second model review every real diff, and merges only what passes. From your agent, a terminal, or an app of its own.
 -->
 <section class="stage" aria-label="A forge run, replayed">
   <div class="stage-canvas" aria-hidden="true"><div class="stage-tags"></div></div>
@@ -19,7 +19,7 @@ description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Anti
       <a class="key is-primary" href="docs/first-run.html">Your first run</a>
       <a class="key" href="docs/index.html">How it works</a>
       <a class="key" href="#app">The app</a>
-      <span class="works">Runs inside Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi and Kimi Code, or in an app of its own.</span>
+      <span class="works">Runs inside Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi, Kimi Code, Copilot CLI, Qwen Code and Mistral Vibe, or in an app of its own.</span>
     </div>
   </div>
 
@@ -105,6 +105,11 @@ description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Anti
         <img class="in-dark" src="assets/app/ext-model.webp" width="1240" height="775" loading="lazy" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right.">
         <img class="in-light" src="assets/app/ext-model-light.webp" width="1240" height="775" loading="lazy" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right.">
         <figcaption><b>Model</b><span>A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-openspec.webp" width="1240" height="775" loading="lazy" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each.">
+        <img class="in-light" src="assets/app/ext-openspec-light.webp" width="1240" height="775" loading="lazy" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each.">
+        <figcaption><b>OpenSpec</b><span>For projects with OpenSpec: write a change with an AI, comment on its words, and have a run build it.</span></figcaption>
       </figure>
     </div>
     <p class="band-more"><a href="docs/extensions.html">Extensions, and how to make one</a></p>
@@ -379,6 +384,8 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
       <div class="next-col">
         <h3><span class="lamp is-green"></span>New in 0.50</h3>
         <ul>
+          <li><b>Several repositories in one run</b><span>Since 0.50.1: a service and the page that calls it, planned, reviewed and merged together, or not at all.</span><a href="https://github.com/Giamme/forge/pull/585">#585</a></li>
+          <li><b>The chat behind a run</b><span>Since 0.50.1: each run in the app shows the talk or the session that started it, and goes on with it.</span><a href="https://github.com/Giamme/forge/pull/570">#570</a></li>
           <li><b>An app of its own</b><span>forge in a window, opened by its icon: plan, approve, follow and ship a run with no agent session.</span><a href="https://github.com/Giamme/forge/pull/354">#354</a></li>
           <li><b>Extensions that are apps</b><span>Design, SVG Studio, Architecture, GitHub and CI come with it. Imagine, Speak and Model are a press away.</span><a href="https://github.com/Giamme/forge/pull/459">#459</a></li>
           <li><b>Models on your computer</b><span>Pictures, drawings and voices made by small models on your own machine. Nothing you write leaves it.</span><a href="https://github.com/Giamme/forge/pull/476">#476</a></li>

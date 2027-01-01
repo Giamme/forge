@@ -19,7 +19,7 @@
   const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const strings = v => list(v).filter(x => typeof x === 'string' && x);
   // scripts/forge_skills.py HARNESSES: the matrix's columns, in the CLI's order
-  const HARNESSES = ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'];
+  const HARNESSES = ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe'];
   const SOURCES = ['marketplace', 'extension', 'plugin', 'folder', 'link'];
   // What sits in a folder an install would write (scripts/forge_market.py describe_holder).
   const HOLDER = {

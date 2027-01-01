@@ -8,7 +8,7 @@ import type { AreaId } from './pages'
 export interface AreaEmptyText {
   title: string
   text: string // what goes there, then how it gets there
-  actions: ({ label: string; icon: IconName } & ({ href: string } | { opensFolder: true }))[] // the first is the main one
+  actions: ({ label: string; icon: IconName } & ({ href: string } | { opensFolder: true } | { begins: true }))[] // the first is the main one
 }
 
 export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
@@ -16,8 +16,7 @@ export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
     title: 'No runs yet',
     text: 'A run is forge at work on a goal: it plans the tasks, does each in a worktree of its own and reviews them. Runs you start here, or your agent starts with forge run, show up here.',
     actions: [
-      { label: 'Describe a goal', href: '#/new/describe', icon: 'plus' },
-      { label: 'Talk it over first', href: '#/new/chat', icon: 'chat' },
+      { label: 'Start one on Home', begins: true, icon: 'plus' },
     ],
   },
   projects: {
@@ -25,7 +24,7 @@ export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
     text: 'A project is a folder of yours, such as a repository, with its runs, findings, memory and worktrees. Open one, or start a run in it.',
     actions: [
       { label: 'Open a folder', opensFolder: true, icon: 'folder' },
-      { label: 'New run', href: '#/new/describe', icon: 'plus' },
+      { label: 'Start a run', begins: true, icon: 'plus' },
     ],
   },
   extensions: {

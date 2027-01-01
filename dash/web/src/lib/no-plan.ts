@@ -1,4 +1,4 @@
-// Why a goal came to no plan, as New run and Home say it: forge's sentence, and what helps in Plan settings.
+// Why a goal came to no plan, as its page and Home say it: forge's sentence, and what helps in Plan settings.
 import { explain, type Failure } from './failure'
 import type { Plan } from './plans'
 

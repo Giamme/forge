@@ -646,8 +646,8 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- Start a run from the board: the goal names its frames, their links and its tokens. Nothing is sent.
   await page.getByRole('button', { name: 'Start a run from the board' }).click()
-  const newRun = page.getByRole('group', { name: 'Start a run' })
-  const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
+  const newRun = page.locator('[data-slot=home]')
+  const goalBox = newRun.getByRole('textbox', { name: 'Your message', exact: true })
   const goal = (await until(async () => {
     const said = await goalBox.inputValue().catch(() => '')
     return said.includes('frames/pay.html') && said

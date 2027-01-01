@@ -8,6 +8,7 @@ harness and how forge called it:
 - opencode `--format json`: one event per line (text, reasoning, tool_use, step_finish, error);
 - pi `--mode json`: its session, each message once it is whole and each tool's end (forge-stream.py leaves out
   what only repeats these);
+- copilot, qwen and vibe: claude's shape as well, which forge-stream.py gives what they say;
 - kimi `--output-format stream-json`: one message per line in the shape of a chat API (assistant with its tool
   calls, tool), with the run's tokens as forge-stream.py adds them;
 - claude `--output-format json`: only the final result, with the session id; the conversation itself is
@@ -29,7 +30,7 @@ An event is a dict with `kind` and the keys that kind uses:
 Every event may carry `t` (epoch seconds), `id` (the harness's own id for a tool call), `error` (true for a call
 that failed, false for one answered without an error) and, while the execution runs, `running` (a call not
 answered yet). A command, edit or tool call that was answered may carry `ended` (epoch seconds). Texts are capped.
-Times come from the harness when its lines carry them (claude, opencode, pi); otherwise from `<role>.clock` beside the
+Times come from the harness when its lines carry them (claude, opencode, pi, copilot, vibe); otherwise from `<role>.clock` beside the
 log, which forge-dispatch.sh writes while the harness runs: `<epoch> <bytes>` each time the log grew, so a line is
 timed by the first sample that saw the log reach its end (to within the clock's one second).
 Nothing here opens any path but the log given, its clock and, for a Claude result, that one session file.
@@ -62,9 +63,9 @@ _PI_EXIT = re.compile(r'Command exited with code (\d+)\s*$')
 _KIMI_EXIT = re.compile(r'Command failed with exit code: (\d+)\.?\s*$')
 _DQ_ESCAPE = re.compile(r'\\([$`"\\\n])')
 _TARGETS = ('file_path', 'filePath', 'target_file', 'notebook_path', 'path', 'target_directory', 'pattern', 'query', 'url')
-_SHELL_TOOLS = frozenset(('bash', 'shell', 'run_terminal_command', 'run_shell_command', 'exec_command', 'terminal'))
+_SHELL_TOOLS = frozenset(('bash', 'shell', 'powershell', 'run_terminal_command', 'run_shell_command', 'exec_command', 'terminal'))
 _EDIT_TOOLS = frozenset(('edit', 'write', 'multiedit', 'notebookedit', 'search_replace', 'write_file', 'edit_file',
-                         'create_file', 'str_replace_editor', 'apply_patch', 'patch', 'replace', 'write_to_file'))
+                         'create_file', 'create', 'str_replace_editor', 'apply_patch', 'patch', 'replace', 'write_to_file'))
 _CACHE: dict = {}           # (path, size, mtime, ...) → (answer, session file it read); a live log is read again when it grew
 
 
@@ -146,7 +147,7 @@ def _patch(args):
     """An edit's arguments as -/+ lines: old and new strings (each edit of a multi-edit), or a written file's content."""
     def pair(a):
         old, new = (next((a[k] for k in keys if k in a), None) for keys in
-                    (('old_string', 'oldString', 'oldText'), ('new_string', 'newString', 'newText')))
+                    (('old_string', 'oldString', 'oldText', 'old_str'), ('new_string', 'newString', 'newText', 'new_str')))
         if not isinstance(old, str) and not isinstance(new, str):
             return None
         return '\n'.join(['-' + line for line in (old or '').splitlines()] + ['+' + line for line in (new or '').splitlines()])
@@ -154,7 +155,7 @@ def _patch(args):
     parts = [part for part in parts if part]
     if parts:
         return '\n…\n'.join(parts)
-    content = args.get('content')
+    content = args.get('content', args.get('file_text'))
     return '\n'.join('+' + line for line in content.splitlines()) if isinstance(content, str) else None
 
 
@@ -415,6 +416,8 @@ def parse_claude(text, session_file=False):
                     if code is not None and ev['kind'] == 'command':
                         ev['exit'] = code
                     ev['error'] = bool(block.get('is_error') or (ev['kind'] == 'command' and code not in (None, 0)))
+                    if block.get('is_error', False) is None:
+                        ev.pop('error')             # vibe does not say how a command ended: no light, not a clear one
                 elif bt == 'text' and not events:
                     # a session file starts with the task as the agent got it
                     events.append(_event('prompt', text=block.get('text'), t=t))

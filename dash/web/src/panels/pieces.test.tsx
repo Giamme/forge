@@ -176,9 +176,10 @@ describe('an extension’s section', () => {
 })
 
 describe('what an extension can attach', () => {
-  it.each(COMPOSERS)('in %s has its key in %s', async (slot, _where, ui) => {
+  it.each(COMPOSERS)('in %s is behind "@" in %s', async (slot, _where, ui) => {
     await draw({ ui }, [{ id: 'attach', slot, kind: 'provider', title: 'From a deploy', open: 'pick' }])
-    fireEvent.click(await screen.findByRole('button', { name: 'From a deploy' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Point at .* attach from an extension$/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /^From a deploy/ }))
     expect(await screen.findByTitle('From a deploy, Harbor')).toHaveAttribute('src', '/ext/harbor/KEY/pick.html')
   })
 })

@@ -14,7 +14,7 @@ as if the dwarf had written it.
   <role>.prompt       the exact prompt sent
   <role>.cmd          the exact command line executed
   <role>.log          full transcript
-  <role>.clock        when the log grew: one `<epoch> <bytes>` line per second it grew (forge-ui times codex, grok and kimi events by it; FORGE_LOG_CLOCK=off)
+  <role>.clock        when the log grew: one `<epoch> <bytes>` line per second it grew (forge-ui times codex, grok, kimi and qwen events by it; FORGE_LOG_CLOCK=off)
   <role>.last         the final message — read this first
   <role>.infra        only after an infrastructure failure: class, retry_after, detail, harness, model
   <role>.orphans      only when processes were left running after the harness exited or timed out
@@ -72,6 +72,8 @@ A decomposed run adds:
   waves.tsv, deferrals.txt
   tasks/<id>/{capsule.md,prompt.md,dwarf.*,qa.*,changes.diff,status}
   repos.tsv, tasks/<id>/repo.name, repos/<name>/   a run in several repositories only: which they are, which one a task changes, and what each has of its own ([below](#a-run-in-several-repositories))
+  extensions.json, extensions/<id>/    the app's extensions that the plan can use, as they were when it was made, with their skills ([extensions in a run](extensions.md#in-a-run))
+  tasks/<id>/extensions                the ids of those that the task uses
   tasks/<id>/run                       executable a dwarf cell of `script` runs
   tasks/<id>/script.log                stdout and stderr of that command
   tasks/<id>/attempts/script-<hex>/    one script run (16 hex digits): script.log, the run file, metrics.json
@@ -247,8 +249,8 @@ can anybody tell; the dashboard app [opens the chat](dashboard.md#the-chat-that-
 
 - `chat`: a planning chat, `forge run plan --chat`: `chat` is its folder, `title` its title and `message` the number of the goal in it.
 - `session`: an agent that ran forge in the shell of its own session. `harness` is which one, and `session` the id of its session,
-  where the harness tells its shell: Claude Code and Codex do, and so do Pi and Kimi Code; openclaude, opencode, Grok Build and
-  Antigravity do not. `dir` is the folder it was in, `home` the harness's own folder when that is not the usual one, and `file` the
+  where the harness tells its shell: Claude Code and Codex do, and so do Pi, Kimi Code, Copilot CLI and Qwen Code; openclaude, opencode,
+  Grok Build, Antigravity and Mistral Vibe do not. `dir` is the folder it was in, `home` the harness's own folder when that is not the usual one, and `file` the
   session's own file, which Pi names.
 - `hand`: a person, in a terminal.
 

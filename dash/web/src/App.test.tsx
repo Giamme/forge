@@ -240,7 +240,7 @@ describe('App', () => {
     // No area to go to, and no page to name.
     expect(screen.queryByRole('navigation', { name: 'Areas' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'New run' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'New chat' })).toBeNull()
     // The app menu keeps the settings that need no forge, and which forge was looked for.
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(await screen.findByRole('menuitem', { name: 'Quit the app…' })).toBeInTheDocument()
@@ -297,7 +297,7 @@ describe('App', () => {
 
   it('keeps a goal half written on Home while Runs shows', async () => {
     await renderApp()
-    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const goal = () => screen.findByRole('textbox', { name: 'Your message' })
     const before = await goal()
     fireEvent.change(before, { target: { value: 'Add CSV' } })
     fireEvent.click(areaOn('Runs'))

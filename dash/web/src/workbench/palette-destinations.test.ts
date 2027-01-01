@@ -74,7 +74,7 @@ describe('the palette by destination', () => {
     expect(byId['area:runs'].keys).toBe('Alt Shift 2')
     expect(byId['view:v1'].keys).toBe('Alt Shift 8')
     expect(byId['run:k1'].address).toBe('#/runs/k1')
-    expect(byId['run:k4'].address).toBe('#/new/plan?plan=k4') // being planned: its plan
+    expect(byId['run:k4'].address).toBe('#/plans/k4') // being planned: its plan
     expect(byId['task:k1:tests'].address).toBe('#/runs/k1/tasks?task=tests')
     expect(byId['project:p2'].address).toBe('#/projects/p2')
     expect(byId['skill:db-migrations'].address).toBe('#/library/skills/installed?skill=db-migrations')
@@ -158,7 +158,7 @@ describe('the palette by destination', () => {
     expect(n.openPanelBeside).toHaveBeenLastCalledWith('verification')
     byId['tab:runs/run:verification'].act(false)
     expect(n.go).toHaveBeenLastCalledWith('#/runs/k1/verification')
-    // A run being planned has no page yet: its plan is New run's.
+    // A run being planned has no page yet: its plan has one.
     expect(destinations(data({ run: PLANNED }), nav()).filter((i) => i.id.startsWith('tab:'))).toEqual([])
   })
 
@@ -218,7 +218,7 @@ describe('the palette by destination', () => {
     const d = data()
     expect(nameOf('#/projects/p2/findings', d)).toBe('payments-api · Findings')
     expect(nameOf('#/extensions/ci/runs', d)).toBe('Runs · CI')
-    expect(nameOf('#/new/plan?plan=k4', d)).toBe('Plan the billing export · Plan')
+    expect(nameOf('#/plans/k4', d)).toBe('Plan the billing export')
     expect(nameOf('#/settings/terminals', d)).toBe('Settings · Terminals')
     expect(nameOf('#/settings/storage', d)).toBe('Settings · Storage')
     expect(nameOf('#/library/agents/list?agent=user%3Abackend', d)).toBe('Agents · Agents · backend')

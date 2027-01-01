@@ -3,20 +3,41 @@
 // out wider by the pane's width, and dock.css slides the pane back over the main area's right edge: the
 // main area keeps the whole window. The pane starts closed on each page (the store's fitPane, which puts it
 // back once the window is wide), and closes after a choice: on Esc in it, or a click beside it.
-import { useEffect, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import { REGION_SIZE } from './pages'
 import { narrowWindow } from './narrow'
 import type { WorkbenchStore } from './store'
 
 // detailOver says how the workbench is laid out: over (with the pane's width) or not.
-export function detailOver(store: WorkbenchStore): { over: false } | { over: true; style: CSSProperties } {
+type Laid = { over: false } | { over: true; style: CSSProperties }
+function detailOver(store: WorkbenchStore): Laid {
   if (!narrowWindow.detailOver() || !store.dockVisible('right')) return { over: false }
   const width = Math.round(store.api?.getEdgeGroup('right')?.width || REGION_SIZE.detail)
   return { over: true, style: { '--fd-detail-over': `${width}px` } as CSSProperties }
 }
 
-// useDetailOver closes the pane that lays over the page on a choice beside it.
-export function useDetailOver(store: WorkbenchStore, root: RefObject<HTMLElement | null>) {
+// roomIn is what an element has for what stands in it, across and down.
+function roomIn(el: Element): [number, number] {
+  const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(el)
+  const less = (...all: string[]) => all.reduce((sum, one) => sum - (parseFloat(one) || 0), 0)
+  return [Math.round(el.clientWidth + less(paddingLeft, paddingRight)), Math.round(el.clientHeight + less(paddingTop, paddingBottom))]
+}
+
+// useDetailOver says how the workbench is laid out, and closes the pane that lays over the page on a choice beside it.
+export function useDetailOver(store: WorkbenchStore, root: RefObject<HTMLElement | null>): Laid {
+  const laid = detailOver(store)
+  // The dock takes the pane's room before anything is drawn. A frame later, the page would show once at a width that is not
+  // its own: its words jumped, and it was no longer where one had scrolled to.
+  const how = JSON.stringify(laid)
+  const was = useRef(how)
+  useLayoutEffect(() => {
+    if (was.current === how) return
+    was.current = how
+    const dock = root.current?.querySelector('.dv-shell')
+    const [width, height] = dock ? roomIn(dock) : []
+    if (width && height) store.resize(width, height)
+  }, [store, root, how])
+
   const narrow = narrowWindow.detailOver()
   useEffect(() => {
     const el = root.current
@@ -37,6 +58,7 @@ export function useDetailOver(store: WorkbenchStore, root: RefObject<HTMLElement
       el.removeEventListener('keydown', key)
     }
   }, [store, root, narrow])
+  return laid
 }
 
 // PANE finds the detail pane's view: the outer row's view that holds an edge group (the drawer's edge

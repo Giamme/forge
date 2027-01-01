@@ -18,6 +18,16 @@ func ownReleases(env func(string) string) []string {
 	return nil
 }
 
+// told is what forge's commands hear of this app: where its program is, for a run asks it which extensions are on and its
+// agents use their tools (scripts/forge_extensions.py), and forge looks for an app in the places it puts one itself.
+func told(program string, env func(string) string) []string {
+	out := ownReleases(env)
+	if program != "" {
+		out = append(out, "FORGE_DASH_BIN="+program)
+	}
+	return out
+}
+
 // updateCheckOff says whether the person wants no daily look for a newer forge, by what forge itself goes by
 // (scripts/forge-version.py): FORGE_UPDATE_CHECK, a CI machine, and the answer to `forge setup`.
 func updateCheckOff(env func(string) string, setupFile func() (string, error)) bool {

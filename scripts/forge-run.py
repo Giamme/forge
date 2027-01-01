@@ -92,6 +92,10 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
                     tasks (those that are looked at, or ought to be where nobody can) and unasked (UI tasks that the
                     project's own .forge/screenshots passes over, without a ## Screens section). With several
                     repositories it is null, and each one in repos has its own,
+                    extensions: null, or those of the dashboard app that the plan can use: {extensions: [{id, name, about, skill,
+                    tools}] (tools: how many), tasks: {id: [ids]} (what each task works with; forge control extensions
+                    changes it), first: [{repo, path, files}] (files of theirs that the goal names and no commit has: start
+                    commits them, and nothing else, before the run begins)},
                     start: {argv, line} (this command's start),
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
@@ -142,6 +146,7 @@ _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 import forge_decompose  # noqa: E402
+import forge_extensions  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_origin  # noqa: E402
@@ -391,6 +396,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['start'] = dict(argv=start, line=quoted(start))
         command = [str(PARALLEL), 'run', str(plan), *run_flags(plan, state.get('run_args', []))]
         out['run_command'] = dict(argv=command, line=quoted(command))
+        out['extensions'] = forge_extensions.view(plan)
         out['screens'] = None if out['repos'] else screens_of(plan, repo_line(plan))
         for repo in out['repos']:
             repo['screens'] = screens_of(plan, repo['path'], repo['name'])

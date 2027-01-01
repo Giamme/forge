@@ -32,15 +32,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 // The pages, by the name the pass gives them: every panel the app has is on one of them, as a tab, in
-// the detail pane or in the drawer. A run's and a project's pages name the pass's own.
-const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
+// the detail pane or in the drawer. A run's and a project's pages name the pass's own. Home comes twice: with its widgets shut,
+// and with all of them open.
+const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,widgets,chats,runs,run,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
   .split(',')
   .filter(Boolean)
 const ADDRESSES = {
   home: () => '#/home',
+  widgets: () => '#/home',
+  chats: () => '#/chats',
   runs: () => '#/runs/all',
   run: ({ run }) => `#/runs/${run}/tasks`,
-  new: () => '#/new/describe',
   terminals: () => '#/terminals',
   projects: () => '#/projects/all',
   project: ({ project }) => (project ? `#/projects/${project}` : '#/projects'),
@@ -52,9 +54,9 @@ const ADDRESSES = {
   workspaces: () => '#/workspaces',
   settings: () => '#/settings',
 }
-// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Settings is an
-// area of its name whose result opens that panel beside; Chats is a panel no page holds.
+// The panels that the palette opens beside a page (Ctrl Enter), each by the name of its area.
 const OUTSIDE = ['Chats', 'Settings']
+const WIDGETS = ['needs', 'work', 'chats', 'results', 'projects', 'harnesses'] // of Home, which are shut until one opens them
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -519,6 +521,7 @@ try {
   }
   const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
+  await page.getByRole('button', { name: 'Open all', exact: true }).click() // Home's widgets, which are shut until one opens them
   await page.getByText(firstLine, { exact: false }).first().waitFor()
   await wayIn(page, { step, fail, link, axeCheck })
 
@@ -567,13 +570,14 @@ try {
   if (under) fail(`on Home the key for the changes of a run lies over ${under}`)
   else step('on Home the key for the changes of a run has a place of its own')
 
-  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts): the folder of a project, and the key for
-  // Back, which is off as nobody has been anywhere yet, with its chord. ---
-  const folder = page.locator('[data-slot=home] a[title*="/code/"]').first()
-  const itsFolder = await folder.getAttribute('title')
-  const [aFolder, aKey] = [await tipOver(page, folder), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
-  if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
-  else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
+  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts), as what the key for Back is for, which is off
+  // as nobody has been anywhere yet, with its chord. A row of Home's widgets says more in one: of a project, where it is. ---
+  const titled = page.getByRole('button', { name: 'Close all', exact: true })
+  const [aTitle, aKey] = [await tipOver(page, titled), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
+  const aProject = await tipOver(page, page.locator('[data-slot=home] a[href^="#/projects/"]:not([href="#/projects/all"])').first())
+  if (aTitle.says !== 'Close all' || !/^Back \S/.test(aKey.says) || aTitle.wrong || aKey.wrong) fail(`the tip of a title says ${aTitle.says} (${aTitle.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
+  else if (!aProject.says.includes('/code/') || aProject.wrong) fail(`the tip of a project on Home says ${aProject.says} (${aProject.wrong})`)
+  else step('a title, what a key that is off is for, and where a project is show in a tip of the app’s, and not in the browser’s')
 
   // --- Two notices, one above the other. What the pointer is on stays there when the lower one goes: a press that had begun on
   // the upper one came to the page beneath. It comes down once the pointer is off it. ---
@@ -879,8 +883,8 @@ try {
     await page.keyboard.press(`Alt+Shift+Digit${index + 1}`)
     if (!(await reached(root))) fail(`Alt Shift ${index + 1} went to ${await hash()}, not ${title}`)
   }
-  await go('#/new/describe')
-  if (!(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`the page where a goal is written opens with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
+  await page.keyboard.press('Alt+Shift+KeyN')
+  if (!(await reached('#/home')) || !(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`a new chat begins at ${await hash()} with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
   if (mac) await page.keyboard.press('Tab') // in a field there, Option writes a sign, so one leaves it first
   await page.keyboard.press('Alt+Shift+Digit2')
   if (!(await reached('#/runs'))) fail(`Alt Shift 2 went from the goal to ${await hash()}, not to the runs`)
@@ -1104,6 +1108,7 @@ try {
         fail(`no page is named ${name}`)
         continue
       }
+      if (address === '#/home') await put('home.open', name === 'widgets' ? WIDGETS : [])
       await go(address)
       await page.reload()
       await page.waitForSelector('[data-slot=page-header]')
@@ -1121,7 +1126,7 @@ try {
       step(`${address}, ${theme}: ${shown} panels`)
     }
     // The models of a chat, with one line of the list picked.
-    await go('#/new/chat')
+    await go('#/home')
     await page.getByRole('button', { name: /^Model/ }).last().click()
     await page.keyboard.type('s')
     await page.locator('[role=option][aria-selected=true]').first().waitFor()

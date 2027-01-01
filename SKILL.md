@@ -49,7 +49,9 @@ For anything else, read the one that applies before acting; every flag is in [co
   [retries, stops and recovery](references/decompose-recovery.md),
   [integration and verification](references/decompose-integration.md),
   [several repositories](references/decompose-repos.md),
-  [opt-in modes](references/decompose-opt-in.md) (groups, retro, brief, summaries, screenshots).
+  [opt-in modes](references/decompose-opt-in.md).
+- [The app's extensions](references/extensions.md): before you plan new screens, icons or a
+  change of unknown reach.
 - [Leftover findings](references/findings.md): filing them as issues, triage, `--file-issues`.
 - [Harnesses](references/harnesses.md): invocation troubleshooting, the fast tier, adding a harness.
 - [Skills and agents](references/agents.md): agents, a task's skills, the marketplace.
@@ -57,8 +59,8 @@ For anything else, read the one that applies before acting; every flag is in [co
 - [forge-ui](references/ui.md): the opt-in run viewer; `forge ui open|status|stop`, `FORGE_UI=off`.
 - [Dataset](references/dataset.md): every run's inputs and outcomes, outside the repo; `FORGE_DATASET=off`.
 - [Decision models](references/decision-models.md): optional Jev or Clef gates, off until opted in with
-  `forge decide`; they never change a tier, pick a model or stand in for QA or verification.
-- [Ripwire](references/ripwire.md): automatic context; `--no-ripwire` or `FORGE_RIPWIRE=off` disables it.
+  `forge decide`; they never pick a model or stand in for QA or verification.
+- [Ripwire](references/ripwire.md): automatic context; off with `FORGE_RIPWIRE=off`.
 
 ## Reporting
 

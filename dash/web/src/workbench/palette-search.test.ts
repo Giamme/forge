@@ -112,7 +112,7 @@ describe('before anything is typed', () => {
     { ...item('Runs', 'Fix the login'), address: '#/runs/k1' },
     command('close'),
     command('waiting', 0),
-    command('new-run', 3),
+    command('new-chat', 3),
     command('undo', 2),
     command('lock'),
     { ...item('Terminals', 'zsh'), offer: 0 },
@@ -121,16 +121,16 @@ describe('before anything is typed', () => {
   const lines = (recent: string[], used: string[] = [], current?: string) => offered(items, { recent, used, current }).map((s) => `${s.value}: ${s.items.map((i) => i.title).join(', ')}`)
 
   it('offers the places visited last, a few commands and the terminals, and nothing else', () => {
-    expect(lines(['#/runs/k1', '#/settings/terminals', '#/home', '#/gone'])).toEqual(['Recent: Fix the login, Terminals, Home', 'Do: waiting, undo, new-run', 'Terminals: zsh'])
+    expect(lines(['#/runs/k1', '#/settings/terminals', '#/home', '#/gone'])).toEqual(['Recent: Fix the login, Terminals, Home', 'Do: waiting, undo, new-chat', 'Terminals: zsh'])
   })
 
   it('offers the areas too while few places were visited', () => {
-    expect(lines(['#/runs'])).toEqual(['Recent: Runs', 'Go to: Home', 'Do: waiting, undo, new-run', 'Terminals: zsh'])
+    expect(lines(['#/runs'])).toEqual(['Recent: Runs', 'Go to: Home', 'Do: waiting, undo, new-chat', 'Terminals: zsh'])
     expect(lines(['#/runs', '#/settings/terminals'], [], '#/runs').slice(0, 2)).toEqual(['Recent: Terminals', 'Go to: Home']) // not the one shown
   })
 
   it('puts the commands used last after what waits, each once', () => {
-    expect(lines([], ['lock', 'new-run', 'was-there-before', 'close', 'undo'])[1]).toBe('Do: waiting, lock, new-run, close, undo')
+    expect(lines([], ['lock', 'new-chat', 'was-there-before', 'close', 'undo'])[1]).toBe('Do: waiting, lock, new-chat, close, undo')
   })
 })
 

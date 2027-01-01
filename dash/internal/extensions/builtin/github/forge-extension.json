@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 2,
+  "forge_dash_extension": 3,
   "id": "github",
   "name": "GitHub",
   "about": "The picked project's GitHub repository: pull requests with their changes, checks and reviews, issues and milestones, through the gh you signed in to. The app holds no GitHub token.",
@@ -1210,6 +1210,8 @@
       "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number" }
     }
   },
+  "planning": ["overview", "list", "read"],
+  "tasks": ["overview", "list", "read", "changes", "file", "checks", "branches", "choices"],
   "skills": ["skills/forge-github"],
   "agents": {
     "maintainer": {
@@ -1226,6 +1228,8 @@
       "icon": "bot",
       "agent": "maintainer",
       "hello": "Ask about what you have open, or let it review the changes, write an answer or an issue. What it writes waits in the page for you to read and send.",
+      "start": "Go through issues",
+      "hint": "Ask what waits for you, or have an issue written",
       "starters": ["What waits for me here, and what should I do first?", "Review the open pull request with me", "Why does the check fail, and what would mend it?", "Write an answer to the last comment", "Write an issue about something I found", "Which open issues say the same, and which are done already?"]
     }
   ],

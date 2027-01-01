@@ -116,6 +116,12 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+    expect(frame.closest('[data-dock]')).toBe(null)
+  })
+
+  it('says in which pane it lies, for a narrow window to lay it over that (dock.css)', async () => {
+    await renderFrame(Object.assign(fakeApi('ext.github.prs'), { location: { type: 'edge', position: 'right' } }))
+    expect(screen.getByTitle('Pull requests, GitHub').closest('[data-dock="right"]')).not.toBe(null)
   })
 
   it('has the keys at once in a window of its own, where its page loads anew', async () => {
@@ -679,6 +685,7 @@ describe('an extension’s bridge', () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const begin = vi.spyOn(h.store, 'begin').mockImplementation(() => {})
     const { call } = connect()
     pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
@@ -691,7 +698,7 @@ describe('an extension’s bridge', () => {
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({ opened: 'start-run' })
-    expect(open).toHaveBeenLastCalledWith('start-run')
+    expect(begin).toHaveBeenCalledOnce()
   })
 
   it('opens one of its documents in a tab of its own, and says what is in the way of it', async () => {

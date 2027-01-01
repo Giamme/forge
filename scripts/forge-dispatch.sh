@@ -5,7 +5,7 @@
 # opencode.
 #
 # Usage:
-#   forge-dispatch.sh doctor          (harnesses: codex claude openclaude opencode antigravity grok pi kimi)
+#   forge-dispatch.sh doctor          (harnesses: codex claude openclaude opencode antigravity grok pi kimi copilot qwen vibe)
 #   forge-dispatch.sh dwarf <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
 #   forge-dispatch.sh qa    <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
 #                                  [--native-review [--review-base <ref>]]
@@ -124,6 +124,9 @@ ladder_for() {
     grok)        echo "low medium high xhigh max" ;;   # each model offers a subset (registry)
     pi)          echo "low medium high xhigh max" ;;   # it lowers one the model lacks, and says nothing
     kimi)        echo "low medium high xhigh max" ;;   # K3 has low, high and max (registry)
+    copilot)     echo "low medium high xhigh max" ;;   # each model offers a subset
+    qwen)        echo "low medium high xhigh max" ;;
+    vibe)        echo "low medium high xhigh max" ;;   # Mistral Large 4 has low, medium and high (registry)
     opencode)    echo "" ;;   # --variant is provider-specific; forwarded verbatim
     *)           echo "" ;;
   esac
@@ -169,10 +172,16 @@ resolve_binary() { # resolve_binary <harness> -> path on stdout, exit 1 if missi
         ${HOME:+"$HOME/.local/bin/claude.exe"}; do
         [ -f "$cand" ] && { printf '%s\n' "$cand"; return 0; }
       done ;;
-    openclaude|codex|pi|kimi)
+    openclaude|codex|pi|kimi|copilot|qwen)
       for cand in \
         ${appdata:+"$appdata/npm/$name.cmd"} \
         ${appdata:+"$appdata/npm/$name"}; do
+        [ -f "$cand" ] && { printf '%s\n' "$cand"; return 0; }
+      done ;;
+    vibe)
+      for cand in \
+        ${userprofile:+"$userprofile/.local/bin/vibe.exe"} \
+        ${HOME:+"$HOME/.local/bin/vibe.exe"}; do
         [ -f "$cand" ] && { printf '%s\n' "$cand"; return 0; }
       done ;;
   esac
@@ -212,7 +221,7 @@ lookup() { # lookup <alias> [harness] -> "harness<TAB>model<TAB>ceiling<TAB>time
 }
 
 known_harness() {
-  case "$1" in codex|claude|openclaude|opencode|antigravity|grok|pi|kimi) return 0 ;; *) return 1 ;; esac
+  case "$1" in codex|claude|openclaude|opencode|antigravity|grok|pi|kimi|copilot|qwen|vibe) return 0 ;; *) return 1 ;; esac
 }
 
 # Read-only listing of the efforts a pairing accepts. Resolves alias, default harness and the
@@ -232,7 +241,7 @@ efforts_cmd() { # efforts_cmd --spec <spec>
   fi
   [ -n "$ALIAS" ] || die "empty alias in spec '$SPEC'"
   if [ -n "$HARNESS" ] && ! known_harness "$HARNESS"; then
-    die "unknown harness '$HARNESS' (expected codex, claude, openclaude, opencode, antigravity, grok, pi or kimi)"
+    die "unknown harness '$HARNESS' (expected codex, claude, openclaude, opencode, antigravity, grok, pi, kimi, copilot, qwen or vibe)"
   fi
   ROW="$(lookup "$ALIAS" "$HARNESS")"
   if [ -z "$ROW" ]; then
@@ -274,7 +283,7 @@ efforts_cmd() { # efforts_cmd --spec <spec>
 doctor() {
   local rc=0 h bin
   printf '%-12s %-10s %s\n' HARNESS STATUS DETAIL
-  for h in codex claude openclaude opencode antigravity grok pi kimi; do
+  for h in codex claude openclaude opencode antigravity grok pi kimi copilot qwen vibe; do
     bin="$(resolve_binary "$h" 2>/dev/null)"
     if [ -z "$bin" ]; then
       printf '%-12s %-10s %s\n' "$h" MISSING "$(binary_for "$h") not on PATH"; rc=1; continue
@@ -385,7 +394,7 @@ else
 fi
 [ -n "$ALIAS" ] || die "empty alias in spec '$SPEC'"
 [ -z "$HARNESS" ] || known_harness "$HARNESS" \
-  || die "unknown harness '$HARNESS' (expected codex, claude, openclaude, opencode, antigravity, grok, pi or kimi)"
+  || die "unknown harness '$HARNESS' (expected codex, claude, openclaude, opencode, antigravity, grok, pi, kimi, copilot, qwen or vibe)"
 
 ROW="$(lookup "$ALIAS" "$HARNESS")"
 REG_TIMEOUT="-"
@@ -631,7 +640,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
     [ -z "${cpid:-}" ] || forge_kill "$cpid"
     [ -z "${tpid:-}" ] || { forge_kill "$tpid" TERM; wait "$tpid" 2>/dev/null; }
-    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/.$ROLE.said"
+    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/.$ROLE.said" "$RUN_DIR/.$ROLE-qwen.json"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
     trap - HUP TERM INT
   }
@@ -728,7 +737,8 @@ if [ -n "$AGENT_SPEC" ]; then
     --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" ${_also[@]+"${_also[@]}"} || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
-  # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude, grok, pi and kimi take
+  # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude, grok, pi, kimi, copilot,
+  # qwen and vibe take
   # other flags for it below, and every other harness has what it needs in the lines above.
   if [ -f "$RUN_DIR/$ROLE.skillset/reads" ]; then
     { read_only_role && [ "$YOLO" != 1 ]; } || die "an agent that only reads cannot implement or run with --yolo" 3
@@ -795,6 +805,15 @@ if [ "$HARNESS" = kimi ]; then
   HARNESS_ENV=(KIMI_DISABLE_CRON=1)
   [ -z "$EFFORT" ] || HARNESS_ENV+=("KIMI_MODEL_THINKING_EFFORT=$EFFORT")
 fi
+QWEN_SETTINGS="$RUN_DIR/.$ROLE-qwen.json"
+case "$HARNESS" in
+  # None of the three updates itself in the middle of a run.
+  copilot) HARNESS_ENV=(COPILOT_AUTO_UPDATE=false) ;;
+  # The effort is in a file of settings (forge-qwen-settings.py, which writes it just before the start).
+  qwen) HARNESS_ENV=(QWEN_CODE_SYSTEM_SETTINGS_PATH="$D_RUN_DIR/.$ROLE-qwen.json" QWEN_CODE_SUPPRESS_YOLO_WARNING=1 QWEN_CODE_DISABLE_CRON=1) ;;
+  # A program that a command leaves running would hold a headless run open.
+  vibe) HARNESS_ENV=(VIBE_ENABLE_AUTO_UPDATE=false VIBE_ENABLE_UPDATE_CHECKS=false VIBE_HEADLESS_KEEP_PROCESSES=false) ;;
+esac
 
 build_cmd() {
   CMD=()
@@ -963,7 +982,8 @@ build_cmd() {
         CMD+=(--permission-mode acceptEdits --allow Bash)
         # A deny rule beats the mode and every allow, so a reviewer keeps its shell for
         # running tests but cannot edit. Bash can still write files, as with claude.
-        read_only_role && CMD+=(--deny Edit --deny Write)
+        # Since 1.0.122 at the latest, acceptEdits alone leaves an edit to be asked for, which ends the run.
+        if read_only_role; then CMD+=(--deny Edit --deny Write); else CMD+=(--allow Edit); fi
       fi
       ;;
     pi)
@@ -988,6 +1008,47 @@ build_cmd() {
       # -p takes an optional value, so a flag always follows it.
       CMD+=(-p --stdin)
       PROMPT_VIA_STDIN=1
+      ;;
+    copilot)
+      # Without a person a tool that would ask is refused, and so is every command that names a path outside the
+      # repository, /usr/bin/env among them. So both are allowed; --yolo adds the addresses of the web.
+      CMD=(copilot --model "$MODEL" --output-format json --no-ask-user --usage-output-file "$D_RUN_DIR/.$ROLE-usage.json")
+      [ -n "$EFFORT" ] && CMD+=(--reasoning-effort "$EFFORT")
+      for _at in ${D_ALSO[@]+"${D_ALSO[@]}"}; do CMD+=(--add-dir "$_at"); done
+      if [ "$AGENT_READS" = 1 ]; then CMD+=(--add-dir "$D_RUN_DIR")        # forge_skillset.py names its tools
+      elif [ "$YOLO" = 1 ]; then CMD+=(--allow-all)
+      else
+        CMD+=(--allow-all-tools --allow-all-paths)
+        # A reviewer keeps its shell for running tests, and can write files with it, as with claude.
+        read_only_role && CMD+=(--excluded-tools=create,edit,apply_patch)
+      fi
+      CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
+      PROMPT_VIA_STDIN=1
+      ;;
+    qwen)
+      CMD=(qwen --model "$MODEL" --output-format stream-json --add-dir "$D_RUN_DIR")
+      for _at in ${D_ALSO[@]+"${D_ALSO[@]}"}; do CMD+=(--add-dir "$_at"); done
+      if [ "$AGENT_READS" = 1 ]; then
+        # Whatever would ask is refused, for nobody is there.
+        CMD+=(--approval-mode default --exclude-tools "run_shell_command,edit,write_file,notebook_edit,agent,web_fetch")
+      else
+        CMD+=(--approval-mode yolo)
+        read_only_role && [ "$YOLO" != 1 ] && CMD+=(--exclude-tools "edit,write_file,notebook_edit")
+      fi
+      CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
+      PROMPT_VIA_STDIN=1
+      ;;
+    vibe)
+      CMD=(vibe --model "$MODEL" --output streaming --output-dir "$D_RUN_DIR/.$ROLE-vibe" --add-dir "$D_RUN_DIR")
+      [ -n "$EFFORT" ] && CMD+=(--thinking "$EFFORT")
+      for _at in ${D_ALSO[@]+"${D_ALSO[@]}"}; do CMD+=(--add-dir "$_at"); done
+      if [ "$AGENT_READS" = 1 ]; then CMD+=(--approval-policy ask)         # forge_skillset.py names its tools
+      else
+        # Untrusted, it reads neither the project's AGENTS.md nor its skills.
+        CMD+=(--auto-approve --trust)
+        read_only_role && [ "$YOLO" != 1 ] && CMD+=(--disabled-tools edit --disabled-tools write_file)
+      fi
+      CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"} --prompt-file "$D_PROMPT_FILE")
       ;;
     *) die "no dispatch recipe for harness '$HARNESS'" ;;
   esac
@@ -1239,11 +1300,16 @@ esac
 RUNCMD=("${CMD[@]}")
 # Windows MSYS2 mode (forge-win.sh): the harness gets the PATH it had in Git Bash, not MSYS2's.
 [ -z "${FORGE_WIN_AGENT_PATH:-}" ] || RUNCMD=(env -u MSYS -u FORGE_WIN_AGENT_PATH "PATH=$FORGE_WIN_AGENT_PATH" "MSYSTEM=${FORGE_WIN_MSYSTEM-}" "${CMD[@]}")
-# These two say too much, or say it in two places at once: forge-stream.py starts them and writes the log.
+# These say too much, or say it in two places at once: forge-stream.py starts them and writes the log.
 case "$HARNESS" in
   pi) RUNCMD=(python3 "$D_SCRIPTS/forge-stream.py" pi --model "$MODEL" -- "${RUNCMD[@]}") ;;
   kimi) RUNCMD=(python3 "$D_SCRIPTS/forge-stream.py" kimi -- "${RUNCMD[@]}") ;;
+  copilot|qwen|vibe) RUNCMD=(python3 "$D_SCRIPTS/forge-stream.py" "$HARNESS" --model "$MODEL" -- "${RUNCMD[@]}") ;;
 esac
+if [ "$HARNESS" = qwen ]; then
+  python3 "$SKILL_DIR/scripts/forge-qwen-settings.py" "$QWEN_SETTINGS" ${EFFORT:+--effort "$EFFORT"} \
+    --with "$RUN_DIR/$ROLE.skillset/qwen.json" || die "cannot write the settings of this run for qwen" 3
+fi
 D_FILES=()   # on native Windows the guard stays beside the harness, and tells its own pid and what was left running
 ! forge_is_windows || D_FILES=(--record "$D_RUN_DIR/$ROLE.harness" --orphans "$D_RUN_DIR/$ROLE.orphans")
 [ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session ${D_FILES[@]+"${D_FILES[@]}"} -- "${RUNCMD[@]}")
@@ -1297,7 +1363,7 @@ if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
   python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" --of $$ --with "$OWNERS" </dev/null >/dev/null 2>&1 & tpid=$!
 fi
 # Log clock: when the log grew, so forge-ui can time the commands of a harness whose events
-# carry no time (codex, grok, kimi). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
+# carry no time (codex, grok, kimi, qwen). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
 # if this dispatch dies first.
 cpid=""
 case "${FORGE_LOG_CLOCK:-on}" in off|OFF|Off|0|no|false) ;; *)

@@ -8,7 +8,7 @@ import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { DeskClicks } from './DeskClicks'
-import { detailOver, useDetailOver } from './detail-over'
+import { useDetailOver } from './detail-over'
 import { dragPictures } from './drag-picture'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
@@ -154,8 +154,7 @@ export function Workbench() {
   // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()
-  useDetailOver(store, root)
-  const over = detailOver(store)
+  const over = useDetailOver(store, root)
   const theme = useDockTheme()
   return (
     <DeskClicks

@@ -38,6 +38,7 @@ import type { Shape } from '@/lib/shape'
 import type { Socket } from '@/lib/socket'
 import { takeGoal, type Goal } from '@/panels/take-goal'
 import { appMethods, askedOf, goTo, pickFor, projectFor, resultOf, rootOf } from './extension-app-methods'
+import { backWith, chatBeside } from './chat-ways'
 import { contextOf, openedWith } from './extension-frames'
 import { pictureMethods } from './extension-pictures'
 import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
@@ -566,8 +567,14 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.start_run': async (params, call) => {
       const next = { goal: text(params, 'goal', 10_000), ...(await startOf(params, call)) }
       return goTo(env, call, 'start-run', 'A goal for a new run is ready', () => {
-        takeGoal(env.prefs, next)
-        env.store.openPanel('start-run')
+        const begin = () => {
+          takeGoal(env.prefs, next)
+          env.store.begin()
+        }
+        // A chat that stands beside the page and came from Forge goes back to it, with the goal in its composer.
+        const chat = next.after || next.branch ? undefined : chatBeside(env.store, env.id, next.repo ?? '')
+        if (chat) void backWith(env.store, chat, next.goal).then((went) => went || begin())
+        else begin()
       })
     },
 

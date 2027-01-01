@@ -598,6 +598,12 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
                 (cdir / 'approach.md').write_text(approach, encoding='utf-8')
             if child.get('risk') in DIFFICULTIES:
                 (cdir / 'risk').write_text(child['risk'] + '\n', encoding='utf-8')
+            # The extensions that it works with (forge_extensions.py): its own, else those of the task that it is a part of.
+            used = child.get('extensions')
+            if used:
+                (cdir / 'extensions').write_text(''.join(f'{one}\n' for one in used), encoding='utf-8')
+            elif (tdir / 'extensions').is_file():
+                shutil.copy2(tdir / 'extensions', cdir / 'extensions')
             nested = child.get('split')
             if isinstance(nested, dict) and isinstance(nested.get('tasks'), list):
                 (cdir / PROPOSAL).write_text(json.dumps(nested), encoding='utf-8')

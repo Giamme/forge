@@ -64,7 +64,7 @@ export function leaveGroup(group: HTMLElement) {
 }
 
 // focusGroup gives a group the keys: the field they left, else the tab of its panel (pageTab: in the page
-// header), else the panel, on a page that shows no tabs (New run has steps); Tab goes on to its controls.
+// header), else the panel, on a page that shows no tabs (a chat); Tab goes on to its controls.
 export function focusGroup(group: HTMLElement, pageTab: HTMLElement | null) {
   const places = [fields.get(group), pageTab, group.querySelector<HTMLElement>('.dv-tab.dv-active-tab'), group.querySelector<HTMLElement>('.dv-content-container')]
   fields.delete(group)

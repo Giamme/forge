@@ -573,6 +573,11 @@ define(
           button.dataset.tip = option.title ?? option.value
           if (option.keys) button.dataset.keys = option.keys
         } else button.textContent = option.title ?? option.value
+        if (option.note !== undefined) {
+          const note = make('small')
+          note.textContent = option.note
+          button.append(' ', note)
+        }
         button.disabled = this.hasAttribute('disabled')
         button.addEventListener('click', () => this.pick(option.value))
         button.addEventListener('keydown', (event) => {

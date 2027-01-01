@@ -6,9 +6,9 @@
 import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, flag, isBytes, shownText, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
-import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
+import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, showChat, type ContextItem } from '@/lib/chat-desk'
 import { MAX_MESSAGE } from '@/lib/chats'
-import { chatPlace, isAnswering, setAbout, writeFor } from '@/lib/extension-chats'
+import { answeringIn, chatPlace, setAbout, writeFor, type Question } from '@/lib/extension-chats'
 import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
 import { callLocal, changeLocal, LOCAL_TOPIC, LOOK_AGAIN, type LocalHears, type LocalState } from '@/lib/extension-local'
@@ -33,6 +33,8 @@ const MAX_KEYS = 8
 const MAX_COMMANDS = 40
 const MAX_SOUND = 32 << 20
 const MAX_SOUNDS = 4 // at once, of one page
+const MAX_QUESTIONS = 16 // in all talks of a chat
+const MAX_OPTIONS = 8
 
 // resultOf is the broker's answer, or its refusal thrown.
 export function resultOf(answer: BrokerAnswer): unknown {
@@ -136,6 +138,22 @@ function itemsOf(params: Params): ContextItem[] {
   if (items.reduce((sum, i) => sum + (i.text?.length ?? 0), 0) > MAX_CONTEXT) throw new BridgeError('too_large', `the items’ texts are ${MAX_CONTEXT} characters at most in all`)
   if (items.filter((i) => i.image).length > MAX_PICTURES) throw new BridgeError('invalid', `${MAX_PICTURES} items at most have an image`)
   return items
+}
+
+// talkOf is which of a chat's talks a call means, by its key: null for a new one, undefined where it names none.
+function talkOf(params: Params): string | null | undefined {
+  return params.talk === null ? null : params.talk === undefined ? undefined : text(params, 'talk', 64)
+}
+
+// asksOf reads what a chat's agent asks the person, each in its talk.
+function asksOf(params: Params): Question[] {
+  if (!given(params, 'asks')) return []
+  return listOf(params, 'asks', MAX_QUESTIONS).map((ask) => ({
+    talk: text(ask, 'talk', 64),
+    title: text(ask, 'title', 300),
+    text: text(ask, 'text', 1000, false) || undefined,
+    options: listOf(ask, 'options', MAX_OPTIONS).map((option) => ({ title: text(option, 'title', 200), text: text(option, 'text', 600, false) || undefined })),
+  }))
 }
 
 const badName = /[/\\]|^\.|\p{Cc}/u
@@ -502,8 +520,10 @@ export function appMethods(env: FrameEnv): PageMethods {
     'chat.open': (params, call) => {
       const words = text(params, 'text', MAX_MESSAGE, false)
       const { panel, title, place } = chatAt(params, call)
+      const talk = talkOf(params)
       return goTo(env, call, panel, words ? `${title} has a message for you to send` : `${title} has something to show`, (here) => {
         pickFor(env, call)
+        if (talk !== undefined) showChat(place, talk)
         writeFor(place, words || deskAt(place).text)
         if (here) env.store.openHere(panel)
         else env.store.openPanel(panel)
@@ -512,16 +532,23 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'chat.send': (params, call) => {
       const { panel, place } = chatAt(params, call)
-      changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), focus: deskAt(place).focus + 1 })
+      const talk = talkOf(params)
+      // A chat that is not on the page sends nothing: it has to come for that.
+      const behind = params.behind === true && env.store.hasPanel(panel)
+      if (talk !== undefined) showChat(place, talk)
+      changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), behind, ...(!behind && { focus: deskAt(place).focus + 1 }) })
       pickFor(env, call)
+      if (behind) return {}
       env.store.openHere(panel)
       return { opened: panel }
     },
 
     'chat.context': (params, call) => {
       const chat = chatIn(params)
-      setAbout(env.id, chat, itemsOf(params), panelId)
-      return { running: isAnswering(env.id, chat, rootOf(env, call)) }
+      const project = rootOf(env, call)
+      setAbout(env.id, chat, itemsOf(params), panelId, { asks: asksOf(params), talk: talkOf(params), place: chatPlace(env.id, chat, project) })
+      const talks = answeringIn(env.id, chat, project)
+      return { running: talks.length > 0, talks }
     },
 
     // ---- pieces in the app's own panels (Contract 10)

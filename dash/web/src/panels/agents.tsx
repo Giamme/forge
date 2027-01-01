@@ -123,6 +123,12 @@ const WIDE = {
     hidden: '@min-[1320px]:sr-only',
     begins: '@min-[1320px]:first-letter:uppercase',
   },
+  every: {
+    row: '@min-[1680px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]',
+    cells: '@min-[1680px]:contents',
+    hidden: '@min-[1680px]:sr-only',
+    begins: '@min-[1680px]:first-letter:uppercase',
+  },
 }
 
 function Group({
@@ -148,7 +154,7 @@ function Group({
   empty?: string
   muted?: boolean
 }) {
-  const wide = harnesses.length > 6 ? WIDE.all : harnesses.length > 3 ? WIDE.many : WIDE.few
+  const wide = harnesses.length > 8 ? WIDE.every : harnesses.length > 6 ? WIDE.all : harnesses.length > 3 ? WIDE.many : WIDE.few
   return (
     <section aria-label={title}>
       <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', wide.row)}>
