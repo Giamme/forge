@@ -804,6 +804,29 @@ describe('export', () => {
     expect(await call('export', { for: 'web', size: 256 })).toMatch(/256 by 256/)
   }, 60_000)
 
+  it('has what was baked as it is, to the last bump, and darkens no hollow twice', async () => {
+    // A stone with pebbles on it, in a bowl that little light comes into.
+    const bowl = { name: 'Rock high', children: [{ ...SMALL, name: 'Stone', modifiers: ROCK.modifiers }, { name: 'Bowl', shape: 'cylinder', radius: 0.62, height: 0.8, wall: 0.05, position: [0, 0.4, 0], material: 'Stone' }] }
+    const { call, bytes } = desk([bowl])
+    await call('light', { object: 'Rock high', triangles: 600, how: 'fewer', size: 256, occlusion: 0.6, for: 'godot' })
+    const read = async (path) => (await readPicture({ bytes: await bytes(`models/box/textures/${path}.png`) })).data
+    const off = (a, b) => Math.max(...Array.from({ length: 256 }, (_, row) => a.subarray(row * 1024, row * 1024 + 1024).reduce((most, n, i) => Math.max(most, Math.abs(n - b[row * 1024 + i])), 0)))
+    const [bumps, surface] = [await read('rock-bumps'), await read('rock-surface')]
+    expect(Math.min(...surface.filter((_, i) => i % 4 === 0))).toBeLessThan(140) // the hollow between the two
+    for (const again of [false, true]) {
+      if (again) await call('export', { for: 'godot' })
+      for (const [was, now] of [[bumps, 'godot/rock_normal'], [surface, 'godot/rock_orm']]) expect(off(was, await read(now))).toBeLessThan(2)
+    }
+    // Whoever asks for it has them darker, and what somebody painted over it is in the pictures too.
+    await call('bake', { object: 'Rock', for: 'godot', occlusion: 1 })
+    expect(off(surface, await read('godot/rock_orm'))).toBeGreaterThan(20)
+    await call('change', { objects: [{ name: 'Rock', paint: { layers: [{ kind: 'noise', color: '#ffffff', color2: '#00aa22', scale: 0.3 }] } }] })
+    await call('export', { for: 'godot' })
+    const green = await read('godot/rock_albedo')
+    expect(green.reduce((sum, n, i) => sum + (i % 4 === 1 ? n : i % 4 === 0 ? -n : 0), 0)).toBeGreaterThan(0)
+    expect(off(surface, await read('godot/rock_orm'))).toBeLessThan(3)
+  }, 90_000)
+
   it('says what to do where all of it is high-poly', async () => {
     const { call } = desk([{ ...SMALL, high: true }])
     await expect(call('export', {})).rejects.toThrow('box has nothing for a game yet, as Rock high is high-poly: light makes the version for it, and high true writes it as it is.')

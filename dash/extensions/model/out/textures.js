@@ -96,7 +96,8 @@ const BESIDE = ['clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 's
 // bakedOn makes one set of pictures of all that an object looks like, on places that its body brings: { scene, maps, look,
 // bright, body, across, wide, unwrapped, several }: across is how many dots wide they are, and wide how many they would be if
 // `most` allowed it. A body without such places gets an unwrap as its last change: scene has that then. ready(scene) has all of
-// it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks.
+// it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks. occlusion is how dark hollows become, or
+// null where that is for whoever has not darkened them yet: dark is what came of it.
 export async function bakedOn(coats, builder, scene, name, { size, most = Infinity, occlusion = 0, ready, make }) {
   let next = scene
   for (let i = 0; ; i++) {
@@ -108,11 +109,12 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
     const own = Math.max(object.paint?.size ?? 0, object.baked?.size ?? 0)
     const wide = size ?? (own || Math.max(1024, await coats.widest(object, made, over, next)))
     const across = sizeFor(size ?? Math.min(most, wide))
-    const got = make ? await make(body, next, { size: across, occlusion }) : await coats.bake(object, made, over, next, { size: across, occlusion })
+    const dark = occlusion ?? (coats.isShaded(object, made, over, next) ? 0 : 1)
+    const got = make ? await make(body, next, { size: across, occlusion: dark }) : (!dark && (await coats.asItIs(object, made, over, next, across))) || (await coats.bake(object, made, over, next, { size: across, occlusion: dark }))
     if (!got.fresh) {
       const first = got.runs ? got.runs[0] : { look: {}, coat: { under: {} } }
       const several = Boolean(got.runs) && new Set(got.runs.map(({ look }) => JSON.stringify(['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].map((key) => look[key] ?? 0)))).size > 1
-      return { ...got, scene: next, body, across, wide: sizeFor(wide), unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
+      return { ...got, scene: next, body, dark, across, wide: sizeFor(wide), unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
     }
     const last = object.modifiers?.at(-1)
     const isLaid = i > 0 && last.kind === 'unwrap'
@@ -191,8 +193,9 @@ function slugFor(scene, material, slug, folder) {
 // texturesFor makes the pictures of some bodies of a scene for a program, and those bodies as a .glb where they have the
 // places that the pictures go by: { files: [{ name, bytes, across, about, object }], use, notes }. The scene stays as it is. names are
 // all bodies when left out. for is one of PRESETS; size is how wide the pictures are; pictures are those that the scene's own
-// materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it.
-export async function texturesFor(coats, builder, scene, names, { for: whom, size, occlusion = 1, glb = null, title, pictures = new Map() }) {
+// materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it. What was
+// baked onto a body goes out as it is: its hollows are dark already, and get no darker where nobody says so.
+export async function texturesFor(coats, builder, scene, names, { for: whom, size, occlusion = null, glb = null, title, pictures = new Map() }) {
   const preset = PRESETS[whom]
   if (!preset) throw new Error(`there is no preset ${whom}: it is for ${Object.keys(PRESETS).join(', ')}`)
   const ready = async (one) => {
@@ -231,7 +234,7 @@ export async function texturesFor(coats, builder, scene, names, { for: whom, siz
     if (bright !== undefined && bright !== 1 && (maps.glow || look.emissive)) beside.push(`its glow ${Number(bright.toFixed(2))} times as bright`)
     if (beside.length) notes.push(`${name}: what no picture has is for the material itself: ${beside.join(', ')}.`)
     if (done.several) notes.push(`${name} is made of materials that shine in several ways: what no picture has is that of the first.`)
-    const worn = await dressedIn(done, { material: freeName(done.scene, `${name} ${preset.label}`), folder: `of ${name}`, occlusion })
+    const worn = await dressedIn(done, { material: freeName(done.scene, `${name} ${preset.label}`), folder: `of ${name}`, occlusion: done.dark })
     for (const [path, data] of worn.files) its.set(path, { bytes: data, mime: 'image/png' })
     next = worn.scene
   }

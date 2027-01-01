@@ -292,6 +292,7 @@ export function closed(spots, out, normal, span, { all = false, glows = false } 
   }
   const maps = { size: spots.size, colour: out.colour, normal, rough: out.rough, glow: out.glow, plain, clear: span.colour[0][3] < 0.996 }
   if (!spots.flat) for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) spread(maps[key], spots)
+  if (!spots.flat && normal) lengthened(normal, spots)
   for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) maps[key] = new Uint8Array(maps[key].buffer)
   return maps
 }
@@ -341,7 +342,12 @@ export function tiltOf(ground, spots, high, tilts, out) {
       const k = size / (2 * ground.tile)
       let hu = (high[row + ((x + 1) % size)] - high[row + ((x + size - 1) % size)]) * k
       let hv = (high[((y + 1) % size) * size + x] - high[((y + size - 1) % size) * size + x]) * k
-      if (tilts) {
+      if (tilts && !hu && !hv) {
+        // Nothing but the picture: it stays as it is, however steep.
+        hu = -tilts[n * 3]
+        hv = -tilts[n * 3 + 1]
+        nz = Math.max(0.02, tilts[n * 3 + 2])
+      } else if (tilts) {
         const z = Math.max(0.05, tilts[n * 3 + 2])
         hu -= tilts[n * 3] / z
         hv -= tilts[n * 3 + 1] / z
@@ -507,6 +513,19 @@ function spread(map, { size, of }) {
       for (let k = 0; k < 4; k++) data[c * 4 + k] = from[s * 4 + k]
       if (there) there[c] = 1
     }
+  }
+}
+
+// lengthened has the bumps that were mixed for what no piece covers as long as all others: most games keep only two of their three numbers
+// and reckon the third by that.
+function lengthened(map, { of }) {
+  for (let c = 0; c < of.length; c++) {
+    if (of[c] >= 0) continue
+    const [x, y, z] = [map[c * 4] - 127.5, map[c * 4 + 1] - 127.5, map[c * 4 + 2] - 127.5]
+    const by = 127.5 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    map[c * 4] = x * by + 127.5
+    map[c * 4 + 1] = y * by + 127.5
+    map[c * 4 + 2] = z * by + 127.5
   }
 }
 

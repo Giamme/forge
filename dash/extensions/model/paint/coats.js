@@ -640,6 +640,18 @@ export class Coats {
     return mesh ? { fresh: true, strips } : { maps, runs, bright }
   }
 
+  // asItIs are the pictures of a body that wears finished ones, each once all over it and with nothing over them, as those that were baked
+  // onto it: { maps, runs, bright } as of bake, or null for any other body. They come out as they went in, to the last bump.
+  async asItIs(object, made, over, scene, size) {
+    const runs = looksOf(scene, object, made, over).map(({ name, look }) => ({ name, look, own: true, coat: coatOf(look, filled(MATERIAL, look), []) }))
+    const [{ name, look, coat }] = runs
+    if (object.paint?.layers?.length || made.mesh.colours || look.layers?.length || !isOnce(coat.under) || !made.mesh.uvs?.some((n) => n) || runs.some((run) => run.name !== name)) return null
+    return { maps: await this.squareOf({ look, coat, size, told: JSON.stringify(coat) }, made, 0), runs, bright: brightness([look]).bright }
+  }
+
+  // isShaded says of a body whether pictures have its hollows already, as after a bake: made dark by more than that they would be so twice.
+  isShaded = (object, made, over, scene) => Boolean(object.baked) || looksOf(scene, object, made, over).every(({ look }) => (look.occlusionMap ?? look.maps?.shade) && isOnce(coatOf(look, filled(MATERIAL, look), []).under))
+
   // onto makes pictures for a body of what others look like that lie about it: { maps, missed, unseen }, or { fresh, strips } (see
   // wearing.js). parts are those, each { made, matrix }: as they are with their textures, and how they lie in the body's own
   // place. apart are the boxes of pieces of them that are not in the form of the body: unseen says which of those are in no picture.
@@ -973,6 +985,9 @@ function coatOf(look, l, layers) {
     occlusion: l.occlusion,
   }
 }
+
+// isOnce says of what coatOf has for a material whether it has pictures, and those lie once all over the body, as they are.
+const isOnce = ({ maps, repeat, offset, turn }) => Boolean(maps) && repeat.every((n) => n === 1) && !offset.some((n) => n) && !turn
 
 // brightness is how brightly the brightest of some materials glows, which one picture of all of them is lit with, and for each
 // how much of that it has: { bright, parts }.

@@ -1343,7 +1343,7 @@
             "maxItems": 20
           },
           "size": { "type": "integer", "description": "Of maps: how many pixels wide they are; 1024, or as last time, when left out", "minimum": 256, "maximum": 4096 },
-          "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1", "minimum": 0, "maximum": 1 },
+          "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1. With for it is 1 when left out, and 0 for a body whose hollows were baked already", "minimum": 0, "maximum": 1 },
           "reach": { "type": "number", "description": "Of maps with from: how far from the body to look for the others, in metres; as far as they are when left out", "minimum": 0 },
           "material": { "type": "string", "description": "Of maps: the name of the new material", "minLength": 1, "maxLength": 60 },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }

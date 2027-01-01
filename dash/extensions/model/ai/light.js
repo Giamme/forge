@@ -70,7 +70,7 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
         ...(got ? (its.length ? [`It is made of ${light.material}. ${its[0]}`, ...its.slice(1)] : [`Nothing was put on a picture: ${high} is smooth, and of one colour.`]) : [`Nothing was baked: bake ${own} does it.`]),
         `When ${high} is another, bake ${own} brings its looks up to it; light with other numbers makes it anew.`,
         ...formsSay(own, high, forms),
-        ...(whom ? ['', ...(await given(bench, doc, [own], { whom, size, occlusion, onto: done.step }))] : []),
+        ...(whom ? ['', ...(await given(bench, doc, [own], { whom, size, onto: done.step }))] : []),
       ]
       if (!look || !bench.painter) return tell(bench, doc, done, { head, look })
       const { both, shots } = shotsOf(scene, own, light.looksOf)
