@@ -31,6 +31,7 @@ const skin = ({ about, tags, color, light, dark, blood, lips, spots, moles = spo
     fill('Ears', { color: blood, opacity: 0.95 * ruddy, mask: [mark('ears'), patchy(0.03, 0, 0.6, 9)] }),
     fill('Lids', { color: blood, opacity: 0.75 * ruddy, mask: [mark('lids'), patchy(0.008, 0, 0.6, 10)] }),
     fill('Lid rims', { color: blood, opacity: 0.7, roughness: 0.14, mask: mark('lid rims') }),
+    noise('Mouth', { scale: 0.006, detail: 4, color: '#8c302c', color2: '#4a1413', roughness: 0.42, roughness2: 0.6, opacity: 0.95, mask: mark('mouth') }),
     fill('Lips', { color: lips, opacity: 0.8, roughness: 0.46, mask: [mark('lips'), patchy(0.012, 0, 0.45, 12)] }),
     noise('Lip lines', { style: 'ridged', scale: 0.0028, detail: 3, stretch: [1, 5, 1], color: dark, color2: dark, opacity: 0.4, height: -0.00028, seed: 23, mask: [mark('lips'), { by: 'noise', style: 'ridged', scale: 0.0028, detail: 3, stretch: [1, 5, 1], from: 0.6, to: 0.95, seed: 23 }] }),
     { kind: 'noise', name: 'Veins', style: 'ridged', scale: 0.035, detail: 3, warp: 1.5, height: 0, color: dark, opacity: 0.22, mask: [{ by: 'noise', style: 'ridged', scale: 0.035, detail: 3, from: 0.78, to: 0.95 }, patchy(0.05, 0.45, 0.7, 21)] },

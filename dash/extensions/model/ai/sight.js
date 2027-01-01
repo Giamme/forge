@@ -326,6 +326,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const own = object === undefined ? null : known(scene, [object])[0]
         const pose = clip === undefined ? null : poseOf(scene, clipIn(scene, clip), time)
         const last = bench.sheets.get(bench.by)
+        if (!asks?.length) throw new Error('probe wants asks, a list of what it is to find out: { "at": [x, y, z] } for a place, { "x": 320, "y": 200 } for a dot of the last picture, or { "select": … } for faces.')
         const answers = []
         const shown = []
         let place = null

@@ -79,7 +79,7 @@ function cutOff(of, { width, steps, round, edges = new Set(), points = new Set()
 
 // roomFor says so when a side of a face would have no length left.
 function roomFor(of, net, swaps, width) {
-  let most = Infinity
+  let [most, where] = [Infinity, null]
   const still = [0, 0, 0]
   for (const [f, own] of swaps) {
     const face = of.faces[f]
@@ -90,10 +90,10 @@ function roomFor(of, net, swaps, width) {
       const way = sub(pointOf(of.points, face[next]), pointOf(of.points, i))
       const long = length(way)
       const less = -dot(sub(b, a), way) / (long || 1)
-      if (less > 1e-12) most = Math.min(most, long / less)
+      if (less > 1e-12 && long / less < most) [most, where] = [long / less, mul(add(pointOf(of.points, i), pointOf(of.points, face[next])), 0.5)]
     })
   }
-  if (width > most * 0.9999) fail(`width ${plain(width)} is more than there is room for: at most ${below(most * 0.999)} fits beside the shortest edge there. Choose fewer edges, or merge short ones first. On a fine mesh, smooth with the same choice, as outline or with grow, rounds them as well`)
+  if (width > most * 0.9999) fail(`width ${plain(width)} is more than there is room for: at most ${below(most * 0.999)} fits beside the shortest edge there, at ${where.map(plain).join(' ')} as the object itself counts. Choose fewer edges, or merge short ones first. On a fine mesh, smooth with the same choice, as outline or with grow, rounds them as well`)
 }
 
 // strip puts in the faces along an edge, between the rows across its two ends.

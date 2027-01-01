@@ -50,6 +50,7 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 | a small thing: cup, book, stone, bottle | 100 to 800 | 256 to 512 |
 | a prop one walks up to: chair, lamp, barrel, tool box | 2,000 to 8,000 | 1024 to 2048 |
 | a large one, or with much in its outline: engine, statue, chest with guards and latches | 5,000 to 15,000 | 2048 |
+| a thing that is shown by itself, and looked at from near | 20,000 to 60,000 | 2048 for each group of its parts, 4096 where it has words |
 | a weapon or tool in one's own hands | 5,000 to 20,000 | 2048 |
 | the same in the hands of others | 1,500 to 5,000 | 1024 |
 | a vehicle | 15,000 to 50,000 | 2048, one for each part |
@@ -60,6 +61,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   300,000. Pictures of 512 to 1024.
 - **The outline decides.** Where it is right in `mode: "silhouette"`, more triangles are not seen. A flat side needs few, a wheel, a
   guard that stands out, a hand and a face need many.
+- **A wheel that shows corners has too few.** Look at the largest round part from near: where its outline is a row of straight pieces, give `light`
+  twice as many triangles, or make that part a group with a light version of its own.
 - **Pixels go by size**: 1,000 to a metre for what one walks by, 2,000 for what one stops at, 4,000 for what is held in the hand or has words to read.
 - `budget` on the light body has `check` say when it has more. `light` writes it down.
 - **For far away**: `light` again with another `name` and a quarter of the triangles. Hide those that are not to be exported.
@@ -85,6 +88,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 - **What nobody sees from outside is left out**, such as the inside of a closed crate. Should it be opened or walked into, say
   `inside: true`.
 - **One thing that opens is several**: a lid, a door, a drawer, each a group with a light version of its own, or nothing moves.
+- **Of many parts, early and part by part**: make the light version of one group as soon as that group looks right, look at it, and go on
+  with the next. What goes wrong in one is then seen where it is, and a later change makes only one anew.
 - **Glass** comes out solid. Keep a pane out of the group: a body of few faces that stays as it is, beside the light one.
 - **Small print needs dots**: the answer says which words cannot be read. Say `size: 4096`, or give what bears them (a screen, a
   name plate) a group and a light version of its own.

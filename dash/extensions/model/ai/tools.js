@@ -121,7 +121,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
     const all = bench.found(scene)
     if (done?.fresh.length) lines.push('The check says:', ...done.fresh.map((one) => `- ${one.say}`))
     const older = all.length - (done?.fresh.length ?? 0)
-    if (older > 0) lines.push(`The check still finds ${count(older, 'thing')} from before.`)
+    if (older > 0) {
+      const was = all.filter((one) => !done?.fresh.some(({ say }) => say === one.say))
+      lines.push(`The check still finds ${count(older, 'thing')} from before: ${was.slice(0, 3).map(({ say }) => JSON.stringify(clipped(say, 90))).join('; ')}${older > 3 ? '; check tells the rest' : ''}.`)
+    }
     lines.push(planLine(scene))
     if (!look) return seen(lines, null)
     const { hid } = bared(scene, [...new Set([...names, ...(shots ?? []).flatMap((shot) => (shot.scene ? [] : (shot.alone ?? [])))])])

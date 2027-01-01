@@ -376,40 +376,22 @@
             "description": "Pictures of the project that it is to look like, by their paths"
           },
           "forms": {
-            "type": "array",
-            "description": "The large forms that it consists of: what one still sees from ten steps away",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "The large forms that it consists of: what one still sees from ten steps away. A list, or { name: [what it is called in the model] }"
           },
           "parts": {
-            "type": "array",
-            "description": "The parts: what opens, turns, holds, carries, protects, cools, connects",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "The parts: what opens, turns, holds, carries, protects, cools, connects. As forms"
           },
           "details": {
-            "type": "array",
-            "description": "The small things: screws, seams, edges, ribs, holes, labels’ plates, cables",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "The small things: screws, seams, edges, ribs, holes, labels’ plates, cables. As forms"
           },
           "materials": {
-            "type": "array",
-            "description": "What it is made of, each as it looks: \"olive paint, matt, worn at the edges\"",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "What it is made of, each as it looks: \"olive paint, matt, worn at the edges\". As forms"
           },
           "marks": {
-            "type": "array",
-            "description": "What stands on it: names, numbers, warnings, arrows, scales",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "What stands on it: names, numbers, warnings, arrows, scales. As forms"
           },
           "wear": {
-            "type": "array",
-            "description": "What happened to it, and where: scratches, chips, rust, dust, stains, dents",
-            "minItems": 0,
-            "maxItems": 200
+            "description": "What happened to it, and where: scratches, chips, rust, dust, stains, dents. As forms"
           }
         }
       }

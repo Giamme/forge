@@ -227,7 +227,7 @@ describe('an AI builds', () => {
     expect(await call('add', { model: 'desk-lamp', objects: [{ name: 'Mote', shape: 'sphere', radius: 0.01, position: [1, 1, 1] }] })).toMatch(/The check says:\n- Mote touches nothing else: .* m are between Mote and Shade, which is nearest\./)
     const told = await call('add', { model: 'desk-lamp', objects: [{ name: 'Pen', shape: 'capsule', radius: 0.004, height: 0.14, rotation: [0, 0, 90], position: [0.2, 0.004, 0] }] })
     expect(told).not.toContain('The check says')
-    expect(told).toContain('The check still finds 1 thing from before.')
+    expect(told).toContain('The check still finds 1 thing from before: "Mote touches nothing else')
   })
 })
 

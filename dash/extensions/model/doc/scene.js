@@ -73,7 +73,7 @@ export const JOIN = {
 
 export const REPEAT = {
   count: { kind: 'count', of: 3, min: 2, max: 200, about: 'how many there are, the first one with them' },
-  offset: { kind: 'point', of: [0, 0, 0], about: 'how far each is from the one before' },
+  offset: { kind: 'point', of: [0, 0, 0], about: 'how far each is from the one before, along the axes of the group or the scene that it lies in, however it is turned itself' },
   turn: { kind: 'turn', of: [0, 0, 0], about: 'how far each is turned against the one before' },
   grow: { kind: 'factor', of: 1, min: 0.01, max: 100, about: 'how large each is against the one before' },
   around: { kind: 'choice', of: null, from: AXES, about: 'the axis of the group they stand around, in a ring' },

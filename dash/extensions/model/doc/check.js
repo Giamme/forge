@@ -252,7 +252,7 @@ export function check(scene, builder, missing = [], sign = undefined) {
     say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, ${SHAPES[find(scene, most[0][0])?.object.shape]?.fields.detail?.kind === 'count' ? 'a lower detail makes' : 'detail "low", fewer sides or steps, or wider bumps make'} them fewer.${sculptSay(scene, [most[0][0]])}`)
   }
   const spare = unused(scene)
-  if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)
+  if (spare.length) say('unused', [], `No object is made of ${spare.length > 1 ? 'the materials' : 'the material'} ${listed(spare)}: remove takes ${spare.length > 1 ? 'them' : 'it'} out, where ${spare.length > 1 ? 'they are' : 'it is'} not wanted later.`)
   return out
 }
 
@@ -390,7 +390,7 @@ function surfaceTold(body, say, wasShut) {
 // are each of so few faces that these cut across to the other.
 function throughSay(name, there, changes) {
   const light = changes.findLast(({ kind }) => kind === 'lighter')
-  if (light) return `Two sides of a thin wall of ${name} run through one another at ${there}: ${light.triangles} triangles are too few to follow both of them. light with about twice as many keeps them apart.`
+  if (light) return `Two sides of a thin wall of ${name} run through one another at ${there}: ${light.triangles ? `${light.triangles} triangles` : 'its triangles'} are too few to follow both of them. light with about twice as many keeps them apart.`
   return `The surface of ${name} runs through itself at ${there}: move or smooth it there, or let remesh make one skin of it.`
 }
 

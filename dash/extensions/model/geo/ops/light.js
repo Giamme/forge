@@ -540,7 +540,7 @@ function laidFlat(body, wide) {
   const { tris, corners, group } = trianglesOf(body, body.faces.map((_, f) => f))
   // One that says of which piece each face is, is cut between those and nowhere else.
   const seams = body.looks && seamsIn(body)
-  const flat = (points) => layFlat(points, tris, { group: body.faces.length * 3 < tris.length ? group : null, margin: APART, ...(seams ? { seams, wholly: true } : { strips: FULL }) })
+  const flat = (points) => layFlat(points, tris, { group: body.faces.length * 3 < tris.length ? group : null, margin: APART, ...(seams ? { seams, wholly: true } : { strips: FULL, several: true }) })
   let laid = flat(body.points)
   if (wide) {
     const calm = flat(DEFORM.smooth.make(body, { size: wide, part: 1, select: null }).points)

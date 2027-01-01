@@ -597,24 +597,14 @@ function laidTo(pairs) {
 // that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js). closer()
 // gives places at which small pieces lie in the gaps of large ones as well. wholly has a piece between seams stay one that is too round to lie
 // flat with its angles kept, such as a face: it is stretched where it has to be (unfold.js). starts gives where
-// the points of such a piece lie to begin with, or null.
-export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0, wholly = false, starts = null } = {}) {
+// the points of such a piece lie to begin with, or null. several says that bodies which do not hang together are looked at each by itself.
+export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0, wholly = false, starts = null, several = false } = {}) {
   const shell = new Shell(points, tris, group)
   Object.assign(shell, { wholly, starts })
   const all = Array.from({ length: shell.count }, (_, t) => t)
   shell.harden(seams ? 180 : SHARP, seams)
   let lists = seams ? connected(shell, all) : parted(shell, all, cone)
-  if (!seams && lists.length > MANY) {
-    // A rough body: its bumps are no edges.
-    const { hard } = shell
-    shell.hard = new Uint8Array(hard.length)
-    shell.harden(120)
-    shell.smoothed(12)
-    const fewer = parted(shell, all, Math.max(cone, 65))
-    if (fewer.length < lists.length * 0.7) lists = fewer
-    else shell.hard = hard
-    shell.looks = shell.normals
-  }
+  if (!seams && lists.length > MANY) lists = (several ? apart(shell, lists) : [lists]).flatMap((own) => (own.length > MANY ? roughly(shell, own, cone) : own))
   mark(shell, lists)
   let pieces = lists.flatMap((list) => laid(shell, list, cone))
   if (!seams) pieces = joined(shell, pieces)
@@ -624,6 +614,30 @@ export function layFlat(points, tris, { group = null, cone = 60, seams = null, m
   if (out.full < strips) ({ parts = pieces, ...out } = inStrips(shell, pieces, margin, out))
   // closer has small pieces in the gaps of large ones, which takes a while.
   return { ...out, closer: () => together(parts, shell.count, margin, nested) }
+}
+
+// apart gives the pieces of each body by itself, where several that do not hang together are one: a machine of many plain parts is not rough.
+function apart(shell, lists) {
+  const body = new Int32Array(shell.count)
+  connected(shell, Array.from(body, (_, t) => t), new Uint8Array(shell.hard.length)).forEach((list, n) => list.forEach((t) => (body[t] = n)))
+  const out = new Map()
+  for (const list of lists) out.has(body[list[0]]) ? out.get(body[list[0]]).push(list) : out.set(body[list[0]], [list]) // prettier-ignore
+  return [...out.values()]
+}
+
+// roughly gives the pieces of a rough body anew: its bumps are no edges.
+function roughly(shell, lists, cone) {
+  const { hard } = shell
+  const all = lists.flat().sort((a, b) => a - b)
+  shell.hard = new Uint8Array(hard.length)
+  shell.harden(120)
+  shell.smoothed(12)
+  const fewer = parted(shell, all, Math.max(cone, 65))
+  shell.looks = shell.normals
+  const isLess = fewer.length < lists.length * 0.7
+  if (isLess) for (const t of all) for (let h = t * 3; h < t * 3 + 3; h++) hard[h] = shell.hard[h]
+  shell.hard = hard
+  return isLess ? fewer : lists
 }
 
 // fullOf is how much of the square the places of some triangles cover, of all where list does not name them.

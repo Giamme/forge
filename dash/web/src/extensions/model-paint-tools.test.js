@@ -235,7 +235,7 @@ describe('bake', () => {
     expect((await call('measure', { objects: ['Worked'] })).match(/x .*?z [^;\n]*/)[0]).toBe(box)
     expect(scene().clips.spin.tracks.Worked).toBeDefined()
     expect(await call('models', {})).not.toContain('worked.glb')
-    expect(await call('check', {})).not.toContain('Nothing is made of B')
+    expect(await call('check', {})).not.toContain('made of the material B')
     expect(await call('read', { as: 'materials' })).not.toContain('From its 3D files')
     await call('undo', {})
     expect(scene().objects[0].shape).toBe('box')

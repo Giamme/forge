@@ -6,7 +6,7 @@ import { fieldsFor } from '../doc/fields.js'
 import { find, kindOf, walk, whatIs } from '../doc/scene.js'
 import { localOf } from '../geo/build.js'
 import { WAYS, wayOf } from '../geo/select.js'
-import { STILL, aimed, anglesOf, determinant, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf } from '../geo/vec.js'
+import { STILL, aimed, anglesOf, cross, determinant, dot, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf, unit } from '../geo/vec.js'
 
 const short = (list) => list.map((n) => round(n, 5))
 
@@ -69,7 +69,27 @@ const isSame = ({ matrix }) => [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => Math.ab
 // is: whoever reads it says what is wrong.
 export function intoBody(fields, value, frame) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
-  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, fields[key] && one !== null && one !== undefined ? taken(fields[key], one, frame) : one]))
+  const out = Object.fromEntries(Object.entries(value).map(([key, one]) => [key, fields[key] && one !== null && one !== undefined ? taken(fields[key], one, frame) : one]))
+  const lean = fields.facing?.kind === 'way' && fields.turn?.kind === 'angle' && value.facing ? leanOf(value.facing, frame) : 0
+  return lean ? { ...out, turn: round(((((value.turn ?? 0) + lean + 180) % 360) + 360) % 360 - 180, 3) } : out
+}
+
+// leanOf is by how many degrees words that are seen from some way have to be turned on a body that lies in the scene, to stand upright
+// there: a layer takes its up from the body (pressed in paint/laying.js).
+function leanOf(way, frame) {
+  const known = isPlace(way) || (typeof way === 'string' && WAYS[way.trim().toLowerCase()])
+  if (!known || isSame(frame)) return 0
+  const look = unit(wayOf(typeof way === 'string' ? way.trim().toLowerCase() : way))
+  const up = unit(frame.wayToBody(sidesOf(look).up))
+  const own = sidesOf(unit(frame.wayToBody(look)))
+  return round((Math.atan2(-dot(up, own.right), dot(up, own.up)) * 180) / Math.PI, 2)
+}
+
+// sidesOf are what is right and up on something that is seen from a way, where y is up.
+function sidesOf(look) {
+  const flat = Math.hypot(look[0], look[2])
+  const right = flat > 0.05 ? [look[2] / flat, 0, -look[0] / flat] : [1, 0, 0]
+  return { right, up: cross(look, right) }
 }
 
 // tunedOf is what a change, or a stroke of one, is with some of its fields said anew; null has one be what it is when left

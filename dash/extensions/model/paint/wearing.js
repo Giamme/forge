@@ -21,6 +21,7 @@ const STEP = 1.5 // spots: where the surface is so much higher from one to the n
 const RAYS = 24_000_000 // for all spots that want several, about
 const ASIDE = 0.85 // spots: how far beside the middle of one these go at most
 const WIDER = 0.2 // how much wider at most what shines gets by that, as the square of how wide it is
+const DRAWN = 0.08 // of all light: where a spot is so much brighter than the one beside it, something is drawn there, such as a letter
 const FACES = 0.5 // the cosine up to which two faces look the same way
 
 // worn has a body wear others: { fresh, strips } where its places on the square will not do, or { maps, missed, unseen }. mesh and
@@ -238,6 +239,7 @@ function reaches({ at, long, mesh: { index } }, { sources }, own) {
 // ---- what each spot sees
 
 const WIDE = 10 // numbers for what one place looks like: colour and glow as light, not as they are written
+const LIGHT = [0, 1, 2, 7, 8, 9] // which of them those are
 
 // Seen is what the spots of a body see of the others: for each where it is, hits, where it looks there, ways, and by the pictures on
 // it, tilts, and what it looks like.
@@ -368,12 +370,13 @@ class Seen {
     }
   }
 
-  // changing are the spots beside which it looks another way, is made of something else, or lies higher or lower.
+  // changing are the spots beside which it looks another way, is made of something else or has another colour, or lies higher or lower.
   changing() {
-    const { spots, others, ways, hits, tri } = this
+    const { spots, others, ways, hits, tri, look } = this
     const { size, count, cell, of, isle, tri: on } = spots
     const { runOf } = others
     const most = (spots.px * STEP) ** 2
+    const isDrawn = (n, o) => LIGHT.some((k) => Math.abs(look[n * WIDE + k] - look[o * WIDE + k]) > DRAWN)
     const is = new Uint8Array(count)
     for (let n = 0; n < count; n++) {
       const c = cell[n]
@@ -384,7 +387,7 @@ class Seen {
         // How far the one lies above the plane of the other: steep walls between them are not seen by either.
         const [x, y, z] = [hits[a] - hits[b], hits[a + 1] - hits[b + 1], hits[a + 2] - hits[b + 2]]
         const high = x * ways[b] + y * ways[b + 1] + z * ways[b + 2]
-        if (same < TURN || runOf[tri[n]] !== runOf[tri[o]] || high * high > most) is[n] = is[o] = 1
+        if (same < TURN || runOf[tri[n]] !== runOf[tri[o]] || high * high > most || isDrawn(n, o)) is[n] = is[o] = 1
       }
     }
     return Uint32Array.from({ length: is.reduce((sum, one) => sum + one, 0) }, ((n) => () => {

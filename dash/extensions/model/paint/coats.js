@@ -338,7 +338,9 @@ export class Coats {
 
   // sizeOf is how large the texture of a body is. What its material says, or 1,024, is for the largest body that has it: each
   // smaller one gets as many dots to a metre and no more, as a bolt with the texture of a whole door would only keep everybody
-  // waiting. Where there are very many bodies that nobody said a size for, all but the largest have half of it.
+  // waiting. So no body has more than twice as many dots to a metre as the widest of the scene would have of the same size: else a
+  // material that only small things have would give each of them the picture of a door, and a change of who wears it paint all of them anew.
+  // Its own paint may say more. Where there are very many bodies that nobody said a size for, all but the largest have half of it.
   sizeOf(object, scene) {
     const known = this.sizes.get(scene)
     if (known) return known.get(object.name) ?? FIRST
@@ -356,7 +358,7 @@ export class Coats {
       has.set(one.name, said)
       for (const name of [null, ...said]) most.set(name, Math.max(most.get(name) ?? 0, own))
     }
-    const part = (name, own, size) => (own ? Math.min(size, Math.max(QUICK, 2 ** Math.ceil(Math.log2((size * own) / most.get(name)) - 0.3))) : QUICK)
+    const part = (name, own, size) => (own ? Math.min(size, Math.max(QUICK, 2 ** Math.ceil(Math.log2((size * own) / Math.max(most.get(name), most.get(null) / 2)) - 0.3))) : QUICK)
     const sizes = new Map([...wide].map(([name, own]) => [name, has.get(name).length ? Math.max(...has.get(name).map((look) => part(look, own, scene.materials[look].size))) : part(null, own, FIRST)]))
     const free = [...sizes].filter(([name]) => !has.get(name).length)
     if (free.reduce((sum, [, size]) => sum + (size / FIRST) ** 2, 0) > FULL) for (const [name, size] of free) if (wide.get(name) <= most.get(null) * 0.9) sizes.set(name, Math.max(QUICK, size / 2))

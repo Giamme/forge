@@ -39,7 +39,8 @@ texture  { "material": "Green paint", "base": "worn painted steel", "set": { "si
 - **Skin lives by what is under it.** Red shows where it is thin: ears, nose, lids, lips, knuckles; Blood is its colour and Ruddy how much. It is never one
   colour and never evenly dull. Light goes into it, so put one behind an ear or beside the nose, and look from near with the light `dark`.
 - **One accent**, on what matters: a red handle, a yellow band, an orange lever, a lamp that is on.
-- `size` is for the largest body that has the material; the small ones get as many pixels to a metre by themselves. 1,000 to a metre are enough for what
+- `size` is for the largest body that has the material; the small ones get as many pixels to a metre by themselves. Say 2048 on the one or two materials of the
+  main bodies and nothing on the rest: each that has it takes the page much room and time. 1,000 to a metre are enough for what
   one walks by, 2,000 to 4,000 for what one holds or looks at from near. `check` says where there are too few.
 - `guide materials` has the plain ones (`oak`, `steel`, `glass` …) for what is small or far away, and for a low-poly look.
 
@@ -89,11 +90,13 @@ They lie on the paint of a worn material by themselves (`on`), so chips and scra
 - **One thing alone** is painted: `paint` puts words, pictures and stains on one body, over its material, and `brush` strokes, with
   tips, stencils, clone and smudge. A scrape by the handle, a run of oil under the cap, soot at the vent: two or three such places tell its story.
 - **The ready wear is the same on every side, so add what happened only here.** Two or three knocks of different size, at the corners and edges that are
-  struck first, each dented and bare in one place:
+  struck first, each dented and bare in one place. `from` and `to` close together and `ragged` give the bare spot a sharp, torn border; a place that only
+  fades out looks sprayed on:
 ```text
 paint    { "object": "Body", "layers": [
-  { "kind": "dents", "name": "Struck", "scale": 0.03, "amount": 0.8, "width": 0.014, "height": -0.003, "mask": { "by": "near", "at": [0.05, 0.34, 0.17], "radius": 0.07 } },
-  { "kind": "fill", "name": "Struck bare", "color": "#9a9c9d", "metalness": 0.9, "roughness": 0.35, "height": -0.0003, "mask": [{ "by": "near", "at": [0.05, 0.34, 0.17], "radius": 0.08 }, { "by": "noise", "scale": 0.03, "detail": 7, "from": 0.5, "to": 0.53 }] } ] }
+  { "kind": "dents", "name": "Struck", "scale": 0.06, "amount": 0.7, "width": 0.035, "vary": 0.5, "height": -0.0025, "mask": { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.07 } },
+  { "kind": "noise", "name": "Struck bare", "scale": 0.02, "detail": 6, "stretch": [6, 1, 1], "color": "#8d8f90", "color2": "#b4b6b7", "metalness": 0.9, "roughness": 0.32, "roughness2": 0.5, "height": -0.0002,
+    "mask": { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.06, "soft": 1, "from": 0.35, "to": 0.38, "ragged": 1 } } ] }
 ```
 - **What a user should be able to turn**, wear, dust, a colour, gets parameters and goes on the shelf: `references/smart.md`.
 - **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.

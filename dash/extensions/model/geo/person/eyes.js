@@ -115,15 +115,16 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
   band(last, inner, 'pupil')
   tip(inner, rim - 0.13, night, 'pupil')
 
-  // The clear skin before it all.
+  // The clear skin before the iris, which goes down into the white beside it. Further out the white is wet by itself: a mirror there would show
+  // lamps that the lids of a person keep from it.
   if (clear) {
     const glass = [1, 1, 1]
-    const bulge = (way) => 1.012 + 0.085 * (1 - soft((way - edge * 0.25) / (edge * 0.95)))
+    const bulge = (way) => 0.995 + 0.102 * (1 - soft((way - edge * 0.25) / (edge * 1.05)))
     about = round / 2 // it has no colours of its own
     const rows = Math.round(round / 5)
     last = null
     for (let i = 1; i < rows; i++) {
-      const way = (Math.PI * 0.62 * (rows - i)) / (rows - 1)
+      const way = (edge * 1.35 * (rows - i)) / (rows - 1)
       const far = bulge(way)
       const now = ring((a) => [Math.cos(a) * Math.sin(way) * far, Math.sin(a) * Math.sin(way) * far, Math.cos(way) * far], () => glass)
       if (last !== null) band(last, now, 'clear')

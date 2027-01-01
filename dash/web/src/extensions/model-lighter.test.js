@@ -8,6 +8,7 @@ import { fullOf } from '../../../extensions/model/geo/charts.js'
 import { nested, packed } from '../../../extensions/model/geo/packing.js'
 import { inSight, piecesOf, seenOf } from '../../../extensions/model/geo/pieces.js'
 import { crossedAlong } from '../../../extensions/model/geo/strips.js'
+import { cross, length } from '../../../extensions/model/geo/vec.js'
 import { isGood } from '../../../extensions/model/paint/ground.js'
 import { built, sceneOf } from './model-kit.js'
 
@@ -49,6 +50,26 @@ describe('what is long and thin', () => {
       const [least, most] = [Math.min, Math.max].map((of) => of(...face.map((i) => points[i * 3])))
       expect([[0, 0.25], [0.25, 0.75], [0.75, 1]].some(([a, b]) => least >= a - 1e-9 && most <= b + 1e-9)).toBe(true)
     }
+  })
+
+  it('has each part of a machine cut by itself: many plain parts are not one rough body, whose sides go along with its foot', async () => {
+    const frame = { name: 'Frame', shape: 'extrude', path: [[0.44, -0.2], [0.44, 0.2], [0.38, 0.26], [-0.38, 0.26], [-0.44, 0.2], [-0.44, -0.2], [-0.38, -0.26], [0.38, -0.26]], depth: 0.046, bevel: 0.005, rotation: [-90, 0, 0] }
+    const bolts = { name: 'Bolts', shape: 'cylinder', radius: 0.03, height: 0.03, sides: 6, position: [-0.36, 0.2, -0.2], repeat: [{ count: 9, offset: [0.09, 0, 0] }, { count: 5, offset: [0, 0, 0.1] }] }
+    const { made } = await lightOf({ name: 'Machine', children: [frame, bolts] }, { triangles: 1500, how: 'parts' })
+    // How many dots a piece of the surface has, for its size: the same everywhere, but for what is crushed.
+    const { positions, uvs, index } = made.mesh
+    const dense = []
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i], index[i + 1], index[i + 2]]
+      const [u, v] = [b, c].map((n) => [0, 1, 2].map((k) => positions[n * 3 + k] - positions[a * 3 + k]))
+      const [p, q] = [b, c].map((n) => [0, 1].map((k) => uvs[n * 2 + k] - uvs[a * 2 + k]))
+      dense.push([Math.abs(p[0] * q[1] - p[1] * q[0]) / length(cross(u, v)), length(cross(u, v))])
+    }
+    dense.sort((a, b) => a[0] - b[0])
+    const whole = dense.reduce((sum, [, size]) => sum + size, 0)
+    let half = 0
+    const [middle] = dense.find(([, size]) => (half += size) >= whole / 2)
+    expect(dense.reduce((sum, [one, size]) => sum + (one < middle * 0.6 ? size : 0), 0) / whole).toBeLessThan(0.01)
   })
 
   it('is laid in strips by unwrap too, along the loops that it has', async () => {
@@ -145,6 +166,18 @@ describe('faces that nobody can see', () => {
     expect(seenOf(both(large, small)).faces).toHaveLength(12)
     expect(seenOf(both(large, box([3, 0, 0], 0.4))).faces).toHaveLength(24)
     expect(seenOf(both({ ...large, faces: large.faces.slice(1) }, small)).faces).toHaveLength(23)
+  })
+})
+
+describe('a light version of what another body cuts', () => {
+  it('has the cut, wherever both of them stand', async () => {
+    const block = { name: 'Block', shape: 'box', size: [0.4, 0.3, 0.3], bevel: 0.01, position: [0.7, 0.15, -0.2], rotation: [0, 30, 0], modifiers: [{ kind: 'boolean', with: 'Bite' }] }
+    const bite = { name: 'Bite', shape: 'sphere', radius: 0.12, position: [0.7, 0.3, -0.2], hidden: true }
+    const scene = sceneOf([block, bite, { name: 'Light', shape: 'mesh', modifiers: [{ kind: 'lighter', over: 'Block', triangles: 1500, how: 'fewer' }] }])
+    const builder = await built(scene)
+    const [whole, light] = ['Block', 'Light'].map((name) => builder.of(find(scene, name).object, scene))
+    expect([whole.error, light.error]).toEqual([undefined, undefined])
+    expect(bodyIn(light).told.find((one) => one.how).of).toBe(whole.mesh.index.length / 3)
   })
 })
 

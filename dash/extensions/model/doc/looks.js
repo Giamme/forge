@@ -111,7 +111,7 @@ const written = {
   leather: { color: '#6a3f2a', roughness: 0.55, sheen: 0.15 },
   paper: matt('#f3f0e8', 0.95),
   skin: { color: '#e3a889', roughness: 0.55, sheen: 0.25 },
-  'wet eye': { color: '#ffffff', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 },
+  'wet eye': { color: '#ffffff', roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.24 },
   iris: { color: '#ffffff', roughness: 0.5 },
   'clear eye': { color: '#ffffff', roughness: 0.01, transmission: 1, ior: 1.376, thickness: 0 },
   // Out of doors

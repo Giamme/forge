@@ -372,7 +372,9 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if (!layers.length) return next
           const own = fresh.map((path) => [saidOf(path), at(paint.layers, path)])
           reached(frame, own)
-          off = [...overrun(frame, own), ...[...went].map((coat) => `It lies on the layer ${coat} of the material (on), so it chips off along with that, and what comes over that goes over it too. on: null would have it on top of all, whole.`), ...unwritten(own)]
+          const files = [...new Set(own.flatMap(([, layer]) => (layer?.kind === 'decal' ? [layer.file] : [])))]
+          const shapes = new Map(await Promise.all(files.map(async (file) => [file, await bench.coats.picture(file, file).then(({ width, height }) => height / width, () => 1)])))
+          off = [...overrun(frame, own, shapes), ...[...went].map((coat) => `It lies on the layer ${coat} of the material (on), so it chips off along with that, and what comes over that goes over it too. on: null would have it on top of all, whole.`), ...unwritten(own)]
           spot = spotOf(frame, own.map(([, layer]) => layer))
           const shows = await seenWith(bench, next, [name])
           must(bench, [name])
@@ -536,8 +538,8 @@ function unwritten(layers) {
 }
 
 // overrun says of words and pictures that are pressed on where they run off the side of the body that they are on, and how
-// large they are: whoever writes a word seldom knows how wide it comes out.
-function overrun({ made, size: scale }, layers) {
+// large they are: whoever writes a word seldom knows how wide it comes out. shapes says of a picture how high it is against its width.
+function overrun({ made, size: scale }, layers, shapes = new Map()) {
   const { positions, index } = made.mesh
   const shift = made.shift ?? [0, 0, 0]
   let tree = null
@@ -546,7 +548,7 @@ function overrun({ made, size: scale }, layers) {
     const { size, turn = 0, facing } = { size: PAINTS[layer.kind].fields.size.of, ...layer }
     const letters = layer.kind === 'text' ? letteredBy(layer) : null
     const wide = letters ? (size * letters.width) / letters.em : size
-    const high = letters ? (wide * letters.height) / letters.width : layer.kind === 'label' ? size * shapeOf(coatedWith(layer)).high : size
+    const high = letters ? (wide * letters.height) / letters.width : size * (layer.kind === 'label' ? shapeOf(coatedWith(layer)).high : (shapes.get(layer.file) ?? 1))
     tree ??= new Tree(positions.map((one, i) => one - shift[i % 3]), index)
     const nearest = (p) => {
       const t = tree.nearest(...p)

@@ -4,7 +4,7 @@
 // says what became better.
 import { poseOf } from '../anim/pose.js'
 import { bodies } from '../doc/check.js'
-import { withoutGround } from '../doc/wants.js'
+import { isAlive, withoutGround } from '../doc/wants.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { boxSize, distance, isNothing } from '../geo/vec.js'
@@ -205,6 +205,14 @@ const ASKS = [
   'From near: does each part look made of something, with an edge that catches light, or like plastic? Is wear where hands, feet and ground touch it and where it was struck, or spread evenly over everything? Can what is written be read, and is it straight, whole and in its place?',
 ]
 
+// The same of somebody, or of a creature.
+const ALIVE = [
+  ASKS[0],
+  'From the middle: who is it, how old, and what does the face or the body do just now? Does the head sit well on its neck, and the neck on something? Are both halves too much alike? What belongs to such a one and is not there, also behind: ears with a rim and a hollow, nostrils, eyelids with a thickness, folds, claws?',
+  'In clay: paint hides what the form lacks. Between the large forms and the pores there has to be a size of its own: cheekbones, pads of the cheeks, temples, the corner of the jaw, folds that swell on both sides, cords of the neck. Where is it one smooth curve, like a doll, or lumpy without a bone or a muscle under it?',
+  'From near: does light go into the skin, and is its colour another where blood, bone or dirt lies under it, or are the spots strewn evenly? Do the eyes look at something, wet and with a dark rim under the lid? Is the mouth dark and wet inside? Is anything like wire, plastic or a cut by a machine?',
+]
+
 export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
   review({ model, objects, goal }, call) {
     return desk.on(call, async (bench) => {
@@ -263,7 +271,7 @@ export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
       lines.push(
         `The ${against ? 'first picture is what is wanted, the second' : 'first picture'} is all of it, the ${against ? 'third' : 'second'} is its form alone, in clay, and the last is near, where it is barest and where there is the most to see. ${near ? tilesSay(bench.sheets.get(bench.by).tiles) : ''}`,
         'Now judge it as somebody who did not make it, and who knows the real thing:',
-        ...ASKS.map((ask) => `- ${ask}`),
+        ...(isAlive(scene) ? ALIVE : ASKS).map((ask) => `- ${ask}`),
         `Write down the three worst things${against ? ', part by part against the picture' : ''}, the large ones before the small. Mend those, then review again. ${round < 3 ? 'Nobody has made such a thing in fewer than three rounds.' : 'It is done when a round finds nothing that somebody would see who comes as near as it is meant for.'}`,
       )
       return seen(lines, against?.view, whole, clay, near)

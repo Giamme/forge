@@ -114,11 +114,13 @@ function nearestIn(c, p) {
   return best
 }
 
-// REGIONS are marks on a person: how much of each a point is, from 0 to 1. A ball is [x, y, z, where it is whole, where it ends].
+// REGIONS are marks on a person: how much of each a point is, from 0 to 1. A ball is [x, y, z, where it is whole, where it ends], and hollow
+// is a place on the wall of a hollow, which is all that is joined with it behind the lips.
 export const REGIONS = {
   nose: { balls: [[0, 6.95, 1.62, 0.1, 0.24], [0.14, 6.87, 1.5, 0.05, 0.13], [0, 7.1, 1.56, 0.02, 0.16]], about: 'the nose, most of all its tip and wings' },
   ears: { of: 'ears large', balls: [[0.85, 7.1, 0.38, 0.16, 0.42]], about: 'the ears, most of all their rims' },
   lips: { about: 'the red of the lips' },
+  mouth: { hollow: [0.12, 6.83, 0.67], about: 'the inside of the mouth, behind the lips' },
   lids: { balls: [[0.308, 7.284, 1.245, 0.175, 0.24]], about: 'the lids, round the eyes' },
   'lid rims': { eye: true, about: 'the wet rims of the lids, where they touch the eye' },
   cheeks: { balls: [[0.47, 6.95, 1.28, 0.06, 0.34]], about: 'the cheeks' },
@@ -141,6 +143,26 @@ const along = (line, x) => {
   return line.at(-1)[1]
 }
 
+// hollowOf gives the points of a hollow's walls: all that can be reached from a place on them without coming out at the lips.
+const hollows = new WeakMap()
+function hollowOf(of, from) {
+  if (hollows.has(of)) return hollows.get(of)
+  const beside = new Map()
+  for (let i = 0; i < of.faces.length; i++) {
+    const [a, b] = [of.faces[i], of.faces[i % 4 === 3 ? i - 3 : i + 1]]
+    if (a >= of.half || b >= of.half) continue
+    for (const [one, other] of [[a, b], [b, a]]) beside.has(one) ? beside.get(one).push(other) : beside.set(one, [other]) // prettier-ignore
+  }
+  const away = (i) => Math.hypot(...[0, 1, 2].map((j) => of.points[i * 3 + j] * DM - from[j]))
+  let first = null
+  for (const i of beside.keys()) if (first === null || away(i) < away(first)) first = i
+  const walls = new Set([first])
+  // A set goes on with what is added to it while it is gone through.
+  for (const i of walls) for (const other of beside.get(i)) if (of.points[other * 3 + 2] * DM < 1.4) walls.add(other)
+  hollows.set(of, walls)
+  return walls
+}
+
 // regionsOf gives the points of a cut body their marks, and its faces their tags.
 export function regionsOf(of, cut) {
   const many = cut.points.length / 3
@@ -150,8 +172,9 @@ export function regionsOf(of, cut) {
     own[at] = [Math.abs(of.points[k * 3]) * DM, of.points[k * 3 + 1] * DM, of.points[k * 3 + 2] * DM, k]
   }
   const marks = {}
-  for (const [name, { balls, of: form, eye }] of Object.entries(REGIONS)) {
+  for (const [name, { balls, of: form, eye, hollow }] of Object.entries(REGIONS)) {
     const list = new Float64Array(many)
+    const walls = hollow && hollowOf(of, hollow)
     const only = form && new Set(of.forms[form].flatMap((one) => [...(one?.which ?? [])]))
     let some = false
     own.forEach((p, i) => {
@@ -159,7 +182,8 @@ export function regionsOf(of, cut) {
       let n = 0
       if (name === 'lips') {
         if (p[0] < 0.3 && p[2] > 1.3 && p[1] > 6.44 && p[1] < 6.76) n = clamp(Math.min(along(LIPS[0], p[0]) - p[1], p[1] - along(LIPS[1], p[0])) / 0.012 + 1, 0, 1)
-      } else if (eye) n = p[2] > 1.3 ? 1 - soft((Math.hypot(p[0] - 0.3077, p[1] - 7.2841, p[2] - 1.2453) - 0.158) / 0.012) : 0
+      } else if (walls) n = walls.has(p[3]) ? 1 - soft((p[2] - 1.3) / 0.1) : 0
+      else if (eye) n = p[2] > 1.3 ? 1 - soft((Math.hypot(p[0] - 0.3077, p[1] - 7.2841, p[2] - 1.2453) - 0.158) / 0.012) : 0
       else for (const [x, y, z, whole, ends] of balls ?? []) n = Math.max(n, 1 - soft((Math.hypot(p[0] - x, p[1] - y, p[2] - z) - whole) / (ends - whole)))
       if (only && !only.has(p[3])) n = 0
       if (n > 0.004) some = true

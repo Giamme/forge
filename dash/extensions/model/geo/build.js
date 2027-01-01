@@ -172,11 +172,12 @@ export class Builder {
     const changes = saidOf(modifiers)
     const others = {}
     const pictures = {}
+    // Where it stands is told by the scene: what is made of it alone comes without its place (bodyAlone), and its cutters are where they were.
     const place = find(scene, object.anew ?? object.name)
     let skin
     try {
       skin = skinOf(object, scene)
-      const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
+      const own = place ? inverse(product(placeOf(place.path), localOf(place.object))) : SAME
       const all = [changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat()
       for (const { name, own: alone, key } of namedIn(all)) {
         const found = find(scene, name)
@@ -243,7 +244,7 @@ export class Builder {
     const made = this.of(found.object, scene)
     if (made.waiting) return { waiting: true }
     const place = find(scene, object.anew ?? object.name)
-    const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
+    const own = place ? inverse(product(placeOf(place.path), localOf(place.object))) : SAME
     const at = product(product(own, product(placeOf(found.path), localOf(found.object))), matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1]))
     return { person: filled(SHAPES[inside].fields, found.object), at: at.map((n) => round(n, 7)) }
   }
