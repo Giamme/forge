@@ -156,7 +156,9 @@ describe('a change without the Writer', () => {
     await settled()
     expect([heading(), tabs().find((one) => one === 'Proposal')]).toEqual(['Gifts card few words', 'Proposal'])
     expect(world.text('openspec/changes/gifts-card-few-words/proposal.md')).toMatch(/^# Proposal\n\n## Why\n\nGifts have a card with a few words\n\n## What Changes\n/)
-    expect([words($('.tabs [aria-selected="true"]')), document.activeElement.id]).toEqual(['Proposal', 'reading'])
+    expect(words($('.tabs [aria-selected="true"]'))).toBe('Proposal')
+    const field = document.activeElement // it is open as text, at what it asks for next
+    expect([field.id, field.value.slice(field.selectionStart, field.selectionEnd)]).toEqual(['hand-text', '<!-- What will be different, as a list: each thing as somebody notices it. -->'])
   })
 
   it('says what is wrong with a name, and keeps what was typed', async () => {

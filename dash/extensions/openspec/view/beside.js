@@ -4,76 +4,27 @@ import { html, live, nothing, repeat } from '../~kit/html.js'
 import { ago, exactly, plural } from '../desk/words.js'
 import { bare, icon, key, link, tool, trouble, wait } from './bits.js'
 import { inline, said } from './said.js'
+import { nothingIn, WithPage } from './with-page.js'
 
 const CHAT = 'writer'
-const PATIENCE = 2500 // ms in which a page of the app answers, when there is one
 const GONE = { gone: 'not there any more', lost: 'not there any more' }
 const timeOf = (at) => html`<time datetime=${new Date(at).toISOString()} title=${exactly(at)}>${ago(at)}</time>`
 
-export class Beside {
+export class Beside extends WithPage {
   // typed is what somebody was writing here: {change, n, does: edit or say, text}, or null.
   constructor({ forge, readOnly, typed = null, draw, keep }) {
-    Object.assign(this, { forge, readOnly, typed, draw, keep })
-    this.told = null // what the page says, undefined while nobody answers
+    super({ forge, topic: 'beside', draw })
+    Object.assign(this, { readOnly, typed, keep })
     this.showsDone = false
-    this.busy = null // what was pressed last, until it is done
-    this.asks = new Map()
-    this.n = 0
   }
 
-  // ---- with the page
-
-  // ask has the page say how it is.
-  async ask() {
-    const project = (await this.forge.project.get())?.id ?? null
-    if (project !== this.project) this.told = null
-    this.project = project
-    this.draw()
-    this.tell('tell')
-    clearTimeout(this.late)
-    this.late = setTimeout(() => {
-      if (this.told !== null) return
-      this.told = undefined
-      this.draw()
-    }, PATIENCE)
-  }
   hears(data) {
-    if (data.project !== this.project) return
     const was = this.told
     this.told = data
     if (this.typed && this.typed.change !== data.change?.name) this.typed = null
     this.draw(() => data.at && data.at !== was?.at && document.querySelector('.comment[data-at]')?.scrollIntoView({ block: 'nearest' }))
     const open = (data.comments ?? []).filter(({ state }) => state !== 'done').length
     this.forge.panel.set({ badge: open ? String(open) : null }).catch(() => {})
-  }
-  tell(does, more) {
-    const ask = `${++this.n}`
-    this.forge.bus.send({ topic: 'page', data: { project: this.project, change: this.told?.change?.name, does, ask, ...more }, here: true }).catch(() => {})
-    return ask
-  }
-  // does has the page do something, and answers with what came of it.
-  does(does, more) {
-    return new Promise((done) => {
-      const ask = this.tell(does, more)
-      const timer = setTimeout(() => this.did({ ask, trouble: 'The OpenSpec page does not answer. Open it, and try again.' }), 20_000)
-      this.asks.set(ask, (data) => (clearTimeout(timer), done(data)))
-    })
-  }
-  did(data) {
-    this.asks.get(data?.ask)?.(data)
-    this.asks.delete(data?.ask)
-  }
-  fail = (says, title = 'That did not work') => this.forge.ui.toast({ title, description: says, lamp: 'red' }).catch(() => {})
-  // press does something, with all keys off until it is done. It answers whether it was.
-  async press(does, more, title) {
-    if (this.busy) return null
-    this.busy = does
-    this.draw()
-    const answer = await this.does(does, more)
-    this.busy = null
-    this.draw()
-    if (answer.trouble) this.fail(answer.trouble, title)
-    return answer.trouble ? null : answer
   }
 
   // ---- what somebody does here
@@ -140,7 +91,7 @@ export class Beside {
   shows() {
     const { told } = this
     if (told === null) return html`<div class="nothing">${wait([70, 90, 50])}</div>`
-    if (!told) return nothingIn('The comments on a change show here, beside the OpenSpec page.', key('Open the page', () => this.forge.ui.open({ panel: 'openspec' }), { icon: 'scroll-text' }))
+    if (!told) return this.noPage('The comments on a change show here, beside the OpenSpec page.')
     if (!told.change) return nothingIn('Comments are on the words of an open change. Open one to see what was said about it.')
     const open = told.comments.filter(({ state }) => state !== 'done')
     const done = told.comments.filter(({ state }) => state === 'done')
@@ -156,7 +107,6 @@ export class Beside {
   }
 }
 
-const nothingIn = (says, keys = nothing) => html`<div class="nothing"><p>${says}</p>${keys}</div>`
 const nothingSaid = ({ readOnly }) => html`<div class="nothing">${icon('message-square-plus', 22)}<p>Nothing was said about this change yet.</p>${readOnly ? nothing : html`<p>Mark words in it, and say what should be different. With the keys, <kbd>M</kbd> begins.</p>`}</div>`
 
 // comment is one of them, with what was said on it since.

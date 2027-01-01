@@ -10,6 +10,7 @@ export class Turning extends Commenting {
   startOver() {
     super.startOver()
     this.unfolded = new Set() // names of requirements that stood in one line, and that somebody opened
+    this.own = null // {name, stamp} of a change as it was when the person had just written in it by hand
   }
 
   // since is what of the change is another since the comments on it were sent, or null (desk.js).
@@ -18,14 +19,15 @@ export class Turning extends Commenting {
   }
   // how is the way in which it shows: since, what or after.
   get how() {
-    const { since, kept } = this
-    return since && kept.turned !== since.at ? 'since' : kept.after ? 'after' : 'what'
+    const { since, kept, own, thing } = this
+    const isOwn = own?.name === thing?.name && own?.stamp === thing?.stamp
+    return since && kept.turned !== since.at && !isOwn ? 'since' : kept.after ? 'after' : 'what'
   }
   // ways are those that the open tab has: [{value, title}].
   get ways() {
     const { since, tab, thing, shown } = this
-    if (shown?.kind !== 'change' || !thing || tab === 'tests') return []
-    const isPaper = tab === 'tasks' || thing.papers.includes(tab)
+    const isPaper = tab === 'tasks' || !!thing?.papers?.includes(tab)
+    if (shown?.kind !== 'change' || !thing || (tab !== 'what' && !isPaper)) return []
     const then = since && (!isPaper || isSince(since, tab))
     return [
       then && { value: 'since', title: 'Since your comments' },
@@ -41,7 +43,17 @@ export class Turning extends Commenting {
 
   turnTo(how) {
     const { since } = this
+    this.own = null
     this.keep(how === 'since' ? { turned: null } : { after: how === 'after', ...(since && { turned: since.at }) })
+  }
+  // byOwnHand has the person write something in the open change. What is another since their comments does not show by itself
+  // for that alone, but once somebody else has written something too.
+  async byOwnHand(does) {
+    const { how, shown: { name }, desk } = this
+    await does()
+    await desk.look()
+    const change = desk.changes.get(name)
+    if (how !== 'since' && change) this.own = { name, stamp: change.stamp }
   }
   unfold(name) {
     this.unfolded.add(name)

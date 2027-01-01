@@ -8,21 +8,28 @@ export const spaced = (text) => text.replace(/\s+/g, ' ').trim()
 export const isNear = (a, b, least = NEAR) => alike(differences(spaced(a), spaced(b))) >= least
 
 // pairsOf lays two rows of {text} side by side, in the order in which somebody reads them: [[before, after]], null for one
-// that only the other side has. may says of two whether they can be one with other words at all.
+// that only the other side has. What went stands before what came in its place. may says of two whether they can be one with
+// other words at all.
 export function pairsOf(before, after, may = () => true) {
   const pairs = []
   let from = 0
+  let come = []
+  const upTo = (to) => {
+    for (; from < to; from++) pairs.push([before[from], null])
+    for (const one of come) pairs.push([null, one])
+    come = []
+  }
   for (const one of after) {
     const same = before.findIndex((old, i) => i >= from && spaced(old.text) === spaced(one.text))
     const near = same >= 0 ? same : before.findIndex((old, i) => i >= from && may(old, one) && isNear(old.text, one.text))
     if (near < 0) {
-      pairs.push([null, one])
+      come.push(one)
       continue
     }
-    for (; from < near; from++) pairs.push([before[from], null])
+    upTo(near)
     pairs.push([before[near], one])
     from = near + 1
   }
-  for (; from < before.length; from++) pairs.push([before[from], null])
+  upTo(before.length)
   return pairs
 }

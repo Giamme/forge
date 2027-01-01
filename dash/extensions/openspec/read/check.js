@@ -3,7 +3,8 @@
 //
 // A fault is {level, says, path, line, name}. An error is refused by both commands, validate and archive. What only archive
 // refuses is "blocks": another change that is still open may mend it, by what it does to the same spec. A warning is refused
-// only by who asks for it (--strict).
+// only by who asks for it (--strict). of says that it is about the text of a requirement, and drops names the scenarios of the
+// spec that it leaves out.
 import { against, before } from './against.js'
 import { codeIn } from './paper.js'
 
@@ -24,11 +25,12 @@ function bodyOf(text) {
 // ofRequirement are the faults of one that is new or changed, by itself. old is the same as the spec has it, or null.
 export function ofRequirement({ name, text, line, scenarios }, old = null) {
   const wrong = []
-  const say = (level, says, at = line) => wrong.push({ level, says, line: at, name })
+  const say = (level, says, at = line, more = {}) => wrong.push({ level, says, line: at, name, ...more })
+  const ofText = (level, says) => say(level, says, line, { of: 'text' })
   const body = bodyOf(text)
-  if (!body) say('error', 'It says nothing yet')
-  else if (!WORD.test(body)) say('warning', 'It has no SHALL or MUST in it')
-  if (body.length > LONG && body.length > (old ? bodyOf(old.text).length : 0)) say('warning', `It is longer than ${LONG} letters: say one thing in it, and the rest in scenarios`)
+  if (!body) ofText('error', 'It says nothing yet')
+  else if (!WORD.test(body)) ofText('warning', 'It has no SHALL or MUST in it')
+  if (body.length > LONG && body.length > (old ? bodyOf(old.text).length : 0)) ofText('warning', `It is longer than ${LONG} letters: say one thing in it, and the rest in scenarios`)
   if (!scenarios.some(({ empty }) => !empty)) say('error', 'It has no scenario')
   for (const { name: title, line: at, empty, steps } of scenarios) {
     const has = (...words) => steps.some(({ word }) => words.includes(word))
@@ -87,7 +89,7 @@ export function ofChange(change, specOf) {
       const old = before(delta, now)
       if (kind === 'added' || kind === 'modified') for (const one of ofRequirement(delta, old)) say(one)
       const gone = kind === 'modified' ? against(delta, now).scenarios.filter((one) => one.how === 'gone' || (one.old && one.old.name !== one.name)).map((one) => one.old) : []
-      if (gone.length) say({ level: 'error', line, name, says: `It leaves out ${named(gone)} of the spec. OpenSpec lets nobody drop one that way: keep it, or remove the requirement and add one with another name` })
+      if (gone.length) say({ level: 'error', line, name, says: `It leaves out ${named(gone)} of the spec. OpenSpec lets nobody drop one that way: keep it, or remove the requirement and add one with another name`, drops: gone.map((one) => one.name) })
       const says = clash(delta, spec, now)
       if (says) say({ level: 'blocks', line, name, says })
     }
@@ -96,3 +98,6 @@ export function ofChange(change, specOf) {
 }
 
 export const isRefused = ({ level }) => level === 'error' || level === 'blocks'
+
+// isOf says whether a fault is about a requirement. OpenSpec's own words have no name apart: they say it, or the line.
+export const isOf = (delta) => ({ name, line, says }) => (name ? name === delta.name : line ? line >= delta.line && line <= delta.end : says.includes(`"${delta.name}"`))

@@ -399,9 +399,15 @@ button.project > fd-icon {
   padding: 0 16px 8px;
   border-bottom: 1px solid var(--fd-rule);
 }
-.tabs {
+.tab-line {
   display: flex;
   flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.tabs {
+  display: flex;
+  flex: 0 1 auto;
   gap: 2px;
   min-width: 0;
   overflow-x: auto;
@@ -786,7 +792,7 @@ div.paper > * + fd-markdown:has(> :is(h2, h3, h4)) {
     padding: 0 10px 8px;
   }
   /* As wide as what is in it, so that the choice beside it goes to a line of its own before a tab is cut. */
-  .tab-row > .tabs {
+  .tab-row > .tab-line {
     flex: 1 1 auto;
   }
   .reading {

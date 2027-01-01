@@ -6,8 +6,8 @@ const MOST = 1_500_000 // pairs of words that are looked at: beyond it all of a 
 
 export const partsOf = (text) => text.match(PART) ?? []
 
-// common finds the longest row of words that both have, as pairs of places.
-function common(before, after) {
+// common finds the longest row of words, or of lines, that both have, as pairs of places.
+export function common(before, after) {
   let from = 0
   while (from < before.length && from < after.length && before[from] === after[from]) from++
   let end = 0

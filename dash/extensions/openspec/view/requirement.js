@@ -46,13 +46,13 @@ export const folded = (one, { delta = null, note = '', isGone = false, press }) 
 // requirement is the card. delta is what a change does to it, with old and scenarios as against() has them; without one the
 // requirement is as a spec has it. after shows it as it will read, with no mark in it. held says that old is how this change
 // had it before, and not what the spec says. said is the file of the change that it stands in, where somebody can say
-// something about it. note stands beside its name.
-export function requirement(one, { delta = null, old = null, scenarios = one.scenarios, after = false, held = false, faults = [], foot = nothing, note = '', said: file } = {}) {
+// something about it. note stands beside its name, and does is a key for it.
+export function requirement(one, { delta = null, old = null, scenarios = one.scenarios, after = false, held = false, faults = [], foot = nothing, note = '', said: file, does = nothing } = {}) {
   const goes = delta?.kind === 'removed'
   const text = (goes || delta?.kind === 'renamed') && !held ? (old?.text ?? '') : one.text
   const isOther = !after && old && (held || delta?.kind === 'modified')
   return html`<section class="req" data-requirement=${one.name} data-said=${file ?? nothing} data-was=${(file && delta?.was) || nothing} data-goes=${goes || nothing} tabindex="-1" aria-label=${one.name}>
-    <header><h3>${inline(one.name)}</h3>${delta && !after ? badge(delta) : nothing}${note ? html`<span class="note">${note}</span>` : nothing}</header>
+    <header><h3>${inline(one.name)}</h3>${delta && !after ? badge(delta) : nothing}${note ? html`<span class="note">${note}</span>` : nothing}${does}</header>
     ${delta?.was && !after && !held ? html`<p class="was">It was called “${delta.was}”.</p>` : nothing}
     ${faults.map(fault)}
     <div class="says">${isOther ? changed(old.text, text) : said(text)}</div>

@@ -8,6 +8,7 @@ import { deltaOf, specOf } from '../read/spec.js'
 import { settingsOf, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
 import { Command } from './command.js'
 import { Comments } from './comments.js'
+import { Drafts } from './drafts.js'
 import { each, Folder, FOLDER } from './folder.js'
 import { Git } from './git.js'
 import { Sent } from './sent.js'
@@ -48,6 +49,7 @@ export class Desk {
       ties: new Ties(),
       writer: new Writer(forge),
       sent: new Sent(forge),
+      drafts: new Drafts(forge),
       missing: false, // the project has no openspec/
       changes: new Map(), // name -> the open ones, as changeOf has them, with {at, stamp, unread, texts}
       specs: new Map(), // id -> as specOf has them, with {id, path, stamp, at}
@@ -88,7 +90,7 @@ export class Desk {
     if (!project || project.missing) return
     this.only = run
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder may come later
-    await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft), this.writer.read().catch(soft), this.sent.read().catch(soft)])
+    await Promise.all([this.look(), this.lookAtRuns().catch(soft), this.ties.read(forge).catch(soft), this.writer.read().catch(soft), this.sent.read().catch(soft), this.drafts.read().catch(soft)])
     if (mine !== this.round) return
     await Promise.race([new Promise((sure, failed) => this.tie({ sure }).then(sure, failed)), wait(run ? PATIENCE * 4 : PATIENCE)])
     if (mine !== this.round) return
@@ -99,7 +101,7 @@ export class Desk {
   // lend has it ask through another bridge for the same project from here on: that of a call which the app or an AI makes
   // ends with its answer.
   lend(forge) {
-    for (const one of [this, this.folder, this.git, this.command, this.comments, this.writer, this.sent]) one.forge = forge
+    for (const one of [this, this.folder, this.git, this.command, this.comments, this.writer, this.sent, this.drafts]) one.forge = forge
   }
 
   // ---- what lies in the project

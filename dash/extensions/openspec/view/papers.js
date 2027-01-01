@@ -20,11 +20,28 @@ export const paper = (text, path) => html`<fd-markdown class="paper" data-said=$
 const SINCE = { new: 'New, ', other: 'Changed, ', gone: 'Gone, ' }
 const words = ({ how, text, was }) => (how === 'new' ? html`<ins>${inline(text)}</ins>` : how === 'gone' ? html`<del>${inline(text)}</del>` : how === 'other' ? marked(was, text) : inline(text))
 
+// box is the one before a task. With tick(task) a press turns it: it is one stop of Tab for all of them, and the arrows go
+// from one to the next.
+const box = (one, tick, isFirst) => {
+  if (!tick) return one.done ? icon('check', 14) : html`<i class="box"></i>`
+  return html`<button type="button" class="tick" role="checkbox" aria-checked=${one.done} aria-label=${[one.n, one.text].filter(Boolean).join(' ')} tabindex=${isFirst ? 0 : -1} @click=${() => tick(one)}>${one.done ? icon('check', 13) : nothing}</button>`
+}
+function upAndDown(event) {
+  const by = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key]
+  const own = event.target.closest('.tick')
+  if (!by || !own) return
+  event.preventDefault()
+  const all = [...event.currentTarget.querySelectorAll('.tick')]
+  const to = all[Math.max(0, Math.min(all.length - 1, all.indexOf(own) + by))]
+  for (const one of all) one.tabIndex = one === to ? 0 : -1
+  to.focus()
+}
+
 // tasks are the steps under their headings. small is for a narrow column beside something else. how says what became of one
-// since an earlier time (read/since.js).
-export const tasks = (groups, { small = false, said = false } = {}) => html`<div class="tasks" data-small=${small || nothing}>
+// since an earlier time (read/since.js). tick(path, task) turns the box of one.
+export const tasks = (groups, { small = false, said = false, tick = null } = {}) => html`<div class="tasks" data-small=${small || nothing} @keydown=${tick ? upAndDown : nothing}>
   ${groups.map(({ title, tasks: own, path }, i) => html`<section data-said=${said ? path : nothing}>
     ${title || (i && groups[i - 1].path !== path) ? html`<h3>${title ? inline(title) : path}</h3>` : nothing}
-    <ul>${own.map((one) => html`<li data-done=${one.done || nothing} data-how=${one.how ?? nothing}>${one.done ? icon('check', 14) : html`<i class="box"></i>`}<span class="aloud">${SINCE[one.how] ?? ''}${one.done ? 'Done:' : 'To do:'}</span><span class="mono" data-aside>${one.n}</span><span>${words(one)}</span></li>`)}</ul>
+    <ul>${own.map((one, j) => html`<li data-done=${one.done || nothing} data-how=${one.how ?? nothing}>${box(one, tick && ((task) => tick(path, task)), !i && !j)}<span class="aloud">${SINCE[one.how] ?? ''}${one.done ? 'Done:' : 'To do:'}</span><span class="mono" data-aside>${one.n}</span><span>${words(one)}</span></li>`)}</ul>
   </section>`)}
 </div>`

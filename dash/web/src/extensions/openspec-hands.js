@@ -66,15 +66,14 @@ export const mark = async (said) => {
   await until(() => $('#comment-key') ?? Promise.reject(new Error('no key for a comment')))
 }
 
-// besides is the list of comments beside the page, in an element of its own: what the app does is to carry what both say
-// over its bus.
-export async function besides() {
+// besides is a panel beside the page, the list of comments or another one, in an element of its own: what the app does is to
+// carry what both say over its bus.
+export async function besides(Panel = Beside) {
   const el = document.body.appendChild(document.createElement('section'))
-  const pane = new Beside({ forge, readOnly: false, draw: (after) => (render(pane.shows(), el), after?.()), keep: () => {} })
-  world.bridge.bus.send.mockImplementation(async ({ topic, data }) => {
-    if (topic === 'beside') pane.hears(data)
-    else if (topic === 'did') pane.did(data)
-    else if (topic === 'page') emit('bus.message', { topic, data })
+  const pane = new Panel({ forge, readOnly: false, draw: (after) => (render(pane.shows(), el), after?.()), keep: () => {} })
+  world.bridge.bus.send.mockImplementation(async (message) => {
+    if (message.topic === 'page') emit('bus.message', message)
+    else pane.heard(message)
   })
   await pane.ask()
   await until(() => pane.told ?? Promise.reject(new Error('the page said nothing')))
@@ -85,6 +84,10 @@ export async function besides() {
 export function onShop() {
   beforeAll(async () => {
     Range.prototype.getClientRects ??= () => [] // jsdom has no layout
+    HTMLHeadingElement.prototype.getBoundingClientRect = function () {
+      const top = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].indexOf(this) * 100
+      return { top, bottom: top + 20, left: 0, right: 100, width: 100, height: 20 }
+    }
     // And what gets the keyboard takes the marked words there, which no browser does but for a field.
     const { focus } = HTMLElement.prototype
     HTMLElement.prototype.focus = function (...how) {

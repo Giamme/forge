@@ -4,9 +4,9 @@ import { goalOf } from '../desk/goal.js'
 import { commitLine } from '../desk/line.js'
 import { clip, plural } from '../desk/words.js'
 import { calledBy } from '../read/change.js'
+import { ByHand } from './by-hand.js'
 import { focusOn } from './keys.js'
 import { isShut, listOf } from './list.js'
-import { Turning } from './turning.js'
 import { first } from './writing.js'
 
 const SECTION = { change: 'changes', begun: 'changes', spec: 'specs', old: 'archive' }
@@ -15,7 +15,7 @@ const keyOf = (one) => one && `${one.kind} ${one.name ?? one.id ?? one.folder ??
 // readingOf is the part of the page that shows what is open, where the arrows scroll.
 export const readingOf = () => document.querySelector('#reading, .alone')
 
-export class Page extends Turning {
+export class Page extends ByHand {
   // kept is what the page has from last time: what is folded, and whether a change shows as it will read.
   constructor({ forge, desk, kept, readOnly = false, draw, keep }) {
     super(forge)
@@ -46,10 +46,11 @@ export class Page extends Turning {
   focus(id) {
     this.draw(() => focusOn(document.getElementById(id)))
   }
-  // goOnAt gives the keyboard to what comes next after the person asked for something new: the key that does it, or what is
-  // there to read.
+  // goOnAt gives the keyboard to what comes next after the person asked for something new: the key that does it, or the form
+  // with its first file.
   goOnAt({ key }) {
-    this.draw(() => focusOn((key && document.getElementById('main-key')) || readingOf()))
+    if (this.types) this.toForm()
+    else this.draw(() => focusOn((key && document.getElementById('main-key')) || readingOf()))
   }
 
   get counts() {
@@ -72,6 +73,7 @@ export class Page extends Turning {
     const { desk } = this
     const named = this.shown?.kind === 'begun' && desk.writer.changeOf(this.shown.talk)
     this.isNamed = !!(desk.ready && named && desk.changes.has(named)) // the same one goes on under its name
+    if (desk.ready) this.keepsUp()
     if (this.isNamed) this.shown = { kind: 'change', name: named }
     if (!desk.ready || this.thing) return
     const old = this.shown?.kind === 'change' && desk.past.find(({ name }) => name === this.shown.name)

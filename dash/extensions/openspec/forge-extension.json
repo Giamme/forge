@@ -4,7 +4,7 @@
   "name": "OpenSpec",
   "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words, asks what is yours to decide and answers your comments, what every requirement will say, a run of Forge that builds one, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
   "version": "0.1.0",
-  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer", "comments"] },
+  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer", "comments", "file"] },
   "panels": [
     {
       "id": "openspec",
@@ -41,6 +41,15 @@
       "summary": "What was said about the change that is open, and the answers to it.",
       "page": "beside.html",
       "icon": "message-square-text",
+      "role": "detail",
+      "needs": "project"
+    },
+    {
+      "id": "file",
+      "title": "Markdown",
+      "summary": "The files of the change that is open, as they are, and as they become while you change one by hand.",
+      "page": "file.html",
+      "icon": "file-text",
       "role": "detail",
       "needs": "project"
     },

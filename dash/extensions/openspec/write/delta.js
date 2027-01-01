@@ -101,6 +101,15 @@ export function withoutRequirement(text, name) {
   }
 }
 
+// withName is the file with another name for a requirement of the spec: was is the one that it has there. With that very name
+// the file says nothing of a new one any more.
+export function withName(text, was, name) {
+  const now = text.trim() ? text : TITLE
+  const there = partsOf(now).deltas.find((one) => one.kind === 'renamed' && one.was === was)
+  if (name !== was) return placed(now, blocksOf({ kind: 'renamed', was, name })[0], there)
+  return there ? dropped(now, there) : now
+}
+
 // withPurpose is the file with what a new spec is for, in the section that comes first.
 export function withPurpose(text, purpose) {
   const { lines, heads } = paperOf(text.trim() ? text : TITLE)

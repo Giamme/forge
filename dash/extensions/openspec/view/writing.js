@@ -115,6 +115,12 @@ export class Writing extends App {
     }
   }
 
+  // formOf is what a file of a change begins as: the template of the project's own way of working, where it has one.
+  async formOf({ name }, paper) {
+    const own = paper.form ? await this.desk.forge.files.read({ folder: 'openspec', path: `schemas/${name}/templates/${paper.form}` }).then(({ text }) => text, () => null) : null
+    return rulesFor(paper, own).form
+  }
+
   // beginEmpty makes a change to write by hand: its first file, as the project's own template has it, with the words of
   // the person where it asks why. What is wrong with the name it answers, or '' once the change is there.
   async beginEmpty(words, name) {
@@ -123,9 +129,9 @@ export class Writing extends App {
     const { desk } = this
     const [way] = desk.ways
     const paper = way.papers.find(({ after, file }) => !after.length && !file.includes('*')) ?? { id: 'proposal', file: 'proposal.md' }
-    const own = paper.form ? await desk.forge.files.read({ folder: 'openspec', path: `schemas/${way.name}/templates/${paper.form}` }).then(({ text }) => text, () => null) : null
+    const form = await this.formOf(way, paper)
     try {
-      await this.steps.run({ title: `Begin “${calledBy(name)}”`, by: YOU }, (work) => work.create(`changes/${name}/${paper.file}`, begun(rulesFor(paper, own).form, words)))
+      await this.steps.run({ title: `Begin “${calledBy(name)}”`, by: YOU }, (work) => work.create(`changes/${name}/${paper.file}`, begun(form, words)))
     } catch (error) {
       return error.message
     }

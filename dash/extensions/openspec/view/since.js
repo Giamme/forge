@@ -5,6 +5,7 @@ import { against } from '../read/against.js'
 import { those } from '../read/comments.js'
 import { ago, listed, upper } from '../desk/words.js'
 import { link, when } from './bits.js'
+import { pencil, UNSAVED } from './form.js'
 import { calledPaper, papersOf, tasks, withoutTitle } from './papers.js'
 import { fault, folded, requirement } from './requirement.js'
 import { changed } from './said.js'
@@ -41,13 +42,15 @@ function ofSpec(page, change, { spec: id, path, purpose, isNew, isGone, rows }, 
     ${faults.filter((one) => !rows.some(({ delta }) => isOf(delta)(one))).map(fault)}
     ${rows.map((row) => {
       const { how, delta } = row
-      const own = { delta, faults: faults.filter(isOf(delta)), said: path }
+      const what = { path, name: delta.name }
+      const isKept = page.hasDraft(path, what)
+      const own = { delta, faults: faults.filter(isOf(delta)), said: path, does: pencil(page, what, `“${delta.name}”`) }
       if (how === 'gone') return folded(delta, { delta, note: 'This change says nothing of it any more', isGone: true })
-      if (how === 'same' && !isWhole(row)) return folded(delta, { delta, note: 'as it was', press: () => page.unfold(delta.name) })
-      if (how === 'same') return requirement(delta, { ...own, old: delta, scenarios: delta.scenarios.map((one) => ({ ...one, how: 'same' })), held: true, note: 'as it was' })
-      if (how === 'new') return requirement(delta, { ...own, ...against(delta, spec), note: 'new since then' })
+      if (how === 'same' && !isWhole(row) && !isKept) return folded(delta, { delta, note: 'as it was', press: () => page.unfold(delta.name) })
+      if (how === 'same') return requirement(delta, { ...own, old: delta, scenarios: delta.scenarios.map((one) => ({ ...one, how: 'same' })), held: true, note: isKept ? UNSAVED : 'as it was' })
+      if (how === 'new') return requirement(delta, { ...own, ...against(delta, spec), note: isKept ? UNSAVED : 'new since then' })
       const isWritten = delta.kind === 'added' || delta.kind === 'modified'
-      return requirement(delta, { ...own, ...(isWritten ? { old: row.old, scenarios: row.scenarios, held: true } : against(delta, spec)), note: row.old.name === delta.name ? '' : `it was “${row.old.name}” then` })
+      return requirement(delta, { ...own, ...(isWritten ? { old: row.old, scenarios: row.scenarios, held: true } : against(delta, spec)), note: isKept ? UNSAVED : row.old.name === delta.name ? '' : `it was “${row.old.name}” then` })
     })}
   </section>`
 }

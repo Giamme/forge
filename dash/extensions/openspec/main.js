@@ -155,6 +155,9 @@ const COMMANDS = {
   redo: { title: () => `Redo: ${page.redoes.title}`, when: () => !page.readOnly && !!page.redoes, does: () => page.turnBack({ forth: true }) },
   comment: { title: 'Say something about the marked words', when: () => !!page.spot, does: () => page.comment() },
   comments: { title: 'Show the comments', when: () => !!open(), does: () => page.openList(null) },
+  hand: { title: 'Change it by hand', when: () => page.canType && !page.types && page.tab !== 'tests', does: () => page.editAt() },
+  add: { title: 'Add a requirement', when: () => page.canType && !page.types, does: () => page.addOne() },
+  file: { title: 'Show the file itself', when: () => !!open(), does: () => page.openFile() },
   refresh: { title: 'Read it again', icon: 'refresh-cw', when: () => !!desk.project, does: () => page.refresh() },
   changes: { title: 'Show the open changes', when: () => desk.ready && !desk.missing, does: () => page.show('changes') },
   specs: { title: 'Show the specs', when: () => desk.ready && !desk.missing, does: () => page.show('specs') },
@@ -198,7 +201,14 @@ function whereNow() {
   const top = readingOf()?.getBoundingClientRect().top ?? 0
   const [near] = tab === 'what' ? [...document.querySelectorAll('.req')].filter((el) => el.getBoundingClientRect().bottom > top + 40) : []
   const marked = String(getSelection()).trim()
-  return [`Before the person is ${what}`, tab !== 'what' && `They are at its ${tab}.`, near && `The requirement at the top of the page is “${near.dataset.requirement}”.`, marked && `They marked these words:\n${marked.slice(0, 3000)}`].filter(Boolean).join('\n')
+  const { typed } = page
+  return [
+    `Before the person is ${what}`,
+    tab !== 'what' && `They are at its ${tab}.`,
+    near && !typed && `The requirement at the top of the page is “${near.dataset.requirement}”.`,
+    typed && `They ${typed.says} now, and have not saved it. As they have it so far:\n${typed.text.slice(0, 6000)}`,
+    marked && `They marked these words:\n${marked.slice(0, 3000)}`,
+  ].filter(Boolean).join('\n')
 }
 
 // ---- keys
@@ -231,12 +241,14 @@ const KEYS = {
   r: () => page.refresh(),
   w: () => COMMANDS.new.when() && COMMANDS.new.does(),
   m: () => page.mark(),
+  e: () => page.editAt(),
   '?': () => page.help(),
 }
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !desk.ready || desk.missing || document.querySelector('dialog[open]')) return
-  if (event.altKey && event.key === 'ArrowLeft') {
+  if (event.target.closest?.('#by-hand')) return // letters there are for a field
+  if (event.altKey && event.key === 'ArrowLeft' && !isTyping(event.target)) {
     event.preventDefault()
     return page.back()
   }
@@ -312,6 +324,7 @@ async function begin(project, context = null) {
   }
   await start
   if (context && desk.project?.id === project?.id) goTo(context)
+  else page.reopen()
   draw()
 }
 
@@ -324,6 +337,7 @@ forge.on('store.changed', async ({ key }) => {
   if (key === 'writer') await desk.writer.read().then(() => desk.turned(), () => {})
   if (key === 'steps') await page.readSteps()
   if (key === 'sent') await desk.sent.read().then(() => desk.turned(), () => {})
+  if (key === 'drafts') await desk.drafts.read().then(draw, () => {})
 })
 forge.on('chat.changed', async (news) => {
   if (news.project !== desk.project?.root) return

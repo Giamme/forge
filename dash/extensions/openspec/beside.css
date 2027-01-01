@@ -1,5 +1,5 @@
-/* beside.css: the look of the panel beside the OpenSpec page: what was said about the change that is open there. bits.css has
-   the small things that both share. */
+/* beside.css: the look of the panels beside the OpenSpec page: what was said about the change that is open there, and its files
+   as they are. bits.css has the small things that all share. */
 body {
   display: flex;
   flex-direction: column;
@@ -180,4 +180,92 @@ footer .works {
   display: flex;
   align-items: center;
   gap: 9px;
+}
+
+/* ---- the file itself */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 5px 8px 3px 10px;
+}
+.path {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 12.5px / 1.3 var(--fd-font-mono);
+  text-align: left;
+}
+.path > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.path {
+  cursor: var(--fd-hand, pointer);
+}
+button.path:hover {
+  background: var(--fd-row-hover);
+  color: var(--fd-ink-strong);
+}
+.path > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+.bar > .fd-tool {
+  margin-left: auto;
+}
+.file {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 2px 0 20px;
+  color: var(--fd-ink);
+  font: 12.5px / 1.65 var(--fd-font-mono);
+}
+.file > .l {
+  min-height: 1.65em;
+  padding: 0 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.file > .l[data-empty] {
+  height: 11px;
+  min-height: 0;
+}
+.file > .l[data-head] {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.file > .l[data-aside] {
+  color: var(--fd-muted);
+}
+.file ins {
+  border-radius: 3px;
+  background: var(--fd-add);
+  color: var(--fd-add-ink);
+  text-decoration: none;
+}
+.file del {
+  border-radius: 3px;
+  background: var(--fd-del);
+  color: var(--fd-del-ink);
+}
+.file > .l[data-is="came"] {
+  background: var(--fd-add);
+}
+.file > .l[data-is="went"] {
+  background: var(--fd-del);
+}
+.file > .l:is([data-is="came"], [data-is="went"]) > * {
+  background: none;
 }

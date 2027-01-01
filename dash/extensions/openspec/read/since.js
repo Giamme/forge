@@ -10,7 +10,7 @@ const isSame = (a, b) => a.kind === b.kind && a.name === b.name && a.was === b.w
 
 // rowsOf are the requirements of one spec: [{how, delta, old, scenarios}]. how is same, other, new or gone. Of another one,
 // old is how it was, and scenarios say what became of each, as against() has them.
-function rowsOf(then, now) {
+export function rowsOf(then, now) {
   const left = [...then]
   const take = (test) => {
     const at = left.findIndex(test)
