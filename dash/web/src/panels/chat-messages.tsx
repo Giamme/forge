@@ -144,7 +144,7 @@ export function Messages({
 // HandedOver is the line in a talk from where somebody else answers.
 function HandedOver({ who }: { who: Who }) {
   return (
-    <p data-slot="handed" className="m-0 flex items-center gap-2 text-[12.5px] text-muted-foreground before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule">
+    <p data-slot="handed" className="m-0 flex items-center gap-2 text-[12.5px] text-muted-foreground before:flex-1 before:border-t before:border-rule after:flex-1 after:border-t after:border-rule">
       <WhoSign who={who} />
       <span>
         <span className="text-ink-2">{who.name}</span> answers from here, and has read all of the above

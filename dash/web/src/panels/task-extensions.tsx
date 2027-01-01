@@ -93,7 +93,7 @@ export function TaskExtensions({ all, run, task, at = task, fixed, onChanged }: 
         <li key={one.id} title={`${one.about}\nIts dwarf gets ${listed(brings(one))}.`} className="inline-flex items-center gap-1.5 rounded-small border border-rule-2 bg-module-2 pr-0.5 pl-1.5 text-[12.5px] text-ink-strong">
           {/* The line it stands on is that of its first child: a letter's here, not the icon's. */}
           <span aria-hidden className="-mr-1.5 w-0 select-none">
-            &#8203;
+            {'\u200b'}
           </span>
           <Icon name={icon(one.id)} size={13} className="flex-none text-ink-2" />
           {one.name}
