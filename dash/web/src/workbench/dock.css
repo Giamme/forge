@@ -423,12 +423,16 @@
 }
 
 /* A narrow window's detail pane (Z28, detail-over.ts): the workbench is laid out wider by the pane's
-   width and the pane slides back over the main area's right edge, raised, with no splitter to drag. */
+   width and the gap beside it, so that the page under it stays as it is, and the pane slides back over the main area's
+   right edge, raised, with no splitter to drag. */
+[data-detail-over] {
+  --fd-detail-room: calc(var(--fd-detail-over) + var(--fd-gutter));
+}
 [data-detail-over] > * {
-  width: calc(100% + var(--fd-detail-over)) !important;
+  width: calc(100% + var(--fd-detail-room)) !important;
 }
 [data-detail-over] .dv-shell > .dv-split-view-container > .dv-view-container > .dv-view:has(> .dv-edge-group) {
-  transform: translateX(calc(-1 * var(--fd-detail-over)));
+  transform: translateX(calc(-1 * var(--fd-detail-room)));
   z-index: 20;
   box-shadow: var(--fd-shadow-float);
 }
@@ -441,8 +445,10 @@
 }
 
 /* What is out of sight, the closed drawer and detail pane and what a panel shown whole covers, takes no keys: Tab
-   passes it by, a screen reader too, and nothing typed goes there. */
-.dv-split-view-container > .dv-view-container > .dv-view:not(.visible) {
+   passes it by, a screen reader too, and nothing typed goes there. An extension's frame is not in its group but drawn
+   over it, from the end of the page, and is then of no width there, or of no height. */
+.dv-split-view-container > .dv-view-container > .dv-view:not(.visible),
+.dv-render-overlay:is([style*='width: 0px'], [style*='height: 0px']) {
   visibility: hidden;
 }
 

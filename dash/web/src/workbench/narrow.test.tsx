@@ -24,8 +24,12 @@ function DetailOver() {
   const store = useWorkbench()
   const root = useRef<HTMLDivElement>(null)
   useNarrow()
-  useDetailOver(store, root)
-  return <div ref={root} data-testid="workbench" />
+  const laid = useDetailOver(store, root)
+  return (
+    <div ref={root} data-testid="workbench" data-detail-over={laid.over || undefined} style={laid.over ? laid.style : undefined}>
+      <div className="dv-shell" />
+    </div>
+  )
 }
 
 function renderShell(hash: string, values: Record<string, unknown> = {}) {
@@ -103,6 +107,26 @@ describe('the narrow window', () => {
 
     act(() => narrowWindow.setWidth(1440))
     await waitFor(() => expect(m.store.regionShown('detail')).toBe(true))
+  })
+
+  // The page showed a frame long at a width that was not its own, and was no longer where one had scrolled to.
+  it('gives the dock the room of the pane, or takes it back, before anything is drawn', () => {
+    const m = renderShell('#/runs/all')
+    act(() => narrowWindow.setWidth(850))
+    const root = screen.getByTestId('workbench')
+    const over = () => parseFloat(root.style.getPropertyValue('--fd-detail-over')) || 0
+    const dock = root.firstElementChild as HTMLElement
+    dock.style.padding = '0 8px 8px' // the gap around the docks
+    Object.defineProperties(dock, { clientWidth: { get: () => 790 + over() }, clientHeight: { value: 800 } })
+    const sizes = vi.spyOn(m.store, 'resize')
+    act(() => m.store.toggleRegion('detail'))
+    expect(over()).toBeGreaterThan(200)
+    expect(sizes.mock.calls).toEqual([[774 + over(), 792]])
+    act(() => m.store.toggleRegion('detail'))
+    expect(sizes.mock.calls.slice(1)).toEqual([[774, 792]])
+    act(() => narrowWindow.setWidth(1440)) // the pane stands beside the page now, and dockview has its own way there
+    act(() => m.store.go('#/home'))
+    expect(sizes).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the detail pane as the wide window had it, for the next launch too', () => {
