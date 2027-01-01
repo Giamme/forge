@@ -46,13 +46,15 @@ export const forge = {
     return Promise.resolve({ read_only: false, context: null, ...app.hello })
   },
   on: (event, does) => (app.heard[event] ??= []).push(does),
-  act: async (action, fields) => {
+  for: () => forge, // there is one project
+  act: async (action, fields, ...how) => {
     const { manifest, project, bridge } = app.shop
-    const answer = await bridge.act(action, fields)
+    const answer = await bridge.act(action, fields, ...how)
     if (lineOf(manifest, action, fields).changes) emit('action.ended', { action, fields: fields ?? {}, project: project.root, code: answer.code }) // before the page has its answer
     return answer
   },
   store: pass('store'),
+  files: pass('files'),
   project: pass('project'),
   runs: pass('runs'),
   bus: pass('bus'),

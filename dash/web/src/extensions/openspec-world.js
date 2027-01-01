@@ -2,10 +2,11 @@
 // extension that reads it: its files, its store, forge's runs, and the actions of the manifest, run for real. A stand-in
 // answers for openspec itself.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { afterAll, vi } from 'vitest'
 import { layOut } from '../../e2e/fixtures/openspec/lay-out.mjs'
 import { openspec } from '../../e2e/fixtures/openspec/openspec.mjs'
 import { RUNS } from '../../e2e/fixtures/openspec/shop.mjs'
@@ -31,14 +32,29 @@ function rowOf(run, { root, id, goal, now }) {
   }
 }
 
-// shopWorld lays the shop out and answers as the app does. bare has no runs in it, and most is how many entries a listing
-// of its files has.
-export function shopWorld({ now = Date.now(), most = 2000 } = {}) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'forge-openspec-')))
+// The shop is laid out once for all tests of a file, with git's many steps, and each test has a copy of it.
+const newHome = () => realpathSync(mkdtempSync(join(tmpdir(), 'forge-openspec-')))
+let first = null
+function laidOut() {
+  if (first) return first
+  const home = newHome()
+  const now = Date.now()
+  first = { home, now, ...layOut(join(home, 'shop').split(sep).join('/'), join(home, 'runs'), { env, now }) }
+  return first
+}
+const gone = (home) => rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+afterAll(() => first && gone(first.home))
+
+// shopWorld is the shop, which answers as the app does. most is how many entries a listing of its files has.
+export function shopWorld({ most = 2000 } = {}) {
+  const laid = laidOut()
+  const { now } = laid
+  const home = newHome()
   const root = join(home, 'shop').split(sep).join('/')
-  const laid = layOut(root, join(home, 'runs'), { env, now })
+  cpSync(join(laid.home, 'shop'), root, { recursive: true, preserveTimestamps: true })
   const goalOf = (change) => readFileSync(join(laid.runs[change], 'request.md'), 'utf8').trim()
   const world = {
+    manifest,
     root,
     runs: RUNS.map((run) => rowOf(run, { root, id: laid.ids[run.change], goal: goalOf(run.change), now })).reverse(),
     asked: [], // [action, fields]
@@ -60,7 +76,7 @@ export function shopWorld({ now = Date.now(), most = 2000 } = {}) {
     renameSync(at(path), at(to))
   }
   world.remove = (path) => rmSync(at(path), { recursive: true, force: true })
-  world.end = () => rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+  world.end = () => gone(home)
 
   const fake = fakeBridge()
   Object.assign(world, { emit: fake.emit, told: fake.told, opened: fake.opened })
@@ -113,6 +129,10 @@ export function shopWorld({ now = Date.now(), most = 2000 } = {}) {
       follow: async () => {},
     },
     project: { get: async () => world.project },
+    // What a page asks of the app is noted, and nothing comes of it.
+    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'notify'].map((name) => [name, vi.fn(async () => ({}))])),
+    bus: { send: vi.fn(async () => {}) },
+    pieces: { changed: vi.fn(async () => {}), pick: vi.fn(async () => {}) },
   })
   return world
 }
