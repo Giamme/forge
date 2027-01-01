@@ -65,3 +65,17 @@ cd60eac85	fix(model): at the limit of faces a picture goes onto a mesh that is f
 aa6ecae20	fix(model): a form is shown wholly beside the body at rest, pictures of form alone do not wait for paint, and painting threads let go of bodies that are gone
 299d8c98f	fix(model): a light mesh is tried with a few more or fewer faces where one is wrong, so that it keeps to its number
 b8ca1cc9d	fix(model): only the edges between splinters are turned before they are cut, so that the light on a rounded edge stays even
+a70612021	fix(model): a probe of a posed body tells its paint by where the place is at rest
+22755f730	fix(model): the line that is picked in the list of an edge flow is not white on white in a light theme
+99a0f11d6	fix(model): a long row of stamps by hand does not wait for pictures, and says how far it is
+6cd9af92c	fix(model): the menu of materials opens again, however many there are
+c8d76224c	fix(model): a mesh stays whole where two faces meet along more than one side and both are made finer
+64eb2461a	fix(model): a bake of a sculpt that stands in a form has all its colours, and its light body stands in the same one
+89ac7f392	fix(model): what was baked onto a body goes out to a game as it is
+6f6ececdb	fix(model): a material may say that its back does not show, and an open body goes out without it then
+3d6b44cd3	fix(model): a light version keeps the names of its sculpt's parts, and a tooth its form when the mouth opens
+3cd380bb8	fix(model): the nearer picture shows what changed from where it is seen, a stroke runs out in height where it gets thinner, and five messages say what is meant
+a15228c14	perf(model): laying out the texture of a large sculpt wastes a fifth of the memory that it did
+aded83d12	fix(model): who works by hand sees what a brush goes through and what it works on, and the texture stays on what it makes finer
+f91a1aeeb	fix(model): the skills say what three agents had to find out for themselves, and a stamp where it lies
+5a848f1cd	fix(model): a wide grab no longer tears the rim of a plate that carries fine detail
