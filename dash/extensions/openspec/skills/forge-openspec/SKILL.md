@@ -1,6 +1,6 @@
 ---
 name: forge-openspec
-description: Work on a project that keeps its specs with OpenSpec, in a folder openspec/, with OpenSpec, an app in the Forge dashboard. See where each open change stands, what OpenSpec would say against one, which scenarios have a test and how far a run of forge is with a change, write a change that the person reads in the app, and have forge build it. Use when a project has a folder openspec/ and somebody asks for a change, a proposal or a spec, when a goal names openspec/changes/, and when asked what is ready to build or to archive.
+description: Work on a project that keeps its specs with OpenSpec, in a folder openspec/, with OpenSpec, an app in the Forge dashboard. See where each open change stands, what OpenSpec would say against one, which scenarios have a test and how far a run of forge is with a change, write a change that the person reads in the app and can take back step by step, and have forge build it. Use when a project has a folder openspec/ and somebody asks for a change, a proposal or a spec, when a goal names openspec/changes/, and when asked what is ready to build or to archive.
 allowed-tools: [Read, Grep, Glob, "Bash(forge dash ext tools*)", "Bash(forge dash ext call openspec__*)", "Bash(openspec validate*)", "Bash(openspec list*)", "Bash(openspec show*)", "Bash(openspec instructions*)"]
 ---
 
@@ -10,8 +10,9 @@ A project that uses OpenSpec says in `openspec/specs/` what it does now, and in 
 different, before anybody writes code. The person has both before them in **OpenSpec**, an app inside the Forge dashboard:
 where each change stands, what every requirement will say, a run of forge that builds one, and the archive.
 
-All of it is plain files. You read and write those yourself. The app's tools tell you what no file says: where a change
-stands by forge's runs and by git, and which scenario has a test.
+All of it is plain files, which you can read and write yourself. The app's tools tell you what no file says: where a change
+stands by forge's runs and by git, and which scenario has a test. What you write with them is a step that the person can
+take back on the page.
 
 ## Two ways to work
 
@@ -35,16 +36,33 @@ under Extensions in the app, and you must not try to.
 ## To write a change
 
 1. Read the specs that it touches, and the open changes that touch the same: `openspec__changes` names them. Ask the person
-   what only they can decide, and nothing else.
-2. Write `openspec/changes/<name>/` with a name in small letters and dashes: `proposal.md` with why and what changes,
-   `specs/<spec>/spec.md` with the requirements, `design.md` where there is something to decide, and `tasks.md`. Where the
-   command is there, `openspec instructions <file> --change <name> --json` has the rules for each, those of a project with a
-   way of its own too.
-3. A requirement says SHALL or MUST, and has at least one scenario with WHEN and THEN. Under `## MODIFIED Requirements` write
-   the whole requirement, with each of its scenarios: it takes the place of the old one, and what you leave out is gone.
-4. Give a scenario a name that a test can have. Forge finds the test of a scenario by that name.
-5. `openspec validate <name>`, then `openspec__show` with the `change` puts it before the person. They read it, and press
-   **Build it**, or ask you to.
+   what only they can decide, in your own words, and nothing else. `openspec__ask` works only in the app's own chat.
+2. Give it a name of small letters and dashes that says what it does, such as `save-several-addresses`.
+3. Write `proposal.md` first, with why and what changes. Then the requirements, a `design.md` where there is something to
+   decide, and `tasks.md` last.
+4. A requirement says SHALL or MUST, and has at least one scenario with WHEN and THEN. Give a scenario a name that a test can
+   have: forge finds the test of a scenario by that name.
+5. Check it, and mend what is wrong: `openspec__check`, or `openspec validate <name>`.
+6. `openspec__show` with the `change` puts it before the person. They read it, and press **Build it**, or ask you to.
+
+**While the app is open**, write with its tools. Each answers what OpenSpec has against it and what is still to come:
+
+```sh
+forge dash ext call openspec__rules file=tasks                  # the rules and the form of a file in this project
+forge dash ext call openspec__write change=save-several-addresses file=proposal.md text=- < proposal.txt
+forge dash ext call openspec__requirement --fields '{"change": "save-several-addresses", "spec": "accounts",
+  "name": "Kept addresses", "text": "An account SHALL keep up to ten addresses.",
+  "scenarios": [{"name": "The eleventh address", "when": "a person adds one to an account that has ten",
+  "then": "it is refused, and the page says that ten is the most"}]}'
+```
+
+`openspec__requirement` keeps what you leave out: give it only what is new or other. `openspec__write` takes `old` for one
+passage in place of a whole file.
+
+**While it is closed**, write the files in `openspec/changes/<name>/`, the requirements in `specs/<spec>/spec.md` there. Under
+`## MODIFIED Requirements` write the whole requirement, with each of its scenarios: it takes the place of the old one, and
+what you leave out is gone. Where the command is there, `openspec instructions <file> --change <name> --json` has the rules for
+each file, those of a project with a way of its own too.
 
 ## To have it built
 

@@ -2,14 +2,16 @@
 
 An extension of forge's dashboard app for projects that use [OpenSpec](https://openspec.dev). Such a project keeps what it
 does as specs in `openspec/`, and every change to it as a folder beside them: why, what will be true afterwards, and the
-tasks. This page shows them, says where each change stands, has forge build one, and puts it into the specs once its work is
-in your branch.
+tasks. This page writes one with you, shows them all, says where each stands, has forge build one, and puts it into the specs
+once its work is in your branch.
 
 - **It reads the files itself.** You see the changes of a project also where the `openspec` command is not installed, and as
   soon as somebody writes a line of one.
-- **It writes nothing by itself.** A run starts from forge's own New run, after you read its goal. Archiving is OpenSpec's
-  own command, `openspec archive`, and the app shows you the exact line before it runs. What it wrote is yours to commit.
-- **It asks no model.** Where a change stands comes from its files, from forge's runs and from git.
+- **It writes nothing by itself.** A change is written when you ask for it, and you can take back each step. A run starts
+  from forge's own New run, after you read its goal. Archiving is OpenSpec's own command, `openspec archive`, and the app
+  shows you the exact line before it runs. What was written is yours to commit.
+- **No model says where a change stands.** That comes from its files, from forge's runs and from git. A model works only for
+  the Writer, and for it only when you send a message.
 
 ```bash
 forge dash ext add openspec      # from the index, or from a clone: forge dash ext add dash/extensions/openspec
@@ -21,7 +23,8 @@ forge dash ext add openspec      # from the index, or from a clone: forge dash e
 
 | Where it stands | What the key does |
 |---|---|
-| Being written | nothing yet: the page says what is still to come, or what OpenSpec would refuse |
+| Being written | **Go on with the Writer** opens the chat with the words for it, or **Answer it** where it asks you something |
+| To mend | **Have it mended**: OpenSpec would refuse the change as it is, and the page says why |
 | Ready to build | **Build it** opens New run with the goal written from the change |
 | Being built | **Open its run** |
 | Built | **Take it in** opens the run, where you read what it did and take it into your branch |
@@ -37,6 +40,26 @@ as in `/opsx:apply add-discount-codes`. So a run that an agent started from a te
 **Which scenario has a test** is told by name: the page looks for tests that are called as the scenario is, on the branch of
 the run or in your files. It does not know whether a single one passes. The run's own checks say that for all of them
 together, and stand beside it.
+
+## Writing one
+
+**New change** takes what should be different, and why, in your words. The **Writer**, an agent in the chat beside the page,
+reads your specs and the code, and writes the change while you look on: each file and each requirement is there the moment
+it is written.
+
+- **It asks what only you can decide.** The question stands in the change where the answer matters, and in the chat with
+  answers to press. You can also say something else, or close the question.
+- **Each thing that it writes is one step.** Undo and Redo over the change take it back and do it again, and what you wrote
+  in your editor in between stays.
+- **Each change has a talk of its own.** The chat turns to it when you open the change, so two can be written at once. Any
+  other talk is a press away.
+- **It writes into open changes and nowhere else.** The specs, the archive and the code it only reads. How a file is written
+  it learns from OpenSpec and from what your `config.yaml` says: your own rules and your own way of working count.
+
+Each agent that forge knows can be the Writer, except Antigravity, which takes no tools for a single chat.
+
+Or write it yourself: **Start empty** makes the folder with a proposal to fill in. You go on in your editor, and the page
+shows what you save.
 
 ## In the rest of the app
 
@@ -55,24 +78,33 @@ together, and stand beside it.
 | [ ] | the tab before, the next tab |
 | N P | the next requirement, the one before |
 | C | what changes, or as it will read |
-| B | what is next for it: build it, take it in, archive it |
+| W | a new change |
+| B | what is next for it: go on with it, build it, take it in, archive it |
+| Ctrl Z | take back what was written in it last, and with Shift do it again |
 | O | open its run |
 | ? | all keys |
 
 ## Your AI
 
 An agent in a terminal writes changes as files, with OpenSpec's own commands or without them, and the page shows them while
-it does. Five tools tell it what no file says: `openspec__changes` lists them with where each stands, `openspec__change` has
-one with what OpenSpec would say against it, `openspec__run` says what a run did of its change, `openspec__selection` what you
-have before you, and `openspec__show` brings something there. None of them changes anything.
+it does. Nine tools are there for it too:
+
+| | |
+|---|---|
+| `openspec__changes`, `openspec__change` | all of them with where each stands, and one with what OpenSpec would say against it |
+| `openspec__run` | what a run did of its change |
+| `openspec__selection`, `openspec__show` | what you have before you, and bringing something there |
+| `openspec__rules` | how a file of a change is written in this project |
+| `openspec__write`, `openspec__requirement` | a file, or one requirement, as a step that you can take back |
+| `openspec__check` | what OpenSpec says of it, and what is still to come |
 
 For an AI in a terminal it brings a skill, [`forge-openspec`](skills/forge-openspec/SKILL.md), which tells it how to work
 with them: the card that turns OpenSpec on offers it.
 
 ## What it runs
 
-`git`, which only reads: what is committed, which branches forge's runs have, and which tests are there. And `openspec`, when
-you open a change, to check it, and when you archive one. OpenSpec's makers count how often their command runs. Say no to that
+`git`, which only reads: what is committed, which branches forge's runs have, and which tests are there. And `openspec`, to
+check a change that you open or that is being written, to say how its files are written, and when you archive one. OpenSpec's makers count how often their command runs. Say no to that
 with `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1`, which the app passes on, or in OpenSpec's own settings.
 
 It knows OpenSpec 2.5 and the folders of a project's own way of working (`openspec/schemas/`).
