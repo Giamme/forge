@@ -527,14 +527,16 @@ function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) 
     if (hit.far > 1e-6) words.push(`  the place itself is ${plain(hit.far)} m ${!hit.part.made.open && surfaceOf(hit.part.made).skin.holds(moved(hit.part.back, at)) ? 'inside it, below its surface' : 'off its surface'}`)
   } else throw new Error('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
   const { lines, edge, head } = placeSay(bench, scene, now, hit, places)
-  const own = [hit.part.object, hit.part.made, hit.part.material, scene]
+  // What it is painted with was made of it at rest, so a bent one is asked about there.
+  const own = [hit.part.object, hit.part.made.bent ?? hit.part.made, hit.part.material, scene]
   const isAsked = textured && scene === doc.scene && !hit.cut
   const isLate = isAsked && bench.coats.isSlow(...own)
-  const texture = isAsked && !isLate && bench.coats.seenAt(...own, hit.body)
+  const still = stillOf(hit)
+  const texture = isAsked && !isLate && bench.coats.seenAt(...own, still)
   if (isLate) lines.push(`  its texture there is not told: that of ${hit.part.name} has still to be made, which takes long on so many faces. Once look has shown it painted it is at hand`)
   if (texture) lines.push(`  its texture there: colour ${texture.colour}, roughness ${round(texture.roughness, 2)}, metalness ${round(texture.metalness, 2)}`)
   const long = Math.max(...boxSize(boxAround([{ made: hit.part.made, matrix: product(hit.part.matrix, matrixOf(mul(hit.part.made.shift ?? [0, 0, 0], -1), STILL, [1, 1, 1])) }])))
-  return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at }, place: texture ? { name: hit.part.name, at: hit.body, scene } : null }
+  return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at }, place: texture ? { name: hit.part.name, at: still, scene } : null }
 }
 
 // placeSay tells of a place on a surface: { head, lines, edge }, edge being how long the edges of its face are.
@@ -574,14 +576,20 @@ function placeSay(bench, scene, pose, hit, places) {
   const pass = first && !inBody ? { object: part.name, select: { near: at.map((n) => Number(say.one(n))), ...about(radius) } } : { object: part.name, places: 'body', select: { near: hit.body.map((n) => Number(say.one(n))), ...about(radius / part.size) } }
   if (part.made.bent) {
     // Where the same place of its skin is when nothing bends it.
-    const rest = bodyIn(part.made.bent).points
-    const still = sameOn(surface.corners[hit.triangle], body.points, rest, hit.body).map((n) => Number(say.one(n)))
-    Object.assign(pass, { object: part.name, places: 'body', select: { near: still, ...about(radius / part.size) } })
+    const near = stillOf(hit).map((n) => Number(say.one(n)))
+    Object.assign(pass, { object: part.name, places: 'body', select: { near, ...about(radius / part.size) } })
     lines.push('it is bent now: a change is made of it at rest, so the place below is where this is then, in the body’s own')
   } else if (!first) lines.push('on a copy: a change is made on the first one, so the place below is told in the body’s own')
   else if (!inBody && !isPlain(part.matrix)) lines.push(`in the body’s own place ${say(hit.body)}, looking ${wayPoint(told.looks)}`)
   lines.push(`to pass on: ${JSON.stringify(pass)}`)
   return { head: `at ${say(at)}, looking ${wayPoint(looks)}`, lines: lines.map((line) => `  ${line}`), edge }
+}
+
+// stillOf is a place of a body where it is while nothing bends it, in its own place.
+function stillOf({ part: { made }, triangle, body: at }) {
+  if (!made.bent) return at
+  const { corners, body } = surfaceOf(made)
+  return sameOn(corners[triangle], body.points, bodyIn(made.bent).points, at)
 }
 
 // sameOn is a place on a triangle as it lies on the same one elsewhere.

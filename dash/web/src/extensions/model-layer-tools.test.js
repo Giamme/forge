@@ -18,8 +18,8 @@ const HULL = {
   ],
   parameters: { Wear: { sets: 'Bare/opacity' } },
 }
-function desk({ objects = OBJECTS, materials = { Hull: HULL }, files = {}, shown = null } = {}) {
-  const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects, materials }), ...files })
+function desk({ objects = OBJECTS, materials = { Hull: HULL }, clips, files = {}, shown = null } = {}) {
+  const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects, materials, clips }), ...files })
   serve(lab)
   const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: null, shown })
   const call = (name, input) => tools[name]({ look: false, ...(['models', 'selection'].includes(name) ? {} : { model: 'box' }), ...input }, { ...lab.bridge, by: 'Claude Code' })
@@ -271,6 +271,21 @@ describe('what the other tools say of textures', () => {
     const beside = await call('probe', { asks: [{ at: [1.2, 0.3, 0.3] }] })
     expect(beside).toContain('colour #336699')
     expect(beside).not.toContain('Red')
+  })
+
+  it('probe tells what a posed body wears at a place by where that place is at rest', async () => {
+    const red = { kind: 'strokes', name: 'Red', color: '#ff0000', roughness: 0.3, strokes: [{ points: [[0, 0.1, 0.3]], radius: 0.1, soft: 0 }] }
+    const crate = { ...OBJECTS[0], position: [0, 0.3, 0], paint: { size: 256, layers: [red] }, skin: { bones: ['Lift'] } }
+    const { call } = desk({ objects: [{ name: 'Lift', bone: [0, 0.4, 0] }, crate], clips: { up: { length: 2, tracks: { Lift: { position: [[0, [0, 0, 0]], [1, [0, 0.2, 0]]] } } } } })
+    const at = async (y) => call('probe', { clip: 'up', time: 1, asks: [{ at: [0, y, 0.3] }] })
+    // The paint went up with the box by 0.2: where it was at rest there is none now.
+    const painted = await at(0.6)
+    expect(painted).toContain('it is bent now')
+    expect(painted).toContain('its texture there: colour #ff0000')
+    expect(painted).toContain('of its paint: 1 Red 100 %')
+    const bare = await at(0.4)
+    expect(bare).toContain('its texture there: colour #336699')
+    expect(bare).not.toContain('Red')
   })
 
   it('show brings a layer, its mask and a map before the user', async () => {
