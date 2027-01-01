@@ -2,12 +2,14 @@
 // the running app, over a made-up shop whose changes stand at every step of their way (fixtures/openspec). A stand-in
 // answers for openspec itself, and nothing calls a model. A person reads a change, has its goal written into New run, sees
 // what a run did of another one, and archives a third after the app asked; an agent writes a change as files and asks what no
-// file says. Then the extension in the app's own pages, for a keyboard and a screen reader, and where the app may only look.
+// file says. The Writer makes a change of a person's words, played by the stand-in for their AI (fakeharness). Then the
+// extension in the app's own pages, for a keyboard and a screen reader, and where the app may only look.
 import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { asker, attachFrom, caller, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { layOut } from './fixtures/openspec/lay-out.mjs'
+import { BEGINS, GOES_ON, NAME, WORDS } from './fixtures/openspec/talk.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -161,10 +163,61 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   if (!wrote || wrongTools.includes(false)) fail(`an agent: its change shows ${wrote}; ${wrongTools}: ${[changes, one, shows, sees].map(({ code, text }) => `${code} ${text.slice(0, 500)}`).join(' | ')}`)
   else step('an agent writes a change as files and the page shows it; it is told where each stands, what a run did, and what the person has before them')
   remove(at('changes/send-a-receipt'))
+  await shown(frame.locator('#rows'), /^(?!.*Send a receipt)/)
+
+  // ---- A change from a person's words. The stand-in for their AI calls the chat's tools as the real one does: it begins the
+  // change while they look on, asks two things, and writes the rest from the answers.
+  const plays = (steps) => writeFileSync(join(programs, 'chat.json'), JSON.stringify(steps))
+  const chat = page.locator('[data-slot=extension-chat]')
+  plays(BEGINS)
+  await pressOn(page, frame.locator('#left').getByRole('button', { name: 'New change', exact: true }).first())
+  const wish = frame.getByRole('textbox', { name: 'What should be different, and why?', exact: true })
+  await wish.pressSequentially(WORDS)
+  await picture('new')
+  const wrongNew = await serious(frame, axe)
+  await page.keyboard.press('Control+Enter')
+  const waits = await shown(frame.locator('#reading'), /This waits for your answer: does a code for a discount count .*This waits for your answer: who pays the way back of a part\?/, 60)
+  const listed = await shown(frame.locator('#rows'), /^Waits for you \d+ Send back a part asks you orders, returns/)
+  const asks = await shown(chat, /Who pays the way back of a part\? .*The person .*Does a code for a discount count for what stays\? .*Yes, as before/, 30)
+  await picture('asks')
+  const wrongAsks = [...(await serious(frame, axe)), ...(await axeIn('[data-slot=extension-chat]'))]
+  const began = read(`changes/${NAME}/specs/orders/spec.md`) ?? ''
+  if (!waits || !listed || !asks || read(`changes/${NAME}/tasks.md`) !== null || !/## MODIFIED Requirements[^]*### Requirement: Cancelling an order/.test(began) || wrongNew.length || wrongAsks.length) fail(`a change from words: it waits ${waits}, in the list ${listed}, in the chat ${asks}; ${began.slice(0, 300)}; axe ${[...wrongNew, ...wrongAsks].join('; ')}; the chat says ${(await chat.innerText().catch(() => 'nothing')).slice(-700)}`)
+  else step('a person says what should be different, and a change comes of it while they look on; its questions stand in it where the answer matters, and in the chat with answers to press')
+
+  plays(GOES_ON)
+  for (const answer of ['The person', 'Yes, as before']) await pressOn(page, chat.getByRole('radio', { name: new RegExp(`^${answer}`) }))
+  await pressOn(page, chat.getByRole('button', { name: 'Send the answers', exact: true }))
+  const whole = await shown(frame.locator('#pane'), /Send back a part Ready to build 3 requirements in 2 specs, 5 tasks\. .*What one gets back New .*13\.10 is paid back/, 60)
+  const open_ = await frame.locator('#reading .asks').count()
+  await picture('whole')
+  const tasks = read(`changes/${NAME}/tasks.md`)
+  // What it wrote is taken back from the page, one step at a time, and comes again.
+  await pressOn(page, frame.getByRole('button', { name: 'Undo: Write tasks.md, by Writer', exact: true }))
+  const back = (await until(() => read(`changes/${NAME}/tasks.md`) === null)) && (await shown(frame.locator('#pane'), /Being written Still to come: its tasks\./))
+  await pressOn(page, frame.getByRole('button', { name: 'Redo: Write tasks.md, by Writer', exact: true }))
+  const again = (await until(() => read(`changes/${NAME}/tasks.md`) === tasks)) && (await shown(frame.locator('#pane'), /Ready to build/))
+  if (!whole || open_ || !tasks || !back || !again) fail(`the answers: ${whole}, ${open_} questions are left; its tasks ${tasks}; taken back ${back}, again ${again}; the chat says ${(await chat.innerText()).slice(-700)}`)
+  else step('two presses answer it, and it writes the rest; its steps are taken back from the page and done again')
+
+  // Each change has a talk of its own: the chat turns with the page, and what was open does not go along with a new one.
+  await chat.getByRole('textbox').fill('Half a thought')
+  await open({ kind: 'change', name: 'add-gift-cards' })
+  const other = await shown(chat, /^(?!.*The change is whole).*Say what should be different, and why/)
+  const empty = await chat.getByRole('textbox').inputValue()
+  await open({ kind: 'change', name: NAME })
+  const own = await shown(chat, /The change is whole/)
+  const kept = await chat.getByRole('textbox').inputValue()
+  const first = (await chat.innerText()).replace(/\s+/g, ' ').indexOf('Keep cart')
+  await chat.getByRole('textbox').fill('')
+  if (!other || empty || !own || kept !== 'Half a thought' || first >= 0) fail(`a talk for each change: another has ${other}, with “${empty}”; this one ${own}, with “${kept}”`)
+  else step('each change has its own talk, which the chat turns to, and what was typed there stays')
+  remove(at(`changes/${NAME}`))
+  await page.getByRole('button', { name: 'Show the detail pane', pressed: true }).click() // puts it away again
 
   // ---- For everyone: the Tab key goes through the page and on, axe reads it in the dark and in the light, and in high
   // contrast it is told what is picked.
-  await shown(frame.locator('#rows'), /^(?!.*Send a receipt)/)
+  await shown(frame.locator('#rows'), /^(?!.*Send back a part)/)
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`Tab through OpenSpec's page: ${passed.wrong}`)
   const { theme } = (await app('GET', '/app/prefs')).body ?? {}
@@ -223,7 +276,7 @@ export async function openspecLocked({ page, step, fail, bin, env, projectDir, c
     return { words: await shown(key, words), on: await key.isEnabled() }
   }
   const [build, take] = [await mainKey('add-discount-codes', /^Build it$/), await mainKey('show-prices-with-tax', /^Take it in$/)]
-  const writes = await frame.locator('.list-foot').count() // a line for a terminal, to write a new one
+  const writes = (await frame.locator('.list-foot').count()) + (await frame.getByRole('button', { name: 'New change' }).count())
   const { code, text } = await caller({ bin, env, projectDir: dir, extension: 'openspec' })('changes', {})
   if (!build.words || build.on || !take.words || !take.on || writes || code !== 0 || !/open changes/.test(text)) fail(`to look only: ${JSON.stringify([build, take, writes])}; an agent ${code} ${text.slice(0, 300)}`)
   else step('started to look only, a change is there to read, its run opens, and nothing starts or is archived')

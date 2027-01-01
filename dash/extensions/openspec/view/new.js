@@ -43,18 +43,16 @@ export function openNew(page, { words = '', nameOf }) {
     render(
       html`<header><h2 id="new-title">New change</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
         <form @submit=${(event) => (event.preventDefault(), empty())} @keydown=${key}>
-          <fd-field><label for="new-words">What should be different, and why?</label>
+          <fd-field label="What should be different, and why?" help="The Writer reads your specs and the code, asks what is yours to decide, and writes the change here while you read along.">
             <textarea id="new-words" rows="5" maxlength="8000" autofocus placeholder="People type the address of their office again with each order. An account should keep several." .value=${live(has.words)} @input=${({ target }) => ((has.words = target.value), draw())}></textarea></fd-field>
-          <p class="fd-caption">The Writer reads your specs and the code, asks what is yours to decide, and writes the change here while you read along.</p>
           <div class="keys"><button type="button" class="fd-key" data-variant="primary" data-tip="Opens the chat with these words" data-keys="Ctrl Enter" ?disabled=${isEmpty || has.works || !page.canWrite} @click=${ask}><fd-icon name="sparkles" size="14"></fd-icon>Write it with AI</button></div>
           <section>
             <h3>Or write it yourself</h3>
             <div class="by-hand">
-              <fd-field ?data-wrong=${!!has.wrong}><label for="new-name">Its name, which is its folder too</label>
-                <input id="new-name" class="mono" spellcheck="false" autocomplete="off" maxlength="120" aria-invalid=${has.wrong ? 'true' : nothing} aria-describedby=${has.wrong ? 'new-wrong' : nothing} placeholder=${nameOf(has.words)} .value=${live(has.name)} @input=${({ target }) => ((has.name = target.value), (has.wrong = ''), draw())} /></fd-field>
+              <fd-field label="Its name, which is its folder too" error=${has.wrong || nothing}>
+                <input id="new-name" class="mono" spellcheck="false" autocomplete="off" maxlength="120" placeholder=${nameOf(has.words)} .value=${live(has.name)} @input=${({ target }) => ((has.name = target.value), (has.wrong = ''), draw())} /></fd-field>
               <button type="submit" class="fd-key" data-tip="Makes its folder with a proposal to fill in" ?disabled=${has.works || page.readOnly}>Start empty</button>
             </div>
-            ${has.wrong ? html`<p class="wrong" id="new-wrong" role="alert">${has.wrong}</p>` : nothing}
           </section>
         </form>`,
       dialog,

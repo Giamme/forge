@@ -160,11 +160,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
           text={message.text}
           foot={
             <>
-              {message.model && newModel && (
-                <span className="flex items-center opacity-70">
-                  <Spec spec={message.model} />
-                </span>
-              )}
+              {message.model && newModel && <Spec spec={message.model} />}
               <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
             </>
           }

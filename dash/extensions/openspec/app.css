@@ -837,28 +837,32 @@ button.project > fd-icon {
   color: var(--fd-ink-strong);
   font: 600 13px / 1.4 var(--fd-font-sans);
 }
+/* The key stands beside the field itself, whose label is over it, and what is wrong with it under it. */
 .by-hand {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fd-space-1) 8px;
 }
 .by-hand > fd-field {
-  flex: 1;
+  display: contents;
+}
+.by-hand > fd-field > * {
+  grid-column: 1;
+}
+.by-hand > .fd-key {
+  grid-area: 2 / 2;
 }
 .by-hand input {
   font-family: var(--fd-font-mono);
   font-size: 12.5px;
 }
-.new-change .wrong {
-  color: var(--fd-ink-strong);
-  font-size: 12.5px;
-}
 @media (width < 480px) {
   .by-hand {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .by-hand > fd-field {
-    flex-basis: 100%;
+  .by-hand > .fd-key {
+    grid-area: auto / 1;
+    margin-top: 6px;
   }
   .new-change .keys > .fd-key {
     flex: 1;

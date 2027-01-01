@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
+import '../../../internal/extensions/kit/elements.js'
 import { shopWorld } from './openspec-world.js'
 import { $, $$, app, drawn, emit, forge, press, stage, type, until, words } from './page-app.js'
 

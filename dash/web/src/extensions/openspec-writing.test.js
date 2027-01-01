@@ -46,7 +46,7 @@ describe('a new change', () => {
     await open({ context: { change: 'add-discount-codes' } })
     await until(() => expect(app.about).toMatchObject({ items: [{ id: 'open', title: 'Add discount codes' }], talk: null }))
     press('New change')
-    expect([button('Write it with AI').disabled, nameless()]).toEqual([true, []])
+    expect([button('Write it with AI').disabled, nameless(), $$('.new-change label').map(words)]).toEqual([true, [], ['What should be different, and why?', 'Its name, which is its folder too']])
     expect(document.activeElement.id).toBe('new-words')
     press('Close', dialog())
     let sent = null
@@ -161,12 +161,12 @@ describe('a change without the Writer', () => {
 
   it('says what is wrong with a name, and keeps what was typed', async () => {
     await empties('', 'Gift Cards')
-    expect(words($('#new-wrong'))).toBe('A name has small letters and figures, with single dashes between them.')
-    expect([document.activeElement.id, $('#new-name').getAttribute('aria-describedby')]).toEqual(['new-name', 'new-wrong'])
+    expect(words($('.by-hand [role="alert"]'))).toBe('A name has small letters and figures, with single dashes between them.')
+    expect([document.activeElement.id, $('#new-name').getAttribute('aria-describedby')]).toEqual(['new-name', $('.by-hand [role="alert"]').id])
     await type($('#new-name'), 'add-gift-cards')
-    expect($('#new-wrong')).toBe(null)
+    expect($('.by-hand [role="alert"]')).toBe(null)
     press('Start empty')
-    await until(() => expect(words($('#new-wrong'))).toBe('There is an open change with this name.'))
+    await until(() => expect(words($('.by-hand [role="alert"]'))).toBe('There is an open change with this name.'))
     press('Close', dialog())
   })
 
