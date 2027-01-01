@@ -1,5 +1,6 @@
 // desk.js: a project as the extension's pages see it: its changes and where each stands, its specs, its archive, forge's runs
 // about them, and what git says. All of that is read here, and nothing of it is written here.
+import { shared } from '../read/against.js'
 import { changeOf } from '../read/change.js'
 import { ofChange } from '../read/check.js'
 import { deltaOf, specOf } from '../read/spec.js'
@@ -15,6 +16,7 @@ import { workOn } from './work.js'
 const PATIENCE = 700 // ms that the first picture waits for what the runs are about
 const DELTA = /^specs\/(.+)\/spec\.md$/
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+const countsOf = (faults) => ['error', 'blocks', 'warning'].map((level) => faults.filter((one) => one.level === level).length).join(' ')
 const soft = (error) => {
   if (error.kind === 'cancelled') throw error
   return null
@@ -24,9 +26,10 @@ export class Desk {
   // draw is called whenever something here is another than before.
   constructor(forge, { draw = () => {} } = {}) {
     this.app = forge
-    this.draw = draw
     this.round = 0
+    this.draw = () => {}
     this.clear(null, forge)
+    this.draw = draw
   }
 
   clear(project, forge) {
@@ -39,7 +42,7 @@ export class Desk {
       ties: new Ties(),
       missing: false, // the project has no openspec/
       changes: new Map(), // name -> the open ones, as changeOf has them, with {at, stamp, unread, texts}
-      specs: new Map(), // id -> as specOf has them, with {id, path, stamp}
+      specs: new Map(), // id -> as specOf has them, with {id, path, stamp, at}
       past: [], // those of the archive, the newest first: {folder, name, at, files, specs}
       whole: true, // the archive's files are known, and not only its names
       ways: [SPEC_DRIVEN],
@@ -48,6 +51,7 @@ export class Desk {
       olds: new Map(), // folder -> {change, trouble, work}
       histories: new Map(), // id of a spec -> {stamp, list, work}
       works: new Map(), // name of a change -> {key, value, trouble, work}
+      wrongs: new Map(), // name of a change -> {stamp, faults}
       trouble: null,
       ready: false,
       looking: null,
@@ -59,6 +63,7 @@ export class Desk {
   turned() {
     this.stands = new Map()
     this.byChange = null
+    this.bySpec = null
     this.draw()
   }
 
@@ -133,7 +138,7 @@ export class Desk {
     this.specs = new Map([...specs].map(([id, path]) => {
       const was = this.specs.get(id)
       const { stamp, text, trouble } = folder.texts.get(path) ?? {}
-      return [id, was?.stamp === stamp ? was : { id, path, stamp, trouble, ...specOf(text ?? '') }]
+      return [id, was?.stamp === stamp ? was : { id, path, stamp, at: parseInt(stamp, 10) || 0, trouble, ...specOf(text ?? '') }]
     }).sort(([a], [b]) => (a < b ? -1 : 1)))
     this.past = [...past].map(([name, { files, at }]) => ({ folder: name, name: name.replace(/^\d{4}-\d\d-\d\d-/, ''), at: dateIn(name) || at, written: at, files, specs: [...files.keys()].flatMap((path) => DELTA.exec(path)?.[1] ?? []) }))
       .sort((a, b) => b.at - a.at || b.written - a.written || (a.folder < b.folder ? -1 : 1))
@@ -185,14 +190,44 @@ export class Desk {
   // stampOf says what a change's faults hang on: its own files, and the specs that it changes.
   stampOf = (change) => [change.stamp, ...change.specs.map(({ spec }) => `${spec} ${this.spec(spec)?.stamp ?? ''}`)].join('\n')
 
-  // faults are what is wrong with a change: as OpenSpec said it, where it was asked, and by its rules until then.
-  faults = (change) => this.command.of(change.name, this.stampOf(change))?.faults ?? ofChange(change, this.spec)
+  // faults are what is wrong with a change, by OpenSpec's rules. Where OpenSpec itself was asked and finds others, its own
+  // words count: a newer one can have other rules.
+  faults(change) {
+    const stamp = this.stampOf(change)
+    if (this.wrongs.get(change.name)?.stamp !== stamp) this.wrongs.set(change.name, { stamp, faults: ofChange(change, this.spec) })
+    const { faults } = this.wrongs.get(change.name)
+    const said = this.command.of(change.name, stamp)?.faults
+    return said && countsOf(said) !== countsOf(faults) ? said : faults
+  }
 
   // stand is where an open change stands (stands.js).
   stand(change) {
     if (!this.stands.has(change.name)) this.stands.set(change.name, standOf(change, { runs: this.runsOf(change.name), branch: this.tree?.branch ?? null, faults: this.faults(change) }))
     return this.stands.get(change.name)
   }
+
+  // countOf are the tasks of a change, {all, done}, with those that its run ticked on a branch of its own.
+  countOf(change) {
+    const { run, at } = this.stand(change)
+    const isAway = run && !run.landed && (at === 'build' || at === 'take')
+    return (isAway && this.work(change, { run }).value?.change.count) || change.count
+  }
+
+  // sharedBy are the other open changes that touch a requirement which this one touches too.
+  sharedBy = (change) => shared(change, [...this.changes.values()])
+
+  // ofSpec are the changes that touch a spec: {open, past}, the newest first.
+  ofSpec(id) {
+    if (!this.bySpec) {
+      this.bySpec = new Map()
+      const at = (spec) => this.bySpec.get(spec) ?? this.bySpec.set(spec, { open: [], past: [] }).get(spec)
+      for (const change of this.changes.values()) for (const { spec } of change.specs) at(spec).open.push(change)
+      for (const old of this.past) for (const spec of old.specs) at(spec).past.push(old)
+    }
+    return this.bySpec.get(id) ?? { open: [], past: [] }
+  }
+  openOn = (id) => this.ofSpec(id).open
+  changedAt = (id) => this.ofSpec(id).past[0]?.at ?? 0
 
   // ask has OpenSpec itself look at a change that somebody opened.
   async ask(change) {
@@ -244,6 +279,12 @@ export class Desk {
     const here = !run || change.folder || (!!into && !into.remote && (!into.branch || into.branch === this.tree?.branch))
     const tips = run && !here ? [...this.branches].filter(([name]) => name.startsWith(`forge/${run.run_id}`)).map(([, commit]) => commit).join(' ') : `here ${turn}`
     return this.kept(this.works, `${change.folder ?? change.name} ${run?.key ?? ''}`, `${run?.key} ${tips} ${change.stamp}`, () => workOn(this.git, change, { run, here, branches: this.branches, way: change.way }))
+  }
+
+  // tested says which test here carries the name of which scenario of a spec: {value: Map(name -> [{path, line}])}.
+  tested(spec, turn = 0) {
+    const names = [...new Set(spec.requirements.flatMap(({ scenarios }) => scenarios.map(({ name }) => name)))]
+    return this.kept(this.works, `spec ${spec.id}`, `${spec.stamp} ${turn}`, () => this.git.testsAt(null, names))
   }
 
   // there says which of some files of the code are in the commit that is checked out: a Set, or null while that is read.

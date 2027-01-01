@@ -3,7 +3,10 @@
 // OPENSPEC_TELEMETRY=0, which no extension can set.
 import { upper } from './words.js'
 
-const LEVELS = { ERROR: 'error', WARNING: 'warning', INFO: 'blocks' }
+const LEVELS = { ERROR: 'error', WARNING: 'warning', INFO: 'warning' }
+// What it says for information only: that the archive would refuse the change as the specs are now, or that all is well.
+const BLOCKS = /^Archive would refuse/
+const FINE = /zero deltas accepted|^Could not check/
 
 // jsonIn is the JSON in what a program printed: some print a line of their own before it.
 function jsonIn(text) {
@@ -20,8 +23,8 @@ function jsonIn(text) {
 export function faultsIn({ stdout = '' }) {
   const item = jsonIn(stdout)?.items?.[0]
   if (!item) return null
-  return (item.issues ?? []).map(({ level, message, path = '', line }) => ({
-    level: LEVELS[level] ?? 'warning',
+  return (item.issues ?? []).filter(({ level, message }) => level !== 'INFO' || !FINE.test(message)).map(({ level, message, path = '', line }) => ({
+    level: BLOCKS.test(message) ? 'blocks' : (LEVELS[level] ?? 'warning'),
     says: upper(message.split('\n')[0]),
     path: path.endsWith('.md') ? (/^(?:specs\/|[^/]+\.md$)/.test(path) ? path : `specs/${path}`) : '',
     line: line ?? 0,

@@ -235,7 +235,7 @@
         "disabled": "present when it cannot be changed"
       },
       "properties": {
-        "options": "[{value, title, icon, keys}]",
+        "options": "[{value, title, icon, keys, note}], note being a count beside the title",
         "value": "the picked value, or null",
         "disabled": "true or false"
       },

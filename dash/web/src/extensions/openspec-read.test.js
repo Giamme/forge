@@ -69,7 +69,7 @@ describe('a change', () => {
     expect(one.title).toBe('Add discount codes')
     expect(one.why).toMatch(/^Codes already go out by mail/)
     expect(one.what.split('\n')).toHaveLength(3)
-    expect(one.specs.map(({ spec, deltas }) => [spec, saysOf(deltas)])).toEqual([['discounts', '2 new'], ['orders', '1 changes']])
+    expect(one.specs.map(({ spec, deltas }) => [spec, saysOf(deltas)])).toEqual([['discounts', '2 new requirements'], ['orders', '1 requirement changes']])
     expect(one.count).toEqual({ all: 7, done: 2 })
     expect(one.tasks.map(({ title, tasks }) => [title, tasks.length])).toEqual([['Codes', 3], ['The total', 2], ['The page', 2]])
     expect(one.places).toEqual(['src/discounts.ts', 'src/checkout.tsx', 'src/orders.ts'])

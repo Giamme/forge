@@ -1,0 +1,20 @@
+// head.js: what stands over a change, a spec or a change of the archive: the line with its keys, its name, and its tabs.
+import { html, nothing } from '../~kit/html.js'
+import { icon, tool } from './bits.js'
+
+// headRow is the line along the top, beside the key that puts the list away: the way back, what this is, and its keys.
+export const headRow = (page, name, what, keys = nothing) => html`<div class="head-row">${page.trail.length ? tool('arrow-left', 'Back', () => page.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${icon(name)}<span class="mono" title=${what}>${what}</span></div><div class="keys">${keys}</div></div>`
+
+// more is the key for the menu with all that can be done with it.
+export const more = (page, entries) => tool('ellipsis', 'More', (event) => page.forge.menu(event.currentTarget, entries()), { menu: true })
+
+// tabs are [{id, title, note, tip}], and now is the one that shows. What stands after them is at the end of the line.
+export const tabs = (page, all, now, after = nothing) => html`<div class="tab-row"><div class="tabs fd-no-scrollbar" role="tablist" aria-label="Its parts" @keydown=${(event) => page.alongTabs(event)}>
+    ${all.map(({ id, title, note, tip }) => html`<button type="button" role="tab" data-tab=${id} aria-selected=${now === id} aria-controls="reading" tabindex=${now === id ? 0 : -1} data-tip=${tip ?? nothing} @click=${() => page.setTab(id)}>${title}${note ? html`<span class="n">${note}</span>` : nothing}</button>`)}
+  </div>${after}</div>`
+
+// reading is the part that scrolls: a column, and the facts beside it.
+export const reading = (column, facts = nothing, label = 'What it says') => html`<div id="reading" class="reading" tabindex="0" role="tabpanel" aria-label=${label}><div class="column">${column}</div>${facts === nothing ? nothing : html`<aside class="facts" aria-label="About it">${facts}</aside>`}</div>`
+
+// fact is a part of what stands at the side.
+export const fact = (title, body) => html`<section><h3>${title}</h3><div>${body}</div></section>`

@@ -73,9 +73,13 @@ export function changeOf(name, files, way = SPEC_DRIVEN) {
 // deltasOf are all that a change does, with the spec of each.
 export const deltasOf = ({ specs }) => specs.flatMap(({ spec, path, deltas }) => deltas.map((one) => ({ ...one, spec, path })))
 
-// saysOf counts what a change does to a spec, in words: "2 new, 1 changes".
+// saysOf counts what a change does to a spec, in words: "2 new requirements, 1 changes".
 export function saysOf(deltas) {
   const n = (kind) => deltas.filter((one) => one.kind === kind).length
-  const words = [[n('added'), 'new'], [n('modified'), n('modified') === 1 ? 'changes' : 'change'], [n('removed'), n('removed') === 1 ? 'goes' : 'go'], [n('renamed'), n('renamed') === 1 ? 'gets another name' : 'get other names']]
-  return words.filter(([count]) => count).map(([count, word]) => `${count} ${word}`).join(', ')
+  const all = [[n('added'), 'new'], [n('modified'), 'changes', 'change'], [n('removed'), 'goes', 'go'], [n('renamed'), 'gets another name', 'get other names']].filter(([count]) => count)
+  return all.map(([count, one, more = one], i) => {
+    const words = ['requirement', 'requirements'][count === 1 ? 0 : 1]
+    const does = count === 1 ? one : more
+    return i ? `${count} ${does}` : does === 'new' ? `${count} new ${words}` : `${count} ${words} ${does}`
+  }).join(', ')
 }
