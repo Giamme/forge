@@ -3,9 +3,8 @@
 // picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
 import { poseOf } from '../anim/pose.js'
 import { change } from '../doc/edit.js'
-import { filled } from '../doc/fields.js'
 import { hiding } from '../doc/pair.js'
-import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
+import { find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { Tree } from '../geo/tree.js'
@@ -22,20 +21,22 @@ import { Space } from './place.js'
 import { listed } from './words.js'
 
 const GAP = 6 // between two pictures of a sheet
+const LATEST = 6000 // ms that a card may draw one sheet: what it cannot draw as often by then is a mean of fewer
 
 // How large one of so many is, and how many stand side by side.
 const TILES = [[1, 1024, 768, 1], [2, 640, 560, 2], [3, 480, 460, 3], [4, 640, 480, 2], [6, 512, 400, 3], [9, 460, 345, 3], [12, 380, 300, 4]] // prettier-ignore
 export const tileFor = (count) => TILES.find(([most]) => count <= most) ?? TILES.at(-1)
 
-// What a picture for an AI stands on: light, or dark where the scene has little light of its own. mark is what is written
-// and lit up on it.
+// What a picture for an AI stands on: light, or dark where the scene has little light of its own or stands in a dark studio. mark
+// is what is written and lit up on it.
 const ROOMS = {
   light: { back: '#dfe2dd', grid: '#8b938c', floor: '#d6dad4', pool: '#ffffff', light: 0.55, picked: '#1c4fd8', pointed: '#1c4fd8', ink: '#141a16', mark: '#c2410c' },
   dark: { back: '#191e1c', grid: '#5b665f', floor: '#7d8581', pool: '#c9d4ce', light: 0.09, picked: '#8ab4f8', pointed: '#8ab4f8', ink: '#f2f4f1', mark: '#ffb35c' },
 }
 const FORM = { light: 'studio', strength: 1, exposure: 1, ground: 'shadow', background: 'plain' }
 const LIT = '#ff5a00' // what a choice means
-export const roomFor = ({ light = 'studio', strength = 1 }) => (light === 'night' || light === 'none' || strength < 0.35 ? ROOMS.dark : ROOMS.light)
+const isDim = ({ light = 'studio', strength = 1 }) => light === 'night' || light === 'none' || strength < 0.35
+export const roomFor = (world) => (isDim(world) || world.light === 'dark' ? ROOMS.dark : ROOMS.light)
 
 // sheet is only the canvas of pictured.
 export const sheet = (...of) => pictured(...of).canvas
@@ -54,22 +55,25 @@ export const sheet = (...of) => pictured(...of).canvas
 //   plane      { at, way }: what lies on that side is cut away
 //   reference  a picture that is set beside the first of them, and laid over it
 //   map        one map of the textures alone (SINGLES in world.js); a shot can have one of its own
+//   over       (paper, { w, h, room, caption, i }) draws over each picture in the place of its caption (sheet.js), with so many
+//              across, such a gap between them and such a part of each left free round the model
+//   samples    of how many pictures each is the mean; latest for how many ms a card may draw them all
 //   bones      shows the bones, of true or of some names, over all else; weights whose a skin is: "all", or how much one bone
 //              holds. A shot can have both of its own
 // tiles are the pictures' places on the sheet and their views; marks are { n, x, y, hit }, hit as a Reach has it.
 export function pictured({ painter, builder, pictures }, scene, shots, how = {}) {
-  const { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(mode === 'material' && !how.map && !shots.some((shot) => shot.map) ? scene.world : FORM), chosen = null, marks = 0, rulers = false, plane = null, reference = null, bones = null, weights = null, map = null } = how
+  const { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(isDim(scene.world) && (mode !== 'material' || how.map || shots.some((shot) => shot.map)) ? FORM : scene.world), chosen = null, marks = 0, rulers = false, plane = null, reference = null, bones = null, weights = null, map = null, samples: many = null, latest = LATEST, gap = GAP, across: wanted = null, margin = null, over = null } = how
   const count = reference ? 3 : shots.length
   // What was before stands beside what is now.
   const pairs = shots.some(({ was }) => was)
   const [, wide, high, wideways] = tileFor(pairs && count > 6 ? 12 : count)
-  const across = pairs && count <= 6 ? 2 : wideways
+  const across = wanted ?? (pairs && count <= 6 ? 2 : wideways)
   const [w, h] = [width ?? wide, height ?? high]
   const rows = Math.ceil(count / across)
-  const canvas = Object.assign(document.createElement('canvas'), { width: w * Math.min(across, count) + GAP * (Math.min(across, count) - 1), height: h * rows + GAP * (rows - 1) })
+  const canvas = Object.assign(document.createElement('canvas'), { width: w * Math.min(across, count) + gap * (Math.min(across, count) - 1), height: h * rows + gap * (rows - 1) })
   const paper = canvas.getContext('2d')
   if (!clear) {
-    paper.fillStyle = room.ink
+    paper.fillStyle = room.between ?? room.ink
     paper.fillRect(0, 0, canvas.width, canvas.height)
   }
   const worlds = []
@@ -80,7 +84,7 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
     const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
     worlds.push({ one, alone, held, single, world })
     // A form is judged in good light, whatever light the scene has.
-    world.show((mode !== 'material' || single) && roomFor(one.world) === ROOMS.dark ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
+    world.show((mode !== 'material' || single) && isDim(one.world) ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
     return world
   }
   const worn = { ...painter.colours }
@@ -90,20 +94,22 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
   let beside = null
   // tile has draw make what is seen at a place of the sheet, and writes over it.
   const tile = (i, caption, draw) => {
-    const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (h + GAP)]
+    const [x, y] = [(i % across) * (w + gap), Math.floor(i / across) * (h + gap)]
     paper.save()
     paper.beginPath()
     paper.rect(x, y, w, h)
     paper.clip()
     paper.translate(x, y)
     draw()
-    if (caption) written(paper, caption, 12, 22, { room, size: 14, bold: true })
+    if (over) over(paper, { w, h, room, caption, i })
+    else if (caption) written(paper, caption, 12, 22, { room, size: 14, bold: true })
     paper.restore()
     return { x, y, w, h, caption }
   }
   try {
     const { shown } = worldOf(shots[0])
-    const samples = shown ? (painter.soft ? 4 : 8) : painter.soft ? (count > 4 ? 4 : 7) : count > 4 ? 16 : 32
+    const samples = many ?? (shown ? (painter.soft ? 4 : 8) : painter.soft ? (count > 4 ? 4 : 7) : count > 4 ? 32 : count > 2 ? 64 : 96)
+    const within = painter.soft ? Infinity : latest / count
     // Moments of one movement are seen from one place, which has room for all of them, and so is what was before.
     const shared = shots.some(({ clip, scene: other }) => clip || other)
     const posed = (shot) => {
@@ -121,13 +127,13 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
       const own = shot.scene ?? scene
       const world = posed(shot)
       const undo = []
-      const state = stateOf(world, shot, { points: points ?? pointsOf(shot), shape: w / h, names, rulers })
+      const state = stateOf(world, shot, { points: points ?? pointsOf(shot), shape: w / h, names, rulers, margin })
       const eye = new Eye(state)
       try {
         const lit = shot.chosen ?? chosen
         if (lit && !shot.was && world.nodes.has(lit.name)) undo.push(litUp(world, lit.name, lit.meant, LIT))
         if (plane) undo.push(cutOpen(world, plane))
-        const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
+        const picture = painter.picture(world, eye, { width: w, height: h, samples, within, grid, clear, walks: typeof shot.view !== 'string' && !shot.stays })
         const { camera } = eye
         const reach = () => new Reach(placed(own, builder, poseOf(own, shot.clip, shot.time), (one) => !one.hidden && (!world.seen || world.seen(one))), plane)
         const place = tile(reference ? 1 : i, reference ? `the model, ${shot.caption}` : shot.caption, () => {
@@ -200,12 +206,12 @@ const SIDES = [{ turn: 34, lift: 22 }, { turn: 0, lift: 8 }, { turn: 90, lift: 8
 const there = (world, names) => names?.filter((name) => world.nodes.has(name)) ?? undefined
 
 // stateOf is where the eye is for a shot.
-function stateOf(world, { view }, { points, shape, names, rulers }) {
-  if (typeof view === 'string') return seenBy(world.matrixOf(view), filled(CAMERA, world.objectOf(view)), 1)
+function stateOf(world, { view }, { points, shape, names, rulers, margin }) {
+  if (typeof view === 'string') return seenBy(world.matrixOf(view), world.lensOf(view), 1)
   if (view.target) return { ...START, ...view }
-  const { at, wide, from, turn = START.turn, lift = START.lift, fov } = view
-  const state = { ...START, turn, lift, ...(fov ? { fov } : {}) }
-  const whole = fitting(state, points, shape, names ? 0.34 : rulers ? 0.24 : 0.12)
+  const { at, wide, from, turn = START.turn, lift = START.lift, fov, blur, focus } = view
+  const state = { ...START, turn, lift, ...(fov ? { fov } : {}), ...(blur ? { blur, focus } : {}) }
+  const whole = fitting(state, points, shape, margin ?? (names ? 0.34 : rulers ? 0.24 : 0.12))
   if (!at && !wide && !from) return whole
   return nearer({ ...whole, target: at ?? whole.target }, { wide: wide ?? (at && !from ? widthOf(whole, shape) / 4 : null), from }, shape)
 }
@@ -304,7 +310,7 @@ export function sidesFor(scene, views, { user = null } = {}) {
     if (VIEWS[key]) return { caption: key, view: { turn: VIEWS[key].turn, lift: VIEWS[key].lift } }
     if (key === 'user') {
       if (!user) throw new Error('The user does not have this model open: say another view.')
-      return { caption: 'as the user sees it', view: user }
+      return { caption: 'as the user sees it', view: user, stays: true }
     }
     const camera = find(scene, words)?.object
     if (camera?.camera) return { caption: words, view: words }

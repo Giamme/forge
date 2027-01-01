@@ -9,6 +9,7 @@ import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { boxSize, distance, isNothing } from '../geo/vec.js'
 import { START, Eye, fitting } from '../view/eye.js'
+import { litFor } from '../view/sheet.js'
 import { World } from '../view/world.js'
 import { maskOf } from './beside.js'
 import { LONG, WIDTHS, bareOf, coloursOf, detailOf } from './detail.js'
@@ -19,11 +20,11 @@ import { referenceOf, tilesSay, turnedTo } from './sight.js'
 import { count, headOf, listed } from './words.js'
 
 const SIDES = [[34, 22], [214, 22], [0, 6]] // from where it is measured: two corners and the front
-const BARE = 0.01 // what shows less light and dark than this from near is bare
+const BARE = 0.015 // what shows less light and dark than this from near is bare
 const NEAR = { phone: 2.5, game: 3.5, hero: 5 } // a near picture shows such a part of the model's length
 
 // What models have that people made for a living, in the same light: the finest light and dark, and that of its parts.
-const KNOWN = 'Worn and rich things by people who do this for a living have 7 to 20 at the finest and 8 to 14 at the widest, clean new ones 2 to 5 and 3 to 8'
+const KNOWN = 'Worn and rich things by people who do this for a living have 8 to 30 at the finest and 10 to 15 at the widest, clean new ones 2 to 8 and 4 to 14'
 
 const percent = (n) => `${Math.round(n * 100)} %`
 const one = (n) => Number((n * 100).toFixed(1))
@@ -101,7 +102,8 @@ function barest(spots) {
   return [...sides.values()].filter((side) => side.bare / side.count > 0.4 && side.bare / spots.length > 0.01).sort((a, b) => b.bare - a.bare).map((side) => ({ ...side, share: side.count / spots.length, bare: side.bare / side.count }))
 }
 
-// placesOf picks places far from one another whose neighbourhood has the least to see, or the most.
+// placesOf picks places far from one another whose neighbourhood has the least to see, or the most: of another side or another body
+// each, as long as there is one.
 function placesOf(spots, long, many, sign) {
   const wide = long / 8
   const scored = spots.map((spot) => {
@@ -110,9 +112,12 @@ function placesOf(spots, long, many, sign) {
   })
   const room = scored.filter(({ near }) => near >= 4)
   const out = []
-  for (const spot of (room.length ? room : scored).sort((a, b) => a.score - b.score)) {
-    if (out.every((other) => distance(other.at, spot.at) > long / 3.2)) out.push(spot)
-    if (out.length === many) break
+  const sorted = (room.length ? room : scored).sort((a, b) => a.score - b.score)
+  for (const again of [false, true]) {
+    for (const spot of sorted) {
+      if (out.length === many) return out
+      if (out.every((other) => distance(other.at, spot.at) > long / 3.2 && (again || other.name !== spot.name || other.side !== spot.side))) out.push(spot)
+    }
   }
   return out
 }
@@ -230,13 +235,15 @@ export const reviewTools = ({ desk, seen, blind, taken, known }) => ({
       const wide = long / (NEAR[level] ?? NEAR.game)
       const spots = [...placesOf(now.spots, long, 3, 1).map((spot) => ({ ...spot, what: 'bare' })), ...placesOf(now.spots, long, 3, -1).map((spot) => ({ ...spot, what: 'rich' }))]
       const fit = names ? { fit: names, only: Boolean(said) } : {}
-      const whole = await taken(bench, scene, [
-        { caption: 'from far', view: { turn: 34, lift: 14, wide: long * 7 } },
+      // It is judged in the light that it will be shown in.
+      const shown = litFor(scene)
+      const whole = await taken(bench, shown, [
+        { caption: 'from far', view: { turn: 34, lift: 14, wide: long * 5 } },
         { caption: 'front', view: { turn: 0, lift: 6 } },
         { caption: 'from a corner', view: { turn: 34, lift: 22 } },
         { caption: 'from behind', view: { turn: 214, lift: 22 } },
       ], { ...fit, of: doc.folder }) // prettier-ignore
-      const near = spots.length ? await taken(bench, scene, spots.map(({ at, looks, name, side, what }) => ({ caption: `near, ${what}: ${name}, ${side}`, view: { ...turnedTo(looks), at, wide } })), { ...fit, of: doc.folder }) : null
+      const near = spots.length ? await taken(bench, shown, spots.map(({ at, looks, name, side, what }) => ({ caption: `near, ${what}: ${name}, ${side}`, view: { ...turnedTo(looks), at, wide } })), { ...fit, of: doc.folder }) : null
       const wants = said ? [] : wantsIn(bench, doc.scene)
       const found = bench.found(doc.scene)
       lines.push(...wantsSay(doc.scene, wants))

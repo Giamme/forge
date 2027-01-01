@@ -366,6 +366,38 @@ export function readStrictly(fields, value) {
   return out
 }
 
+// Other words that people and AIs have for a field. What is not among them is taken for the field that it is nearly spelt as.
+const MEANT = {
+  at: 'position', pos: 'position', location: 'position', place: 'position', translate: 'position', translation: 'position', offset: 'position',
+  rot: 'rotation', rotate: 'rotation', angle: 'rotation', orientation: 'rotation', turn: 'rotation', metal: 'metalness', metallic: 'metalness', rough: 'roughness',
+  colour: 'color', albedo: 'color', basecolor: 'color', diffuse: 'color', tint: 'color', emission: 'emissive', glow: 'emissive', look: 'material', materials: 'material',
+  dimensions: 'size', width: 'size', depth: 'size', length: 'height', diameter: 'radius', r: 'radius', thickness: 'width', path: 'points', profile: 'points', outline: 'points',
+  copies: 'repeat', array: 'repeat', ops: 'modifiers', changes: 'modifiers', env: 'light', environment: 'light', sky: 'light', floor: 'ground', backdrop: 'background',
+} // prettier-ignore
+
+// far is how many letters have to change to make one word of another.
+function far(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let k = 1; k <= b.length; k++) next.push(Math.min(row[k] + 1, next[k - 1] + 1, row[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[b.length]
+}
+
+// hasNo says of a thing that it has none of some fields, and what they may be called: has are those that it has of its own, also all
+// others that it may say.
+export function hasNo(what, strange, has, also = []) {
+  const all = [...has, ...also]
+  const words = strange.map((key) => {
+    const low = String(key).toLowerCase()
+    const own = [MEANT[low], all.find((one) => one.toLowerCase() === low), ...(low.length > 3 ? all.filter((one) => far(low, one.toLowerCase()) <= 2) : [])].find((one) => one && one !== key && all.includes(one))
+    return own ? `${key} (that is ${own} here)` : key
+  })
+  return `${what} has no ${words.join(', ')}: it has ${has.join(', ') || 'only its place'}`
+}
+
 // filled is every field with what it is, said or not.
 export const filled = (fields, from) => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, from[name] ?? field.of]))
 

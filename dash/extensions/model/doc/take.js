@@ -1,8 +1,9 @@
 // take.js: objects as somebody wrote them, a person's clipboard or an AI, taken into a scene: with the materials and the
 // movements they bring, under names that the scene does not have yet.
-import { alike } from './fields.js'
+import { alike, hasNo } from './fields.js'
 import { Cannot, addClip, adopted, insert, made, renamed, track, withLook } from './edit.js'
 import { PARTS } from '../geo/parts.js'
+import { MATERIAL } from './looks.js'
 import { named } from './refs.js'
 import { cleanName, freshName, namesOf, readLook, readObject, walk } from './scene.js'
 
@@ -33,6 +34,11 @@ export function take(scene, { objects, materials = {}, clips = {} }, { where = {
       continue
     }
     const { base, ...fields } = look
+    const strange = strict ? Object.keys(fields).filter((key) => !(key in MATERIAL) && fields[key] !== undefined) : []
+    if (strange.length) {
+      wrong.push(`material ${own}: ${hasNo('a material', strange, Object.keys(MATERIAL))}`)
+      continue
+    }
     const read = base === undefined ? readLook(fields, say(`material ${own}`)) : null
     if (!read) {
       attempt(own, () => {

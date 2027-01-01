@@ -9,7 +9,7 @@ import { sectionOf } from '../geo/sweep.js'
 import { SHAPES } from '../geo/shapes.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
-import { alike, colour, colourNames, filled, readAll } from './fields.js'
+import { alike, colour, colourNames, filled, hasNo, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
 import { PLAN, changedPlan, namedPlan } from './plan.js'
 import { named, saidIn } from './refs.js'
@@ -495,7 +495,7 @@ export function made(scene, value, wanted) {
   const { name, base, ...look } = value
   const from = base ? (scene.materials[lookNamed(scene, base)] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from${near(base, [...new Set([...Object.keys(scene.materials), ...Object.keys(READY)])])}`)) : {}
   const strange = Object.keys(look).filter((key) => !(key in MATERIAL))
-  if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('a material', strange, Object.keys(MATERIAL)))
   const read = { ...from, ...readLook(look, (_, message) => fail(message)) }
   const label = cleanName(name ?? '') || freshName(new Set(Object.keys(scene.materials)), wanted ? `${wanted} material` : 'Material')
   return { scene: withLook(scene, label, read), name: label }
@@ -531,7 +531,7 @@ export function relook(scene, name, fields) {
   const look = scene.materials[name]
   if (!look) throw new Cannot(`there is no material called ${name}${near(name, Object.keys(scene.materials))}`)
   const strange = Object.keys(fields).filter((key) => !(key in MATERIAL))
-  if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('a material', strange, Object.keys(MATERIAL)))
   const next = { ...look, ...fields }
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
   const read = readLook(next, (_, message) => fail(`${name}: ${message}`))
@@ -625,14 +625,14 @@ function withPlan(scene, plan) {
 // planned changes what the plan says (changedPlan in plan.js).
 export function planned(scene, fields) {
   const strange = Object.keys(fields).filter((key) => !(key in PLAN))
-  if (strange.length) throw new Cannot(`a plan has no ${strange.join(', ')}: it has ${Object.keys(PLAN).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('a plan', strange, Object.keys(PLAN)))
   const plan = changedPlan(scene.plan, fields, (_, message) => fail(message))
   return alike(plan ?? null, scene.plan ?? null) ? scene : withPlan(scene, plan)
 }
 
 export function changeWorld(scene, fields) {
   const strange = Object.keys(fields).filter((key) => !(key in WORLD))
-  if (strange.length) throw new Cannot(`the world has no ${strange.join(', ')}: it has ${Object.keys(WORLD).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('the world', strange, Object.keys(WORLD)))
   const next = { ...scene.world, ...fields }
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
   const world = readAll(WORLD, next, (_, message) => fail(message))

@@ -148,8 +148,8 @@ export const turned = (state, byTurn, byLift) => ({ ...state, turn: round(state.
 
 // seenBy is the view of a camera that stands somewhere in the scene, as a state of the eye. far is how far away the
 // point is that it turns about.
-export function seenBy(matrix, { fov }, far) {
+export function seenBy(matrix, { fov, blur = 0, focus = 0 }, far) {
   const { position, turn } = partsOf(matrix)
   const to = spin(turn, [0, 0, -1])
-  return { target: position.map((n, k) => n + to[k] * far), far, fov, flat: false, turn: round(Math.atan2(-to[0], -to[2]) / RAD), lift: Math.asin(clamp(-to[1], -1, 1)) / RAD }
+  return { target: position.map((n, k) => n + to[k] * far), far, fov, ...(blur ? { blur, focus } : {}), flat: false, turn: round(Math.atan2(-to[0], -to[2]) / RAD), lift: Math.asin(clamp(-to[1], -1, 1)) / RAD }
 }

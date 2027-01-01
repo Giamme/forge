@@ -10,7 +10,7 @@ import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
 import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
-import { alike, colour, read, readAll, readStrictly } from './fields.js'
+import { alike, colour, filled, hasNo, read, readAll, readStrictly } from './fields.js'
 import { HIGH, PAIR } from './high.js'
 import { faultIn } from './json.js'
 import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
@@ -54,6 +54,8 @@ export const LIGHT = {
 
 export const CAMERA = {
   fov: { kind: 'angle', of: 35, min: 5, max: 120, about: 'how much it sees, from below to above; 20 is a long lens, 60 a wide one' },
+  blur: { kind: 'factor', of: 0, max: 1, about: 'how soft all becomes that is nearer or further away than its focus, as with an open lens: 0.2 is a little, 1 much. Pictures and the view at rest show it' },
+  focus: { kind: 'length', of: 0, about: 'how far away all is clear, in metres; 0 is what it looks at, and without that the middle of the model' },
 }
 
 export const FILE = {
@@ -76,17 +78,21 @@ export const REPEAT = {
   grow: { kind: 'factor', of: 1, min: 0.01, max: 100, about: 'how large each is against the one before' },
   around: { kind: 'choice', of: null, from: AXES, about: 'the axis of the group they stand around, in a ring' },
   angle: { kind: 'angle', of: 360, min: -3600, max: 3600, about: 'how far round the ring goes' },
-  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool place sets many on a surface and writes them' },
+  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself; the tool attach sets many on a surface and writes them' },
 }
 
 export const WORLD = {
-  light: { kind: 'choice', of: 'studio', from: ['studio', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: none leaves only the lights of the scene' },
+  light: { kind: 'choice', of: 'studio', from: ['studio', 'dark', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: dark is a dark studio with large soft lamps on a floor of concrete, for a picture to show; none leaves only the lights of the scene' },
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'turns that light about the scene' },
   strength: { kind: 'factor', of: 1, max: 10, about: 'how strong it is' },
   exposure: { kind: 'factor', of: 1, min: 0.05, max: 10, about: 'how bright the picture is' },
-  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'none'], about: 'what is under the scene: only shadows, a floor, or nothing' },
-  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light), clear (see-through in pictures), or a colour' },
+  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'concrete', 'none'], about: 'what is under the scene: only shadows, a floor, one of concrete that things are reflected in a little, or nothing' },
+  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light, in a dark studio its wall), clear (see-through in pictures), or a colour' },
 }
+
+// What a light brings along where the world does not say it.
+const BRINGS = { dark: { ground: 'concrete', background: 'sky' } }
+export const aroundOf = (world = {}) => filled(WORLD, { ...BRINGS[world.light], ...world })
 
 // What an object is, by what it says.
 export const kindOf = (object) => (object.shape === 'file' ? 'file' : object.shape ? 'shape' : object.light ? 'light' : object.camera ? 'camera' : object.join ? 'join' : object.bone ? 'bone' : 'group')
@@ -246,7 +252,7 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   const fields = fieldsOf(bare && raw.join !== undefined ? { join: raw.join } : bare && raw.bone ? { bone: raw.bone } : out)
   Object.assign(out, readAll(fields, raw, problem))
   if (out.pieces) readPieces(out, problem)
-  if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
+  if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, hasNo(whatIs(out), [key], Object.keys(fields), knownFields(out)))
   Object.assign(out, readAll(PLACE, raw, problem))
   readRest(out, raw, problem, strict)
   Object.assign(out, readAll(LOOKS, raw, problem), readAll(pairOf(out), raw, problem))

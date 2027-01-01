@@ -949,7 +949,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; a sheet, which is several views side by side in a studio with a frame and captions, as professionals show a model; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -962,7 +962,7 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "as": { "description": "glb when left out", "enum": ["glb", "stl", "png", "gif"] },
+          "as": { "description": "glb when left out; sheet is a .png of several views", "enum": ["glb", "stl", "png", "sheet", "gif"] },
           "for": { "description": "Textures as pictures for this program, with its names, channels and way of bumps, and a .glb whose bodies have the places they go by, all into textures/ in the model’s folder; the answer says how to use them there", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "objects": {
             "type": "array",
@@ -980,6 +980,16 @@
             "maxLength": 300
           },
           "view": { "type": "string", "description": "For a .png or a .gif: the side, as look takes it; corner when left out", "minLength": 1, "maxLength": 100 },
+          "views": {
+            "type": "array",
+            "description": "For a sheet: corner, front and right when left out. Each is a side as look takes it, the name of a camera, or one of its own: { turn, lift } in degrees, and for a part from near { at: [x, y, z], wide: metres, blur: 0 to 1, caption }",
+            "items": { "type": ["string", "object"] },
+            "minItems": 1,
+            "maxItems": 9
+          },
+          "title": { "type": "string", "description": "For a sheet: what stands on it; the title of the model when left out", "maxLength": 80 },
+          "light": { "description": "For a sheet: another light than the model has. Left out: its own, or the dark studio where it says none", "enum": ["studio", "dark", "soft", "day", "sunset", "night"] },
+          "frame": { "type": "boolean", "description": "For a sheet: false leaves out the frame and all words" },
           "clip": {
             "type": "string",
             "description": "For a .gif: the movement. Left out: the first there is, or once round a model that has none",
@@ -988,8 +998,8 @@
           },
           "round": { "type": "boolean", "description": "For a .gif: once round the model, in place of a movement" },
           "clear": { "type": "boolean", "description": "For a .png or a .gif: nothing behind the model. One that moves is then a .png too, since a .gif has hard edges" },
-          "width": { "type": "integer", "description": "For a .png or a .gif: pixels; a .gif has 480 when left out, and at most 1000", "minimum": 64, "maximum": 4096 },
-          "height": { "type": "integer", "description": "For a .png or a .gif: pixels", "minimum": 64, "maximum": 4096 }
+          "width": { "type": "integer", "description": "For a picture: pixels, 1600 when left out; a sheet has 1920, a .gif 480 and at most 1000", "minimum": 64, "maximum": 4096 },
+          "height": { "type": "integer", "description": "For a picture: pixels", "minimum": 64, "maximum": 4096 }
         }
       }
     },

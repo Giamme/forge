@@ -2,8 +2,6 @@
 // page's own painter that takes the pictures, one after the other, and out/film.js that makes a file of them.
 import { placeIn } from '../anim/clip.js'
 import { poseOf } from '../anim/pose.js'
-import { filled } from '../doc/fields.js'
-import { CAMERA } from '../doc/scene.js'
 import { clamp } from '../geo/vec.js'
 import { Film } from '../out/film.js'
 import { Eye, START, around, fitting, seenBy } from './eye.js'
@@ -97,7 +95,7 @@ export async function filmed({ painter, builder, pictures }, scene, { clip = nul
 
 // standing says where the eye is for a picture: (turn) => a state.
 function standing(world, { moves, from, shape, pose }) {
-  if (typeof from === 'string') return () => seenBy(world.matrixOf(from), filled(CAMERA, world.objectOf(from)), 1)
+  if (typeof from === 'string') return () => seenBy(world.matrixOf(from), world.lensOf(from), 1)
   const state = { ...START, ...from }
   if (moves && from.target) return () => state
   // It holds the model as it is at every moment of the movement.

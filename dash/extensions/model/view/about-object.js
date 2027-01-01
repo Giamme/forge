@@ -215,7 +215,7 @@ export class AboutObject {
   camera(object) {
     const { studio } = this
     const fields = fieldsOf(object)
-    const { fov } = filled(fields, object)
+    const { fov, blur, focus } = filled(fields, object)
     const { stage } = studio
     const on = stage.through === object.name
     const here = () => {
@@ -224,6 +224,8 @@ export class AboutObject {
     }
     return html`<section class="fd-section"><h3>Camera</h3>
       ${row('Sees', control(fields.fov, { name: 'fov', value: fov, disabled: studio.readOnly, of: object.name, set: (value, now) => this.set('Lens', { fov: value }, now) }), fields.fov.about)}
+      ${row('Blur', control(fields.blur, { name: 'blur', value: blur, disabled: studio.readOnly, of: object.name, set: (value, now) => this.set('Blur', { blur: value || null }, now) }), fields.blur.about)}
+      ${blur ? row('Focus', control(fields.focus, { name: 'focus', value: focus, disabled: studio.readOnly, of: object.name, set: (value, now) => this.set('Focus', { focus: value || null }, now) }), fields.focus.about) : nothing}
       ${this.looks(object)}
       <div class="keys"><button type="button" class="fd-key" data-size="small" aria-pressed=${on} @click=${() => stage.lookThrough(on ? null : object.name)}><fd-icon name="video" size="14"></fd-icon>${on ? 'Look freely' : 'Look through it'}</button>
       ${studio.readOnly || on ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(here)}>Take this view</button>`}</div>

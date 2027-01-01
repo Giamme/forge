@@ -1601,7 +1601,7 @@ i.ball.mixed {
 /* ---- the light all around */
 .skies {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -1625,6 +1625,9 @@ i.ball.mixed {
 }
 .skies > [data-sky="studio"] {
   --of: radial-gradient(circle at 30% 20%, #ffffff, #b9bfc4 45%, #6d757b);
+}
+.skies > [data-sky="dark"] {
+  --of: radial-gradient(circle at 30% 12%, #f3f0ea, #8b8c8b 16%, #3a3c3d 42%, #17191a 62%, #4d4e4c 64%, #2e2f2e);
 }
 .skies > [data-sky="soft"] {
   --of: linear-gradient(#eef1f3, #c4cacf);
@@ -2008,7 +2011,7 @@ dialog h2 {
 .filming .quiet {
   margin: 4px 0 12px;
 }
-:is(.filming, .handing) footer {
+:is(.filming, .handing, .showing) footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -2019,6 +2022,69 @@ dialog h2 {
   .filming .halves {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* a sheet of several views */
+.showing {
+  width: min(880px, 94vw);
+}
+.showing .inside {
+  display: grid;
+  gap: 14px;
+  padding: 8px 20px 16px;
+}
+.showing figure {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 46vh * var(--shape));
+  aspect-ratio: var(--shape);
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--fd-radius-control);
+  background-color: var(--fd-stage-bg);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.showing figure > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.showing figure > fd-progress {
+  position: absolute;
+  inset: auto 12px 12px;
+}
+.showing figure > fd-empty {
+  height: 100%;
+}
+.showing .views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.showing .views > button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-ink-2);
+  font: 12px / 18px var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.showing .views > button:hover:enabled {
+  color: var(--fd-ink-strong);
+}
+.showing .views > button[aria-pressed="true"] {
+  background: var(--fd-ink-strong);
+  color: var(--fd-module);
+}
+.showing .views > button:disabled:not([aria-pressed="true"]) {
+  opacity: 0.45;
+  cursor: default;
+}
+.showing .wishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px 28px;
 }
 
 /* textures for another program */

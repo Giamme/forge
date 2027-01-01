@@ -570,7 +570,7 @@ export const PARTS = {
   },
   'lashing ring': {
     group: 'Handles and knobs', usual: mm(58, 62, 14), tags: ['ring', 'screws'], wears: { screws: screwed }, about: 'a ring under a bridge on a plate, to tie a load to: crates, trucks, boats. open lifts the ring, 0 to 120',
-    make(kit, { w, h, d, k, open }) {
+    make(kit, { w, h, k, open }) {
       const t = 0.003 * k
       const r = Math.min(w, h) * 0.068
       kit.plate(rounded(w * 0.92, h * 0.46, w * 0.08, [0, h * 0.27]), t)

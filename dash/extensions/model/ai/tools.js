@@ -32,6 +32,7 @@ import { planLine, planSay, planTools, wantsIn, wantsSay } from './plan.js'
 import { reviewTools } from './review.js'
 import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
+import { SHOWN, sheetOf, shotsOf } from '../view/sheet.js'
 import { picturesOf } from '../view/pictures.js'
 import { isWorn } from '../view/world.js'
 import { liftOnto, ontoTools, setAll } from './onto.js'
@@ -100,7 +101,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
       const worn = all.filter((shot) => (shot.scene ?? scene) === one && isWorn({ mode: how?.mode, map: askedOf(shot, 'map'), weights: askedOf(shot, 'weights') }))
       for (const map of new Set(worn.map((shot) => aspectOf(askedOf(shot, 'map'))))) await coats.ready(one, map)
     }
-    const made = pictured({ painter, builder, pictures }, scene, all, how)
+    const made = (how?.make ?? pictured)({ painter, builder, pictures }, scene, all, how)
     how?.told?.(made)
     if (how?.of) bench.sheets.set(bench.by, { folder: how.of, tiles: made.tiles, plane: how.plane ?? null })
     return made.canvas
@@ -655,7 +656,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
 
-    export({ model, as = 'glb', for: whom, objects, size, high = false, file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
+    export({ model, as = 'glb', for: whom, objects, size, high = false, file, view = 'corner', views, title: heading, light, frame = true, clip, round = false, clear = false, width, height }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true })
         const { scene, folder, name, text } = doc
@@ -666,16 +667,18 @@ export function toolsOf(desk, { picture, starter, shown }) {
           return (await painting.given(bench, doc, objects && known(scene, objects), { whom, size, high })).join('\n')
         }
         if (objects !== undefined || size !== undefined) throw new Error('objects and size are for textures: say for which program, by for')
+        if (as !== 'sheet' && (views !== undefined || heading !== undefined || light !== undefined)) throw new Error('views, title and light are for a sheet: say as: "sheet"')
         if (as !== 'glb' && as !== 'stl' && !bench.painter) throw new Error(blind(bench))
         const clips = Object.keys(scene.clips)
         const moves = as !== 'gif' || round ? null : clip === undefined ? (clips[0] ?? null) : clipIn(scene, clip)
-        const kind = as === 'gif' && clear ? 'png' : as
-        const own = as === 'gif' ? `${name}-${(moves && slugOf(moves)) || 'round'}` : name
+        const kind = (as === 'gif' && clear) || as === 'sheet' ? 'png' : as
+        const own = as === 'gif' ? `${name}-${(moves && slugOf(moves)) || 'round'}` : as === 'sheet' ? `${name}-sheet` : name
         const paths = file !== undefined ? [fileFor(file, kind, folder)] : as === 'glb' ? bench.library.goesTo({ path: folder, name }) : [`${folder}/${own}.${kind}`]
         const [path] = paths
         const from = () => sidesFor(scene, [view], { user: bench.person(doc)?.view ?? null })[0]
         let bytes
         let what
+        let sheet = null
         if (as === 'glb') {
           const pictures = await picturesOf(game.scene, (one) => bench.library.bytes(one))
           await bench.coats.packed(game.scene)
@@ -693,16 +696,23 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const moments = momentsOf(moves && scene.clips[moves])
           const others = clip === undefined && !round ? clips.slice(1) : []
           what = `${moves ? `the movement ${moves}` : 'once round the model'} in ${moments.length} pictures of ${wide} by ${high}, ${plain(secondsOf(moments))} s, which ${clear ? 'every browser plays, with nothing behind the model' : 'every page, chat and mail plays'}. In a README it is ![${title}](${path})${others.length ? `. There ${others.length === 1 ? 'is' : 'are'} also ${listed(others)}: clip says which` : ''}`
+        } else if (as === 'sheet') {
+          const user = bench.person(doc)?.view ?? null
+          let made
+          sheet = await taken(bench, scene, shotsOf(scene, views ?? SHOWN, { user }), { make: (tools) => (made = sheetOf(tools, scene, { views: views ?? SHOWN, user, width, height, light, title: heading ?? title, frame, captions: frame, facts: frame })) })
+          bytes = await pngOf(sheet)
+          what = `a sheet of ${count(made.shots.length, 'view')}, ${sheet.width} by ${sheet.height}, for whoever is to see the model`
         } else {
           const [wide, high] = [width ?? 1600, height ?? 1200]
           const canvas = await taken(bench, scene, [{ ...from(), caption: '' }], { width: wide, height: high, clear })
-          bytes = new Uint8Array(await (await new Promise((done) => canvas.toBlob(done, 'image/png'))).arrayBuffer())
+          bytes = await pngOf(canvas)
           what = `a picture of ${wide} by ${high}${clear ? ' with nothing behind the model' : ''}`
         }
         await bench.act((on, by) => acts.out(on, paths, bytes, by))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })
         const left = as === 'glb' && file === undefined ? copiesSay(bench.library.copiesOf({ path: folder })) : ''
-        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}${gameSay(game.left, game.back, as === 'glb' ? aged(scene, lightsOut(game.scene), bench.library.sign) : []).map((one) => ` ${one}`).join('')}`
+        const said = `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}${gameSay(game.left, game.back, as === 'glb' ? aged(scene, lightsOut(game.scene), bench.library.sign) : []).map((one) => ` ${one}`).join('')}`
+        return sheet ? seen([said], sheet) : said
       })
     },
 
@@ -742,6 +752,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
 }
 
 // takenSay tells which objects got another name than they came with, and what else was not as it was written.
+const pngOf = async (canvas) => new Uint8Array(await (await new Promise((done) => canvas.toBlob(done, 'image/png'))).arrayBuffer())
+
 const takenSay = ({ names, notes }) => {
   const other = [...names].filter(([from, to]) => from !== to)
   return [...notes, ...(other.length ? [`Of another name now, as theirs was taken: ${other.map(([from, to]) => `${from} is ${to}`).join(', ')}.`] : [])]
@@ -775,7 +787,7 @@ function looksOf(scene, names) {
 
 // gameOf is what of a model goes into a file: { scene, left, back } as forGame gives it. A picture has what shows.
 async function gameOf(bench, { scene, name }, as, high) {
-  const isPicture = as === 'png' || as === 'gif'
+  const isPicture = ['png', 'gif', 'sheet'].includes(as)
   if (high && isPicture) throw new Error('high is about files with bodies in them: a picture shows what is not hidden')
   const game = isPicture ? { scene, left: [], back: [] } : forGame(scene, { high, instead: as === 'stl' })
   if (game.scene !== scene) await bench.made(game.scene)

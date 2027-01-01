@@ -4,12 +4,12 @@ import { ACTS } from '../anim/acts.js'
 import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
 import { FACES } from '../anim/ready.js'
-import { alike, filled } from '../doc/fields.js'
+import { alike } from '../doc/fields.js'
 import { HIGH, LIGHTENED } from '../doc/high.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { BONE, SKIN } from '../rig/fields.js'
 import { KINDS as SKELETONS, REGIONS } from '../rig/kinds.js'
-import { CAMERA, FILE, FORM, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
+import { CAMERA, FILE, FORM, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk, aroundOf } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
 import { around } from '../doc/json.js'
@@ -144,7 +144,7 @@ export function broughtSay(scene, looksOf) {
   return [...all.values()].map(({ name, look: { map, maps, ...look }, file, on }) => `${name} of ${file}: ${[...saidBy(look, MATERIAL), ...(map || maps ? ['with pictures of its own'] : [])].join(', ') || 'plain'}; on ${listed(on, 8)}`)
 }
 
-export const worldSay = (world) => `The world: ${Object.entries(filled(WORLD, world)).map(([key, one]) => `${key} ${one}`).join(', ')}`
+export const worldSay = (world) => `The world: ${Object.entries(aroundOf(world)).map(([key, one]) => `${key} ${one}`).join(', ')}`
 
 // headOf is a model in a line. at is { box, triangles, high }: high are those of high-poly bodies, which are not among triangles.
 export function headOf(name, scene, { box, triangles, high } = {}) {
@@ -309,14 +309,14 @@ export const TOPICS = {
     'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
     'Export writes every texture into the .glb. With for, export and bake write them as pictures for Unity, Unreal, Godot, glTF or the web; bake without it as pictures of the project, which a plain material of the model uses then.',
   ],
-  world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp shows its pool of light with ground "floor", and strength about 0.4.'],
+  world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp of the scene shows its pool of light with ground "floor", and strength about 0.4.', 'light "dark" alone is enough for a picture to show: it brings the concrete and its wall along, and what is round, worn or of metal looks best in it. A light says how others see the model in the app and in pictures; a .glb goes without it.'],
   lights: () => [
     'A light is an object: { "light": "point" | "spot" | "sun" }. A spot and a sun shine down (along -y) until they are turned, or look at something.',
     ...table(LIGHTS),
     ...fieldsSay(LIGHT),
     'A light inside a body lights nothing beyond it, unless that glows or is clear: give a bulb a material with emissive.',
   ],
-  cameras: () => ['{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look takes its name as a view.', ...fieldsSay(CAMERA)],
+  cameras: () => ['{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look and export take its name as a view. A close view with blur 0.3 to 0.5 looks as a camera takes it: what is off its focus is soft.', ...fieldsSay(CAMERA)],
   movement: () => [
     'A clip is { length, play, tracks: { object: { position | rotation | scale | "form smile" | reach | aim: [[time, value, ease], …] } } }: the value at a time in seconds, in the object\'s group, as its own field has it. play is loop, once or swing (there and back).',
     'Between keys it runs smoothly. An ease says how it goes from its key to the next:',

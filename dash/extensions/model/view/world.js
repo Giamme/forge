@@ -4,7 +4,7 @@
 import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, glowOf, isBright } from '../doc/looks.js'
 import { lightsIn } from '../doc/pair.js'
-import { LIGHT, find, kindOf } from '../doc/scene.js'
+import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, placeOf, placed, tight, turnToward } from '../geo/build.js'
 import { NOTHING, RAD, SAME, STILL, boxAfter, boxCentre, boxJoin, boxSize, distance, isNothing, matrixOf, moved, product, round, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
@@ -602,6 +602,18 @@ export class World {
     const { shift = [0, 0, 0] } = this.builder.of(found.path[at], this.scene) ?? {}
     const base = product(join.own.matrixWorld.elements.slice(), matrixOf(shift, STILL, [1, 1, 1]))
     return [...found.path.slice(at + 1), found.object].reduce((matrix, one) => product(matrix, localOf(one)), base)
+  }
+
+  // lensOf is how a camera sees, with focus as how far away all is clear: where it does not say so that is what it looks at, and
+  // without that the middle of all there is.
+  lensOf(name) {
+    const object = this.objectOf(name)
+    const lens = filled(CAMERA, object)
+    const matrix = this.matrixOf(name)
+    if (!lens.blur || lens.focus || !matrix) return lens
+    const all = this.boxOf()
+    const to = (Array.isArray(object.look) ? object.look : object.look && this.middleOf(object.look)) || (isNothing(all) ? [0, 0, 0] : boxCentre(all))
+    return { ...lens, focus: Math.max(distance(matrix.slice(12, 15), to), 1e-4) }
   }
 
   // groupOf is the place of the group an object lies in.
