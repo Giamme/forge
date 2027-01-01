@@ -52,7 +52,8 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 		}
 		return chatJSON("replying"), "", 0
 	})
-	message := Message{Text: "Make this blue.", Model: "opus:high", Context: context_, Pictures: pictures, Setup: setup, Timeout: time.Hour, Reads: []Read{{Name: "web-dashboard", Path: "/src/web-dashboard"}}}
+	other := t.TempDir()
+	message := Message{Text: "Make this blue.", Model: "opus:high", Context: context_, Pictures: pictures, Setup: setup, Timeout: time.Hour, Reads: []Read{{Name: "web-dashboard", Path: other}}}
 	if _, err := m.Say(context.Background(), Key(dir), message); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	if got := flag(last, "--timeout"); !reflect.DeepEqual(got, []string{"3600"}) {
 		t.Errorf("--timeout %q", got)
 	}
-	if got := flag(last, "--read"); !reflect.DeepEqual(got, []string{"web-dashboard=/src/web-dashboard"}) {
+	if got := flag(last, "--read"); !reflect.DeepEqual(got, []string{"web-dashboard=" + other}) {
 		t.Errorf("--read %q", got)
 	}
 	if got := flag(last, "--model"); !reflect.DeepEqual(got, []string{"opus:high"}) {

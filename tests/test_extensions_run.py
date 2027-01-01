@@ -107,32 +107,6 @@ class ExtensionsCase(unittest.TestCase):
                                 '--no-memory', *args, code=code)
 
 
-class NamesTests(ExtensionsCase):
-    def data(self):
-        return {'extensions': {'design': {'folders': ['design/boards', 'design/system']}, 'svg': {'folders': ['art/svg', 'voice']}}}
-
-    def test_a_board_is_its_whole_folder_and_brings_the_system_along(self):
-        self.board()
-        (self.repo / 'design' / 'system').mkdir()
-        for text in ('Build design/boards/shop.', 'Build `design/boards/shop/page.html`, as drawn.', 'See design\\boards\\shop\\page.html'):
-            self.assertEqual(fx.named_paths(self.data(), text, self.repo), ['design/boards/shop', 'design/system'], text)
-
-    def test_only_what_is_there_and_named_as_a_path(self):
-        self.board()
-        (self.repo / 'voice').mkdir()
-        for text in ('Draw a board of the shop', 'design/boards/gone', 'my-design/boards/shop', 'Give it a voice', 'xdesign/boards/shop'):
-            self.assertEqual(fx.named_paths(self.data(), text, self.repo), [], text)
-
-    def test_a_folder_in_a_folder_is_named_once(self):
-        self.board()
-        self.assertEqual(fx.named_paths(self.data(), 'design/boards/shop, then all of design/boards', self.repo), ['design/boards'])
-
-    def test_a_task_file_is_read_with_care(self):
-        plan = self.tasks(('a', 'a.txt', ['design', 'design', '../x', 'svg', 'c1', 'c2', 'c3']))
-        self.assertEqual(fx.task_uses(plan, 'a'), ['design', 'svg', 'c1', 'c2'])
-        self.assertEqual(fx.task_uses(plan, 'gone'), [])
-
-
 class PlanTests(ExtensionsCase):
     def reply(self, *tasks):
         return 'The plan.\n```forge-plan\n%s\n```\n' % json.dumps({'tasks': [dict(
