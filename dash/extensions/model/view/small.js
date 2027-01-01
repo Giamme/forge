@@ -23,7 +23,7 @@ const SOON = 300 // ms
 export async function staged({ painter, bytes, join, load, make, paint }, scene, shape = WIDE / HIGH) {
   const builder = new Builder({ join, load, make, pictures: new Heights(bytes) })
   const pictures = new Pictures(bytes, () => {})
-  const coats = new Coats(builder, { bytesOf: bytes, make: paint })
+  const coats = new Coats(builder, { bytesOf: bytes, hands: paint })
   await Promise.all([builder.ready(scene), pictures.ready(scene)])
   await coats.ready(scene)
   const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
@@ -68,7 +68,7 @@ export class Brush {
 
   small(scene, how) {
     Object.assign(this.painter.colours, coloursOf(document.body))
-    return small({ painter: this.painter, bytes: (path) => this.library.bytes(path), join: (tree, of) => this.joins.join(tree, of.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order), paint: this.hands.make }, scene, how)
+    return small({ painter: this.painter, bytes: (path) => this.library.bytes(path), join: (tree, of) => this.joins.join(tree, of.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order), paint: this.hands }, scene, how)
   }
 
   // forget has files read anew that are others now.

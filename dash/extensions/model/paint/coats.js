@@ -5,7 +5,7 @@ import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL } from '../doc/looks.js'
 import { saidIn } from '../doc/refs.js'
 import { kindOf } from '../doc/scene.js'
-import { Bench } from '../geo/bench.js'
+import { Bench, dropped } from '../geo/bench.js'
 import { bodyIn, placed } from '../geo/build.js'
 import { pack } from '../geo/body.js'
 import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
@@ -23,33 +23,72 @@ const QUICK = 256 // pixels of the small one that shows first
 const HANDS = 3 // threads that paint at the same time
 const SMALLS = 400 // small pictures of layers that are kept
 const FULL = 24 // bodies with a texture of their own, from which on each has a smaller one
+const MANY = 100_000 // triangles of a body from which on its texture takes longer to make than most that is done to it
 
 // Hand is one thread. A small texture, which shows until the whole one is there, goes before whole ones that have not begun:
 // else a body looks as it did before for as long as those of others take. All else stays in the order in which it was asked for.
 const isWhole = ({ order: { coats, square, peek, pad, size } }) => Boolean(coats || square) && !peek && !pad && size > QUICK
 const isSmall = ({ order: { coats, peek, pad, size } }) => Boolean(coats) && !peek && !pad && size <= QUICK
+const isLarge = (mesh) => mesh.index.length / 3 >= MANY
 class Hand extends Bench {
+  pads = new Set() // what somebody paints on there by hand
+  large = null // the key of the large body whose ground it has, which takes much room
+
   ask(name, order, late) {
+    const { key, mesh, pad, does } = order.order
+    if (does === 'close') this.pads.delete(pad)
+    else if (pad) this.pads.add(pad)
+    if (mesh && isLarge(mesh)) this.large = key
     const work = super.ask(name, order, late)
     const all = [...this.orders]
     const next = all.findIndex(([, one], i) => i > 0 && isWhole(one.order))
     if (next > 0 && isSmall(order)) this.orders = new Map(all.toSpliced(-1).toSpliced(next, 0, all.at(-1)))
     return work
   }
+
+  // leave gives up what is painted on a body that no object has any more, and lets go of its ground: with the thread, where nothing else
+  // is done in it, as that gives the room back at once.
+  leave(key) {
+    const isOn = ({ order: { order } }) => order.key === key && !order.pad
+    this.drop(isOn)
+    const [[id, first] = []] = this.orders
+    if (this.pads.size || (first && !isOn(first))) this.worker?.postMessage({ leave: key })
+    else if (first) this.end(id, dropped())
+    else if (this.large === key) this.end()
+    if (this.large === key) this.large = null
+  }
+
+  end(id, why) {
+    this.pads.clear()
+    super.end(id, why)
+  }
 }
 
 // Hands has textures made beside the page, several at once. start gives a worker that runs worker.js.
 export class Hands {
   constructor(start) {
+    this.held = new Map() // the key of a large body -> how many have it
     this.benches = Array.from({ length: Math.min(HANDS, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) }, () => new Hand(start))
   }
 
   // make has an order done. Of several of one name only the last counts. Those on one body go to the same thread, which has
   // its ground at hand; also what somebody paints on it by hand, which begins sooner by that.
-  make = (name, order) => {
+  make = (name, order) => this.handOf(order.key).ask(name, { order }, 'its texture takes too long: give it a smaller size, or fewer layers')
+
+  // hold is told the key of a large body that somebody has, and leave that they have it no more. Once nobody has it, what is still to be
+  // painted on it is given up.
+  hold = (key) => void this.held.set(key, (this.held.get(key) ?? 0) + 1)
+  leave = (key) => {
+    const left = (this.held.get(key) ?? 1) - 1
+    if (left) return void this.held.set(key, left)
+    this.held.delete(key)
+    this.handOf(key).leave(key)
+  }
+
+  handOf(key) {
     let sum = 0
-    for (const c of order.key) sum = (sum * 31 + c.charCodeAt(0)) >>> 0
-    return this.benches[sum % this.benches.length].ask(name, { order }, 'its texture takes too long: give it a smaller size, or fewer layers')
+    for (const c of key) sum = (sum * 31 + c.charCodeAt(0)) >>> 0
+    return this.benches[sum % this.benches.length]
   }
 
   dispose() {
@@ -95,13 +134,18 @@ export class Sheet {
 
 export class Coats {
   // builder has the meshes, and from now on knows where their textures are; bytesOf(path) gives a file's bytes;
-  // make(name, order) has brush.js make a texture; changed() is called when one arrives. With quick a small one shows until
-  // a large one is there.
-  constructor(builder, { bytesOf, make, changed = () => {}, quick = false }) {
+  // make(name, order) has brush.js make a texture, which is what hands (Hands) do; changed() is called when one arrives. With
+  // quick a small one shows until a large one is there.
+  constructor(builder, { bytesOf, hands = null, make = hands?.make, changed = () => {}, quick = false }) {
     this.builder = builder
     builder.coats = this
     this.bytesOf = bytesOf
     this.make = make ?? (async (_, order) => (this.brush ??= new Brush()).make(order))
+    this.hands = hands
+    this.large = new Map() // an object's name -> the key of its body, where that is a large one
+    this.held = new Set() // the keys of those that the hands know of
+    this.late = false // whether one of them, which no object has any more, is still waited for
+    this.asked = new Map() // the key of a body -> how many wait for something that is painted on it
     this.changed = changed
     this.quick = quick
     this.known = new Map() // what is painted, as a text -> what came of it: { maps, mesh, was, runs } or { wrong }
@@ -133,6 +177,7 @@ export class Coats {
     }
     const last = this.last.get(name)
     if (made.waiting) return last?.base === made.key ? { ...last.made, waiting: true } : made
+    this.has(name, made)
     const plan = this.plan(object, made, over, scene)
     if (!plan) {
       this.wear(name, null)
@@ -157,6 +202,48 @@ export class Coats {
     const small = quick ? this.look(plan.small) : null
     if (small && !small.wrong) return this.dressed(plan.small, plan, made, small)
     return last?.base === made.key ? last.made : this.bare(plan, made, last?.found)
+  }
+
+  // has notes which body an object has now. What is painted on a large one that it had before is for nobody then.
+  has(name, { key, mesh }) {
+    const was = this.large.get(name)
+    const now = isLarge(mesh) ? key : undefined
+    if (was === now && !this.late) return
+    if (now) this.large.set(name, now)
+    else this.large.delete(name)
+    if (now && !this.held.has(now)) {
+      this.held.add(now)
+      this.hands?.hold(now)
+    }
+    this.lets()
+  }
+
+  // lets goes of the large bodies that no object has any more, but for those that somebody waits for or paints on.
+  lets() {
+    const has = new Set(this.large.values())
+    const painted = [...this.pads.values(), ...this.opening.values()].filter(({ closed }) => !closed).map(({ made }) => made?.key)
+    this.late = false
+    for (const key of this.held) {
+      if (has.has(key)) continue
+      if (this.asked.has(key) || painted.includes(key)) {
+        this.late = true
+        continue
+      }
+      this.held.delete(key)
+      this.hands?.leave(key)
+    }
+  }
+
+  // asking has some work on a body done that somebody waits for, whatever the objects have meanwhile.
+  async asking(key, work) {
+    this.asked.set(key, (this.asked.get(key) ?? 0) + 1)
+    try {
+      return await work
+    } finally {
+      const left = this.asked.get(key) - 1
+      if (left) this.asked.set(key, left)
+      else this.asked.delete(key)
+    }
   }
 
   // wear keeps what an object shows, for the time in which the next is made.
@@ -411,7 +498,7 @@ export class Coats {
   }
 
   // peek has one thing of a body's texture made alone: { size, data, low, high }, see peeked in brush.js.
-  peek = async (name, of, peek) => this.make(name, { ...(await this.orderFor(of)), peek })
+  peek = (name, of, peek) => this.asking(of.made.key, this.orderFor(of).then((order) => this.make(name, { ...order, peek })))
 
   // small is a small picture of one layer by itself, or with mask of where its masks let it be, light on dark: { size, data },
   // data being what ImageData takes. target is { path } for a layer of the paint on an object, and { look, path } for one of
@@ -449,8 +536,10 @@ export class Coats {
     const { name: look, before } = runs[run]
     const own = [...rowsOf(before, { up: true }).map((row) => ({ ...row, look })), ...rowsOf(object.paint?.layers ?? [], { up: true }).map((row) => ({ ...row, look: null }))]
     const out = []
+    // On many faces it is as large as the texture: what is reckoned of the body for that is at hand, and takes long for another size.
+    const wide = (isLarge(made.mesh) && this.plan(object, made, over, scene)?.size) || QUICK
     for (const [row, { said, layer, look: of }] of own.entries()) {
-      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: QUICK, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map((_, r) => (r === run ? row : null)), placed: true })
+      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: wide, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map((_, r) => (r === run ? row : null)), placed: true })
       const [u, v] = [0, 1].map((k) => parts.reduce((sum, part, c) => sum + mesh.uvs[mesh.index[t * 3 + c] * 2 + k] * part, 0))
       const [x, y] = [u, v].map((n) => Math.min(size - 1, Math.max(0, Math.floor(n * size))))
       out.push({ look: of, said, layer, part: data[(y * size + x) * 4 + 3] / 255 })
@@ -547,7 +636,7 @@ export class Coats {
       const dim = (layer) => ({ ...layer, ...(layer.glow ? { glow: hexOf(dimmed(threeOf(layer.glow), parts[i])) } : {}), ...(layer.layers ? { layers: layer.layers.map(dim) } : {}) })
       coat.layers = coat.layers.map(dim)
     })
-    const { mesh, maps, strips } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
+    const { mesh, maps, strips } = await this.asking(made.key, this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made }))
     return mesh ? { fresh: true, strips } : { maps, runs, bright }
   }
 
@@ -681,22 +770,31 @@ export class Coats {
     }))
   }
 
+  // isSlow says whether an object has a texture on its own body that is still to be made, on so many faces that nobody waits for it
+  // who only wants to see its form.
+  isSlow(object, made, over, scene) {
+    if (!made?.mesh || made.mesh.index.length / 3 < MANY) return false
+    const plan = this.plan(object, made, over, scene)
+    return Boolean(plan?.runs.some(({ own }) => own)) && !this.known.has(plan.key)
+  }
+
   // ready waits until every texture of a scene is there, in its full size; with map one of SINGLES (view/world.js), what
-  // that needs. The builder has to be ready.
-  async ready(scene, map = null) {
+  // that needs. With slow false those that take long are left for later. The builder has to be ready.
+  async ready(scene, map = null, { slow = true } = {}) {
     for (let i = 0; i < 20; i++) {
       const works = []
       for (const { object, made, over } of bodiesOf(scene, this.builder)) {
         if (isAspect(map)) {
           if (!made?.mesh.index.length) continue
           const { key } = this.aspectPlan(object, made, over, scene, map)
-          if (!this.aspect(object, made, over, scene, map) && this.waiting.has(key)) works.push(this.waiting.get(key))
+          if (!this.aspect(object, made, over, scene, map) && this.waiting.has(key)) works.push(this.asking(made.key, this.waiting.get(key)))
           continue
         }
+        if (!slow && this.isSlow(object, made, over, scene)) continue
         this.of(object, made, over, scene)
         const plan = made?.mesh.index.length ? this.plan(object, made, over, scene) : null
         const work = plan && !this.known.has(plan.key) && this.waiting.get(plan.key)
-        if (work) works.push(work)
+        if (work) works.push(this.asking(made.key, work))
       }
       if (!works.length) return
       await Promise.all(works)
@@ -740,12 +838,15 @@ export class Coats {
     return some
   }
 
-  // begin is for another model, clear for none.
-  begin() {
+  // begin is for another model, clear for none. With same it may well be the one that there was.
+  begin({ same = false } = {}) {
     for (const pad of this.pads.values()) pad.close()
     for (const name of [...this.last.keys()]) this.wear(name, null)
     this.wrongs.clear()
     this.lost.clear()
+    if (same) return
+    this.large.clear()
+    this.lets()
   }
 
   clear() {

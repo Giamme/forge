@@ -8,10 +8,12 @@ import { Pad, standOf, textOf } from './pad.js'
 import { worn } from './wearing.js'
 
 const KEPT = 3 // grounds that are kept
+const ROOM = 300_000 // and triangles that they have at the most, all together: one of a million takes half a gigabyte
 const STEEP = 3 // how steep a bump may be: more is a wall that no light comes to
 
 export class Brush {
-  constructor() {
+  constructor({ room = ROOM } = {}) {
+    this.room = room
     this.grounds = new Map() // a body, as a text -> its ground
     this.pads = new Map() // what somebody paints on -> its Pad
     this.stand = null // the texture that was made last, for a pad that begins with it (standOf)
@@ -40,7 +42,7 @@ export class Brush {
       if (body) ground.body ??= unpack(body)
       this.grounds.delete(known)
       this.grounds.set(known, ground)
-      while (this.grounds.size > KEPT) this.grounds.delete(this.grounds.keys().next().value)
+      this.tidy()
     }
     if (order.peek) return { ...peeked(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures, order.peek), ...(ground.fresh && order.peek.placed ? placed(mesh, ground.uvs.slice()) : {}) }
     const wanted = coats.map((coat, r) => (own[r] ? coat : null))
@@ -60,6 +62,24 @@ export class Brush {
     const uvs = ground ? ground.uvs.slice() : Float64Array.from({ length: mesh.index.length * 2 }, (_, i) => mesh.uvs[mesh.index[i >> 1] * 2 + (i & 1)])
     mesh.runs.forEach((run, r) => tiles[r] && laidInSquares(mesh, shift, run, tiles[r], uvs))
     return { maps, ...placed(mesh, uvs), ...(ground?.strips ? { strips: true } : {}) }
+  }
+
+  // tidy lets go of the grounds that were used longest ago, while they are too many or take too much room: but for the last.
+  tidy() {
+    const room = () => [...this.grounds.values()].reduce((sum, { mesh }) => sum + mesh.index.length / 3, 0)
+    while (this.grounds.size > 1 && (this.grounds.size > KEPT || room() > this.room)) this.grounds.delete(this.grounds.keys().next().value)
+    this.stands()
+  }
+
+  // leave lets go of the grounds of a body that no object has any more.
+  leave(key) {
+    for (const known of [...this.grounds.keys()]) if (known.startsWith(`${key} `)) this.grounds.delete(known)
+    this.stands()
+  }
+
+  // stands lets go of the texture that was made last when its ground is gone, which it would hold on to.
+  stands() {
+    if (this.stand && ![...this.grounds.values()].includes(this.stand.ground)) this.stand = null
   }
 
   // goOn has a pad do one more thing: { pad, does, … }, does being one of its methods, or close.

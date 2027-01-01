@@ -52,7 +52,7 @@ export class Bench {
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order), pictures: this.heights })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.hands = new Hands(() => worker('./paint/worker.js', { name: 'paint' }))
-    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make })
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), hands: this.hands })
     this.smarts = new SmartShelf(null, this.steps) // smart materials, masks, tips and stencils, as smart() has read them
     this.last = new Map() // who -> the model they worked on last
     this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
@@ -63,7 +63,7 @@ export class Bench {
     const { library, steps } = this
     // What the last call had to do with stays at hand as far as this one may have to as well.
     this.builder.begin()
-    this.coats.begin()
+    this.coats.begin({ same: true })
     this.pictures.keep(this.files)
     this.call = call
     this.smarts.bridge = call
@@ -162,10 +162,10 @@ export class Bench {
     await this.library.signed(lightsIn(scene).flatMap(({ object: { name, baked }, of }) => usedOf(scene, name, of, baked?.files)).map(({ path }) => path))
   }
 
-  // seen waits for the textures as well, which only a picture and a file need.
-  async seen(scene) {
+  // seen waits for the textures as well, which only a picture and a file need; how says for which (ready in coats.js).
+  async seen(scene, how) {
     await this.made(scene)
-    await this.coats.ready(scene)
+    await this.coats.ready(scene, null, how)
   }
 
   // missing are the pictures and the textures that a scene goes without.

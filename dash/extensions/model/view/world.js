@@ -64,6 +64,9 @@ function mapsOf({ repeat, offset, turn, ...l }, baked) {
 
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
+// isWorn says whether a picture of some kind shows what the bodies are made of: one of their form alone does not.
+export const isWorn = ({ mode = 'material', map = null, weights = null }) => Boolean(map || mode === 'material' || mode === 'flat') && !weights
+
 export class World {
   // patch(material) lets the painter change how a material is drawn; picture(map, how) gives a texture, or null until
   // it has one (Pictures.texture).
@@ -93,9 +96,8 @@ export class World {
     return this.map ? `map ${this.map}` : MODES[this.mode].shown
   }
 
-  // wears says whether the bodies show what they are made of.
   get wears() {
-    return Boolean(this.map || this.mode === 'material' || this.mode === 'flat') && !this.weights
+    return isWorn(this)
   }
 
   // ---- in line with a scene ----------------------------------------------------------------------------------

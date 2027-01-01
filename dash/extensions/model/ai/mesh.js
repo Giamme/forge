@@ -12,8 +12,9 @@ import { partsOf, rimsOf } from '../geo/draft.js'
 import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
 import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, tripleOf, unit } from '../geo/vec.js'
+import { bent, pointsAs } from '../rig/bend.js'
 import { START, fitting } from '../view/eye.js'
-import { aloneIn, bared, hidSay } from './look.js'
+import { aloneIn, besideRest, claySay, isSlow, restSay } from './look.js'
 import { frameFor, frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
 
@@ -21,7 +22,7 @@ const PATCHES = 8 // groups of new faces that are told of by themselves
 const LISTED = 24 // changes of a body that are named
 const TRIED = 80 // changes that are looked through for the one that fails
 
-export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) => ({
+export const meshTools = ({ desk, tell, known, nothing }) => ({
   mesh({ model, object, look = true, ...asked }, call) {
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
@@ -41,18 +42,16 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       const head = [...doneSay(name, order, met, at.size), ...hidesSay(hides)]
       if (own === null) head.push(...stateSay(now, at, bench.space(doc).where(name).box), ...(met.some((one) => one.fresh) ? newSay(now, at) : []))
       else head.push(formSay(own, made.forms[own], made.mesh, at))
-      const shows = look && bench.painter
+      if (!look || !bench.painter) return tell(bench, doc, done, { head, look })
       // What lies over a sculpt would be hidden by that: it shows alone, with its edges.
       const isOver = sculptOf(scene, find(scene, name).object) !== null
-      const shots = shows && own === null ? aloneIn(scene, name, shotsOf(now, body, at, name)).map((one) => (isOver ? { ...one, alone: [name] } : one)) : null
-      if (own === null) return tell(bench, doc, done, { head, look, shots, ...(isOver ? { how: { mode: 'mesh' } } : {}) })
-      const text = await tell(bench, doc, done, { head, look: false })
-      if (!shows) return look ? seen([text, blind(bench)], null) : text
+      const isClay = !isOver && isSlow(bench, scene, name)
+      const how = isOver ? { mode: 'mesh' } : isClay ? { mode: 'clay' } : {}
+      if (isClay) head.push(claySay(name))
+      if (own === null) return tell(bench, doc, done, { head, how, shots: aloneIn(scene, name, shotsOf(now, body, at, name)).map((one) => (isOver ? { ...one, alone: [name] } : one)) })
       // A form is shown as it is when it is there wholly.
-      const { forms, ...rest } = find(scene, name).object
-      const as = change(scene, name, { forms: null, modifiers: [...(rest.modifiers ?? []), ...forms[own].modifiers] })
-      await bench.made(as)
-      return seen([text, `The picture has the form ${own} wholly there.`, ...hidSay(bared(as, [name]).hid)], await taken(bench, as, aloneIn(as, name, shotsOf(bodyIn(bench.builder.of(find(as, name).object, as)), now, at, name)), { of: doc.folder }))
+      const formed = { ...now, points: pointsAs(bent(made, { forms: [[own, 1]] }), now) }
+      return tell(bench, doc, done, { head: [...head, restSay(own)], how, shots: aloneIn(scene, name, besideRest(scene, name, own, shotsOf(formed, now, at, name))) })
     })
   },
 })

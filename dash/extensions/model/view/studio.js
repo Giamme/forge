@@ -54,7 +54,7 @@ export class Studio {
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
     this.hands = new Hands(() => bridge.worker('./paint/worker.js', { name: 'paint' }))
-    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make, changed: () => this.built(), quick: true })
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), hands: this.hands, changed: () => this.built(), quick: true })
     // How a person likes the page; it is kept.
     this.tool = 'move'
     this.mode = 'material'

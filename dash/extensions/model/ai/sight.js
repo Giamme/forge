@@ -331,13 +331,13 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         let failed = 0
         // How it looks there is told of a few places: its texture has to be made for that.
         const textured = asks.length <= BRIEF && asks.some(({ select }) => select === undefined)
-        if (textured) await bench.seen(scene)
+        if (textured) await bench.seen(scene, { slow: false })
         for (const [i, ask] of asks.entries()) {
           try {
             const name = ask.object === undefined ? own : known(scene, [ask.object])[0]
             // What is asked about may be hidden, and so may what a picture showed by itself.
             const { scene: shows, hid } = bared(scene, name ? [name] : (ask.x !== undefined && !view && tileOf(ask, last, doc)?.only) || [])
-            if (hid.length && textured) await bench.seen(shows)
+            if (hid.length && textured) await bench.seen(shows, { slow: false })
             const at = hid.length ? { ...doc, scene: shows } : doc
             const { lines, shot, place: its } = ask.select !== undefined ? chosenAt(bench, at, pose, ask, name, places) : pointAt(bench, at, pose, ask, name, places, { view, last, textured })
             // Of many questions each has its place, how thick it is there, and what warns: the rest is asked of one alone.
@@ -527,7 +527,11 @@ function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) 
     if (hit.far > 1e-6) words.push(`  the place itself is ${plain(hit.far)} m ${!hit.part.made.open && surfaceOf(hit.part.made).skin.holds(moved(hit.part.back, at)) ? 'inside it, below its surface' : 'off its surface'}`)
   } else throw new Error('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
   const { lines, edge, head } = placeSay(bench, scene, now, hit, places)
-  const texture = textured && scene === doc.scene && !hit.cut && bench.coats.seenAt(hit.part.object, hit.part.made, hit.part.material, scene, hit.body)
+  const own = [hit.part.object, hit.part.made, hit.part.material, scene]
+  const isAsked = textured && scene === doc.scene && !hit.cut
+  const isLate = isAsked && bench.coats.isSlow(...own)
+  const texture = isAsked && !isLate && bench.coats.seenAt(...own, hit.body)
+  if (isLate) lines.push(`  its texture there is not told: that of ${hit.part.name} has still to be made, which takes long on so many faces. Once look has shown it painted it is at hand`)
   if (texture) lines.push(`  its texture there: colour ${texture.colour}, roughness ${round(texture.roughness, 2)}, metalness ${round(texture.metalness, 2)}`)
   const long = Math.max(...boxSize(boxAround([{ made: hit.part.made, matrix: product(hit.part.matrix, matrixOf(mul(hit.part.made.shift ?? [0, 0, 0], -1), STILL, [1, 1, 1])) }])))
   return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at }, place: texture ? { name: hit.part.name, at: hit.body, scene } : null }

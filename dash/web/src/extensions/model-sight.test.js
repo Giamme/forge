@@ -22,6 +22,8 @@ import { Eye, START } from '../../../extensions/model/view/eye.js'
 import { cutOpen, litUp } from '../../../extensions/model/view/opened.js'
 import { SHOWN, seamsOf, shownIn } from '../../../extensions/model/view/shown.js'
 import { MODES, World } from '../../../extensions/model/view/world.js'
+import { Maker } from '../../../extensions/model/geo/make.js'
+import { Brush } from '../../../extensions/model/paint/brush.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
 const { drew, Painter } = vi.hoisted(() => {
@@ -645,6 +647,56 @@ describe('the tools', () => {
     expect(await call('change', { objects: [{ name: 'Rock high', position: [0, 0.1, 0] }] })).toContain('Rock high is hidden, so the pictures do not have it: look with objects shows it.')
     expect(drew.at(-1).meshes).toEqual(['Rock', 'Post'])
   })
+
+  it('a form that is sculpted or changed is seen wholly there, beside the body at rest, and no body is made for that', async () => {
+    const { call, scene } = desk({ forge_model: 1, objects: [{ name: 'Face', shape: 'sphere', radius: 0.5, modifiers: [{ kind: 'remesh', edge: 0.06 }], forms: { blink: { value: 0.2, modifiers: [{ kind: 'move', select: { facing: 'up' }, by: [0, -0.1, 0] }] } } }] })
+    const made = vi.spyOn(Maker.prototype, 'make')
+    const values = () => drew.map(({ scene: { objects } }) => Object.entries(objects[0].forms).map(([name, { value = 0 }]) => `${name} ${value}`).join())
+    const stroke = { brush: 'draw', at: [0, -0.1, 0.49], radius: 0.15, height: 0.03 }
+    const told = await call('sculpt', { object: 'Face', form: 'smile', strokes: [stroke] })
+    expect(told).toContain('At rest there is none of it: a value under forms brings it, or "form smile" in a clip.')
+    expect(told).toContain('The pictures have the form smile wholly there, and the last one the body at rest.')
+    expect(told).toMatch(/In the picture: all of it, with smile is x 0 .*; nearer, where the strokes were, with smile is x .*; the same at rest is x /)
+    expect(values()).toEqual(['blink 0.2,smile 1', 'blink 0.2,smile 1', 'blink 0.2,smile 0'])
+    expect(drew[1].eye).toEqual(drew[2].eye)
+    // The model is opened, its form is tried and it is written: none of that is for the pictures.
+    const before = made.mock.calls.length
+    await call('look', {})
+    expect(made.mock.calls.length).toBe(before)
+    drew.length = 0
+    expect(await call('mesh', { object: 'Face', form: 'blink', ops: [{ kind: 'move', select: { facing: 'down' }, by: [0, 0.05, 0] }] })).toContain('The pictures have the form blink wholly there')
+    expect(values()).toEqual(['blink 1,smile 0', 'blink 1,smile 0', 'blink 0.2,smile 0'])
+    // Also where no stroke says from which side.
+    drew.length = 0
+    await call('sculpt', { object: 'Face', form: 'smile', back: 1, strokes: [{ ...stroke, height: 0.04 }] })
+    await call('sculpt', { object: 'Face', form: 'smile', back: 1 })
+    expect(drew).toHaveLength(6)
+    expect(scene('house').objects[0].forms.blink.value).toBe(0.2)
+  })
+
+  it('a picture of a form alone does not wait for paint, and what is done to the form of a large painted body is seen in clay', async () => {
+    const layers = [{ kind: 'noise', color: '#884422' }]
+    const { call } = desk({ forge_model: 1, materials: { Skin: { size: 64, layers } }, objects: [{ name: 'Head', shape: 'sphere', radius: 0.5, material: 'Skin', modifiers: [{ kind: 'remesh', faces: 51000 }] }, { name: 'Cap', shape: 'box', size: [0.4, 0.1, 0.4], position: [0, 0.6, 0], material: 'Skin' }] })
+    const painted = vi.spyOn(Brush.prototype, 'make')
+    const keys = () => painted.mock.calls.splice(0).map(([{ coats, mesh }]) => coats && mesh.index.length / 3).filter(Boolean)
+    for (const mode of ['clay', 'mesh', 'silhouette']) await call('look', { mode })
+    expect(keys()).toEqual([])
+    const stroke = { brush: 'draw', at: [0, 0, 0.5], radius: 0.1, height: 0.02 }
+    drew.length = 0
+    expect(await call('sculpt', { object: 'Head', strokes: [stroke] })).toContain('The pictures are in clay, as the paint of Head takes long to be made anew on so many faces: look shows it painted.')
+    expect(await call('mesh', { object: 'Head', ops: [{ kind: 'displace', height: 0.005, detail: 0 }] })).toContain('The pictures are in clay')
+    expect(drew.map(({ mode }) => mode)).toEqual(['clay', 'clay', 'clay', 'clay'])
+    // Whoever only asks for a place is told all but its colour.
+    const asks = [{ at: [0, 0, 0.5], object: 'Head' }]
+    expect(await call('probe', { asks })).toContain('its texture there is not told: that of Head has still to be made, which takes long on so many faces.')
+    expect(keys()).toEqual([12])
+    // A small one is painted at once, and the large one when somebody wants to see it so.
+    expect(await call('mesh', { object: 'Cap', ops: [{ kind: 'move', select: { facing: 'up' }, by: [0, 0.05, 0] }], look: false })).not.toContain('clay')
+    await call('look', {})
+    expect(keys().sort((a, b) => a - b)).toEqual([12, expect.any(Number)])
+    expect(await call('probe', { asks })).toContain('its texture there: colour #')
+    expect(keys().filter((n) => n > 12)).toEqual([expect.any(Number), expect.any(Number)].slice(0, 1))
+  }, 60_000)
 
   it('sculpt shows all of a stroke from a side from which it is seen, also of one that winds round a body or lies within it', async () => {
     const round = (r, foot, top, turns) => Array.from({ length: 41 }, (_, i) => [r * Math.cos((i / 40) * turns * 2 * Math.PI), foot + ((top - foot) * i) / 40, r * Math.sin((i / 40) * turns * 2 * Math.PI)])

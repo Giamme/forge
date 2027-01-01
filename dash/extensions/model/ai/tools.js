@@ -30,6 +30,7 @@ import { flowTools } from './flow.js'
 import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
+import { isWorn } from '../view/world.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { aloneIn, bared, hidSay, momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
 import { isAspect } from '../paint/coats.js'
@@ -75,17 +76,23 @@ export function toolsOf(desk, { picture, starter, shown }) {
     const { painter, builder, pictures, coats } = bench
     if (!painter) return null
     // What a picture is to show by itself is in it also where the model has it hidden.
+    const bare = [] // scenes with some of their objects shown, each once: pictures of the same are of one world then (look.js)
     const all = shots.map((shot) => {
       const names = shot.alone ?? (how?.only ? how.fit : null)
-      const shows = names ? bared(shot.scene ?? scene, names) : null
+      const own = shot.scene ?? scene
+      const isThat = (one) => one.own === own && String(one.names) === String(names)
+      const shows = names ? (bare.find(isThat) ?? bare[bare.push({ own, names, ...bared(own, names) }) - 1]) : null
       return shows?.hid.length ? { ...shot, scene: shows.scene } : shot
     })
-    const maps = [how?.map, ...shots.map((shot) => shot.map)].filter(isAspect)
+    const askedOf = (shot, key) => (shot[key] === undefined ? how?.[key] : shot[key]) ?? null
+    const aspectOf = (map) => (isAspect(map) ? map : null)
     // The scene of the sheet comes last: what the desk has at hand is that of it.
     for (const one of new Set([...all.map((shot) => shot.scene ?? scene), scene])) {
       await builder.ready(one)
       await pictures.ready(one)
-      for (const map of new Set([null, ...maps])) await coats.ready(one, map)
+      // Paint on a million faces takes minutes: only what shows it waits for it.
+      const worn = all.filter((shot) => (shot.scene ?? scene) === one && isWorn({ mode: how?.mode, map: askedOf(shot, 'map'), weights: askedOf(shot, 'weights') }))
+      for (const map of new Set(worn.map((shot) => aspectOf(askedOf(shot, 'map'))))) await coats.ready(one, map)
     }
     const made = pictured({ painter, builder, pictures }, scene, all, how)
     how?.told?.(made)

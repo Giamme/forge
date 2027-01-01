@@ -930,6 +930,57 @@ describe('a pad and what else has to be made', () => {
     vi.unstubAllGlobals()
   })
 
+  it('a thread keeps no more of bodies than it has room for, and gives up what is painted on a large one once no object has it', async () => {
+    const balls = sceneOf([0.3, 0.4, 0.5].map((radius, i) => ({ name: 'ABC'[i], shape: 'sphere', radius, material: 'M' })), { materials: { M: { size: 256, layers: [{ kind: 'dots' }] } } })
+    const builder = await built(balls)
+    for (const [room, kept] of [[1, 1], [1e6, 3]]) {
+      const brush = new Brush({ room })
+      await new Coats(builder, { bytesOf: null, make: async (_, order) => brush.make(order) }).ready(balls)
+      expect(brush.grounds.size).toBe(kept)
+      expect(brush.stand).not.toBeNull()
+      for (const key of [...brush.grounds.keys()]) brush.leave(key.slice(0, key.lastIndexOf(' ')))
+      expect([brush.grounds.size, brush.stand]).toEqual([0, null])
+    }
+
+    vi.stubGlobal('navigator', { hardwareConcurrency: 1 }) // one thread
+    const workers = []
+    const hands = new Hands(() => workers[workers.push({ told: [], postMessage: (one) => workers.at(-1).told.push(one), terminate: vi.fn() }) - 1])
+    const body = (key) => ({ key, mesh: { index: new Uint32Array(300_000), positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), runs: [{ start: 0, count: 300_000 }] } })
+    const scene = sceneOf([{ name: 'Rock', shape: 'box', material: 'M' }], { materials: { M: { size: 1024, layers: [{ kind: 'dots' }] } } })
+    let now
+    const painting = () => new Coats({ of: () => now }, { bytesOf: null, hands })
+    const [coats, other] = [painting(), painting()]
+    const shows = async (key, by = coats) => {
+      if (now?.key !== key) now = body(key)
+      by.of(scene.objects[0], now, 'M', scene)
+      await new Promise((done) => setTimeout(done))
+    }
+    const keys = () => workers.map(({ told, terminate }) => `${told.map(({ order, leave }) => order?.key ?? `no ${leave}`).join()}${terminate.mock.calls.length ? ', ended' : ''}`)
+    await shows('one')
+    await shows('two')
+    expect(keys()).toEqual(['one, ended', 'two'])
+    // Somebody else has it too, and then it is waited for.
+    await shows('two', other)
+    const waited = coats.ready(scene)
+    await shows('three', other)
+    await shows('three')
+    expect(keys()).toEqual(['one, ended', 'two'])
+    for (let i = 0; i < workers.at(-1).told.length; i++) {
+      workers.at(-1).onmessage({ data: { id: workers.at(-1).told[i].id, made: { maps: null } } })
+      await new Promise((done) => setTimeout(done))
+    }
+    await waited
+    expect(keys().at(-1)).toBe('two,three,no two')
+    // A thread that rests goes with the ground that it has.
+    other.clear()
+    await shows('four')
+    expect(keys().at(-2)).toBe('two,three,no two, ended')
+    coats.clear()
+    expect(keys().at(-1)).toBe('four, ended')
+    expect([hands.held.size, coats.held.size]).toEqual([0, 0])
+    vi.unstubAllGlobals()
+  })
+
   it('small pictures wait for one another, and for the stroke that is under way', async () => {
     const it = scene()
     const { coats, make } = await coatsOf(it)

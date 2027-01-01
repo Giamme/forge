@@ -16,7 +16,7 @@ import { RAD, add, boxOf, boxSize, clamp, dot, inverse, length, moved, mul, roun
 import { thinSay } from './mesh.js'
 import { START, Eye, fitting } from '../view/eye.js'
 import { Touch } from '../view/touch.js'
-import { aloneIn, bared, hidSay } from './look.js'
+import { aloneIn, bared, besideRest, claySay, hidSay, isSlow, restSay } from './look.js'
 import { Space } from './place.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { count, plain, point } from './words.js'
@@ -53,10 +53,16 @@ export const sculptTools = ({ desk, tell, known, nothing, seen, taken, blind }) 
       const step = await bench.change(doc, `Sculpt ${name}${work.own === null ? '' : `, the form ${work.own}`}`, () => work.written(next), { names: () => [name] })
       if (!step) return nothing
       const head = work.says(next)
+      if (!look || !bench.painter) return tell(bench, doc, step, { head, look })
+      const { own } = work
       const parts = () => (bared(doc.scene, [name]).hid.length ? bench.space(doc).parts(name) : placed(doc.scene, bench.builder))
-      const shots = look && bench.painter ? aloneIn(doc.scene, name, shotsOf(work.shows(), bench.space(doc).around([name]), standsBetween(parts()))) : null
+      const places = shotsOf(work.shows(), bench.space(doc).around([name]), standsBetween(parts()))
+      const shots = aloneIn(doc.scene, name, own === null ? places : besideRest(doc.scene, name, own, places ?? SIDEWAYS))
       if (shots && without) shots.splice(1, 0, { ...shots[0], ...(await plainly(bench, doc, name, without)) })
-      return tell(bench, doc, step, { head, look, shots })
+      if (own !== null) head.push(restSay(own))
+      const isClay = isSlow(bench, doc.scene, name)
+      if (isClay) head.push(claySay(name))
+      return tell(bench, doc, step, { head, shots, ...(isClay ? { how: { mode: 'clay' } } : {}) })
     })
   },
 })
@@ -320,7 +326,7 @@ class Sculpting {
     ]
     if (own === null) return [...head, `${name} has ${count(all, 'stroke')} in its last change, ${state.whole} faces (${old.faces} before), edges of ${plain(state.edge * frame.size)} m in the mean${changeSay(old, state)}`]
     const { value = 0 } = was.forms?.[own] ?? {}
-    return [...head, `The form ${own} has ${count(all, 'stroke')}. ${value ? `At rest there is ${plain(value)} of it.` : `At rest there is none of it, so the picture shows it not: give it a value under forms, or move "form ${own}" in a clip.`}`]
+    return [...head, `The form ${own} has ${count(all, 'stroke')}. ${value ? `At rest there is ${plain(value)} of it.` : `At rest there is none of it: a value under forms brings it, or "form ${own}" in a clip.`}`]
   }
 
   strokeSay({ moved, n, prints, stroke: { brush, path, file } }) {
@@ -436,6 +442,7 @@ function changeSay(old, state) {
 // ---- how it looks --------------------------------------------------------------------------------------------
 
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
+const SIDEWAYS = [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }, { caption: 'front', view: { turn: 0, lift: 6 } }] // where no stroke says from where
 const LOOKED = 32 // places of one stroke that have to be in a picture of it
 const HEAVY = 600_000 // triangles of a body that is not asked whether it stands before something
 const SIDES = [24, -24, 66, -66, 114, -114, 156, 180].flatMap((turn) => [{ turn, lift: 14 }, { turn, lift: 52 }]) // from which a stroke is looked at that has no side of its own

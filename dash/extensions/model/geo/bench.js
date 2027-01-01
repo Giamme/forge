@@ -7,7 +7,7 @@ import { linear, PLAIN } from '../doc/looks.js'
 // a slow machine.
 const LONGEST = 240_000
 
-const dropped = () => Object.assign(new Error('a newer one took its place'), { name: 'AbortError' })
+export const dropped = () => Object.assign(new Error('a newer one took its place'), { name: 'AbortError' })
 
 export class Bench {
   // start gives a worker that runs worker.js.
@@ -38,15 +38,20 @@ export class Bench {
   }
 
   ask(name, order, late) {
-    for (const [id, one] of [...this.orders].slice(1)) {
-      if (one.name !== name) continue
-      this.orders.delete(id)
-      one.wrong(dropped())
-    }
+    this.drop((one) => one.name === name)
     return new Promise((done, wrong) => {
       this.orders.set(++this.last, { name, order, late, done, wrong })
       if (this.orders.size === 1) this.next()
     })
+  }
+
+  // drop gives up those orders that are asked for, of all that have not begun.
+  drop(isThat) {
+    for (const [id, one] of [...this.orders].slice(1)) {
+      if (!isThat(one)) continue
+      this.orders.delete(id)
+      one.wrong(dropped())
+    }
   }
 
   next() {

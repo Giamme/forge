@@ -2,12 +2,14 @@
 // open, with names, numbers and sizes on them, together on one sheet. It is the page's own painter that takes them. Each
 // picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
 import { poseOf } from '../anim/pose.js'
+import { change } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { hiding } from '../doc/pair.js'
 import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
+import { bodiesOf } from '../paint/coats.js'
 import { flatOf } from '../paint/flat.js'
 import { Vector3 } from '../vendor/three.js'
 import { START, VIEWS, Eye, fitting, seenBy } from '../view/eye.js'
@@ -254,6 +256,23 @@ export function bared(scene, names) {
 // aloneIn has pictures of an object that is hidden show it by itself, for its light version may stand in the same place. Those of
 // one that shows stay as they are.
 export const aloneIn = (scene, name, shots) => (bared(scene, [name]).hid.length ? (shots ?? [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }, { caption: 'front', view: { turn: 0, lift: 6 } }]).map((shot) => ({ alone: [name], fit: [name], ...shot })) : shots)
+
+// besideRest are pictures of a body with one of its forms wholly there, and the last of them once more with it at rest.
+export function besideRest(scene, name, form, shots) {
+  const { forms } = find(scene, name).object
+  const as = change(scene, name, { forms: { ...forms, [form]: { ...forms[form], value: 1 } } })
+  return [...shots.map((shot) => ({ ...shot, caption: `${shot.caption}, with ${form}`, scene: as })), { ...shots.at(-1), caption: 'the same at rest' }]
+}
+export const restSay = (form) => `The pictures have the form ${form} wholly there, and the last one the body at rest.`
+
+// isSlow says of an object, hidden or not, whether a picture would wait long for its paint (coats.js). What was done to its form is
+// shown in clay then.
+export function isSlow({ builder, coats }, scene, name) {
+  const { scene: shows } = bared(scene, [name])
+  const one = bodiesOf(shows, builder).find(({ object }) => object.name === name)
+  return Boolean(one) && coats.isSlow(one.object, one.made, one.over, shows)
+}
+export const claySay = (name) => `The pictures are in clay, as the paint of ${name} takes long to be made anew on so many faces: look shows it painted.`
 
 // hidSay tells that what pictures show is hidden in the model. how says beside what.
 export const hidSay = (hid, how = 'by itself') => (hid.length ? [`${listed(hid)} ${hid.length === 1 ? 'is' : 'are'} hidden in the model: the pictures show ${hid.length === 1 ? 'it' : 'them'} all the same, ${how}.`] : [])
