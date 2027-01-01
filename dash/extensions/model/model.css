@@ -1052,7 +1052,8 @@ textarea.words {
   border-radius: var(--fd-radius-small);
 }
 .flow-lines > li[data-on] {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
 }
 .flow-lines .folder {
   flex: 1;
