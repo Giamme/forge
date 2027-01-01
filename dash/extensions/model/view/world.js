@@ -306,7 +306,7 @@ export class World {
       anisotropyRotation: l.anisotropyRotation * RAD,
       normalScale: new Vector2(l.normalScale, l.normalScale),
       alphaTest: this.map ? 0 : l.cutout, // a hole is seen as what it says
-      side: open || l.doubleSided || this.isWire || shown === 'normals' ? DoubleSide : FrontSide,
+      side: (l.doubleSided ?? open) || this.isWire || shown === 'normals' ? DoubleSide : FrontSide,
       vertexColors: coloured,
       wireframe: this.isWire,
     })

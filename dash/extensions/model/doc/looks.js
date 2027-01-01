@@ -43,7 +43,7 @@ export const MATERIAL = {
   offset: { kind: 'pair', of: [0, 0], min: -1000, max: 1000, about: 'how far they are moved, as a part of the picture' },
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'how far they are turned' },
   cutout: { kind: 'part', of: 0, about: 'what is less solid than this is not there, with a clean edge: leaves, grilles, lace' },
-  doubleSided: { kind: 'flag', of: false, about: 'shows its back as well: leaves, paper, cloth' },
+  doubleSided: { kind: 'flag', of: null, about: 'whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one' },
   colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
   clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
   sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },

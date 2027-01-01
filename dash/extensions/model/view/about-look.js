@@ -11,7 +11,7 @@ import { control, labelOf, row } from './fields.js'
 import { Layers } from './layers.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
-const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'] }
+const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'], 'Back and holes': ['doubleSided', 'cutout'] }
 
 const LAID = ['scale', 'tile', 'occlusion'] // of one that has a texture of layers
 const OFFERED = 30 // materials of the scene that a menu has at the most

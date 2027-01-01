@@ -501,6 +501,16 @@ describe('the .glb of what has a texture', () => {
     expect(Buffer.compare(Buffer.from(glb), Buffer.from(glbOf(second.scene, second.builder)))).toBe(0)
   })
 
+  it('shows the back of what is open, and of what says so, but never of what says that it has none to show', async () => {
+    const objects = ['plane', 'box'].flatMap((shape, i) => ['By itself', 'Front', 'Both'].map((material, k) => ({ name: `${shape} ${material}`, shape, material, position: [k * 2, i * 2, 0] })))
+    const { scene, builder, coats } = await coated(objects, { materials: { 'By itself': { roughness: 0.4 }, Front: { roughness: 0.5, doubleSided: false }, Both: { roughness: 0.6, doubleSided: true } } })
+    expect(scene.materials.Front.doubleSided).toBe(false) // it is kept, as it says something
+    await coats.packed(scene)
+    const doc = jsonOf(glbOf(scene, builder))
+    const shows = (name) => doc.materials[doc.meshes[doc.nodes.find((one) => one.name === name).mesh].primitives[0].material].doubleSided === true
+    expect(objects.filter((one) => shows(one.name)).map((one) => one.name)).toEqual(['plane By itself', 'plane Both', 'box Both'])
+  })
+
   it('comes back with its materials and their pictures as those of the scene, and says the same when it is written again', async () => {
     const { scene, builder, coats } = await coated(objects, { materials })
     await coats.packed(scene)

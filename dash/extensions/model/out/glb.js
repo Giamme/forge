@@ -144,7 +144,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
       ...(shine ? { emissiveTexture: picture(shine, laid, word('glow')) } : {}),
       ...(glow ? { emissiveFactor: linear(emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
       ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
-      ...(open || l.doubleSided ? { doubleSided: true } : {}),
+      ...((l.doubleSided ?? open) ? { doubleSided: true } : {}),
       ...(Object.keys(extensions).length ? { extensions } : {}),
       ...(own ? { extras: { own } } : {}),
     }) - 1 // prettier-ignore

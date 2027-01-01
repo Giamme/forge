@@ -10,7 +10,7 @@ const LABELS = {
   emissive: 'Glow', emissiveIntensity: 'Strength', flat: 'Flat faces', fov: 'Sees', ior: 'Bends light', map: 'Picture', metalness: 'Metal', part: 'Part', radius: 'Radius',
   roughness: 'Roughness', sides: 'Sides', smooth: 'Smooth', thickness: 'Thickness', top: 'Top', transmission: 'Glass', tube: 'Tube', wall: 'Wall', soft: 'Soft edge',
   color2: 'Other colour', keep: 'Keeps', lay: 'Laid', vary: 'Varies', follow: 'Follows', roughness2: 'Other rough.', from: 'From', facing: 'Seen from', file: 'Picture', out: 'Outwards', about: 'About', select: 'Which',
-  shadow: 'Throws shadows', intensity: 'Strength', distance: 'Reaches', turn: 'Turned', strength: 'Strength', exposure: 'Exposure', ground: 'Ground', background: 'Behind it', light: 'Light',
+  doubleSided: 'Its back shows', cutout: 'Holes below', shadow: 'Throws shadows', intensity: 'Strength', distance: 'Reaches', turn: 'Turned', strength: 'Strength', exposure: 'Exposure', ground: 'Ground', background: 'Behind it', light: 'Light',
 } // prettier-ignore
 export const labelOf = (name) => LABELS[name] ?? name[0].toUpperCase() + name.slice(1).replace(/([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`)
 
@@ -121,6 +121,7 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
       if (field.max <= 10) return part({ value, set, min: field.min ?? 0, max: Math.min(field.max, name === 'exposure' || name === 'strength' ? 3 : field.max), label, disabled })
       return number({ ...one, min: field.min ?? 0, max: field.max, step: stepOf(value), digits: 2, set: (n, now) => n !== null && set(n, now) })
     case 'flag':
+      if (field.of === null) return choice({ label, disabled, value: value === null ? '' : value ? 'yes' : 'no', set: (next) => set(next === '' ? null : next === 'yes'), options: [{ value: '', title: 'By itself' }, { value: 'yes', title: 'Yes' }, { value: 'no', title: 'No' }] })
       return html`<fd-switch bare label=${label} ?disabled=${disabled} .value=${live(value)} @change=${({ detail }) => set(detail.value)}></fd-switch>`
     case 'detail':
       return choice({ label, disabled, value: String(value), set, options: [{ value: 'low', title: 'Low' }, { value: 'normal', title: 'Normal' }, { value: 'high', title: 'High' }, ...(typeof value === 'number' ? [{ value: String(value), title: String(value) }] : [])] })
