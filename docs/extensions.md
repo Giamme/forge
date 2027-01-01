@@ -2369,6 +2369,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G |
 | `data-tip` | on any element: its tooltip, left out where the element says the same in full. A plain title shows as one too |
 | `data-tip-side` | top, bottom, left or right |
+| `data-tip-within` | beside data-tip, on a row that names a control: the tip shows over the control in it as well |
 
 ### The kit's classes and modules
 
