@@ -34,11 +34,13 @@ const LONG = 3 // faces: a sharp edge that is shorter is none
 const EVENED = 4 // times that the coarse surface is made even at most: until but few of its points have edges that are off by so much
 const FEW = 0.01
 const MUCH = 0.6
-// The ways in which a grid is tried: whether limbs are held round, and with how many times as many faces.
-const TRIES = [{ round: true, more: 1 }, { round: false, more: 1 }, { round: true, more: 1.1 }]
-const AGAIN = 4 // times that all of it is tried where none of these comes out well, each time with MORE as many faces
-const MORE = 1.25
-const [SMALL, WHOLE] = [2000, 4000] // faces: with more of them all of it is tried once, and only the first two ways
+// The ways in which a grid is tried after the first one, until no face of it is wrong: whether limbs are held round, and with how many
+// times as many faces. Whether all its whole numbers go together is chance, and a few faces more or less mend most of what does
+// not: but of a body with thin limbs only more do, since with fewer these are crumpled.
+const TRIES = { limbs: [[false, 1], [true, 1.1], [true, 1.05], [true, 1.2]], plain: [[true, 0.94], [true, 1.06], [true, 0.88], [true, 1.12]] } // prettier-ignore
+const AGAIN = { limbs: [1.25, 1.56, 1.95], plain: [0.93, 1.25, 1.56] } // times as many with which all of it is tried where none of these comes out well
+const [SMALL, WHOLE] = [2000, 4000] // faces: with more of them all of it is tried once, or only once more, and in two ways
+const NEAR = 0.1 // of the number of faces: so far beside it is no fault
 const FAULTY = 0.001 // of its faces may be wrong, and
 const BARE = 0.003 // of it be without one, before all of it is tried again
 const MOST = 8 // times as many faces as were asked for that thin limbs may take
@@ -154,12 +156,13 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
     return { ...one, at }
   })
   // With too few faces for what there is to a form it comes out crumpled: then it gets more of them.
-  let best = null
-  for (let round = 0, many = count; round < (count > SMALL ? 1 : AGAIN); round++) {
-    const own = laidOver(raw.settled().out, { all, count: many, dense, ground, axes, drawings, lines, finer: places })
-    if (!best || isBetter(own, best)) best = own
-    if (isWell(own) || own.isSlow) break
-    many = own.count * MORE
+  const laid = (many) => laidOver(raw.settled().out, { all, count: many, dense, ground, axes, drawings, lines, finer: places })
+  let best = laid(count)
+  const { count: least, hasLimbs } = best
+  for (const times of hasLimbs ? AGAIN.limbs.slice(0, count > SMALL ? 0 : 3) : AGAIN.plain.slice(0, count > SMALL ? 1 : 3)) {
+    if (isWell(best) || best.isSlow) break
+    const own = laid(least * times)
+    if (isBetter(own, best)) best = own
   }
   let { mesh } = best
   const { curves, wrong, small } = best
@@ -183,7 +186,8 @@ const isBetter = (one, other) => {
 }
 
 // laidOver lays a mesh of about so many faces over a surface, or over the half of it that is made: { mesh, curves, count, wrong, lost,
-// much, small, isSlow }, count being how many it was to have in the end, and isSlow whether trying it again takes long.
+// much, small, isSlow, hasLimbs }, count being how many it was to have in the end, isSlow whether trying it again takes long, and
+// hasLimbs whether some of it is so thin that only a few faces go round it.
 function laidOver(raw, { all, count: asked, dense, ground, axes, drawings, lines, finer }) {
   let count = asked
   let edge = Math.sqrt(all / count)
@@ -245,15 +249,17 @@ function laidOver(raw, { all, count: asked, dense, ground, axes, drawings, lines
   // How long an edge is meant to be at a place of the body.
   const near = new Tree(Float64Array.from(real), Uint32Array.from(on.corners))
   const wide = (p) => near.nearest(...p) && edge / times(near.found)
-  // Which whole numbers go together changes with how many faces there are: so the grid is tried in a few ways, until one lies on
-  // the body as it should, and else the best one is taken.
+  // The grid is tried in a few ways, until one lies on the body as it should, and else the best one is taken.
   const refuse = (many) => axes.length
     ? `there is too much at the middle that mirror parts it in, ${many} corners and ends of lines: it is rough there, or a part of it lies in the middle itself. Smooth it there, or leave mirror out`
     : `there is too much to its form for one mesh, ${many} corners, tips and holes that have to go together: take it apart, or remesh it with fewer faces first, so that small bumps and holes go` // prettier-ignore
   let best = null
-  for (const { round, more } of count > WHOLE ? TRIES.slice(0, 2) : TRIES) {
+  let hasLimbs = false
+  const tries = [[true, 1]]
+  for (let n = 0; n < tries.length; n++) {
+    const [round, more] = tries[n]
     const own = on.settled().out
-    const { isSlow } = gridOn(own, { frames, turn, steps, poles, finer: times, count: count * more, ways, isKnot: (i) => pins[i] === 9, refuse, tubes: round ? (f) => bends.most[f] : null })
+    const { isSlow, isHeld } = gridOn(own, { frames, turn, steps, poles, finer: times, count: count * more, ways, isKnot: (i) => pins[i] === 9, refuse, tubes: round ? (f) => bends.most[f] : null })
     own.points = real
     const read = readOff(own)
     const threes = read.faces.filter((face) => face.length === 3).length
@@ -263,10 +269,14 @@ function laidOver(raw, { all, count: asked, dense, ground, axes, drawings, lines
     settle(mesh, { ground, curves, rough: [SHARP] })
     const wrong = [...foldedIn(mesh, ground), ...websIn(mesh, ground, wide)]
     const lost = lostBy(mesh, real, longs, count)
-    const much = threes + (wrong.length + lost) * WRONG + off * count * 0.2
-    const one = { mesh, curves, count, wrong, lost, much, small, isSlow }
+    const much = threes + (wrong.length + lost) * WRONG + Math.max(0, off - NEAR) * count * 0.2 + off
+    if (!n) {
+      hasLimbs = isHeld
+      tries.push(...TRIES[hasLimbs ? 'limbs' : 'plain'].slice(0, count > WHOLE ? 1 : 4))
+    }
+    const one = { mesh, curves, count, wrong, lost, much, small, isSlow, hasLimbs }
     if (!best || (isWell(one) === isWell(best) ? much < best.much : isWell(one))) best = one
-    if (isSlow || (!threes && !wrong.length && isWell(one) && off < 0.12)) break
+    if (isSlow || (!wrong.length && lost < 1 && (n > 1 || (!threes && off < NEAR)))) break
   }
   return best
 }

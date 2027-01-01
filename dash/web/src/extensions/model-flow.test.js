@@ -170,6 +170,19 @@ describe('a light mesh', () => {
     }
   })
 
+  it('is tried with a few more or fewer faces where the first try does not come out well, and so keeps to its number', async () => {
+    const ball = (radius, at) => leaf('sphere', { radius }, at)
+    const ears = [-1, 1].map((side) => ball(0.018, [side * 0.095, 0.115, -0.015]))
+    const neck = leaf('capsule', { radius: 0.048, height: 0.19 }, [0, 0, -0.02], [8, 0, 0])
+    const face = done(await join('union', 0.01, [ball(0.094, [0, 0.142, -0.008]), ball(0.06, [0, 0.062, 0.03]), neck, ball(0.014, [0, 0.1, 0.09]), ...ears]), 'remesh', { edge: 0.003 })
+    const lips = { round: [0, 0.046, 0.088], radius: 0.02, rings: 2 }
+    const { mesh, wrong } = meshOver(denseOf(face), { faces: 500, mirror: ['x'], lines: [EYES, lips, NECK] })
+    expect(wrong).toEqual([])
+    // By the first try alone it had to be made anew with half as many again.
+    expect(mesh.faces.length / 500).toBeLessThan(1.2)
+    sound({ ...mesh, uvs: null, crease: 80 })
+  })
+
   it('has no edge at the middle that is its own mirror, and no two halves fold on one another, also where two mirrors meet', () => {
     const rock = done(make('icosphere', { radius: 0.5, steps: 5 }), 'displace', { pattern: 'rough', height: 0.15, size: 0.4, detail: 0.04 })
     for (const [faces, ...mirror] of [[60, 'x'], [400, 'x', 'z'], [800, 'x', 'z'], [150, 'x', 'y', 'z']]) {

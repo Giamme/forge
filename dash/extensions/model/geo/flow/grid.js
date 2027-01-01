@@ -23,7 +23,8 @@ const RUN = 2.5 // squares: a piece of a line between two corners that is no lon
 // wanted at a triangle, `count` about how many squares there are in the end, and ways where the lines go (waysOf). tubes(f) is how
 // much the surface bends at a triangle, with which it sees to it that thin limbs stay round, and isKnot(i) whether lines have a
 // corner at a point, or end there. Where more whole numbers have to go together than can be found in good time, refuse(many) says
-// what is the matter; it gives { isSlow }: whether they are so many that trying it in another way takes long.
+// what is the matter; it gives { isSlow, isHeld }: whether they are so many that trying it in another way takes long, and whether
+// there was a limb to hold.
 export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, isKnot, refuse, tubes = null }) {
   const open = opened(on, frames, turn, steps, poles)
   const all = relationsOf(on, ways, open, poles)
@@ -36,10 +37,11 @@ export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, isK
     const { many } = numbersOf(on, all)
     if (many > TANGLED) throw new Error(refuse(many))
   }
+  const held = tubes ? tubesOn(on, frames, open, all, wide, tubes) : []
   const crowded = [
     ...runsOn(on, frames, open, all, (i) => poles[i] !== 0 || isKnot(i), wide, RUN),
     ...crowdedOn(on, frames, open, all, poles, (f) => wide(f) * CLOSE),
-    ...(tubes ? tubesOn(on, frames, open, all, wide, tubes) : []),
+    ...held,
   ]
   // Where the grid would fold over itself, as where many of its lines have to go through between two limbs, it counts for more
   // that it does not: until it lies there as it should. Where that makes it worse, it is left as it was at its best.
@@ -63,7 +65,7 @@ export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, isK
     edge *= Math.sqrt(Math.max(made.squares, count / 4) / count)
   }
   work.write(best)
-  return { isSlow }
+  return { isSlow, isHeld: held.length > 0 }
 }
 
 // firmer has the triangles that are squeezed, and those round them, count for more, and says whether there were any to speak of.
