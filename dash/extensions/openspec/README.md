@@ -54,7 +54,8 @@ it is written.
 - **Each thing that it writes is one step.** Undo and Redo over the change take it back and do it again, and what you wrote
   in your editor in between stays.
 - **Each change has a talk of its own.** The chat turns to it when you open the change, so two can be written at once. Any
-  other talk is a press away.
+  other talk is a press away. You can ask for a new change in the chat too, whatever is open: it comes onto the page as soon
+  as the Writer begins it.
 - **It writes into open changes and nowhere else.** The specs, the archive and the code it only reads. How a file is written
   it learns from OpenSpec and from what your `config.yaml` says: your own rules and your own way of working count.
 

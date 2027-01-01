@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Desks } from '../../../extensions/openspec/ai/desks.js'
 import { writingOf } from '../../../extensions/openspec/ai/writing.js'
-import { again, change, column, groups, heading, onShop, open, rows, settled, tabs, world } from './openspec-hands.js'
+import { again, change, column, groups, heading, onShop, open, rows, settled, show, tabs, world } from './openspec-hands.js'
 import { $, $$, app, button, drawn, emit, forge, item, key, nameless, press, type, until, words } from './page-app.js'
 
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -134,6 +134,71 @@ describe('a new change', () => {
     expect([world.bridge.ui.toast.mock.calls[0][0].title, $('#new-words').value, button('Write it with AI').disabled]).toEqual(['The Writer did not get it', WORDS, false])
     press('Close', dialog())
     expect(dialog()).toBe(null)
+  })
+})
+
+describe('a change that somebody asks for in the chat itself', () => {
+  const PROPOSAL = { change: 'mail-when-sent', file: 'proposal.md', text: WHY }
+
+  it('comes onto the page in place of what was open, and the chat stays in the talk', async () => {
+    await open({ context: { change: 'add-discount-codes' } })
+    await turn('t1')
+    await until(() => expect(app.about.talk).toBe('t1'))
+    const tells = vi.spyOn(forge.chat, 'context')
+    await writes('write', PROPOSAL)
+    await until(() => expect(app.about).toMatchObject({ items: [{ id: 'open', title: 'Mail when sent' }], talk: 't1' }))
+    expect([heading(), new Set(tells.mock.calls.map(([{ talk }]) => talk))]).toEqual(['Mail when sent', new Set(['t1'])])
+    tells.mockRestore()
+    press('Back')
+    await drawn()
+    expect(heading()).toBe('Add discount codes')
+    await writes('requirement', MAIL)
+    expect(heading()).toBe('Add discount codes') // it goes along once
+    await until(() => expect(app.about.talk).toBe(null))
+  })
+
+  it('does so in place of a spec too, and where nothing was there', async () => {
+    await open()
+    await show({ kind: 'spec', id: 'cart' })
+    await turn('t1')
+    await writes('write', PROPOSAL)
+    expect([heading(), $('#rows [aria-selected="true"]') && words($('#rows [aria-selected="true"] .row-title b'))]).toEqual(['Mail when sent', 'Mail when sent'])
+  })
+
+  it('can be one that was there: the talk was about none before', async () => {
+    await open({ context: { change: 'add-discount-codes' } })
+    await turn('t1')
+    await writes('write', { change: 'add-gift-cards', file: 'tasks.md', text: '- [ ] 1.1 Sell a card\n' })
+    expect(heading()).toBe('Add gift cards')
+    // In a talk about a change, another that was there is only mended along the way, and a new one is what they asked for.
+    await turn('t1')
+    await writes('write', { change: 'save-several-addresses', file: 'design.md', text: '# Design\n\nAs it is.\n' })
+    expect(heading()).toBe('Add gift cards')
+    await writes('write', PROPOSAL)
+    expect(heading()).toBe('Mail when sent')
+  })
+
+  it('does not take the page from who writes on it, and the chat stays in the talk all the same', async () => {
+    await open({ context: { change: 'add-discount-codes' } })
+    await turn('t1')
+    press('Change “One code per order” by hand')
+    await drawn()
+    await writes('write', PROPOSAL)
+    expect([heading(), !!$('#by-hand'), rows().some((row) => row.startsWith('Mail when sent | at work'))]).toEqual(['Add discount codes', true, true])
+    press('Cancel')
+    await drawn()
+    await writes('requirement', MAIL)
+    expect(heading()).toBe('Add discount codes')
+    await until(() => expect(app.about).toMatchObject({ items: [{ title: 'Add discount codes' }], talk: 't1' }))
+  })
+
+  it('waits in the list for who went elsewhere since', async () => {
+    await open({ context: { change: 'add-discount-codes' } })
+    await turn('t1')
+    await change('add-gift-cards')
+    await writes('write', PROPOSAL)
+    expect(heading()).toBe('Add gift cards')
+    await until(() => expect(app.about.talk).toBe(null))
   })
 })
 

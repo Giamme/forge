@@ -25,6 +25,7 @@ export class Writing extends App {
   startOver() {
     this.steps = new Steps(this.desk.forge, { folder: 'openspec' })
     this.beginning = null // {words, at, shown, done} of a new change whose talk has not begun yet, and what was open then
+    this.said = null // {talk, shown, there} since somebody spoke in the chat: what was open then, and the changes that the Writer can write to there while the page stays at that
     this.toldChat = ''
   }
 
@@ -47,7 +48,7 @@ export class Writing extends App {
   }
 
   // about is what the chat is told of this page: what goes along with a message, the talk of what is open, and what the
-  // Writer waits for, in whichever talk.
+  // Writer waits for, in whichever talk. A change without a talk leaves somebody in the one that they just spoke in.
   get about() {
     const { desk, shown, isBeginning } = this
     const thing = isBeginning ? null : this.thing
@@ -58,7 +59,8 @@ export class Writing extends App {
     if (thing && shown.kind === 'old') items.push({ id: 'open', title: clip(calledBy(thing.name), 60), icon: 'archive', text: `The archived change ${thing.name}, in openspec/changes/archive/${thing.folder}.` })
     if (thing && this.marked) items.push({ id: 'marked', title: `“${clip(this.marked.text.replace(/\s+/g, ' '), 40)}”`, icon: 'text-cursor', text: `The person marked these words${this.marked.of ? ` in “${this.marked.of}”` : ''}:\n${this.marked.text.slice(0, MARKED)}` })
     const asks = writer.asks.filter(({ done }) => !done).reverse().flatMap(({ talk, questions }) => questions.map(({ question, about, options }) => ({ talk, title: question, ...(about && { text: about }), options: options.map((one) => ({ title: one.title, ...(one.about && { text: one.about }) })) })))
-    const talk = isBeginning ? null : shown?.kind === 'change' ? writer.talkOf(shown.name) : shown?.kind === 'begun' ? shown.talk : undefined
+    const here = this.said?.shown === shown ? this.said.talk : null
+    const talk = isBeginning ? null : shown?.kind === 'change' ? (writer.talkOf(shown.name) ?? here) : shown?.kind === 'begun' ? shown.talk : undefined
     return { chat: CHAT, items, asks: asks.slice(0, ASKED), ...(talk !== undefined && { talk }) }
   }
   // tellChat tells it, unless it knows that already.
@@ -75,19 +77,36 @@ export class Writing extends App {
   // heard is for news of the chat. A talk that nobody knows is that of the new change that somebody just asked for, or else
   // it is about what they have before them.
   async heard(news) {
-    const { writer } = this.desk
+    const { desk } = this
+    const { writer } = desk
     const { talk, running } = news
-    if (running && !writer.changeOf(talk) && !writer.begun[talk]) {
+    if (running) {
       const { beginning, isBeginning, shown } = this
-      if (beginning && Date.now() - beginning.at < LATE) {
-        this.beginning = null
+      const isNew = !writer.changeOf(talk) && !writer.begun[talk]
+      if (isNew && beginning && Date.now() - beginning.at < LATE) {
+        this.beginning = this.said = null
         await writer.begin(talk, beginning.words)
         if (isBeginning) this.open({ kind: 'begun', talk, words: beginning.words }, { list: true }) // else they went elsewhere since
         beginning.done()
-      } else if (shown?.kind === 'change' && this.thing && !writer.talkOf(shown.name)) await writer.tie(shown.name, talk, { sure: false })
+      } else {
+        this.said = { talk, shown, there: new Set(writer.isSure(talk) ? desk.changes.keys() : []) }
+        if (isNew && shown?.kind === 'change' && this.thing && !writer.talkOf(shown.name)) await writer.tie(shown.name, talk, { sure: false })
+      }
     }
     await writer.heard(news)
-    this.desk.turned()
+    desk.turned()
+  }
+
+  // goAlong opens what the Writer writes in the talk that somebody is in, where they had something else before them as they
+  // spoke: a change that was not there then, or any that is, where the talk was about none before. Who is writing on the
+  // page just then stays where they are.
+  goAlong() {
+    const { said, desk, shown } = this
+    const name = said?.shown === shown ? desk.writer.changeOf(said?.talk) : null
+    if (!name || name === shown?.name || said.there.has(name) || !desk.changes.has(name)) return
+    if (this.types || this.card) return void said.there.add(name)
+    this.said = null
+    this.open({ kind: 'change', name })
   }
 
   // ---- a new change

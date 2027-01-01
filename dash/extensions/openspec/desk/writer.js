@@ -48,6 +48,8 @@ export class Writer {
 
   talkOf = (change) => this.talks[change]?.talk ?? null
   changeOf = (talk) => Object.keys(this.talks).findLast((change) => this.talks[change].talk === talk) ?? null
+  // isSure says that it wrote to some change in a talk.
+  isSure = (talk) => Object.values(this.talks).some((one) => one.talk === talk && one.sure)
   // asksOf are the questions about a change that wait for an answer, and askedOf the one before them that was answered.
   isOf = (change) => (ask) => (ask.change ? ask.change === change : ask.talk === this.talkOf(change))
   asksOf = (change) => this.asks.filter((ask) => !ask.done && this.isOf(change)(ask))

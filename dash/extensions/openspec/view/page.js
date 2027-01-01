@@ -75,6 +75,7 @@ export class Page extends ByHand {
     this.isNamed = !!(desk.ready && named && desk.changes.has(named)) // the same one goes on under its name
     if (desk.ready) this.keepsUp()
     if (this.isNamed) this.shown = { kind: 'change', name: named }
+    if (desk.ready) this.goAlong()
     if (!desk.ready || this.thing) return
     const old = this.shown?.kind === 'change' && desk.past.find(({ name }) => name === this.shown.name)
     if (old) {

@@ -214,6 +214,20 @@ export async function openspec({ page, app, step, fail, shots, bin, env, project
   await chat.getByRole('textbox').fill('')
   if (!other || empty || !own || kept !== 'Half a thought' || first >= 0) fail(`a talk for each change: another has ${other}, with “${empty}”; this one ${own}, with “${kept}”`)
   else step('each change has its own talk, which the chat turns to, and what was typed there stays')
+
+  // Who asks for one in the chat itself, while another change is open, sees the new one come, and stays in their talk.
+  const RECEIPT = 'receipt-as-a-file'
+  plays([{ tool: 'openspec__write', input: { change: RECEIPT, file: 'proposal.md', text: '# Proposal\n\n## Why\n\nPeople need a receipt for their taxes.\n' } }, { say: 'It is begun.' }])
+  await open({ kind: 'change', name: 'add-gift-cards' })
+  await shown(chat, /Say what should be different, and why/)
+  await chat.getByRole('textbox').fill('People need their receipt as a file.')
+  await pressOn(page, chat.getByRole('button', { name: 'Send', exact: true }))
+  const along = await shown(frame.locator('#pane'), /^receipt-as-a-file .*Receipt as a file Being written/, 30)
+  const said = await shown(chat, /People need their receipt as a file\..*It is begun\./, 30)
+  if (!along || !said) fail(`a change asked for in the chat: the page has it ${along}, the chat stays there ${said}: ${(await chat.innerText()).slice(-400)}`)
+  else step('a change that is asked for in the chat itself comes onto the page in place of another, and the chat stays in that talk')
+  remove(at(`changes/${RECEIPT}`))
+  await open({ kind: 'change', name: NAME })
   await review({ page, frame, chat, at, read, plays, picture, step, fail, axe })
   remove(at(`changes/${NAME}`))
 
