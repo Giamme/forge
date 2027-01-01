@@ -35,19 +35,20 @@ const ROW = 'group/row flex min-h-7 flex-none cursor-pointer items-center gap-2 
 
 export function PickRows({ rows, keys, label, className }: { rows: readonly PickRow[]; keys: Keys; label: string; className?: string }) {
   const id = useId()
-  const parts = rows.reduce<{ group?: string; from: number; rows: PickRow[] }[]>((all, row, from) => {
+  // A part is the same one when others come in over it: a press on a row of it that has begun is not lost.
+  const parts = rows.reduce<{ key: string; group?: string; from: number; rows: PickRow[] }[]>((all, row, from) => {
     const last = all.at(-1)
     if (last && last.group === row.group) last.rows.push(row)
-    else all.push({ group: row.group, from, rows: [row] })
+    else all.push({ key: `${row.group} ${all.filter(({ group }) => group === row.group).length}`, group: row.group, from, rows: [row] })
     return all
   }, [])
   return (
     <div {...keys.list} aria-label={label} className={cn('flex min-h-0 flex-col overflow-y-auto', className)}>
-      {parts.map(({ group, from, rows }) => {
+      {parts.map(({ key, group, from, rows }) => {
         const own = rows.map((row, n) => <Row key={row.id} row={row} option={keys.option(from + n)} />)
         if (!group) return own
         return (
-          <div key={`${group} ${from}`} role="group" aria-labelledby={`${id}${from}`} className="flex flex-none flex-col">
+          <div key={key} role="group" aria-labelledby={`${id}${from}`} className="flex flex-none flex-col">
             <div id={`${id}${from}`} className="flex min-h-7 flex-none items-end px-1.5 pb-1 label-small text-muted-foreground">
               {group}
             </div>

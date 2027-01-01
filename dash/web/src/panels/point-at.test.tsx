@@ -90,6 +90,14 @@ describe('"@" in a composer', () => {
     await waitFor(() => expect(offered()).toEqual(['api/all of it', 'db/']))
   })
 
+  it('keeps the row that one presses while more come in over it', async () => {
+    await draw()
+    await userEvent.type(box(), '@')
+    const row = await screen.findByRole('option', { name: 'api' })
+    await waitFor(() => expect(offered()).toEqual(['src/', 'README.md', 'api']))
+    expect(screen.getByRole('option', { name: 'api' })).toBe(row)
+  })
+
   it('has the names of the repositories before the paths of a talk about several', async () => {
     await draw(['/src/api'])
     await userEvent.type(box(), '@')
