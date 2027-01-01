@@ -80,8 +80,13 @@ there are, and drag out the places where they are smaller. Under **Lay faces** y
 fields by hand, on what is there or on a bare sculpt (`Lay a light mesh by hand…`), and see each before you let go. Under
 **Points** they stay on the sculpt while you move, slide and even them out, and `E` pulls the next row of faces out of an open
 edge. What you moved or deleted stays where it was when a line comes later or the sculpt changes. The pane says how good it is, and
-shows the points that do not have four edges, and what lies on one side only when the mirror would leave that out. `Light`, `High` and `Both` say what you see of the two. Your AI has the same with the tools `flow` and
-`mesh`, and what either of you writes the other can go on with.
+shows the points that do not have four edges, and what lies on one side only when the mirror would leave that out. `Light`,
+`High` and `Both` say what you see of the two. Your AI has the same with the tools `flow` and `mesh`, and what either of you
+writes the other can go on with.
+
+<p align="center">
+  <img src="../../docs/media/ext-model-flow.webp" width="880" alt="Model with a head that can smile: over its sculpt lies a mesh of four-cornered faces, which goes in rings round the eyes and the lips. The line round the lips is picked and shows its dots. On the right are the lines one below the other, how many faces have four corners, and how far the mesh lies from the sculpt.">
+</p>
 
 Each time you let go there is one change more in the file, which you and your AI can read, and one step to undo. The pane
 lists all that was done to a body, its forms and its layers: open a line to change any number, put it earlier or later, or
