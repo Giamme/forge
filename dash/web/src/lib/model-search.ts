@@ -33,7 +33,7 @@ function effortIn(words: string[], names: Names, efforts: string[]): string | nu
   return effort
 }
 
-const aboutChoice = (choice: Choice) =>
+export const aboutChoice = (choice: Choice) =>
   [`${choice.alias === choice.model ? (choice.name ?? choice.family ?? '') : choice.model} on ${choice.harness}`.trim(), choice.older && 'older'].filter(Boolean).join(' · ')
 
 // named is a model that somebody wrote down as a spec: what is known of it here, and which of the choices it is.

@@ -307,14 +307,14 @@ export function ModelChip({ model, models, reading, onPick, disabled }: { model:
         )}
         <Icon name="chev-d" size={11} className={cn(reading && !model && 'ml-auto')} />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-96 gap-1 p-2">
-        <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>
+      <PopoverContent align="start" side="top" className="w-88 gap-1 p-2">
+        <PopoverTitle className="sr-only">Talk with</PopoverTitle>
         <SpecFinder
           picked={model}
           models={models}
-          onPick={(spec) => {
+          onPick={(spec, stay) => {
             onPick(spec)
-            setOpen(false)
+            if (!stay) setOpen(false)
           }}
         />
       </PopoverContent>
@@ -358,7 +358,7 @@ export function SpecField({
         <span className="flex-1" />
         <Icon name="chev-d" size={12} className="flex-none text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 gap-1 p-2">
+      <PopoverContent align="start" className="w-88 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">{label}</PopoverTitle>
         <SpecFinder
           picked={value}
@@ -372,9 +372,9 @@ export function SpecField({
               </>
             )
           }
-          onPick={(spec) => {
+          onPick={(spec, stay) => {
             onPick(spec)
-            setOpen(false)
+            if (!stay) setOpen(false)
           }}
         />
       </PopoverContent>

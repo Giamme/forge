@@ -54,7 +54,7 @@ describe('finding a model for a chat', () => {
     await userEvent.type(field, '{Enter}') // nothing is typed, and nothing is picked
     expect(onPick).not.toHaveBeenCalled()
     await userEvent.type(field, 'opus xh')
-    expect(options()).toEqual(['opus xhighclaude-opus-5-5 on claude'])
+    expect(options()).toEqual(['opus xhigh'])
     await userEvent.type(field, '{Enter}')
     expect(onPick).toHaveBeenCalledExactlyOnceWith('opus:xhigh')
     await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
@@ -89,16 +89,89 @@ describe('finding a model for a chat', () => {
     expect(onPick).toHaveBeenLastCalledWith('sol:medium:opencode')
   })
 
-  it('takes any other that is written out, once forge can know what runs it', async () => {
+  it('goes on with the efforts of the one that is written out, and then with where it runs', async () => {
+    const both = SCAN.catalog!.map((row) => (row.key === 'gpt-6.2-sol@codex' ? { ...row, here: true, live: true } : row))
+    const { field, onPick } = await open({ ...SCAN, harnesses: { ...SCAN.harnesses, codex: { binary: 'codex', path: '/usr/bin/codex' } }, catalog: both })
+    await read()
+    const ghost = () => document.querySelector('[data-slot="ghost"]')?.textContent ?? ''
+    await userEvent.type(field, 'so')
+    expect(ghost()).toBe('sol') // what is written, and the letter that Tab writes
+    await userEvent.tab()
+    expect(field).toHaveValue('sol ')
+    expect(field).toHaveFocus()
+    expect(options()).toEqual(['sol low', 'sol mediumthe usual one', 'sol high', 'sol xhigh', 'sol max'])
+    expect(field).toHaveAttribute('aria-activedescendant', screen.getByRole('option', { name: /medium/ }).id)
+    await userEvent.type(field, 'hi')
+    await userEvent.tab()
+    expect(field).toHaveValue('sol high ')
+    expect(options()).toEqual(['sol highcodex · forge’s own choice', 'sol highopencode'])
+    await userEvent.type(field, '{Enter}')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('sol:high')
+  })
+
+  it('asks where a model runs that no list has, keeps it, and changes and deletes it', async () => {
+    const { field: first, onPick, saved, comeBack } = await open(SCAN)
+    await read()
+    await userEvent.type(first, 'nova')
+    expect(options()).toEqual(['nova mediumclaude', 'nova mediumopencode'])
+    await userEvent.tab()
+    expect(first).toHaveValue('nova claude ') // and the efforts that it takes there
+    expect(options()).toEqual(['nova low', 'nova mediumthe usual one', 'nova high', 'nova xhigh', 'nova max'])
+    await userEvent.type(first, 'max{Enter}')
+    expect(onPick).toHaveBeenLastCalledWith('nova:max:claude')
+    await waitFor(() => expect(saved.get('models.own')).toEqual(['nova:max:claude']))
+
+    comeBack()
+    fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
+    await field()
+    await read()
+    const yours = screen.getByRole('group', { name: 'Yours' })
+    expect(within(yours).getAllByRole('option').map((one) => one.textContent)).toEqual(['nova maxon claude'])
+    // The keys for it stand under the list once the arrows are on it, for who has no pointer.
+    await userEvent.type(await field(), '{ArrowDown}')
+    await userEvent.click(screen.getByRole('button', { name: 'Change nova' }))
+    expect(await field()).toHaveValue('nova claude max')
+    expect(screen.getByRole('status')).toHaveTextContent('Changing nova')
+    await userEvent.clear(await field())
+    await userEvent.type(await field(), 'nova-2 opencode{Enter}')
+    await waitFor(() => expect(saved.get('models.own')).toEqual(['nova-2:medium:opencode']))
+    expect(onPick).toHaveBeenCalledTimes(1) // it was not the one that is picked
+    expect(await field()).toHaveFocus()
+
+    await userEvent.type(await field(), '{ArrowDown}')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete nova-2' }))
+    await waitFor(() => expect(saved.get('models.own')).toEqual([]))
+    expect(screen.queryByRole('group', { name: 'Yours' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(saved.get('models.own')).toEqual(['nova-2:medium:opencode']))
+  })
+
+  it('has one that was picked before such were kept among them, and talks with another once it is deleted', async () => {
+    function Chip() {
+      const [model, setModel] = useState('nova:low:opencode')
+      return <ModelChip model={model} models={['opus:high']} onPick={setModel} />
+    }
+    await renderPanel(<Chip />, { routes: { 'GET /app/models': SCAN } })
+    fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
+    await field()
+    await read()
+    expect(within(screen.getByRole('group', { name: 'Yours' })).getByRole('option')).toHaveTextContent('nova lowon opencode, picked now')
+    fireEvent.click(screen.getByTitle('Delete nova'))
+    expect(screen.getByRole('button', { name: /^Model\s*opus\s*(at\s*)?high/, hidden: true })).toBeInTheDocument()
+    expect(await field()).toBeInTheDocument() // the list stays, for the way back
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('button', { name: /^Model\s*nova\s*(at\s*)?low/, hidden: true })).toBeInTheDocument()
+  })
+
+  it('asks whether another was meant, where a letter or two are wrong', async () => {
     const { field, onPick } = await open(SCAN)
     await read()
-    await userEvent.type(field, 'nova:high')
-    expect(options()).toEqual([])
-    expect(screen.getByText('No model here is called that. To use any other, write it as alias:effort:harness.')).toBeInTheDocument()
-    await userEvent.type(field, ':opencode')
-    expect(options()).toEqual(['Usenova highon opencode'])
+    await userEvent.type(field, 'opsu')
+    expect(screen.queryByRole('group', { name: 'Did you mean' })).toBeNull() // two letters of four
+    await userEvent.type(field, '{Backspace}{Backspace}{Backspace}pjs')
+    expect(within(screen.getByRole('group', { name: 'Did you mean' })).getByRole('option')).toHaveTextContent('opus medium')
     await userEvent.type(field, '{Enter}')
-    expect(onPick).toHaveBeenCalledExactlyOnceWith('nova:high:opencode')
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('opus:medium')
   })
 
   it('has those of the profiles before the models are read, and picks nothing that may yet be found', async () => {
@@ -121,10 +194,10 @@ describe('finding a model for a chat', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The models of this machine could not be read: forge gave no answer')
     expect(options()).toEqual(['opus high, picked now', 'sol highon codex'])
     await userEvent.type(field, 'nova')
-    expect(options()).toEqual(['Usenova'])
+    expect(options()).toEqual(['novaas it is written'])
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-    expect(options()).toEqual([])
+    expect(options()).toEqual(['nova mediumclaude', 'nova mediumopencode'])
   })
 
   it('has the picked one in its list whoever picked it, and says when no model runs here', async () => {
