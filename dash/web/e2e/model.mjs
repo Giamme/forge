@@ -666,15 +666,17 @@ async function fromWords({ page, step, fail, shots, picture, harnessDir, at, rea
     fail(`the lamp's .glb elsewhere: ${JSON.stringify({ issues, ...seen, picture: undefined })}`)
   } else step(`"${SENTENCE}", said on the wall: the AI builds it with the tools, Khronos's checker finds nothing wrong with its .glb, and a plain three.js viewer opens it, where the head nods by ${down} degrees`)
 
-  // Each call of the AI is a step of its own, which the person takes back and brings again.
+  // Each call of the AI is a step of its own, which the person takes back and brings again. A step waits for the one before
+  // it, and each has the model drawn anew: on a slow machine without a graphics card that is longer than 6 seconds.
+  const SLOWLY = 300
   const last = read(scene)
   await view.focus()
   await keys('Control+KeyZ')
-  const unexported = await until(() => !existsSync(at(glb)))
+  const unexported = await until(() => !existsSync(at(glb)), SLOWLY)
   await keys('Control+KeyZ')
-  const still = await until(() => !JSON.parse(read(scene)).clips?.nod)
+  const still = await until(() => !JSON.parse(read(scene)).clips?.nod, SLOWLY)
   await keys('Control+Shift+KeyZ', 'Control+Shift+KeyZ')
-  const again = await until(() => read(scene) === last && existsSync(at(glb)) && readFileSync(at(glb)).equals(made))
+  const again = await until(() => read(scene) === last && existsSync(at(glb)) && readFileSync(at(glb)).equals(made), SLOWLY)
   if (!unexported || !still || !again) fail(`the AI's steps taken back: its .glb ${!!unexported}, its movement ${!!still}, both again ${!!again}`)
   else step('what the AI did is taken back step by step, and comes again to the byte')
   return undefined
