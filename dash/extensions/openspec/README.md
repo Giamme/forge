@@ -2,8 +2,8 @@
 
 An extension of forge's dashboard app for projects that use [OpenSpec](https://openspec.dev). Such a project keeps what it
 does as specs in `openspec/`, and every change to it as a folder beside them: why, what will be true afterwards, and the
-tasks. This page writes one with you, shows them all, says where each stands, has forge build one, and puts it into the specs
-once its work is in your branch.
+tasks. This page writes one with you, takes what you have to say about it, shows them all, says where each stands, has forge
+build one, and puts it into the specs once its work is in your branch.
 
 - **It reads the files itself.** You see the changes of a project also where the `openspec` command is not installed, and as
   soon as somebody writes a line of one.
@@ -25,6 +25,8 @@ forge dash ext add openspec      # from the index, or from a clone: forge dash e
 |---|---|
 | Being written | **Go on with the Writer** opens the chat with the words for it, or **Answer it** where it asks you something |
 | To mend | **Have it mended**: OpenSpec would refuse the change as it is, and the page says why |
+| Commented | **Send 2 to the Writer**: it answers each of your comments |
+| Answered | **It is ready**, once you read the answers and have nothing more to say |
 | Ready to build | **Build it** opens New run with the goal written from the change |
 | Being built | **Open its run** |
 | Built | **Take it in** opens the run, where you read what it did and take it into your branch |
@@ -58,8 +60,37 @@ it is written.
 
 Each agent that forge knows can be the Writer, except Antigravity, which takes no tools for a single chat.
 
-Or write it yourself: **Start empty** makes the folder with a proposal to fill in. You go on in your editor, and the page
-shows what you save.
+Or write it yourself: **Start empty** makes the folder with a proposal to fill in. You go on by hand on the page, or in your
+editor, and the page shows what you save there.
+
+## Saying what should be different
+
+Mark words in a change, with the mouse or with M and the arrows, and write what should be different. Your comments stand at
+their words, and in the list **Comments** beside the page.
+
+- **Send them together.** The Writer goes through them, changes the files, and answers each one under it: what is different
+  now, or why it stays as it was. Say more under any of them, and it goes on from there.
+- **Since your comments** shows only what is different since you sent them, word by word: requirements, proposal, design and
+  tasks.
+- **You say when one is done.** An agent can answer a comment, and never close it.
+- **They are kept in the folder of the change**, in `comments.json`. Once that is pushed, others see them too, and they go into
+  the archive with the change. OpenSpec takes no notice of that file.
+- **They find their words again** after the text changed, or say that those are not there any more.
+
+**Copy** has all of them for an agent elsewhere. It answers with the tools below, or in `comments.json`.
+
+## By hand
+
+The pencil at a requirement, or E, makes fields of it: its name, what it says, and each scenario with its steps. The
+proposal, the design and the tasks open as text, where you were reading them.
+
+- **Only what you changed is written.** Each other line of the file stays as it is, and one press takes a save back.
+- **What you typed is kept** until you save it or let go of it, also when you close the app. A ring at the tab says so.
+- **Somebody else may write in the same file meanwhile**, an agent or your editor. Saving keeps both. Where you both changed
+  the same words, the page shows you theirs before you save.
+- **The file, beside this** shows the file as it becomes, with each letter that you type.
+- **Add a requirement** starts a new one, in a spec that is there or in a new one, or takes one from a spec to change it or
+  to let it go.
 
 ## In the rest of the app
 
@@ -77,6 +108,8 @@ shows what you save.
 | J K | the next one, the one before |
 | [ ] | the tab before, the next tab |
 | N P | the next requirement, the one before |
+| M | mark words, and write a comment on them |
+| E | change the requirement or the file before you by hand |
 | C | what changes, or as it will read |
 | W | a new change |
 | B | what is next for it: go on with it, build it, take it in, archive it |
@@ -87,7 +120,7 @@ shows what you save.
 ## Your AI
 
 An agent in a terminal writes changes as files, with OpenSpec's own commands or without them, and the page shows them while
-it does. Nine tools are there for it too:
+it does. Eleven tools are there for it too:
 
 | | |
 |---|---|
@@ -97,6 +130,7 @@ it does. Nine tools are there for it too:
 | `openspec__rules` | how a file of a change is written in this project |
 | `openspec__write`, `openspec__requirement` | a file, or one requirement, as a step that you can take back |
 | `openspec__check` | what OpenSpec says of it, and what is still to come |
+| `openspec__comments`, `openspec__answer` | what you said about a change, and the answer under one of them |
 
 For an AI in a terminal it brings a skill, [`forge-openspec`](skills/forge-openspec/SKILL.md), which tells it how to work
 with them: the card that turns OpenSpec on offers it.
@@ -104,8 +138,9 @@ with them: the card that turns OpenSpec on offers it.
 ## What it runs
 
 `git`, which only reads: what is committed, which branches forge's runs have, and which tests are there. And `openspec`, to
-check a change that you open or that is being written, to say how its files are written, and when you archive one. OpenSpec's makers count how often their command runs. Say no to that
-with `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1`, which the app passes on, or in OpenSpec's own settings.
+check a change that you open or that is being written, to say how its files are written, and when you archive one. OpenSpec's
+makers count how often their command runs. Say no to that with `OPENSPEC_TELEMETRY=0` or `DO_NOT_TRACK=1`, which the app
+passes on, or in OpenSpec's own settings.
 
 It knows OpenSpec 2.5 and the folders of a project's own way of working (`openspec/schemas/`).
 

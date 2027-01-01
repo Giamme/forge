@@ -2,7 +2,7 @@
   "forge_dash_extension": 2,
   "id": "openspec",
   "name": "OpenSpec",
-  "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words, asks what is yours to decide and answers your comments, what every requirement will say, a run of Forge that builds one, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
+  "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words, asks what is yours to decide and answers your comments, what every requirement will say, with fields to write in it by hand, a run of Forge that builds a change, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
   "version": "0.1.0",
   "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer", "comments", "file"] },
   "panels": [

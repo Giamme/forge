@@ -57,7 +57,8 @@ forge dash ext call openspec__requirement --fields '{"change": "save-several-add
 ```
 
 `openspec__requirement` keeps what you leave out: give it only what is new or other. `openspec__write` takes `old` for one
-passage in place of a whole file.
+passage in place of a whole file. Where `openspec__selection` says that the person is changing something by hand and has not
+saved it, leave that requirement or file to them.
 
 **While it is closed**, write the files in `openspec/changes/<name>/`, the requirements in `specs/<spec>/spec.md` there. Under
 `## MODIFIED Requirements` write the whole requirement, with each of its scenarios: it takes the place of the old one, and
