@@ -50,7 +50,9 @@ export function* fitting(surface, seeds, want, { least = 0, coarser = null, plac
     let n = 0
     for (const { a, b } of long) {
       if (surface.whole > most) return { points: all, full: true }
-      work.split(a, b, touched)
+      // A splinter that is halved along each of its sides is four that are as narrow for their length, and so on for as long as it goes. Where
+      // its long sides have their points the edge between them goes across instead, from the one to the other.
+      if (!work.turned(a, b, touched)) work.split(a, b, touched)
       if (++n % BIT === 0) yield
     }
     yield* work.evening(touched)
@@ -384,15 +386,16 @@ export class Work {
       const list = this.edges(touched, (a, b) => this.bad(a, b))
       yield
       let turned = 0
-      for (const { a, b } of list) {
-        if (!(this.bad(a, b) > 0)) continue
-        const images = this.images(a, b)
-        if (images.some((one) => one && !(this.bad(...one) > 0))) continue
-        this.together(a, b, (p, q) => (this.bad(p, q) > 0 ? this.turn(p, q, touched) : -1))
-        turned++
-      }
+      for (const { a, b } of list) if (this.turned(a, b, touched)) turned++
       if (!turned) return
     }
+  }
+
+  // turned has an edge go the other way where that is better, and answers whether it did.
+  turned(a, b, touched) {
+    if (!(this.bad(a, b) > 0) || this.images(a, b).some((one) => one && !(this.bad(...one) > 0))) return false
+    this.together(a, b, (p, q) => (this.bad(p, q) > 0 ? this.turn(p, q, touched) : -1))
+    return true
   }
 
   // bad is above 0 for an edge that is better turned: when the two corners across from it are wider than half a round.

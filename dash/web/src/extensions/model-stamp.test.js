@@ -8,12 +8,15 @@ import { check } from '../../../extensions/model/doc/check.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
 import { repictured } from '../../../extensions/model/doc/lacks.js'
 import { filesOf } from '../../../extensions/model/doc/scene.js'
+import { finish as meshOf } from '../../../extensions/model/geo/body.js'
 import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { heightsOf, reliefOf } from '../../../extensions/model/geo/picture.js'
 import { formOf } from '../../../extensions/model/geo/riding.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
+import { Tree } from '../../../extensions/model/geo/tree.js'
 import { unrolled } from '../../../extensions/model/geo/unroll.js'
+import { RAD } from '../../../extensions/model/geo/vec.js'
 import { Tray } from '../../../extensions/model/view/tray.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
@@ -230,6 +233,29 @@ describe('a stamp', () => {
     }
     expect(all).toBeGreaterThan(300)
     expect(off / all).toBeLessThan(0.03)
+  })
+
+  it('has walls as straight where somebody says how fine it is as where it finds that itself', async () => {
+    const bar = { 'bar.png': await picture((u) => (Math.abs(u - 0.5) < 0.2 ? 1 : 0), { size: 512 }) }
+    const [high, half, turn] = [0.02, 0.2 * 0.4, 17]
+    // How high it is along the middle of a wall, from place to place: of one that is ragged as good as anything.
+    const off = (more) => {
+      const state = begin(slab())
+      stroke(state, { brush: 'stamp', file: 'bar.png', at: [0, 0.1, 0], radius: 0.2, height: high, turn, ...more }, { pictures: bar })
+      const out = bodyOf(state)
+      sound(out)
+      const { positions, index } = meshOf(out)
+      const tree = new Tree(positions, index)
+      const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
+      const tops = Array.from({ length: 200 }, (_, i) => {
+        const along = (i / 199 - 0.5) * 0.3
+        tree.ray(half * cos - along * sin, 1, -(half * sin + along * cos), 0, -1, 0)
+        return (0.9 - tree.far) / high
+      })
+      return Math.max(...tops) - Math.min(...tops)
+    }
+    expect(off({})).toBeLessThan(0.25)
+    for (const detail of [0.01, 0.006]) expect(off({ detail }), `detail ${detail}`).toBeLessThan(0.25)
   })
 
   it('has no steps, from eight bits as from sixteen', () => {

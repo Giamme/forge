@@ -6,7 +6,7 @@ import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
-import { finish as meshOf, pointOf, subdivide, volumeOf } from '../../../extensions/model/geo/body.js'
+import { finish as meshOf, pointOf, subdivide, unpack, volumeOf } from '../../../extensions/model/geo/body.js'
 import { BRUSHES, HOLDS, begin, bodyOf, cancel, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
 import { drape } from '../../../extensions/model/geo/cloth.js'
@@ -145,6 +145,30 @@ describe('brushes', () => {
     const under = ({ points }) => points.filter((n, i) => i % 3 === 1 && n > 0.35).length
     expect(under(out)).toBeLessThan(under(of) / 4)
     expect(lone(stroked(of, { brush: 'smooth', at: [0.1, 0.5, 0], radius: 0.3, detail: 0.08, mirror: ['x'] }))).toBe(0)
+  })
+
+  it('need no more faces on the long ones of a rounded edge than on a mesh that is even', () => {
+    const round = done(make('box', { size: [1, 0.58, 0.64] }), 'bevel', { select: { sharp: 30 }, width: 0.03, steps: 10 })
+    for (const at of [[0, 0.2, 0.32], [0, 0.29, 0.29]]) {
+      const state = begin(round)
+      const was = state.whole
+      stroke(state, { brush: 'draw', at, radius: 0.1, height: 0.006, detail: 0.002 })
+      // So many triangles with such sides lie under it.
+      expect((state.whole - was) / ((Math.PI * 0.1 ** 2) / (0.433 * 0.002 ** 2))).toBeLessThan(1.8)
+      sound(bodyOf(state))
+    }
+  })
+
+  it('leave no face without an area on a body that another one cut, and nor do finer and displace', async () => {
+    const cuts = [[[0.306, 0.262, 0.461], [0.241, 0.236, 0.21], [39.634, 24.173, 47.149]], [[0.497, 0.274, 0.329], [0.387, 0.149, 0.041], [85.016, 12.363, 29.825]], [[0.245, 0.393, 0.397], [0.23, 0.123, 0.153], [22.881, 2.542, 31.76]]] // prettier-ignore
+    const ways = [{ kind: 'finer', edge: 0.06 }, { kind: 'displace', pattern: 'soft', height: 0.004, size: 0.2, detail: 0.05 }, { kind: 'sculpt', strokes: [{ brush: 'draw', at: [0, 0.25, 0], radius: 0.3, height: 0.02, detail: 0.03 }] }]
+    for (const [size, position, rotation] of cuts) {
+      for (const way of ways) {
+        const scene = sceneOf([{ name: 'It', shape: 'box', size: [0.6, 0.5, 0.6], modifiers: [{ kind: 'boolean', with: 'Cut' }, way] }, { name: 'Cut', shape: 'box', size, position, rotation, bevel: 0.03, hidden: true }])
+        const made = (await built(scene)).of(scene.objects[0], scene)
+        sound(unpack(made.packed))
+      }
+    }
   })
 
   it('stay off what a mask leaves out', () => {

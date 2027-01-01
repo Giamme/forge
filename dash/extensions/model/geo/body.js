@@ -228,9 +228,11 @@ export function triangles(points, face, taken = null) {
 // a straight side is a corner of some of them too, so that whatever lies beside the outline still meets it there. All points
 // are met in any case: of an outline that crosses itself the triangles do as well.
 const EARS = 400 // corners of an outline that it takes first: earcut is quicker with many, but may leave some out
+const STRAIGHT = 1e-6 // of its size: how far from a side a point may be that lies on it. A body that was sent has its places to seven digits
 function ears(flat, taken) {
   const far = ([ax, ay], [bx, by]) => (bx - ax) ** 2 + (by - ay) ** 2
-  const least = (Math.max(...flat.map(([x, y]) => x * x + y * y)) || 1) * 1e-12
+  const most = Math.max(...flat.map(([x, y]) => x * x + y * y)) || 1
+  const [least, near] = [most * 1e-12, most * STRAIGHT]
   const left = flat.map((_, i) => i)
   const out = []
   const three = (k) => [left[(k + left.length - 1) % left.length], left[k], left[(k + 1) % left.length]]
@@ -243,7 +245,7 @@ function ears(flat, taken) {
     if (leftOf(a, b, c) <= least || taken?.(i, l)) return 0
     for (let m = 2; m < n - 1; m++) {
       const p = flat[left[(k + m) % n]]
-      if (leftOf(a, b, p) >= -least && leftOf(b, c, p) >= -least && leftOf(c, a, p) >= -least && p !== a && p !== b && p !== c) return 0
+      if (leftOf(a, b, p) >= -near && leftOf(b, c, p) >= -near && leftOf(c, a, p) >= -near && p !== a && p !== b && p !== c) return 0
     }
     return formed(a, b, c)
   }
@@ -278,7 +280,7 @@ function convex(at, up) {
     const a = sub(at[(i + 1) % n], at[i])
     const b = sub(at[(i + 2) % n], at[(i + 1) % n])
     const turn = dot(cross(a, b), up)
-    const least = 1e-9 * length(a) * length(b)
+    const least = STRAIGHT * length(a) * length(b)
     if (turn < -least) return false
     if (turn <= least) straight = true
     round += Math.atan2(turn, dot(a, b))

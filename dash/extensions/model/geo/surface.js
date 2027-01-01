@@ -12,6 +12,7 @@
 import { cut, pointOf } from './body.js'
 
 const MORE = 1.6 // times as much room when there is none left
+const NONE = 1e-6 // of a face: a part of it with no more than that is none
 const CROWD = 6 // points in a cell of the grid, about
 const CELLS = 1 << 20
 const UNKNOWN = -2
@@ -558,6 +559,15 @@ export class Surface {
     return out
   }
 
+  // wideAt is how much there is of a triangle with its point b between a and c: twice its area.
+  wideAt(a, b, c) {
+    const { points: p } = this
+    const [i, j, k] = [a * 3, b * 3, c * 3]
+    const [ux, uy, uz] = [p[i] - p[j], p[i + 1] - p[j + 1], p[i + 2] - p[j + 2]]
+    const [vx, vy, vz] = [p[k] - p[j], p[k + 1] - p[j + 1], p[k + 2] - p[j + 2]]
+    return Math.sqrt((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2)
+  }
+
   // cornersOf cuts a face with more than three corners in triangles: which of its corners each has. It is told by where
   // the points are and not by their numbers, so that two sides of a body that mirror one another are cut alike.
   cornersOf(f, lower) {
@@ -572,6 +582,9 @@ export class Surface {
         const least = [1, 2, 3].reduce((best, i) => (lower(at[i], at[best]) ? i : best), 0)
         first = least % 2 === 0
       }
+      // A corner on a straight side, where the face beside it was cut, gets the cut from there: along that side there is no face.
+      const [left, right] = [[1, 3], [0, 2]].map((ends) => Math.min(...ends.map((k) => this.wideAt(at[(k + 3) % 4], at[k], at[(k + 1) % 4]))))
+      if (Math.min(left, right) < Math.max(left, right) * NONE) first = left > right
       const [a, b, c, d] = own
       return first ? [[a, b, c], [a, c, d]] : [[b, c, d], [b, d, a]]
     }

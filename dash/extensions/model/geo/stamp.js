@@ -165,8 +165,9 @@ export class Stamp {
       live.finer(hits, far + first, lines, { fine: Math.max(least, first), isCoarser: false })
     }
     yield
-    const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
-    const print = (this.now = { hits, size, small: Math.min(...size) * SMALL, reach, up, turn, high, least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5), isTorn: false })
+    const edge = least || (form ? 0 : p.detail) // how long the shortest edges are that it may have
+    const grain = edge || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
+    const print = (this.now = { hits, size, small: Math.min(...size) * SMALL, reach, up, turn, high, least, edge, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5), isTorn: false })
     const under = new Set(this.lay(print))
     yield
     if (least) for (const i of yield* live.refitting([...under], this.wanted(print), null, least)) under.add(i)
@@ -180,10 +181,10 @@ export class Stamp {
       this.put(print, i)
       live.dirty?.push(i)
     }
-    if (least && Math.abs(high) > least) {
+    if (edge && Math.abs(high) > edge) {
       yield
-      const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
-      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, hem: least * HEM, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+      const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (edge * ROW))))
+      for (const i of yield* live.walling([...under], this.steep(print), { off: edge * OFF, hem: edge * HEM, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
       yield
     }
     this.settle(print, under)
@@ -220,7 +221,7 @@ export class Stamp {
   steep(print) {
     const { live, relief } = this
     const { layers } = live.state
-    const { hits, least, wide } = print
+    const { hits, edge, wide } = print
     const all = live.signs.length
     const between = (a, b, t, g) => {
       const { data } = layers.get('spots')
@@ -232,7 +233,7 @@ export class Stamp {
       isFine: (a, b) => {
         for (let g = 0; g < hits.length; g++) {
           between(a, b, 0.5, g)
-          if (this.isOn(0, SPOT) && !this.torn(print, a, b, g) && relief.farAt(SPOT[0], SPOT[1], 0) * wide < least * COARSER) return true
+          if (this.isOn(0, SPOT) && !this.torn(print, a, b, g) && relief.farAt(SPOT[0], SPOT[1], 0) * wide < edge * COARSER) return true
         }
         return false
       },
