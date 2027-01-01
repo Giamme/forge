@@ -194,6 +194,16 @@ export function sculptedIn(scene, high) {
   return out
 }
 
+// standingAs is a light body with each of its forms there by as much as what it takes its looks from has it, so that the two lie over
+// one another: { object, stands, lacks }. stands are those that do something then, { its name: how much }, and lacks are those in
+// which the others stand and which it does not have: what these move lies elsewhere than on it.
+export function standingAs(scene, object, from) {
+  const all = Object.assign({}, ...from.toReversed().map((name) => sculptedIn(scene, name)))
+  const forms = Object.fromEntries(Object.entries(object.forms ?? {}).map(([name, form]) => [name, all[name] ? { ...form, value: all[name].value ?? 0 } : form]))
+  const stands = Object.fromEntries(Object.entries(forms).flatMap(([name, { value }]) => (value ? [[name, value]] : [])))
+  return { object: object.forms ? { ...object, forms } : object, stands, lacks: Object.keys(all).filter((name) => all[name].value && !forms[name]) }
+}
+
 // goesAlong is a scene in which a light body has those forms of its sculpt that it has not yet, and moves in them as that does, also in
 // all clips: { scene, forms }, forms being their names. without are those that it is not to have.
 export function goesAlong(scene, name, high, without = []) {
@@ -290,8 +300,9 @@ const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat'] // but for 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
 // words of the file and not by the mesh that comes of them: a later Model may make a hair of another mesh of the same words.
-// The files that these words name are put into files. counts says which of what lies in it belongs to it.
-function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set(), counts = countsIn(object) } = {}) {
+// The files that these words name are put into files. counts says which of what lies in it belongs to it. isPose
+// says of a form, by its name, that it does not matter how much there is of it: a mouth that somebody opens is the same mouth.
+function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set(), counts = countsIn(object), isPose = () => false } = {}) {
   if (seen.has(object.name)) return '"itself"'
   const within = new Set([...seen, object.name])
   const more = []
@@ -302,16 +313,17 @@ function told(scene, object, { form = false, over = null, seen = new Set(), file
   }
   put(object.file ? [object.file] : [])
   if (!form) put(layersFiles(object.paint?.layers))
-  const plain = named({ ...object, looksOf: undefined }, (what, one) => {
+  const forms = object.forms && Object.fromEntries(Object.entries(object.forms).map(([name, { value, ...one }]) => [name, value === undefined || isPose(name) ? one : { value, ...one }]))
+  const plain = named({ ...object, ...(forms && { forms }), looksOf: undefined }, (what, one) => {
     if (what === 'picture') return (put([one]), one) // another picture is another form
     const other = what === 'object' ? find(scene, one) : null
-    if (other) more.push(told(scene, other.object, { form: true, seen: within, files }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
+    if (other) more.push(told(scene, other.object, { form: true, seen: within, files, isPose: () => true }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
     else if (!form) more.push(look(one))
     return '-'
   })
   const material = object.material ?? over
   const own = Object.fromEntries(Object.entries(plain).filter(([key]) => !BESIDE.includes(key) && !(form && WORN.includes(key)) && key !== 'material'))
-  const children = (object.children ?? []).filter(counts).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files, counts })])
+  const children = (object.children ?? []).filter(counts).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files, counts, isPose })])
   return [JSON.stringify(own), ...(form ? [] : [look(material)]), ...more, ...children].join('\n')
 }
 
@@ -331,13 +343,14 @@ const folderless = (text) => text.replaceAll(/(^|")models\/[^/"]+\//g, '$1models
 // signsOf are the signs of a light body and of those that it takes its looks from, as they are now: { form, of }.
 export function signsOf(scene, name, from) {
   const light = find(scene, name)
-  const form = once(scene, `form ${name}`, () => short(folderless(told(scene, light.object, { form: true }))))
+  // Both stand alike when they are baked (standingAs), however much there is of a form that both have.
+  const form = once(scene, `form ${name}`, () => short(folderless(told(scene, light.object, { form: true, isPose: () => true }))))
   const of = from.map((one) => once(scene, `looks ${name}\n${one}`, () => {
     const high = find(scene, one)
     if (!high) return ''
     // Where the two stand counts only where the light one does not have its form from there.
     const back = aloneIn(light.object, one) ? null : inverse(worldOf(light))
-    return short(`${folderless(told(scene, high.object, { over: overOf(high) }))}${back ? product(back, worldOf(high)).map((n) => round(n, 4)).join() : ''}`)
+    return short(`${folderless(told(scene, high.object, { over: overOf(high), isPose: (form) => form in (light.object.forms ?? {}) }))}${back ? product(back, worldOf(high)).map((n) => round(n, 4)).join() : ''}`)
   }))
   return { form, of }
 }

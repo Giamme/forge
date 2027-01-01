@@ -22,11 +22,11 @@ const RAYS = 24_000_000 // for all spots that want several, about
 const FACES = 0.5 // the cosine up to which two faces look the same way
 
 // worn has a body wear others: { fresh, strips } where its places on the square will not do, or { maps, missed, unseen }. mesh and
-// shift are as in Ground. sources are the others: { positions, normals, uvs, index, from, runs, looks, open }, in the place of the body,
-// with looks saying for each run what it is made of, and slots of pictures { width, height, data, up, laid }. reach is how far from
-// the body they are looked for, and then the first of them on the way in counts, or null for as far as they stand on it; occlusion
-// how dark their hollows become. missed is the part of the body that finds nothing before it. apart are the boxes of parts, six
-// numbers each, and unseen the numbers of those of them that came onto no spot.
+// shift are as in Ground. sources are the others: { positions, normals, uvs, index, from, still, runs, looks, open }, in the place of the
+// body, with still where the corners of one that is bent are at rest, and looks saying for each run what it is made of, and slots of
+// pictures { width, height, data, up, laid }. reach is how far from the body they are looked for, and then the first of them on the way
+// in counts, or null for as far as they stand on it; occlusion how dark their hollows become. missed is the part of the body that finds
+// nothing before it. apart are the boxes of parts, six numbers each, and unseen the numbers of those of them that came onto no spot.
 export function worn({ mesh, shift, size, sources, reach, occlusion, apart = [] }) {
   const ground = new Ground({ mesh, shift, wanted: mesh.runs.map(() => true) })
   if (ground.fresh) return { fresh: true, strips: ground.strips }
@@ -111,10 +111,12 @@ class Others {
   // by its points; one that fills a box, but for `little`, is that of the box.
   without(boxes, met, little) {
     if (!boxes.length) return []
-    const { points, tris, sources } = this
+    const { tris, sources } = this
+    const points = sources.some(({ still }) => still) ? Float32Array.from(this.points) : this.points
     const up = new Int32Array(points.length / 3).map((_, i) => i)
     let base = 0
-    for (const { from, positions } of sources) {
+    for (const { from, still, positions } of sources) {
+      if (still) points.set(still, base * 3)
       // Corners in one place are one point: by the number that the mesh has for it, or by where they are.
       const known = new Map()
       for (let i = 0; i < positions.length / 3; i++) {

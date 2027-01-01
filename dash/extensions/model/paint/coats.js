@@ -650,13 +650,14 @@ export class Coats {
     const sources = await Promise.all(parts.map(async ({ made, matrix, looks }, n) => {
       const turned = inverse(matrix)
       const { positions, normals, uvs, index, runs, from } = made.mesh
-      const [points, ways] = [new Float32Array(positions.length), new Float32Array(positions.length)]
+      const [points, ways] = [placesBy(matrix, positions), new Float32Array(positions.length)]
       for (let i = 0; i < positions.length; i += 3) {
-        points.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
         // A normal goes by the other way round of how the body is stretched.
         for (let k = 0; k < 3; k++) ways[i + k] = turned[k * 4] * normals[i] + turned[k * 4 + 1] * normals[i + 1] + turned[k * 4 + 2] * normals[i + 2]
       }
-      return { positions: points, normals: ways, uvs, index, ...(from && apart?.length ? { from } : {}), open: Boolean(made.open), runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(async ({ look }, i) => {
+      // The boxes of its pieces are those that they have while nothing bends it.
+      const still = apart?.length && made.bent ? placesBy(matrix, made.bent.mesh.positions) : null
+      return { positions: points, normals: ways, uvs, index, ...(still ? { still } : {}), ...(from && apart?.length ? { from } : {}), open: Boolean(made.open), runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(async ({ look }, i) => {
         const plain = await this.plainly(look)
         return dim[n][i] === 1 ? plain : { ...plain, glow: dimmed(plain.glow, dim[n][i]) }
       })) }
@@ -858,6 +859,13 @@ export class Coats {
 }
 
 // ---- parts of the above ----------------------------------------------------------------------------------------
+
+// placesBy are places, three numbers each, where a matrix brings them.
+function placesBy(matrix, positions) {
+  const out = new Float32Array(positions.length)
+  for (let i = 0; i < positions.length; i += 3) out.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
+  return out
+}
 
 // bodiesOf are the objects of a scene that have a mesh, each once: { object, made, over }.
 export function bodiesOf(scene, builder) {

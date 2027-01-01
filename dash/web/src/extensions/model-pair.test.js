@@ -726,6 +726,38 @@ describe('the forms of a sculpt', { timeout: 120_000 }, () => {
     expect(opened(await bytes('models/box/box.glb')).meshes[0].extras.targetNames).toEqual(['swell'])
   })
 
+  it('may be there when it is baked: both stand alike then, with all colours, and it stays right when they go', async () => {
+    // Its texture is made on it while nothing bends it, and is there for that alone.
+    const PAINTED = { ...HEAD, paint: { layers: [{ kind: 'noise', color: '#ffffff', color2: '#00aa22', scale: 0.3 }] } }
+    const colours = async (lab) => (await readPicture({ bytes: await lab.bytes('models/box/textures/head-colour.png') })).data
+    const bakes = async (value) => {
+      const lab = desk([{ ...PAINTED, forms: { swell } }])
+      await lab.call('light', { object: 'Head high', triangles: 800, size: 256, reach: 0.02 })
+      await lab.call('change', { objects: [{ name: 'Head high', forms: { swell: { ...swell, value } } }] })
+      return { ...lab, said: await lab.call('bake', { object: 'Head' }) }
+    }
+    const [still, grown] = [await bakes(0), await bakes(1)]
+    expect(still.said).not.toMatch(/It was baked as|has nothing of/)
+    expect(grown.said).toContain('3 pictures of 256 by 256')
+    expect(grown.said).toContain('It was baked as Head high stands, with the form swell at 1: what opens there is seen into.')
+    expect(grown.said).not.toContain('has nothing of')
+    const [a, b] = [await colours(still), await colours(grown)]
+    expect(a.reduce((sum, n, i) => sum + Math.abs(n - b[i]), 0) / a.length).toBeLessThan(6)
+    // The same mouth, open or shut; and another one is told of.
+    const { call, object } = grown
+    expect(object('Head').forms.swell.value ?? 0).toBe(0)
+    await call('change', { objects: [{ name: 'Head high', forms: { swell: { ...swell, value: 0 } } }, { name: 'Head', forms: { swell: { ...object('Head').forms.swell, value: 0.5 } } }] })
+    expect(await call('check')).not.toMatch(/bake Head/)
+    await call('change', { objects: [{ name: 'Head high', forms: { swell: FORMS.dent } }] })
+    expect(await call('check')).toContain('Head high is not as it was when Head was baked: bake Head again.')
+  })
+
+  it('that only the sculpt has are told of when it is baked while they are there', async () => {
+    const { call } = desk([{ ...HEAD, high: true, forms: { swell: { ...swell, value: 1 } } }, { name: 'Head', shape: 'icosphere', radius: 0.51, detail: 2, position: HEAD.position, looksOf: ['Head high'] }])
+    expect(await call('bake', { object: 'Head', size: 128, reach: 0.02 })).toContain('Head high stands with the form swell, which Head does not have: what it moves lies elsewhere than on Head. Set its value to 0 and bake again, or give Head it too, as light does.')
+    expect(await call('check')).toMatch(/Head/)
+  })
+
   it('go along by the dialog of the page too, which says so', async () => {
     const { studio } = await openedInView([{ ...HEAD, forms: { swell } }])
     const said = vi.spyOn(studio, 'say').mockImplementation(() => {})

@@ -3,10 +3,12 @@
 import { looksOf } from './glb.js'
 import { bakedOn, dressOf, dressedIn, isBaked, isWornBeside } from './textures.js'
 import { TEXTURES } from '../doc/library.js'
-import { aloneIn, filesFor, hiding, notedOn } from '../doc/pair.js'
+import { aloneIn, filesFor, hiding, notedOn, standingAs } from '../doc/pair.js'
 import { countsIn, find } from '../doc/scene.js'
 import { bodyAlone, bodyIn, placeOf, placed } from '../geo/build.js'
 import { STILL, determinant, inverse, matrixOf, product } from '../geo/vec.js'
+import { Bends } from '../rig/bend.js'
+import { solved } from '../rig/solve.js'
 
 const listed = (names) => names.join(', ')
 
@@ -21,6 +23,7 @@ export function wornOf(scene, { name, material, modifiers, baked }, folder) {
 // where files are [path, bytes] for `folder`, and the scene names them. from are the others, hidden or not. reach is how far
 // from the body they are looked for, in metres of the scene, or null for as far as they are; material the name of the new
 // one. ready(scene) has all of it seen before, and signed(paths) is that of the library. The body notes down of what it was made.
+// It also gives { stands, lacks } of standingAs (doc/pair.js): in which forms both stood for it.
 export async function bakedFrom({ builder, coats, ready, signed }, scene, name, from, { size, occlusion = 0, reach = null, material, folder }) {
   if (from.includes(name)) throw new Error(`${name} cannot be baked from itself: leave out from`)
   // Only what shows has a texture: what is hidden shows for as long as this takes.
@@ -37,9 +40,12 @@ export async function bakedFrom({ builder, coats, ready, signed }, scene, name, 
 export const apartIn = (made) => bodyIn(made).told?.find(({ apart }) => apart)?.apart ?? []
 
 // onto makes the pictures: of what stands in the same place in the scene, or, of a sculpt that the body has its form from, of
-// that as it is by itself, so that the light one may stand elsewhere by now.
+// that as it is by itself, so that the light one may stand elsewhere by now. With a form that both have they stand alike, as the
+// others do: where the mouth of a sculpt is open that of its light body is too, whatever somebody left that in.
 async function onto({ builder, coats }, scene, { object, made }, from, how) {
   const light = find(scene, object.name)
+  const bends = new Bends(scene, solved(scene, null))
+  const { object: as, stands, lacks } = standingAs(scene, object, from)
   const world = placed({ ...scene, objects: [object] }, builder, null, () => true, scene)[0].matrix
   const shift = matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])
   const own = product(product(placeOf(light.path), world), shift)
@@ -51,12 +57,14 @@ async function onto({ builder, coats }, scene, { object, made }, from, how) {
     const isAlone = aloneIn(object, name)
     const list = isAlone ? bodyAlone(scene, builder, one) : placed({ ...scene, objects: [one] }, builder, null, countsIn(one), scene)
     const to = isAlone ? alone : product(back, placeOf(path))
-    return list.flatMap(({ object: each, matrix, made: its, material }) => {
+    return list.flatMap(({ object: each, matrix, made: its, material, copy }) => {
       if (!its?.mesh.index.length) return []
-      const worn = coats.of(each, its, material ?? over, scene)
+      // A texture is made on a body at rest, and bends with it: of one that is bent already there is none, but for the mean of its colours.
+      const rest = coats.of(each, its.bent ?? its, material ?? over, scene)
+      const worn = its.bent ? bends.worn(each, rest, copy) : rest
       return [{ made: worn, matrix: product(to, matrix), looks: looksOf(scene, each, worn, material ?? over) }]
     })
   })
   if (!parts.length) throw new Error(`${listed(from)} ${from.length === 1 ? 'has' : 'have'} no body to bake from`)
-  return coats.onto(object, made, parts, { ...how, apart: apartIn(made), reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })
+  return { ...(await coats.onto(object, bends.worn(as, made), parts, { ...how, apart: apartIn(made), reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })), stands, lacks }
 }

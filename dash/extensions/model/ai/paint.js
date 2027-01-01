@@ -452,12 +452,14 @@ export const gameSay = (left, back) => [
 ]
 
 // bakedSay tells of the pictures that were made for a body (out/onto.js).
-export function bakedSay(name, from, { files, look: { baked }, across, missed, unseen = [], unwrapped, several, body }) {
+export function bakedSay(name, from, { files, look: { baked }, across, missed, unseen = [], unwrapped, several, body, stands = {}, lacks = [] }) {
   const apart = apartIn(body.made)
   const middles = unseen.slice(0, 4).map((i) => point([0, 1, 2].map((k) => (apart[i][k] + apart[i][3 + k]) / 2)))
   return [
     `${files.length === 1 ? 'A picture' : `${files.length} pictures`} of ${across} by ${across}: ${files.map(([path, bytes]) => `${path} (${sized(bytes.length)})`).join(', ')}.${baked.rough ? ' That of its surface has occlusion in red, roughness in green and metalness in blue, as games take it.' : ''}`,
     ...(unwrapped ? [`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`] : []),
+    ...(Object.keys(stands).length ? [`It was baked as ${listed(from)} ${from.length === 1 ? 'stands' : 'stand'}, with ${listed(Object.entries(stands).map(([form, much]) => `the form ${form} at ${plain(much)}`))}: what opens there is seen into.`] : []),
+    ...(lacks.length ? [`${listed(from)} ${from.length === 1 ? 'stands' : 'stand'} with ${lacks.length === 1 ? 'the form' : 'the forms'} ${listed(lacks)}, which ${name} does not have: what ${lacks.length === 1 ? 'it moves' : 'they move'} lies elsewhere than on ${name}. Set ${lacks.length === 1 ? 'its value' : 'their values'} to 0 and bake again, or give ${name} ${lacks.length === 1 ? 'it' : 'them'} too, as light does.`] : []),
     ...(missed > 0.02 ? [`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`] : []),
     ...(unseen.length ? [`${count(unseen.length, 'part')} of ${listed(from)} that ${unseen.length === 1 ? 'is' : 'are'} not in the form of ${name} ${unseen.length === 1 ? 'is' : 'are'} in no picture either, such as at ${listed(middles)} in its own place: what lies inside of something, hangs in the air beside it or is smaller than a dot of the picture does not come onto it.`] : []),
     ...(several ? ['Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.'] : []),
