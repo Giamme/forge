@@ -204,7 +204,6 @@ forge:test_worktrees_cli.FailureTests
 ui:test_diffs.EndpointTests
 
 # expects POSIX file modes (0600, 0644); Windows reports 0666
-forge:test_decide_cache.FileTests
 forge:test_decide_cli.ProviderTests
 forge:test_decide_config.SaveLoadTests
 forge:test_decide_migrate
