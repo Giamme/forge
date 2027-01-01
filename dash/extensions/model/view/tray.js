@@ -152,7 +152,7 @@ export class Tray {
   laying(pen) {
     const { own, set } = this
     const { ground } = this.ways.hand.beneath
-    const many = (field, label, tip) => number({ label, tip, value: own[field], min: 1, max: 500, digits: 0, clearable: true, placeholder: 'by itself', set: (n) => set({ [field]: n || null }) })
+    const many = (field, label, tip) => number({ label, tip, value: own[field], min: 1, max: 500, digits: 0, clearable: true, placeholder: 'automatic', set: (n) => set({ [field]: n || null }) })
     if (own.lays === 'patch') return html`${many('along', 'Along', 'How many faces lie along its first side')}${many('across', 'Across', 'How many lie along its second side')}`
     if (own.lays === 'quad') return nothing
     return html`${number({ label: 'Wide', tip: 'How wide a row of faces is', unit: 'm', value: own.width, clearable: true, placeholder: ground ? `${pen.wide}` : 'as the mesh', min: 0.00001, step: 0.001, digits: 5, set: (n) => set({ width: n || null }) })}${many('count', 'Faces', own.lays === 'strip' ? 'How many faces lie along it' : 'How many faces go round it. A band that begins at the rim of another one has as many as that')}`
@@ -242,7 +242,7 @@ export class Tray {
     const { brush } = own
     const flag = (name, label, about) => row(label, html`<fd-switch bare label=${label} .value=${live(own[name])} @change=${({ detail }) => set({ [name]: detail.value })}></fd-switch>`, about)
     const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, digits: 2, step: 0.05, min: 0, set: (n) => set({ [name]: n ?? (name === 'spacing' ? null : 0) }), ...more }), about)
-    const ground = row('Stays flat', choice({ label: 'The grey that stays flat', value: String(own.ground ?? ''), options: [{ value: '', title: 'By itself' }, { value: '0', title: 'Black' }, { value: '0.5', title: 'Grey' }, { value: '1', title: 'White' }], set: (value) => set({ ground: value === '' ? null : Number(value) }) }), 'The grey of the picture that neither goes out nor in')
+    const ground = row('Stays flat', choice({ label: 'The grey that stays flat', value: String(own.ground ?? ''), options: [{ value: '', title: 'Automatic' }, { value: '0', title: 'Black' }, { value: '0.5', title: 'Grey' }, { value: '1', title: 'White' }], set: (value) => set({ ground: value === '' ? null : Number(value) }) }), 'The grey of the picture that neither goes out nor in')
     const turned = row('Turned', number({ tip: 'Turned', unit: '°', value: own.turned, min: -360, max: 360, step: 5, digits: 0, set: (n) => set({ turned: n ?? 0 }) }), 'How it is turned where it lies')
     if (brush === 'pattern') return html`${turned}${ground}`
     return html`${row('Picture', choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file ?? '', options: this.pictures(), set: (file) => set({ file }) }), 'Light goes out, dark stays or goes in. Best is a .png of 16 bits')}

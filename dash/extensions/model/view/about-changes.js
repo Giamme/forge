@@ -74,7 +74,7 @@ export class AboutChanges {
         ? nothing
         : html`${one.kind === 'sculpt'
             ? this.strokes(one, (next, title, now) => set(next ? list.with(i, next) : list.toSpliced(i, 1), title, now), { of: `${of} ${i}`, readOnly })
-            : lines(fields, one, (next, now) => set(list.with(i, { kind: one.kind, ...next }), label, now), { of: key, disabled: readOnly, studio, keep: ['kind'] })}
+            : lines(fields, one, (next, now) => set(list.with(i, { kind: one.kind, ...next }), label, now), { of: key, disabled: readOnly, studio, keep: ['kind'], means: CHANGES[one.kind].means })}
           <p class="fd-caption">${cap(about.split('. ')[0])}.</p>`}
     </div>`
   }
@@ -90,7 +90,7 @@ export class AboutChanges {
     const several = Array.isArray(last.radius)
     const set = (field) => (value, now) => put({ ...rest, strokes: strokes.with(-1, { brush: last.brush, ...tidy(STROKE, { ...last, [field]: value }) }) }, `The last stroke: ${labelOf(field).toLowerCase()}`, now)
     const shown = [...(several ? [] : ['radius']), 'strength', ...(BRUSHES[last.brush].falloff ? ['falloff'] : []), ...['file', 'keep'].filter((field) => last[field] !== undefined), ...(typeof last.turn === 'number' ? ['turn'] : []), ...(last.angle === undefined ? [] : ['angle']), ...(last.by ? ['by'] : [])]
-    return html`<p class="fd-caption">The last of them: ${(LABELS[last.brush] ?? last.brush).toLowerCase()}${last.path ? ` along ${last.path.length} places` : ''}${several ? `, up to ${round(Math.max(...last.radius), 3)} m wide` : ''}.</p>
+    return html`<p class="fd-caption">The last of them: ${(LABELS[last.brush] ?? last.brush).toLowerCase()}${last.path ? ' along a line' : ''}${several ? `, up to ${round(Math.max(...last.radius), 3)} m wide` : ''}.</p>
       ${shown.map((field) => row(labelOf(field), control(STROKE[field], { name: field, value: has[field], disabled: readOnly, of, set: set(field) }), STROKE[field].about))}
       ${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" @click=${() => this.studio.attempt(() => put(strokes.length > 1 ? { ...rest, strokes: strokes.slice(0, -1) } : null, 'Take the last stroke back'))}><fd-icon name="undo" size="13"></fd-icon>Take the last one back</button>`}`
   }

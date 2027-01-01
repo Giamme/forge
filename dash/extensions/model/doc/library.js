@@ -42,7 +42,7 @@ export function placeOf(said) {
 // (ai/paint.js), or a .glb beside pictures for a program (out/textures.js).
 export const BAKED = 'baked'
 export const TEXTURES = 'textures'
-const isBaked = (path) => path.startsWith(`${FOLDER}/`) && [BAKED, TEXTURES].includes(path.split('/')[2])
+export const isBaked = (path) => path.startsWith(`${FOLDER}/`) && [BAKED, TEXTURES].includes(path.split('/')[2])
 
 // modelsIn are the models among files of models/, the last one first.
 const modelsIn = (files) =>

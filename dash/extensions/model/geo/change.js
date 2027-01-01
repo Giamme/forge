@@ -37,6 +37,7 @@ export const CHANGES = {
     label: 'Bend',
     about: 'bends it like a stem, from its lower end on',
     fields: { angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'how far its end is turned' }, along, to: { kind: 'choice', of: 'x', from: AXES, about: 'the axis it leans to' }, ...range, select },
+    means: (change) => (change.to === change.along ? { ...change, to: AXES[(AXES.indexOf(change.along) + 1) % 3] } : change), // along itself is no lean: the next one is meant
     make: bend,
   },
   twist: {
@@ -195,10 +196,8 @@ function sliced(of, axis, { low, high }, { from, until }, count, form) {
 const part = (n) => Math.min(1, Math.max(0, n))
 
 function bend(of, change, { form = false } = {}) {
-  const { angle, along, to } = change
-  const a = AXES.indexOf(along)
-  // Leaning along itself is no lean: the next axis is meant.
-  const t = to === along ? (a + 1) % 3 : AXES.indexOf(to)
+  const { angle, along, to } = CHANGES.bend.means(change)
+  const [a, t] = [AXES.indexOf(along), AXES.indexOf(to)]
   const span = spanOf(of, a, change)
   const { low, high } = span
   const long = high - low

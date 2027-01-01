@@ -540,22 +540,31 @@ export function boxAround(list) {
   return box
 }
 
-// tight is the box of a mesh after a matrix: of its corners, not of its box, which grows when it is turned.
+// tight is the box of a mesh after a matrix: of its corners, not of its box, which grows when it is turned. How it reaches in the
+// directions of one turn is kept, as the same is asked many times over while nothing but the place of it changes.
 export function tight(matrix, { mesh, box }) {
   const upright = [1, 2, 4, 6, 8, 9].every((i) => Math.abs(matrix[i]) < 1e-9)
-  if (upright || mesh.positions.length > 60_000) return boxAfter(matrix, box)
-  const min = [Infinity, Infinity, Infinity]
-  const max = [-Infinity, -Infinity, -Infinity]
+  if (upright) return boxAfter(matrix, box)
   const p = mesh.positions
-  for (let i = 0; i < p.length; i += 3) {
+  const turn = [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => matrix[i]).join()
+  let kept = TURNED.get(p)
+  if (kept?.turn !== turn) {
+    const min = [Infinity, Infinity, Infinity]
+    const max = [-Infinity, -Infinity, -Infinity]
     for (let k = 0; k < 3; k++) {
-      const n = matrix[k] * p[i] + matrix[4 + k] * p[i + 1] + matrix[8 + k] * p[i + 2] + matrix[12 + k]
-      if (n < min[k]) min[k] = n
-      if (n > max[k]) max[k] = n
+      const [a, b, c] = [matrix[k], matrix[4 + k], matrix[8 + k]]
+      for (let i = 0; i < p.length; i += 3) {
+        const n = a * p[i] + b * p[i + 1] + c * p[i + 2]
+        if (n < min[k]) min[k] = n
+        if (n > max[k]) max[k] = n
+      }
     }
+    TURNED.set(p, (kept = { turn, min, max }))
   }
-  return { min, max }
+  const by = (list) => list.map((n, k) => n + matrix[12 + k])
+  return { min: by(kept.min), max: by(kept.max) }
 }
+const TURNED = new WeakMap() // the places of a mesh -> how far they reach after the turn that was asked for last
 
 // placeOf is the matrix of the group an object lies in, at rest or in a pose.
 export const placeOf = (path, pose) => path.reduce((matrix, object) => product(matrix, localOf(object, pose)), SAME)

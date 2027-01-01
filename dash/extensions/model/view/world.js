@@ -5,7 +5,7 @@ import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, glowOf, isBright } from '../doc/looks.js'
 import { lightsIn } from '../doc/pair.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
-import { copiesOf, linesFor, localOf, placeOf, placed, turnToward } from '../geo/build.js'
+import { copiesOf, linesFor, localOf, placeOf, placed, tight, turnToward } from '../geo/build.js'
 import { NOTHING, RAD, SAME, STILL, boxAfter, boxCentre, boxJoin, boxSize, distance, isNothing, matrixOf, moved, product, round, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
@@ -554,16 +554,18 @@ export class World {
 
   // ---- asking ------------------------------------------------------------------------------------------------
 
-  // boxOf is the box around objects with all in them, as they stand now.
+  // boxOf is the box around objects with all in them, as they stand now. Of all there is, which every picture asks for, it may be
+  // a little wider than that where something is turned.
   boxOf(names) {
     let box = NOTHING
-    const add = (three) =>
+    const around = ({ matrixWorld: { elements } }, own) => boxAfter(elements, own)
+    const close = (one, own) => tight(one.matrixWorld.elements, { box: own, mesh: one.flesh?.warp ? wornBy(one).mesh : { positions: one.geometry.attributes.position.array } })
+    const add = (three, of) =>
       three.traverseVisible((one) => {
-        if (!one.isMesh || !one.geometry.userData.mesh) return
-        box = boxJoin(box, boxAfter(one.matrixWorld.elements, boxBy(one)))
+        if (one.isMesh && one.geometry.userData.mesh) box = boxJoin(box, of(one, boxBy(one)))
       })
-    if (!names) add(this.root)
-    else for (const name of names) for (const { own } of this.nodes.get(name) ?? []) add(own)
+    if (!names) add(this.root, around)
+    else for (const name of names) for (const { own } of this.nodes.get(name) ?? []) add(own, close)
     return box
   }
 

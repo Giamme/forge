@@ -337,6 +337,25 @@ const fail = (message) => {
   throw new Cannot(message)
 }
 
+// unite has a group be a join, or a join another one: fields are what is said of it. The material of a group is for what has none by
+// itself, and that of a join for all of it, whatever its parts have: so where these have others, the group's goes to those without one,
+// and the join leaves each part its own.
+export function unite(scene, name, fields) {
+  const { object } = need(scene, name)
+  const { material } = object
+  const isMixed = !object.join && fields.join === 'union' && !fields.material && material && ownLooks(object.children).some((one) => one !== material)
+  return change(isMixed ? update(scene, name, ({ material: _, ...one }) => ordered({ ...one, children: lent(one.children, material) })) : scene, name, fields)
+}
+
+// ownLooks are the materials that some objects and what lies in them have by themselves, and lent are the objects with one for those
+// without.
+export const ownLooks = (objects) => [...new Set(objects.flatMap((one) => [one.material, ...ownLooks(one.children ?? [])]))].filter(Boolean)
+const lent = (objects, material) =>
+  objects.map((one) => {
+    if (one.material || !isBodily(one)) return one
+    return ownLooks(one.children ?? []).length ? { ...one, children: lent(one.children, material) } : ordered({ ...one, material })
+  })
+
 // ungroup takes a group away and leaves what was in it where it stands. What the group said of all of it each says by itself then, and
 // what looked like the group looks like these.
 export function ungroup(scene, name) {

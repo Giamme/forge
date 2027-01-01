@@ -191,6 +191,19 @@ describe('changes', () => {
     expect([find(apart, 'A').object.material, find(apart, 'B').object.material]).toEqual(['blue', 'red'])
   })
 
+  it('a group that becomes a join leaves its parts their own materials, and gives its own to those that have none', () => {
+    const scene = sceneOf([{ name: 'Shield', material: 'wood', children: [{ name: 'Plate', shape: 'box' }, { name: 'Boss', shape: 'sphere', material: 'iron' }, { name: 'Rim', children: [{ name: 'Ring', shape: 'torus' }, { name: 'Nail', shape: 'box', material: 'iron' }] }, { name: 'Lamp', light: 'point' }] }], { materials: { wood: { color: '#aa7744' }, iron: { color: '#777777' } } }) // prettier-ignore
+    const look = (from, name) => find(from, name).object.material
+    const joined = edit.unite(scene, 'Shield', { join: 'union', name: 'Round shield' })
+    expect(['Round shield', 'Plate', 'Boss', 'Rim', 'Ring', 'Nail', 'Lamp'].map((name) => look(joined, name))).toEqual([undefined, 'wood', 'iron', undefined, 'wood', 'iron', undefined])
+    // What is cut is of one material, and so is what somebody says one for; where all have the same, the join has it too.
+    expect(look(edit.unite(scene, 'Shield', { join: 'subtract' }), 'Shield')).toBe('wood')
+    expect(look(edit.unite(scene, 'Shield', { join: 'union', material: 'iron' }), 'Shield')).toBe('iron')
+    expect(look(edit.unite(edit.paint(scene, ['Shield'], 'iron'), 'Shield', { join: 'union' }), 'Shield')).toBe('iron')
+    // One that is a join already has its material for all of it, and keeps that.
+    expect(look(edit.unite(edit.unite(scene, 'Shield', { join: 'hull' }), 'Shield', { join: 'union' }), 'Shield')).toBe('wood')
+  })
+
   it('another pivot leaves what is in the group where it is, also while it moves', () => {
     const scene = lamp()
     const out = edit.repivot(scene, 'Head', [0, 0, 0])

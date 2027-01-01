@@ -18,7 +18,7 @@ import { toBlob } from '../~kit/picture.js'
 import { placed } from '../geo/build.js'
 import { boxOf, boxSize } from '../geo/vec.js'
 import { isPart } from './commands.js'
-import { game } from './pairing.js'
+import { bakeAgain, game, oldIn } from './pairing.js'
 import { MIMES, mimeOf, picturesOf } from './pictures.js'
 import { newSize, standing } from './spot.js'
 import { YOU } from './studio.js'
@@ -251,7 +251,27 @@ export async function intoProject(studio, paths, data, more = '') {
 export async function exportInto(studio) {
   studio.must()
   const { library, doc: { folder: path, name } } = studio
-  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'), [copiesSay(library.copiesOf({ path })), game(studio.doc.scene).left].filter(Boolean).join(' '))
+  const paths = await intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'), [copiesSay(library.copiesOf({ path })), game(studio.doc.scene).left].filter(Boolean).join(' '))
+  await looksOld(studio, () => exportInto(studio))
+  return paths
+}
+
+// looksOld keeps what there is to say of light versions in a file that was just written which are not as they were baked any more, and
+// how it is written once more.
+async function looksOld(studio, again, how) {
+  const { doc } = studio
+  const old = await oldIn(studio, how)
+  studio.old = old && studio.doc === doc ? { ...old, doc, scene: doc.scene, again } : null
+  studio.draw()
+}
+
+// oldLine says so over the view, until somebody bakes them again, goes on with the model or closes it.
+export function oldLine(studio) {
+  const { old, doc } = studio
+  if (!old || old.doc !== doc || old.scene !== doc.scene) return nothing
+  const close = () => ((studio.old = null), studio.draw())
+  const does = () => studio.attempt(async () => (close(), await bakeAgain(studio, old.pairs), await old.again()))
+  return strip({ icon: 'alert', says: html`<b>The file is not up to date.</b> ${old.says}`, whole: true, key: 'Bake, and write it again', does, close })
 }
 
 // exportTo writes it where the person says, as beside the other models of a page or a game. From then on it goes there.
@@ -268,7 +288,9 @@ export async function exportTo(studio) {
     const { confirmed } = await bridge.ui.confirm({ title: `Write over ${baseOf(path)}?`, text: `${path} does not say that it was made of this model. Undo brings it back.`, confirm: 'Write over it' })
     if (!confirmed) return null
   }
-  return intoProject(studio, [path], await bytes(studio, 'glb'), game(doc.scene).left)
+  await intoProject(studio, [path], await bytes(studio, 'glb'), game(doc.scene).left)
+  await looksOld(studio, () => exportInto(studio)) // it goes there from now on
+  return [path]
 }
 
 // give saves a file among the person's downloads. The app lets a page do that for some seconds after a press: where the
@@ -311,6 +333,7 @@ export async function save(studio, kind, how = {}) {
   const { left } = game(doc.scene, how)
   await give(studio, { name: `${doc.name}${how.high ? '-high' : ''}.${kind}`, data: await bytes(studio, kind, how) })
   if (left) studio.say(`Saved for the game`, `${left}.`)
+  if (kind === 'glb') await looksOld(studio, () => save(studio, kind, how), how)
 }
 
 const LONG = 1920 // pixels of a picture's longer side

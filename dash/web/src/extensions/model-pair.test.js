@@ -15,9 +15,10 @@ import { opened } from '../../../extensions/model/in/pack.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPicture } from '../../../extensions/model/paint/png.js'
 import { command, copied } from '../../../extensions/model/view/commands.js'
-import { paste } from '../../../extensions/model/view/files.js'
+import { exportInto, oldLine, paste } from '../../../extensions/model/view/files.js'
+import { openHanding } from '../../../extensions/model/view/handing.js'
 import { openLightening } from '../../../extensions/model/view/lightening.js'
-import { pairPage, workLine } from '../../../extensions/model/view/pairing.js'
+import { bakeAgain, pairPage, workLine } from '../../../extensions/model/view/pairing.js'
 import { exportMenu, objectMenu } from '../../../extensions/model/view/menu.js'
 import { Outliner } from '../../../extensions/model/view/outliner.js'
 import { World } from '../../../extensions/model/view/world.js'
@@ -136,17 +137,18 @@ describe('a scene with a sculpt and its light version', () => {
     const scene = notedOn(pair(), 'Light', ['Rock high'], { size: 256, occlusion: 0.5, reach: null })
     const { baked } = find(scene, 'Light').object
     expect(baked).toMatchObject({ size: 256, occlusion: 0.5 })
-    expect(JSON.stringify(baked).length).toBeLessThan(130)
+    expect(JSON.stringify(baked).length).toBeLessThan(150)
     const after = (work) => bakedState(work(scene), lightsIn(work(scene))[0])
     const change = (name, fields) => (one) => edit.change(one, name, fields)
     expect(after((one) => one)).toBe(null)
     expect(bakedState(pair(), lightsIn(pair())[0])).toEqual({ none: true })
     for (const same of [change('Light', { position: [4, 0, 0], rotation: [0, 90, 0] }), change('Rock high', { position: [1, 1, 1], hidden: null, about: 'the sculpt' }), change('Light', { budget: 400 })]) expect(after(same)).toBe(null)
-    const rough = { changed: ['Rock high'], own: false, files: [] }
-    expect(after(change('Rock high', { radius: 0.4 }))).toEqual(rough)
+    // off is that its pictures do not fit it any more: its mesh is another, and laid flat anew.
+    const rough = { changed: ['Rock high'], own: false, files: [], off: false }
+    expect(after(change('Rock high', { radius: 0.4 }))).toEqual({ ...rough, off: true })
     expect(after((one) => edit.relook(one, 'Stone', { color: '#335577' }))).toEqual(rough)
     expect(after(change('Rock high', { paint: { layers: [{ kind: 'fill', color: '#ff0000' }] } }))).toEqual(rough)
-    expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true, files: [] })
+    expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true, files: [], off: true })
   })
 
   it('knows it too where another picture is pressed into the one or the other', () => {
@@ -156,14 +158,14 @@ describe('a scene with a sculpt and its light version', () => {
     const noted = notedOn(both, 'Light', ['Rock high'], { size: 256 })
     const state = (one) => bakedState(one, lightsIn(one)[0])
     expect(state(noted)).toBe(null)
-    expect(state(edit.change(noted, 'Rock high', { modifiers: [pressed('art/b.png')] }))).toEqual({ changed: ['Rock high'], own: false, files: [] })
-    expect(state(edit.change(noted, 'Light', { modifiers: [find(noted, 'Light').object.modifiers[0], pressed('art/b.png')] }))).toEqual({ changed: [], own: true, files: [] })
+    expect(state(edit.change(noted, 'Rock high', { modifiers: [pressed('art/b.png')] }))).toEqual({ changed: ['Rock high'], own: false, files: [], off: true })
+    expect(state(edit.change(noted, 'Light', { modifiers: [find(noted, 'Light').object.modifiers[0], pressed('art/b.png')] }))).toEqual({ changed: [], own: true, files: [], off: false })
     // What is in the picture counts as well, where somebody knows it: null and undefined say that nobody does.
     const signed = notedOn(both, 'Light', ['Rock high'], { size: 256, files: ['art/a.png 1x.2y', 'art/other.png 3z'] })
     expect(find(signed, 'Light').object.baked.files).toEqual(['art/a.png 1x.2y'])
     const by = (sign) => bakedState(signed, lightsIn(signed)[0], () => sign)
     expect(['1x.2y', null, undefined].map(by)).toEqual([null, null, null])
-    expect(by('4w')).toEqual({ changed: [], own: false, files: ['art/a.png'] })
+    expect(by('4w')).toEqual({ changed: [], own: false, files: ['art/a.png'], off: false })
   })
 
   it('goes by its files wherever the model lies: another name of it changes nothing', () => {
@@ -822,6 +824,79 @@ describe('export', () => {
     await expect(call('export', { for: 'web', objects: ['Rock high'] })).rejects.toThrow('Rock high is high-poly, to bake from and not for the game')
     await expect(call('export', { as: 'png', high: true })).rejects.toThrow('high is about files with bodies in them')
   })
+
+  it('says of a light version that is not as it was baked any more that the file has it as it was', async () => {
+    const { call } = desk([{ ...SMALL, detail: 3 }])
+    await call('light', { object: 'Rock high', triangles: 300, size: 64 })
+    const old = 'Look at it again: Rock high is not as it was when Rock was baked: bake Rock again. Until then it is plain, as its pictures do not fit the form that it has now. Then export once more: what is written is not up to date.'
+    for (const how of [{}, { for: 'web' }]) expect(await call('export', how)).not.toContain('Look at it again')
+    await call('change', { objects: [{ name: 'Rock high', radius: 0.4 }] })
+    for (const how of [{}, { for: 'web' }, { for: 'web', objects: ['Rock'] }]) expect(await call('export', how)).toContain(old)
+    for (const how of [{ as: 'stl' }, { high: true, as: 'stl' }]) expect(await call('export', how)).not.toContain('Look at it again')
+    await call('bake', { object: 'Rock' })
+    expect(await call('export', {})).not.toContain('Look at it again')
+  }, 60_000)
+
+  it('leaves out what was baked for another form, which would lie anywhere on it, and keeps what still fits', async () => {
+    const { call, bytes, object } = desk([{ ...SMALL, detail: 3 }])
+    await call('light', { object: 'Rock high', triangles: 300, size: 64 })
+    const pictures = async () => (await call('export', {}), opened(await bytes('models/box/box.glb')).images?.length ?? 0)
+    const all = await pictures()
+    expect(all).toBeGreaterThan(1)
+    const said = async (fields, name = 'Rock') => (await call('change', { objects: [{ name, ...fields }] }), call('check'))
+    // Its points may be moved, and its sculpt may have another colour, and another form that somebody opens: all lies where it lay.
+    expect(await said({ modifiers: [...object('Rock').modifiers, { kind: 'move', select: { near: [0, 1, 0] }, by: [0, 0.1, 0] }] })).toContain('Rock itself was changed since it was baked, and its pictures may not lie right any more')
+    expect(await pictures()).toBe(all)
+    for (const fields of [{ material: 'red' }, { forms: { swell: { value: 0.1, modifiers: [{ kind: 'sculpt', strokes: [{ brush: 'inflate', at: [0.5, 0, 0], radius: 0.4 }] }] } } }]) {
+      expect(await said(fields, 'Rock high')).toContain('Rock high is not as it was when Rock was baked: bake Rock again.\n')
+      expect(await pictures()).toBe(all)
+    }
+    // Another sculpt, or other triangles, are another mesh, which is laid flat anew.
+    expect(await said({ radius: 0.45 }, 'Rock high')).toContain('Until then it is plain')
+    expect(await pictures()).toBe(0)
+    await call('bake', { object: 'Rock' })
+    expect(await pictures()).toBe(all)
+    expect(await said({ modifiers: object('Rock').modifiers.map((one) => (one.kind === 'lighter' ? { ...one, triangles: 200 } : one)) })).toContain('Rock itself was changed since it was baked: bake it again. Until then it is plain')
+    expect(await pictures()).toBe(0)
+  }, 60_000)
+
+  it('says so in the page too, over the view and in the window for textures, and bakes and writes it again at a press', async () => {
+    const { studio, rest, bridge } = await openedInView([{ ...SMALL, detail: 3, high: true, hidden: true }, { name: 'Rock', shape: 'mesh', looksOf: ['Rock high'], modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }], baked: { size: 64 } }], { materials: MATERIALS })
+    const line = () => {
+      const at = document.createElement('div')
+      render(oldLine(studio), at)
+      return at
+    }
+    const older = () => line().textContent.replaceAll(/\s+/g, ' ').trim()
+    const file = async () => String(new Uint8Array((await bridge.files.read({ folder: '.', path: 'models/thing/thing.glb' })).data))
+    await exportInto(studio)
+    expect(older()).toContain('Rock is the light version of Rock high, and nothing was baked on it yet')
+    await bakeAgain(studio, pairsOf(studio.scene))
+    await exportInto(studio)
+    expect(older()).toBe('')
+    const was = await file()
+    await studio.edit('Smaller', (scene) => edit.change(scene, 'Rock high', { radius: 0.4 }))
+    await rest()
+    await exportInto(studio)
+    expect(older()).toContain('The file is not up to date. Rock high is not as it was when Rock was baked: bake Rock again.')
+    const between = await file()
+    line().querySelector('.fd-key').click()
+    await vi.waitFor(async () => expect([(await file()) === between, older()]).toEqual([false, '']), 20_000)
+    expect(await file()).not.toBe(was)
+    // It goes away by itself once somebody goes on with the model.
+    await studio.edit('Smaller', (scene) => edit.change(scene, 'Rock high', { radius: 0.3 }))
+    await rest()
+    await exportInto(studio)
+    expect(older()).not.toBe('')
+    Object.assign(HTMLDialogElement.prototype, { showModal() {}, close() { this.dispatchEvent(new Event('close')) } }) // jsdom has none
+    openHanding(studio)
+    const dialog = () => document.querySelector('dialog[aria-label="Textures for another program"]')
+    await vi.waitFor(() => expect(dialog().textContent).toContain('Rock high is not as it was when Rock was baked'))
+    ;[...dialog().querySelectorAll('button')].find((one) => one.textContent === 'Bake again first').click()
+    await vi.waitFor(() => expect([studio.busy, dialog()?.textContent.includes('Textures for another program'), dialog()?.textContent.includes('is not as it was')]).toEqual([null, true, false]), 20_000)
+    expect(older()).toBe('')
+    dialog().close()
+  }, 60_000)
 
   it('has pictures as wide as they were baked where nobody says it, and says how wide they are', async () => {
     const { call } = desk([SMALL])

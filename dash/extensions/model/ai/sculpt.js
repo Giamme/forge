@@ -232,6 +232,7 @@ class Sculpting {
       const done = stroke(state, one, { form: own !== null, pictures: this.pictures })
       if (done.full && one.detail) throw new Error(done.full)
       if (done.full) notes.push(`S${which}, is not all there${done.left ? `: ${done.prints} of its ${done.prints + done.left} prints are` : ''}. ${name} has nearly the ${LARGEST} faces that a body may have: fewer or remesh before it make room, or detail with it, for a coarser mesh.`)
+      if (done.alone) notes.push(`S${which}, finds nothing of ${name} ${one.mirror.length > 1 ? `on ${count(done.alone, 'side')} of its mirror` : 'in its mirror'}, and was done without that: mirror goes across the middle of the body's own place. Where the body is not alike on both sides of it, as after a bend, say the other place as a stroke of its own.`)
       this.done.push({ ...done, looks, n, isTold })
     } catch (error) {
       throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })

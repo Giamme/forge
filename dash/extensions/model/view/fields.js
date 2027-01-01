@@ -100,40 +100,40 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
   const one = { tip: label, value, disabled }
   switch (field.kind) {
     case 'length':
-      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? (name === 'top' ? 'as below' : 'by itself') : null, set: (n, now) => set(n, now) })
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? (name === 'top' ? 'as below' : 'automatic') : null, set: (n, now) => set(n, now) })
     case 'size':
       return three({ kind: 'size', name: label, value, set, min: 0.0001, disabled, colours: false })
     case 'sheet':
       return html`<div class="three two">${['W', 'D'].map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i], long: true, min: 0.0001, step: stepOf(value[i]), disabled, set: (n, now) => n !== null && set(value.with(i, n), now) }))}</div>`
     case 'lengths':
-      if (value === null || value === undefined) return number({ ...one, unit: 'm', step: 0.01, min: 0, placeholder: 'by itself', set: (n, now) => n !== null && set(n, now) })
+      if (value === null || value === undefined) return number({ ...one, unit: 'm', step: 0.01, min: 0, placeholder: 'automatic', set: (n, now) => n !== null && set(n, now) })
       if (!Array.isArray(value)) return number({ ...one, unit: 'm', step: stepOf(value), min: 0, set: (n, now) => n !== null && set(n, now) })
       return text({ value: value.join(', '), of: `${of} ${name}`, label, disabled, set: (words) => words && set(words.includes(',') ? words.split(',').map(Number) : Number(words)) })
     case 'count':
-      if (field.of === null) return number({ ...one, min: field.min, max: field.max, digits: 0, clearable: true, placeholder: 'by itself', set: (n, now) => set(n, now) })
+      if (field.of === null) return number({ ...one, min: field.min, max: field.max, digits: 0, clearable: true, placeholder: 'automatic', set: (n, now) => set(n, now) })
       return number({ ...one, value: field.none !== undefined && value === field.none ? null : value, min: field.min, max: field.max, digits: 0, clearable: field.none !== undefined, placeholder: field.none !== undefined ? 'round' : null, set: (n, now) => set(n ?? field.none ?? field.min, now) })
     case 'angle':
       return number({ ...one, unit: '°', min: field.min, max: field.max, step: 5, digits: 1, set: (n, now) => n !== null && set(n, now) })
     case 'part':
-      if (field.of === null) return number({ ...one, min: 0, max: 1, step: 0.05, digits: 2, clearable: true, placeholder: 'by itself', set: (n, now) => set(n, now) })
+      if (field.of === null) return number({ ...one, min: 0, max: 1, step: 0.05, digits: 2, clearable: true, placeholder: 'automatic', set: (n, now) => set(n, now) })
       return part({ value, set, min: field.min ?? 0, label, disabled })
     case 'factor':
       if (field.max <= 10) return part({ value, set, min: field.min ?? 0, max: Math.min(field.max, name === 'exposure' || name === 'strength' ? 3 : field.max), label, disabled })
       return number({ ...one, min: field.min ?? 0, max: field.max, step: stepOf(value), digits: 2, set: (n, now) => n !== null && set(n, now) })
     case 'flag':
-      if (field.of === null) return choice({ label, disabled, value: value === null ? '' : value ? 'yes' : 'no', set: (next) => set(next === '' ? null : next === 'yes'), options: [{ value: '', title: 'By itself' }, { value: 'yes', title: 'Yes' }, { value: 'no', title: 'No' }] })
+      if (field.of === null) return choice({ label, disabled, value: value === null ? '' : value ? 'yes' : 'no', set: (next) => set(next === '' ? null : next === 'yes'), options: [{ value: '', title: 'Automatic' }, { value: 'yes', title: 'Yes' }, { value: 'no', title: 'No' }] })
       return html`<fd-switch bare label=${label} ?disabled=${disabled} .value=${live(value)} @change=${({ detail }) => set(detail.value)}></fd-switch>`
     case 'detail':
       return choice({ label, disabled, value: String(value), set, options: [{ value: 'low', title: 'Low' }, { value: 'normal', title: 'Normal' }, { value: 'high', title: 'High' }, ...(typeof value === 'number' ? [{ value: String(value), title: String(value) }] : [])] })
     case 'choice':
       // One that says nothing goes by something else: that is a choice as well.
-      return choice({ label, disabled, value: value ?? '', set: (next) => set(next === '' ? null : next), options: [...(field.of === null ? [{ value: '', title: 'By itself' }] : []), ...field.from.map((one_) => ({ value: one_, title: cap(one_) }))] })
+      return choice({ label, disabled, value: value ?? '', set: (next) => set(next === '' ? null : next), options: [...(field.of === null ? [{ value: '', title: 'Automatic' }] : []), ...field.from.map((one_) => ({ value: one_, title: cap(one_) }))] })
     case 'colour':
-      return html`<fd-color label=${label} ?clearable=${field.of === null} placeholder="By itself" ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => (detail.value || field.of === null) && set(detail.value || null, false)}></fd-color>`
+      return html`<fd-color label=${label} ?clearable=${field.of === null} placeholder="Automatic" ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => (detail.value || field.of === null) && set(detail.value || null, false)}></fd-color>`
     case 'offset':
       // One with an end each way is an amount, and no length.
       if (field.max !== undefined) return part({ value, set, min: field.min, max: field.max, label, disabled })
-      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, placeholder: field.of === null ? 'by itself' : null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, placeholder: field.of === null ? 'automatic' : null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
     case 'point':
     case 'turn':
       if (typeof value === 'number') return number({ ...one, unit: '°', step: 5, digits: 1, set: (n, now) => n !== null && set(n, now) })

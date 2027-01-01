@@ -4,9 +4,9 @@
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
-import { isBrought } from '../doc/pair.js'
+import { isBrought, isOff } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
-import { stemOf } from '../doc/library.js'
+import { isBaked, stemOf } from '../doc/library.js'
 import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
 import { RAD, SAME, aimed, anglesOf, determinant, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
@@ -51,9 +51,12 @@ class Pack {
 }
 
 // looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought, and
-// what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js).
+// what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js). Where its pictures
+// were baked for another form than it has now they would lie anywhere on it: it is plain until it is baked again.
 export function looksOf(scene, object, made, material) {
   if (made.worn) return made.worn
+  const off = isOff(scene, object)
+  const fits = (look) => !off || !MAPS.some((key) => typeof look[key] === 'string' && isBaked(look[key]))
   const said = made.looks && object.modifiers ? saidIn(object, 'material') : null
   return made.mesh.runs.map((run) => {
     const brought = made.looks?.[run.material]
@@ -61,7 +64,8 @@ export function looksOf(scene, object, made, material) {
     // What was frozen has the material of its object, whatever that is (frozenOf).
     if (!dressed && brought && !object.material && !brought.own) return { name: run.material, look: brought }
     const name = dressed ? run.material : material
-    return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
+    const look = (name && scene.materials[name]) || PLAIN
+    return { name: look === PLAIN ? null : name, look: fits(look) ? look : PLAIN }
   })
 }
 

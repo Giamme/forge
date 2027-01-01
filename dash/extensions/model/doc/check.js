@@ -209,17 +209,25 @@ const sculptSay = (scene, names) => (names.some((name) => (({ looksOf, modifiers
 // coveredBy says whether a high-poly body has a light version that shows as well.
 const coveredBy = (scene, pairs, name) => pairs.some(({ object, of }) => !object.hidden && of.some((one) => one === name || find(scene, name).path.some((up) => up.name === one)))
 
-// paired tells what is still to be done for the light versions, whether they show or not.
-function paired(scene, pairs, all, say, sign) {
-  for (const { object, of } of pairs) {
+// aged tells of light versions that nothing was baked on yet, or that are not as they were baked any more: [{ kind, names, say }].
+// A file that goes out with one of them in it is not what somebody has before them.
+export function aged(scene, pairs, sign) {
+  return pairs.flatMap(({ object, of }) => {
     const { name } = object
     const state = bakedState(scene, { object, of }, sign)
-    const its = of.length === 1 ? of[0] : listed(of)
-    if (state?.none) say('unbaked', [name], `${name} is the light version of ${its}, and nothing was baked on it yet: bake puts the bumps and colours on it.`)
-    else if (state?.changed.length) say('stale', [name, ...state.changed], `${listed(state.changed)} ${state.changed.length === 1 ? 'is' : 'are'} not as ${state.changed.length === 1 ? 'it was' : 'they were'} when ${name} was baked: bake ${name} again.`)
-    else if (state?.files.length) say('stale', [name], `${listed(state.files)} ${state.files.length === 1 ? 'holds' : 'hold'} something else than when ${name} was baked: bake ${name} again.`)
-    else if (state?.own) say('stale', [name], `${name} itself was changed since it was baked, and its pictures may not lie right any more: bake it again.`)
-  }
+    if (!state) return []
+    const { none, changed, files, off } = state
+    const until = off ? ` Until then it is plain, as its pictures do not fit the form that it has now.` : ''
+    if (none) return [{ kind: 'unbaked', names: [name], say: `${name} is the light version of ${listed(of)}, and nothing was baked on it yet: bake puts the bumps and colours on it.` }]
+    if (changed.length) return [{ kind: 'stale', names: [name, ...changed], say: `${listed(changed)} ${changed.length === 1 ? 'is' : 'are'} not as ${changed.length === 1 ? 'it was' : 'they were'} when ${name} was baked: bake ${name} again.${until}` }]
+    if (files.length) return [{ kind: 'stale', names: [name], say: `${listed(files)} ${files.length === 1 ? 'holds' : 'hold'} something else than when ${name} was baked: bake ${name} again.${until}` }]
+    return [{ kind: 'stale', names: [name], say: `${name} itself was changed since it was baked${off ? '' : ', and its pictures may not lie right any more'}: bake it again.${until}` }]
+  })
+}
+
+// paired tells what is still to be done for the light versions, whether they show or not.
+function paired(scene, pairs, all, say, sign) {
+  for (const one of aged(scene, pairs, sign)) say(one.kind, one.names, one.say)
   walk(scene, ({ name, looksOf = [] }) => {
     const lost = looksOf.filter((one) => !find(scene, one))
     if (lost.length) say('broken', [name], `${name} takes its looks from ${listed(lost)}, and there is no object of that name: looksOf says from whom.`)

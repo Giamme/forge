@@ -19,6 +19,7 @@ export const LIGHTENED = {
       occlusion: { kind: 'part', of: 0, about: 'how dark hollows are in them' },
       reach: { kind: 'length', of: null, about: 'how far from the body the others were looked for' },
       form: { kind: 'text', of: null, most: 40, about: 'a sign for the body as it was' },
+      laid: { kind: 'text', of: null, most: 40, about: 'a sign for how it lies on them: where that is another they do not fit it, and it is plain until it is baked again' },
       of: { kind: 'names', of: null, most: 20, about: 'a sign for each of looksOf as it was' },
       files: { kind: 'names', of: null, most: 200, about: 'the files that all of these are made of, each with a sign for what was in it' },
     },

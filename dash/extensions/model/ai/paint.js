@@ -6,7 +6,8 @@ import * as edit from '../doc/edit.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
 import { BAKED, TEXTURES } from '../doc/library.js'
 import { EMPTY, find, kindOf, walk } from '../doc/scene.js'
-import { forGame, highsIn } from '../doc/pair.js'
+import { aged } from '../doc/check.js'
+import { forGame, highsIn, lightsOut } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
 import { boxCentre, boxSize, cross, dot, inverse, isNothing, moved, sub, unit } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
@@ -242,7 +243,7 @@ export function paintKit({ seen, taken, blind, tell }) {
     const written = files.map((one) => [`${to}/${one.name}`, one.bytes])
     await bench.act((on, by) => acts.put(on, written, by, `Textures of ${name} for ${label}`, onto))
     bench.tell(`Textures of ${name} for ${label}`, { path: folder })
-    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${one.across ? `${one.across} by ${one.across}, ` : ''}${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back)]
+    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${one.across ? `${one.across} by ${one.across}, ` : ''}${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back, aged(doc.scene, lightsOut(scene, names), bench.library.sign))]
   }
 
   return { near, sample, tellNear, finds, whereNot, sizesSay, seenWith, seenIn, wearing, must, recipe, given }
@@ -447,8 +448,10 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
 
 // ---- parts of the above ----------------------------------------------------------------------------------------
 
-// gameSay tells what of a model is not in what was written for a game, and what is though it does not show (doc/pair.js).
-export const gameSay = (left, back) => [
+// gameSay tells what of a model is not in what was written for a game, what is though it does not show (doc/pair.js), and what is in it
+// as it was baked and not as it is now (aged in doc/check.js).
+export const gameSay = (left, back, old = []) => [
+  ...(old.length ? [`Look at it again: ${old.map(({ say }) => say).join(' ')} Then export once more: what is written is not up to date.`] : []),
   ...(left.length ? [`Left out, as ${left.length === 1 ? 'it is' : 'they are'} high-poly: ${listed(left)}. export with high true takes ${left.length === 1 ? 'it' : 'them'} along.`] : []),
   ...(back.length ? [`${listed(back)} ${back.length === 1 ? 'is' : 'are'} in it though hidden just now, as the light version of what shows.`] : []),
 ]

@@ -2052,6 +2052,9 @@ dialog h2 {
   gap: 8px;
   color: var(--fd-ink-strong);
 }
+.handing .outcome > .fd-key {
+  justify-self: start;
+}
 .handing .outcome dl {
   display: grid;
   gap: 8px;
@@ -2207,7 +2210,7 @@ dialog h2 {
   pointer-events: none;
 }
 .tip-key span {
-  max-width: 88px;
+  max-width: 116px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

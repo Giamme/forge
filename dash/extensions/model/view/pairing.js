@@ -4,10 +4,11 @@ import { html, live, nothing } from '../~kit/html.js'
 import { keptIn, ungrouped } from '../ai/frozen.js'
 import { hasBody } from '../ai/within.js'
 import { listed } from '../ai/words.js'
+import { aged } from '../doc/check.js'
 import { change, remove } from '../doc/edit.js'
 import { HIGH, LIGHTENED } from '../doc/high.js'
 import { BAKED } from '../doc/library.js'
-import { SEEN, bakedState, forGame, highsIn, isOver, leftWithout, pairsOf, seenAs, seenOf } from '../doc/pair.js'
+import { SEEN, bakedState, forGame, highsIn, isOver, leftWithout, lightsOut, pairsOf, seenAs, seenOf, usedOf } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
 import { bakedAgain } from '../out/lightened.js'
 import { control, number, row } from './fields.js'
@@ -73,6 +74,16 @@ export async function bakeAgain(studio, pairs = pairsHere(studio)) {
   const names = pairs.map(({ object }) => object.name)
   const made = await worked(studio, `Bake ${studio.called(names)} again`, (scene) => bakedAgain(makers(studio), scene, names, studio.doc.folder))
   if (made) studio.say(`${studio.called(names)} ${its(names, 'looks', 'look')} like the sculpt again`)
+}
+
+// oldIn is what there is to say of the light versions that go into a file as they were baked, and are not like that any more: { pairs,
+// says }, or null where all is well. names are the bodies that go there, and all of them where none are said.
+export async function oldIn(studio, { names, ...how } = {}) {
+  const { doc: { scene }, library } = studio
+  const pairs = lightsOut(game(scene, how).scene, names)
+  await library.signed(pairs.flatMap(({ object: { name, baked }, of }) => usedOf(scene, name, of, baked?.files)).map(({ path }) => path))
+  const all = pairs.filter((pair) => aged(scene, [pair], library.sign).length)
+  return all.length ? { pairs: all, says: aged(scene, all, library.sign).map(({ say }) => say).join(' ') } : null
 }
 
 // removed takes objects away. A light body that has its form from one of them stays, as a file.
@@ -159,8 +170,9 @@ function stateSay(scene, pair, sign) {
   const state = bakedState(scene, pair, sign)
   if (!state) return ''
   if (state.none) return 'Nothing was baked on it yet.'
-  if (!state.changed.length && state.files.length) return `${listed(state.files)} ${its(state.files, 'holds', 'hold')} something else since it was baked.`
-  return state.own ? 'It was changed since it was baked.' : `${listed(state.changed)} ${its(state.changed, 'was', 'were')} changed since it was baked.`
+  const plain = state.off ? ' Its pictures do not fit its new form: it is plain until it is baked again.' : ''
+  if (!state.changed.length && state.files.length) return `${listed(state.files)} ${its(state.files, 'holds', 'hold')} something else since it was baked.${plain}`
+  return `${state.own ? 'It was' : `${listed(state.changed)} ${its(state.changed, 'was', 'were')}`} changed since it was baked.${plain}`
 }
 
 // pairPage is the part of the pane that is about this, of one body or group.
@@ -185,7 +197,7 @@ export function pairPage(studio, object) {
     ${mine && isOver(object, count(studio, name)) ? html`<p class="wrong">It has ${thousands(count(studio, name))} triangles, more than its budget.</p>` : nothing}
     ${pairs.length ? html`<fd-segmented class="wide-choice" label="Which of the two shows" ?disabled=${readOnly} .options=${Object.entries(SEEN).map(([value, { label, about }]) => ({ value, title: label, tip: about }))} .value=${live(seenOf(scene, pairs))} @change=${({ detail }) => studio.attempt(() => show(studio, detail.value, pairs))}></fd-segmented>` : nothing}
     ${wrong.map(([one, says]) => html`<p class="wrong">${lights.length > 1 ? `${one.object.name}: ` : ''}${says}</p>`)}
-    ${readOnly ? nothing : html`<div class="keys">${pairs.length ? html`<button type="button" class="fd-key" data-size="small" data-variant=${wrong.length ? 'primary' : nothing} ?disabled=${Boolean(studio.busy)} data-tip="Its bumps, colours and hollows as the sculpt has them now" @click=${does(() => bakeAgain(studio, pairs))}><fd-icon name="refresh-cw" size="13"></fd-icon>${studio.busy ? 'At work…' : 'Bake again'}</button>` : nothing}
+    ${readOnly ? nothing : html`<div class="keys">${pairs.length ? html`<button type="button" class="fd-key" data-size="small" data-variant=${wrong.length ? 'primary' : nothing} ?disabled=${Boolean(studio.busy)} data-tip="Its bumps, colours and hollows as the sculpt has them now" @click=${does(() => bakeAgain(studio, pairs))}><fd-icon name="refresh-cw" size="13"></fd-icon>${studio.busy ? 'At work…' : pairs.some(({ object: { baked } }) => baked?.of) ? 'Bake again' : 'Bake'}</button>` : nothing}
       <button type="button" class="fd-key" data-size="small" ?disabled=${Boolean(studio.busy)} data-tip="A body with few faces that looks like this one" @click=${does(() => openLightening(studio, name))}><fd-icon name="feather" size="13"></fd-icon>${mine ? 'Make it anew…' : 'Make the light version…'}</button>
       ${studio.ways?.on ? nothing : html`<button type="button" class="fd-key" data-size="small" ?disabled=${Boolean(studio.busy)} data-tip="Lines that the edges of its light mesh follow, and faces laid by hand" @click=${does(() => openFlow(studio))}><fd-icon name="way-flow" size="13"></fd-icon>Draw the edge flow…</button>`}</div>`}
   </section>`

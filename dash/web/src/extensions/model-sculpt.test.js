@@ -799,6 +799,15 @@ describe('the tool sculpt', () => {
     await expect(sculpt({ object: 'Ball', form: 'smile', strokes: [{ brush: 'draw', at: [0, 0, 0.5], radius: 0.2, detail: 0.01 }] })).rejects.toThrow('A form only moves')
   })
 
+  it('says of a stroke whose mirror finds nothing that it was done on its own side alone', async () => {
+    const aside = { ...BALL, modifiers: [...BALL.modifiers, { kind: 'bend', angle: 150, along: 'x', to: 'y' }] } // its right half lies over the left one
+    const { sculpt } = desk(aside)
+    const draw = (x, z, more) => ({ brush: 'draw', at: [x, 0, z], radius: 0.1, mirror: ['x'], ...more })
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.46, 0.19)] })).toContain('Stroke 1, draw, finds nothing of Ball in its mirror, and was done without that')
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.46, 0.19, { mirror: ['x', 'z'] })] })).toContain('Stroke 2 (number 1 of these), draw, finds nothing of Ball on 2 sides of its mirror')
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.05, 0.5)] })).not.toContain('finds nothing')
+  })
+
   it('says what it cannot sculpt', async () => {
     const { sculpt } = desk({ name: 'Set', children: [{ name: 'Ball', shape: 'sphere' }] })
     await expect(sculpt({ object: 'Set', strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('Set is a group, which has no surface of its own. Name one of the bodies in it: Ball')

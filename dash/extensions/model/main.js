@@ -242,7 +242,7 @@ function draw(part) {
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
   plays.look()
-  render([workLine(studio), files.readyLine(studio), files.folderLine(studio), theirs.line()], $('told'))
+  render([workLine(studio), files.readyLine(studio), files.oldLine(studio), files.folderLine(studio), theirs.line()], $('told'))
   return tell()
 }
 

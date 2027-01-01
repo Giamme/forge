@@ -8,7 +8,7 @@ import { PRESETS, texturesFor } from '../out/textures.js'
 import { bodiesOf } from '../paint/coats.js'
 import { choice, row } from './fields.js'
 import { sized } from './files.js'
-import { game } from './pairing.js'
+import { bakeAgain, game, oldIn } from './pairing.js'
 import { picturesOf } from './pictures.js'
 import { YOU } from './studio.js'
 
@@ -26,6 +26,7 @@ export function openHanding(studio) {
   const want = { ...liked, of: picked.length ? 'picked' : 'all' }
   let job = null // { done, files, wrong }: what is being made, and then what was, or why nothing was
   let open = true
+  let old = null // what there is to say of those that are not as they were baked any more
 
   const dialog = document.createElement('dialog')
   dialog.className = 'handing'
@@ -59,7 +60,25 @@ export function openHanding(studio) {
     job = null
     liked = { for: want.for, size: want.size, glb: want.glb }
     draw()
+    if (what === 'of') look()
   }
+
+  const look = async () => {
+    old = await oldIn(studio, { names: want.of === 'picked' ? picked : [] })
+    if (open) draw()
+  }
+
+  // first has what is old be baked again, which is a step of its own, and then the dialog is there once more.
+  const first = () => {
+    const { pairs } = old
+    dialog.close()
+    return studio.attempt(async () => (await bakeAgain(studio, pairs), openHanding(studio)))
+  }
+  const older = () =>
+    old
+      ? html`<p class="wrong" role="alert"><fd-icon name="alert" size="14"></fd-icon><span>${old.says} ${job?.done ? 'These are not up to date.' : 'Else these are not up to date.'}</span></p>
+          <button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${first}>Bake again first</button>`
+      : nothing
 
   // before is what will come out: which picture has what in it.
   const before = () => {
@@ -88,6 +107,7 @@ export function openHanding(studio) {
           ${!want.glb && !job?.done ? html`<p class="quiet">Without the .glb the pictures only fit a body that was laid flat before: Model lays the others flat for that file.</p>` : nothing}
           ${job?.wrong ? html`<p class="wrong" role="alert"><fd-icon name="alert" size="14"></fd-icon>${job.wrong}</p>` : nothing}
           ${works ? html`<fd-progress label="Making the pictures"></fd-progress>` : nothing}
+          ${job && !job.done && !job.wrong ? nothing : older()}
           ${job?.done ? after(job.done) : before()}
         </div>
         <footer>${job?.done ? html`<button type="button" class="fd-key" data-variant="primary" @click=${() => dialog.close()}>Done</button>` : html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${works || studio.readOnly || !all.length} data-tip=${studio.readOnly ? nothing : `Into ${folder()}`} @click=${begin}>${works ? 'Making them…' : 'Make them'}</button>`}</footer>`,
@@ -103,6 +123,7 @@ export function openHanding(studio) {
   dialog.addEventListener('click', (event) => event.target === dialog && dialog.close())
   document.body.append(dialog)
   draw()
+  studio.attempt(look)
   dialog.showModal()
   dialog.focus() // and not its first key, which closes it
   return dialog

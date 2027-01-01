@@ -802,8 +802,9 @@ class Stroke {
       if (this.moves) sculpting.ways.says(stroke.full ? FULL : `Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
       return true
     }
-    const { stroke: record, full, lacks } = held.end()
+    const { stroke: record, full, lacks, alone } = held.end()
     if (full) sculpting.ways.says(FULL)
+    else if (alone) sculpting.ways.says(`Only here: there is nothing of ${held.name} ${record.mirror.length > 1 ? `on ${alone} of the other sides` : 'on the other side'}, where the mirror has it. That stands at its pivot`)
     else if (lacks) sculpting.ways.says(lackSay(lacks, held.state.whole))
     else if (deepOf(record) >= this.thick) sculpting.ways.says(`It goes deeper than the wall, which is ${Number((this.thick * this.copy.size).toPrecision(2))} m thick there, and comes out on the other side`)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])

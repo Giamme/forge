@@ -290,19 +290,29 @@ export function forGame(scene, { high = false, instead = false } = {}) {
   return { scene: hiding(hiding(scene, all, false), instead ? lights : back, instead), left: [], back: instead ? [] : back }
 }
 
+// lightsOut are the light versions that are in what goes into a file, of game as forGame gives it; with names only those among these.
+export const lightsOut = (game, names) =>
+  lightsIn(game).filter(({ object }) => {
+    const within = [...find(game, object.name).path, object]
+    return !within.some((one) => one.hidden) && (!names?.length || within.some((one) => names.includes(one.name)))
+  })
+
 // ---- whether what was baked still fits
 
 // Fields that are no part of what an object looks like: its name, what is told of it, where it stands and whether it shows.
 const BESIDE = ['name', 'about', 'locked', 'hidden', 'high', 'looksOf', 'budget', 'baked', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'children']
 const WORN = ['material', 'paint'] // and what is no part of its form
 const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat'] // but for what lies in another, whose form that is
+const MOVES = ['forms', 'skin', 'origin'] // and what moves its points, and lays none of its faces anywhere else on a picture
+const LAYS = ['unwrap', 'lighter'] // the changes that lay a body on its pictures, by the form that it has until then
 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
 // words of the file and not by the mesh that comes of them: a later Model may make a hair of another mesh of the same words.
 // The files that these words name are put into files. counts says which of what lies in it belongs to it. isPose
-// says of a form, by its name, that it does not matter how much there is of it: a mouth that somebody opens is the same mouth.
-function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set(), counts = countsIn(object), isPose = () => false } = {}) {
+// says of a form, by its name, that it does not matter how much there is of it: a mouth that somebody opens is the same mouth. still
+// leaves out all that only moves it.
+function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set(), counts = countsIn(object), isPose = () => false, still = false } = {}) {
   if (seen.has(object.name)) return '"itself"'
   const within = new Set([...seen, object.name])
   const more = []
@@ -314,16 +324,16 @@ function told(scene, object, { form = false, over = null, seen = new Set(), file
   put(object.file ? [object.file] : [])
   if (!form) put(layersFiles(object.paint?.layers))
   const forms = object.forms && Object.fromEntries(Object.entries(object.forms).map(([name, { value, ...one }]) => [name, value === undefined || isPose(name) ? one : { value, ...one }]))
-  const plain = named({ ...object, ...(forms && { forms }), looksOf: undefined }, (what, one) => {
+  const plain = named({ ...object, ...(forms && { forms }), looksOf: undefined, ...(still && Object.fromEntries(MOVES.map((key) => [key, undefined]))) }, (what, one) => {
     if (what === 'picture') return (put([one]), one) // another picture is another form
     const other = what === 'object' ? find(scene, one) : null
-    if (other) more.push(told(scene, other.object, { form: true, seen: within, files, isPose: () => true }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
+    if (other) more.push(told(scene, other.object, { form: true, seen: within, files, isPose: () => true, still }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
     else if (!form) more.push(look(one))
     return '-'
   })
   const material = object.material ?? over
   const own = Object.fromEntries(Object.entries(plain).filter(([key]) => !BESIDE.includes(key) && !(form && WORN.includes(key)) && key !== 'material'))
-  const children = (object.children ?? []).filter(counts).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files, counts, isPose })])
+  const children = (object.children ?? []).filter(counts).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files, counts, isPose, still })])
   return [JSON.stringify(own), ...(form ? [] : [look(material)]), ...more, ...children].join('\n')
 }
 
@@ -340,7 +350,19 @@ const overOf = ({ path }) => [...path].reverse().find(({ material }) => material
 // Another name of a model is another folder for its files, and no other file.
 const folderless = (text) => text.replaceAll(/(^|")models\/[^/"]+\//g, '$1models//')
 
-// signsOf are the signs of a light body and of those that it takes its looks from, as they are now: { form, of }.
+// laidOf is a sign for how a body lies on its pictures, or undefined where none of its changes lays it there: what moves its points after
+// that, or cuts them, leaves the rest of it where it is.
+const laidOf = (scene, name) => once(scene, `laid ${name}`, () => {
+  const { object } = find(scene, name)
+  const { modifiers = [] } = object
+  const last = modifiers.findLastIndex(({ kind }) => LAYS.includes(kind))
+  return last < 0 ? undefined : short(folderless(told(scene, { ...object, modifiers: modifiers.slice(0, last + 1) }, { form: true, still: true })))
+})
+
+// isOff says of an object whether what was baked on it lies on other places than it has now: another sculpt has laid all of it anew.
+export const isOff = (scene, { name, baked }) => Boolean(baked?.laid && find(scene, name) && baked.laid !== laidOf(scene, name))
+
+// signsOf are the signs of a light body and of those that it takes its looks from, as they are now: { form, laid, of }.
 export function signsOf(scene, name, from) {
   const light = find(scene, name)
   // Both stand alike when they are baked (standingAs), however much there is of a form that both have.
@@ -352,7 +374,7 @@ export function signsOf(scene, name, from) {
     const back = aloneIn(light.object, one) ? null : inverse(worldOf(light))
     return short(`${folderless(told(scene, high.object, { over: overOf(high), isPose: (form) => form in (light.object.forms ?? {}) }))}${back ? product(back, worldOf(high)).map((n) => round(n, 4)).join() : ''}`)
   }))
-  return { form, of }
+  return { form, laid: laidOf(scene, name), of }
 }
 
 // filesFor are the files that a light body and its sculpts are made of.
@@ -379,8 +401,9 @@ export function notedOn(scene, name, from, { size, occlusion, reach, files = [] 
 }
 
 // bakedState is how a light body stands to its sculpts: null when all is as it was baked, or { none } when nothing was, or
-// { changed, own, files }: the names of the sculpts that are others since, whether the body itself is, by what was done to it, and
-// the files that hold something else. sign(path) is a sign for what is in one, and undefined or null where nobody knows.
+// { changed, own, files, off }: the names of the sculpts that are others since, whether the body itself is, by what was done to it, the
+// files that hold something else, and whether its pictures do not fit it any more. sign(path) is a sign for what is in one, and
+// undefined or null where nobody knows.
 export function bakedState(scene, { object, of }, sign = () => null) {
   const { baked, name } = object
   if (!baked?.of) return { none: true }
@@ -389,5 +412,5 @@ export function bakedState(scene, { object, of }, sign = () => null) {
   const changed = of.filter((one, i) => was.get(one) !== now.of[i])
   const own = !changed.length && baked.form !== undefined && baked.form !== now.form
   const files = usedOf(scene, name, of, baked.files).filter((one) => ![one.sign, undefined, null].includes(sign(one.path))).map(({ path }) => path)
-  return changed.length || own || files.length ? { changed, own, files } : null
+  return changed.length || own || files.length ? { changed, own, files, off: isOff(scene, object) } : null
 }

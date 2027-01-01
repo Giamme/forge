@@ -98,7 +98,7 @@ export const BRUSHES = {
   scrape: { about: 'takes off what stands out, down to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   fill: { about: 'fills what lies deep, up to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   pattern: { about: 'puts a pattern in it: pores, scales, bark, cracks, or a picture of yours that goes on and on', usual: 0.08, falloff: 'flat', high: true, finer: true },
-  stamp: { about: 'presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way', usual: 0.1, falloff: null, high: true, finer: true, prints: true, even: true },
+  stamp: { about: 'has a picture stand out of the surface, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 it goes in', usual: 0.1, falloff: null, high: true, finer: true, prints: true, even: true },
   grab: { about: 'takes hold of what is under it and moves it along, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing', usual: 1, falloff: 'soft', holds: 'by' },
   snake: { about: 'pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place', usual: 1, falloff: 'flat', finer: true, moves: true },
   twist: { about: 'turns what is under it about the way that it looks there', usual: 1, falloff: 'soft', holds: 'angle' },
@@ -238,6 +238,7 @@ class Live {
     this.least = null // the place that came nearest to the surface of those that missed it
     this.last = null
     this.faced = [] // where the surface looked where the brush was last, on each side of a mirror
+    this.found = new Set() // the sides, by their number, on which there was something of the body for it
     const { layers, count } = state
     const add = (name, wide, data = new Float64Array(count * wide)) => layers.set(name, { wide, data })
     const { riding } = this
@@ -417,6 +418,7 @@ class Live {
         if (hit && (!this.least || hit.far < this.least.far)) this.least = { far: hit.far, place: own, near: hit.at, r }
         return
       }
+      this.found.add(g)
       let at = this.onFloor(hit)
       // Where both sides are alike, the brush is in places that mirror one another to the last bit.
       if (g && this.met[0]) {
@@ -746,8 +748,8 @@ class Live {
       const places = this.places()
       this.held = signs.flatMap((sign, g) => {
         const line = places.map(([place]) => place.map((n, k) => n * sign[k]))
-        if (g && p.brush === 'grow' && line.every((at, i) => Math.hypot(...at.map((n, k) => n - places[i][0][k])) < r * 1e-6)) return []
-        return [{ sign, line }]
+        if (g && p.brush === 'grow' && line.every((at, i) => Math.hypot(...at.map((n, k) => n - places[i][0][k])) < r * 1e-6)) return this.found.add(g), []
+        return [{ sign, line, g }]
       })
       const [first] = this.held
       // What is grabbed is on the surface; what is turned or grown may have its middle within the body.
@@ -758,6 +760,7 @@ class Live {
           if (!this.least || near.far < this.least.far) this.least = { far: near.far, place: one.line[hits.indexOf(near)], near: near.at, r }
           continue
         }
+        this.found.add(one.g)
         one.hit = { at: near.on, near: this.nearOf(near.corners, near.on), corners: near.corners, look: unit(state.areaOf(near.face, state.ground)) }
         if (own.holds === 'by') one.line = one === first ? hits.map(({ on }) => on) : first.line.map((at) => at.map((n, k) => n * one.sign[k]))
         else if (this.riding) one.line = one.line.map((at, i) => at.map((n, k) => n + hits[i].on[k] - hits[i].at[k]))
@@ -994,9 +997,10 @@ class Live {
     }
     const anew = !!this.anew
     const lacks = this.stamp ? this.stamp.lacks : this.relief && live.length && !this.form ? this.lacksIn(live) : null
+    const alone = this.signs.length - this.found.size // the sides of its mirror where nothing is
     this.leave()
     state.settle()
-    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}), ...(lacks ? { lacks } : {}), ...(this.full ? { full: this.fullSay, left: this.stamp?.missed ?? 0 } : {}) }
+    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}), ...(lacks ? { lacks } : {}), ...(alone ? { alone } : {}), ...(this.full ? { full: this.fullSay, left: this.stamp?.missed ?? 0 } : {}) }
   }
 
   // lacksIn is what of the picture of a pattern does not come through on some points, by how long the edges are between them: see lackOf.

@@ -7,7 +7,7 @@ import { paint } from '../doc/edit.js'
 import { GROUPS, MATERIAL, READY } from '../doc/looks.js'
 import { FOLDER } from '../doc/steps.js'
 import { SHELF, stemOf } from '../doc/library.js'
-import { freshName } from '../doc/scene.js'
+import { freshName, readLook } from '../doc/scene.js'
 import { MASKS } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
@@ -123,12 +123,13 @@ export class Stock {
   maskOf = ({ thing, one }) => thing ?? maskFrom(one)
 
   // valueOf is a material as the scene takes it: one that it has or that is ready by its name, one of the shelf written out,
-  // under a name that is free, unless the scene has the very same already.
+  // under a name that is free, unless the scene has the very same already: both as they are read, with their fields in one order.
   valueOf({ place, name, one }) {
     if (place === 'model' || !one.id) return name
     const { materials } = this.studio.doc.scene
     const look = materialFrom(one)
-    const same = Object.keys(materials).find((own) => alike(materials[own], look))
+    const read = readLook(look, () => {})
+    const same = Object.keys(materials).find((own) => alike(materials[own], read))
     return same ?? { ...look, name: freshName(new Set(Object.keys(materials)), name) }
   }
 

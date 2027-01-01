@@ -15,7 +15,7 @@ const HOW = [
   { value: 'soft', title: 'Soft: skin, stone, cloth' },
   { value: 'even', title: 'Even four-cornered faces' },
 ]
-const SIZES = [{ value: '', title: 'By its triangles' }, ...[512, 1024, 2048, 4096].map((n) => ({ value: String(n), title: `${n.toLocaleString('en')} × ${n.toLocaleString('en')}` }))]
+const SIZES = [{ value: '', title: 'Automatic, by its triangles' }, ...[512, 1024, 2048, 4096].map((n) => ({ value: String(n), title: `${n.toLocaleString('en')} × ${n.toLocaleString('en')}` }))]
 const EACH = [500, 1500, 5000, 15_000, 40_000]
 const FRESH = ' new' // no name begins with a space
 

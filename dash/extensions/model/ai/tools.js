@@ -5,7 +5,8 @@ import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { BAKED, FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
-import { forGame, leftWithout, lightsIn, needsOf } from '../doc/pair.js'
+import { aged } from '../doc/check.js'
+import { forGame, leftWithout, lightsIn, lightsOut, needsOf } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
@@ -417,7 +418,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           }
           // One that is a group already becomes a join, or gets another pivot.
           if (alone) {
-            const next = Object.keys(fields).length || name !== undefined ? edit.change(scene, own, { ...fields, ...(name === undefined ? {} : { name }) }) : scene
+            const next = Object.keys(fields).length || name !== undefined ? edit.unite(scene, own, { ...fields, ...(name === undefined ? {} : { name }) }) : scene
             if (name !== undefined) own = [...namesOf(next)].find((one) => !namesOf(scene).has(one)) ?? own
             return pivot === undefined ? next : edit.repivot(next, own, middle(scene))
           }
@@ -681,7 +682,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         await bench.act((on, by) => acts.out(on, paths, bytes, by))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })
         const left = as === 'glb' && file === undefined ? copiesSay(bench.library.copiesOf({ path: folder })) : ''
-        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}${gameSay(game.left, game.back).map((one) => ` ${one}`).join('')}`
+        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}${gameSay(game.left, game.back, as === 'glb' ? aged(scene, lightsOut(game.scene), bench.library.sign) : []).map((one) => ` ${one}`).join('')}`
       })
     },
 

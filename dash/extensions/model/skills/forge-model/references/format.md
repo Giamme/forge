@@ -674,7 +674,7 @@ The brushes:
 - `scrape`: takes off what stands out, down to a plane
 - `fill`: fills what lies deep, up to a plane
 - `pattern`: puts a pattern in it: pores, scales, bark, cracks, or a picture of yours that goes on and on
-- `stamp`: presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way
+- `stamp`: has a picture stand out of the surface, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 it goes in
 - `grab`: takes hold of what is under it and moves it along, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing
 - `snake`: pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place
 - `twist`: turns what is under it about the way that it looks there

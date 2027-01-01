@@ -84,7 +84,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
   switch (field.kind) {
     case 'way': {
       const named = typeof value === 'string'
-      return html`<div class="wide-field">${choice({ label, disabled, value: value === null || value === undefined ? '' : named ? value : 'own', options: [...(field.of === null ? [{ value: '', title: 'By itself' }] : []), ...NAMED.map((way) => ({ value: way, title: cap(way) })), { value: 'own', title: 'Another way' }], set: (way) => set(way === '' ? null : way === 'own' ? (named ? [...WAYS[value]] : [0, 1, 0]) : way) })}
+      return html`<div class="wide-field">${choice({ label, disabled, value: value === null || value === undefined ? '' : named ? value : 'own', options: [...(field.of === null ? [{ value: '', title: 'Automatic' }] : []), ...NAMED.map((way) => ({ value: way, title: cap(way) })), { value: 'own', title: 'Another way' }], set: (way) => set(way === '' ? null : way === 'own' ? (named ? [...WAYS[value]] : [0, 1, 0]) : way) })}
         ${Array.isArray(value) ? three({ kind: 'point', name: label, value, step: 0.1, disabled, set }) : nothing}</div>`
     }
     case 'object': {
@@ -246,9 +246,10 @@ export function summaryOf(one, { skip = ['kind', 'by', 'select', 'name', 'from']
   return Object.entries(one).filter(([key]) => !skip.includes(key)).map(([key, value]) => say(key, value)).filter(Boolean).slice(0, most).join(', ')
 }
 
-// lines are the controls of all fields of something, each with its name. put(next, live) writes it.
-export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields) }) {
-  const has = filled(fields, one)
+// lines are the controls of all fields of something, each with its name. put(next, live) writes it. means says what comes of it where that
+// is not what a field says, as a bend that leans along itself.
+export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields), means = (has) => has }) {
+  const has = means(filled(fields, one))
   return only.map((key) => {
     const field = fields[key]
     const set = (value, now) => put({ ...Object.fromEntries(keep.map((name) => [name, one[name]])), ...tidy(fields, { ...one, [key]: value ?? field.of }) }, now)

@@ -4,7 +4,7 @@ import { chord } from '../~kit/controls.js'
 import { listed } from '../ai/words.js'
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
-import { addClip, change, duplicate, group, insert, outermost, repivot, separate, setKey, setLength, track, withClip } from '../doc/edit.js'
+import { addClip, change, duplicate, group, insert, outermost, ownLooks, repivot, separate, setKey, setLength, track, unite, withClip } from '../doc/edit.js'
 import { needsOf } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
@@ -53,13 +53,14 @@ export const ungroupPicked = (studio) => ungroupedHere(studio, studio.objects.fi
 const NAMED = { union: 'Joined', subtract: 'Cut', intersect: 'Shared', hull: 'Wrapped' }
 
 // joinPicked makes one body of what is picked: a group joins what is in it, several objects get a group. The first of
-// them is what the others are cut from.
+// them is what the others are cut from. Joined on to one another they keep their own materials, where they have several.
 export function joinPicked(studio, join) {
   const { tops, objects } = studio
   const word = { union: 'Join', subtract: 'Cut', intersect: 'Keep what is shared by', hull: 'Wrap' }[join]
-  if (tops.length === 1 && objects[0].children) return studio.edit(join ? `${word} ${tops[0]}` : `Take ${tops[0]} apart`, (scene) => change(scene, tops[0], { join }))
+  if (tops.length === 1 && objects[0].children) return studio.edit(join ? `${word} ${tops[0]}` : `Take ${tops[0]} apart`, (scene) => unite(scene, tops[0], { join }))
   if (!join) return undefined
-  const { material } = find(studio.scene, tops[0]).object
+  const all = tops.map((name) => find(studio.scene, name).object)
+  const material = join === 'union' && ownLooks(all).length > 1 ? null : all[0].material
   return groupPicked(studio, { join, name: NAMED[join], ...(material ? { material } : {}) }, word)
 }
 

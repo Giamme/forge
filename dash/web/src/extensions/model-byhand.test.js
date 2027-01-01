@@ -95,6 +95,18 @@ describe('a brush', () => {
     expect(ways.press({ x: 5, y: 5 }, { pointerType: 'mouse' }, 0)).toBe(false) // that drag turns the view
   })
 
+  it('says that it worked on one side alone where there is nothing of the body in its mirror', async () => {
+    const aside = { ...BALL, modifiers: [{ kind: 'bend', angle: 150, along: 'x' }, ...BALL.modifiers] }
+    const { ways, drag, stage, own } = await opened([aside], { way: 'sculpt' })
+    const over = (...at) => at.map((x) => stage.spot(ways.held.touch.near([x, 0, 0.5], 2).at))
+    ways.change({ size: 60, mirror: ['x'] })
+    drag(over(-0.05, -0.1))
+    expect([own().modifiers.at(-1).strokes.length, ways.told ?? null]).toEqual([1, null])
+    drag(over(-0.44, -0.46))
+    expect(own().modifiers.at(-1).strokes.length).toBe(2)
+    expect(ways.told).toBe('Only here: there is nothing of Ball on the other side, where the mirror has it. That stands at its pivot')
+  })
+
   it('goes the other way round with Ctrl or Alt, smooths with Shift, and is lighter under a light pen', async () => {
     const { ways, drag, own } = await opened([BALL], { way: 'sculpt' })
     const last = () => own().modifiers.at(-1).strokes.at(-1)
@@ -545,6 +557,15 @@ describe('the pane', () => {
       expect(said).toEqual([`${points.length / 3} points, ${faces.length} faces`])
       expect(faces.length === 5).toBe(object.name === 'Tent')
     }
+  })
+
+  it('shows the way that a bend really goes, and not one along itself', async () => {
+    const { el, own, draw } = await pane([{ name: 'Strip', shape: 'box', size: [1, 0.1, 0.1], modifiers: [{ kind: 'bend', angle: 40, along: 'x' }] }])
+    const leans = () => [...el.querySelectorAll('.done-to .row, .done-to .field')].find((one_) => /^\s*To/.test(one_.textContent)).querySelector('fd-select, fd-segmented').value
+    expect(leans()).toBe('y')
+    const { points } = (await one(own())).made
+    expect(points).toEqual((await one({ ...own(), modifiers: [{ kind: 'bend', angle: 40, along: 'x', to: 'y' }] })).made.points)
+    draw()
   })
 
   it('changes every field of every change there is, or says it in words', async () => {
