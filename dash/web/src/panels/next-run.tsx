@@ -1,15 +1,12 @@
-// NextRunComposer is where the next run's goal is written, on Home and on Describe alike: the goal, the
-// repositories it is for, the profile that plans it and the model to talk with. It goes one of two ways,
-// each a key with its name. Talk it over (Enter) starts a chat with a model that reads the repository and
-// drafts the goal when you are ready. Plan it (Ctrl Enter) plans the text as it is: the command shows
-// first, and forge stops at the plan for approval. A goal that goes on from a finished run says so in a chip, and is
-// planned: a chat reads the repository, which may not have that run's work yet. What the run
-// would not see of what the goal is about is said below: it starts from the last commit.
+// NextRunComposer is where a chat begins, and with it the next run: on Home, and in a panel of a workspace. What is written
+// goes out as the first message of a chat (Enter), with the project it is about and the model to talk with. Plan it (Ctrl
+// Enter) skips the talk and plans the text as it is: the command shows first, and forge stops at the plan for approval. A
+// goal that goes on from a finished run says so in a chip, and is planned: a chat reads the repository, which may not have
+// that run's work yet. What a run would not see of what the goal is about is said below: it starts from the last commit.
 import { useMemo } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
-import { Button } from '@/components/ui/button'
-import { NEW_RUN } from '@/lib/chat-desk'
+import { changeDesk, NEW_RUN } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { pathsIn } from '@/lib/checkout'
 import { useAppStatus } from '@/lib/live'
@@ -18,16 +15,27 @@ import { describe } from '@/workbench/keys'
 import { CarriedChip, ChatComposer } from './chat-composer'
 import { ModelChip, ProfileChip } from './chat-parts'
 import { NotSeen } from './not-seen'
+import { PlanKey } from './plan-key'
 import { RepoChips } from './repo-chips'
-import { useNextRun } from './use-next-run'
+import type { useNextRun } from './use-next-run'
 
 const ALT_ENTER = describe({ ctrl: true, code: 'Enter' })
 
-export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: { label: string; placeholder: string; autoFocus?: boolean; minRows?: number }) {
-  const { draft, change, desk, talk, plan, read, ready } = useNextRun()
+interface NextRunProps {
+  next: ReturnType<typeof useNextRun>
+  label: string
+  placeholder: string
+  onTalk: () => void
+  leaving?: boolean // its message is out: the page is the chat's already, and what is written is the next one
+  autoFocus?: boolean
+  minRows?: number
+}
+
+export function NextRunComposer({ next, label, placeholder, onTalk, leaving = false, autoFocus, minRows = 2 }: NextRunProps) {
+  const { draft, change, desk, plan, read, ready } = next
   const { models, model, reading, choose } = useChatModels()
   const readOnly = useAppStatus()?.read_only ?? false
-  const off = readOnly || !!desk.sending
+  const off = readOnly || leaving || !!desk.sending
   const { after, also } = draft
   const names = useMemo(() => pathsIn(draft.goal), [draft.goal])
   const folders = [draft.repo.trim(), ...also]
@@ -38,13 +46,15 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
         place={NEW_RUN}
         project={draft.repo.trim()}
         label={label}
-        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to start a run.' : after ? 'What should come on top of it?' : placeholder}
-        value={draft.goal}
-        onChange={(goal) => change({ goal })}
-        onSend={() => (after ? plan() : void talk())}
+        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to write here.' : leaving ? 'The model is answering…' : after ? 'What should come on top of it?' : placeholder}
+        value={leaving ? desk.text : draft.goal}
+        onChange={(text) => (leaving ? changeDesk(NEW_RUN, { text }) : change({ goal: text }))}
+        onSend={after ? plan : onTalk}
         onAlt={plan}
         onText={(file) => void read(file)}
-        disabled={off}
+        disabled={readOnly}
+        busy={leaving || !!desk.sending}
+        alone={!after && !model}
         autoFocus={autoFocus}
         minRows={minRows}
         lead={
@@ -64,38 +74,30 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
         chips={
           <>
             <RepoChips repo={draft.repo} also={also} onPick={(repo) => change({ repo })} onAlso={(also) => change({ also })} disabled={off} />
-            <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />
-            {!after && <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />}
+            {/* Only planning needs one: it is asked for once there is something to plan. */}
+            {!leaving && (draft.profile || draft.goal.trim()) && <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />}
           </>
         }
-        keys={
-          <span className="flex flex-none flex-wrap justify-end gap-1.5">
-            {!after && (
-              <Button
-                variant="outline"
-                disabled={off || !ready || !model}
-                onClick={() => void talk()}
-                title={
-                  model || reading
-                    ? `Talk it over with ${model || 'a model'} first (Enter): it reads ${also.length ? 'the repositories' : 'the repository'} and drafts the goal with you`
-                    : 'Pick a model to talk with first'
-                }
-              >
-                <Icon name="chat" size={13} />
-                {desk.sending ? 'Starting the talk' : 'Talk it over'}
-              </Button>
-            )}
-            <Button disabled={off || !ready} onClick={plan} title={`Plan this goal now (${after ? 'Enter' : ALT_ENTER}): the command shows first, and forge stops at the plan for you`}>
-              Plan it
-              <Icon name="arrow" size={13} />
-            </Button>
-          </span>
+        extra={
+          <>
+            {!after && <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />}
+            <PlanKey
+              onPlan={plan}
+              disabled={off || !ready}
+              also={also}
+              look={after ? 'default' : 'ghost'}
+              earlier
+              title={`Skip the talk and plan this (${after ? 'Enter' : ALT_ENTER}): nothing runs before you approve the plan`}
+            />
+          </>
         }
+        keys={after ? <></> : undefined}
       />
       <Problem small text={desk.problem} className="px-1" />
       {/* A run that goes on from another starts from that one's work, whatever is committed here. The branch and the commit that
           a goal is about are of the first repository. */}
       {!after &&
+        !leaving &&
         draft.goal.trim() &&
         folders.map((folder, n) => (
           <NotSeen

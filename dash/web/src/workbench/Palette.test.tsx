@@ -421,7 +421,7 @@ describe('the command palette', () => {
     type(input, 'fix the login redirect')
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(window.location.hash).toBe('#/home'))
-    expect(await screen.findByRole('textbox', { name: 'Goal for a new run' })).toHaveValue('fix the login redirect')
+    expect(await screen.findByRole('textbox', { name: 'Your message' })).toHaveValue('fix the login redirect')
   })
 
   it('goes to an address pasted whole, by the name of what it shows', async () => {

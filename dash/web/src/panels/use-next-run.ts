@@ -1,10 +1,10 @@
-// The next run, as Home, a new chat and Describe write it together: the goal and the settings (lib/plans.ts)
+// The next run, as Home and the panels of a workspace write it together: the goal and the settings (lib/plans.ts)
 // and what is attached to the goal (the desk NEW_RUN). It is talked over with a model first, or planned. A plan that
 // is not wanted is thrown away, and its goal comes back. One may go on from the work of a finished run: to put right
 // what failed in it, to add to it, or as the next stage of its goal.
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
-import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
+import { changeDesk, clearDesk, deskAt, goalWith, NEW_RUN, sendFrom, talkPlace, useDesk } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import type { CommandRequest } from '@/lib/commands'
 import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
@@ -169,15 +169,21 @@ export function useNextRun() {
     clearDesk(NEW_RUN)
   }
 
-  // talk starts a chat with the goal as its first message, and opens it.
-  const talk = async () => {
+  // talk starts a chat with the goal as its first message, and opens it, in the way that the page has for it. It answers
+  // whether there is one. What is typed while it starts is what comes next in it.
+  const talk = async (opens = (open: () => void) => open()): Promise<boolean> => {
     const project = draft.repo.trim()
-    if (!project) return say('Pick the repository to talk about first.')
+    if (!project) {
+      say('Pick the project to talk about first.')
+      return false
+    }
     const way = fromHere(store)
     const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project, ...(draft.also.length ? { also: draft.also } : {}) })
-    if (!chat) return
+    if (!chat) return false
+    changeDesk(talkPlace(chat.key), { answered: chat, text: deskAt(NEW_RUN).text })
     clear()
-    way.go(() => store.openChat(chat.key), 'Your chat has started')
+    way.go(() => opens(() => store.openChat(chat.key)), 'Your chat has started')
+    return true
   }
 
   // plan asks to plan the goal now, with what is attached written below it.

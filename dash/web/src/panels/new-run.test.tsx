@@ -128,6 +128,8 @@ describe('Start a run', () => {
   it('asks for a profile beside the goal when forge cannot use the default one', async () => {
     const odd = { name: 'odd', default: true, problems: ['routing.dwarf.low: not a list of forge model specs'], body: { routing: { dwarf: { low: 'sol' } } } }
     await panel(<StartRunPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd, { ...SETUP.profiles.profiles[0], default: false }] } } } })
+    expect(screen.queryByRole('button', { name: 'Pick a profile' })).toBeNull() // a talk needs none
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate')
     await userEvent.click(await screen.findByRole('button', { name: 'Pick a profile' }))
     const list = await screen.findByRole('dialog', { name: 'Plan with the profile' })
     expect(within(list).getByText(/forge cannot use the default profile, odd/)).toBeInTheDocument()
@@ -383,7 +385,7 @@ describe('A goal that goes on from a finished run', () => {
     const { bodies } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Refunds', repo: '/src/shop', after } } })
     await userEvent.click(screen.getByRole('button', { name: 'Leave out Carts that remember' }))
     expect(screen.queryByRole('list', { name: 'Goes with the message' })).toBeNull()
-    expect(screen.getByRole('button', { name: /Talk it over/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument() // it can be talked over first again
     await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
     await waitFor(() => expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Refunds' }]))
   })

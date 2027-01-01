@@ -1,16 +1,14 @@
-// Start a run (E13, board 1): the goal of the next run on New run's first step. Enter talks it over with a
-// model first (the Chat screen); Plan it skips the talk and plans the text as the goal, with the settings
-// of Plan settings. Below the composer: what happens once it is planned, and the goals of earlier runs, to
-// start from one of them.
+// A new goal, in a workspace: the composer that Home has, with what happens once it is planned and the goals of earlier
+// runs, to start from one of them.
 import { useAppStatus } from '@/lib/live'
-import { useDraft } from '@/lib/plans'
 import { EarlierGoals } from './earlier-goals'
 import { useKeysInField } from './keys-in-field'
 import { NextRunComposer } from './next-run'
 import { RunPath } from './run-path'
+import { useNextRun } from './use-next-run'
 
 export default function StartRunPanel() {
-  const [{ after }] = useDraft()
+  const next = useNextRun()
   const around = useKeysInField('start-run', !useAppStatus()?.read_only)
   return (
     <div ref={around} data-slot="start-run" aria-label="Start a run" role="group" data-scroll-key="start-run" className="@container/start h-full min-h-0 overflow-auto">
@@ -18,10 +16,11 @@ export default function StartRunPanel() {
         <div className="flex flex-col gap-1">
           <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>
           <p className="m-0 text-body text-pretty text-muted-foreground">
-            Write the goal and plan it: nothing starts before you approve the plan.{after ? '' : ' Or talk it over with a model first.'}
+            {next.draft.after ? '' : 'Talk it over with a model, or plan what you write here: '}
+            {next.draft.after ? 'Nothing' : 'nothing'} starts before you approve the plan.
           </p>
         </div>
-        <NextRunComposer label="What should this run do?" placeholder="A sentence, or a short spec: what should change, and how you will know it works." minRows={4} autoFocus />
+        <NextRunComposer next={next} onTalk={() => void next.talk()} label="What should this run do?" placeholder="A sentence, or a short spec: what should change, and how you will know it works." minRows={4} autoFocus />
         <div className="mt-4 grid gap-x-10 gap-y-7 @[680px]/start:grid-cols-2">
           <section aria-label="What happens next" className="flex min-w-0 flex-col gap-3">
             <h3 className="m-0 text-item text-ink-strong">What happens next</h3>

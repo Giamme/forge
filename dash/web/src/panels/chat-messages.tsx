@@ -14,19 +14,19 @@ import { alsoIn, lastGoal, modelBefore, partsOf, pictureUrl, saidIn, type Chat, 
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
+import { useGrows } from '@/lib/grows'
+import { useKept } from '@/lib/kept'
 import { useAppStatus, useRuns } from '@/lib/live'
 import { useOpensAt } from '@/lib/opens-at'
 import { useDraft, type Of } from '@/lib/plans'
-import { usePrefsStore } from '@/lib/prefs'
 import { plannedFrom } from '@/lib/run-chat'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
-import { useCommands } from '@/workbench/context'
 import { Failed, Stopped } from './chat-ended'
 import { ContextKey } from './context-key'
+import { PlanKey } from './plan-key'
 import { RunsOfGoal } from './run-marks'
-import { takeGoal } from './take-goal'
 import { usePlanIt } from './use-next-run'
 
 // Talk is the box that a talk is in. In a narrow pane (an extension's chat beside its page) it is set closer.
@@ -162,7 +162,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
       foot={message.kind === 'goal' && <RunsOfGoal chat={chat} goal={message.n} here={run} />}
     >
       {message.kind === 'goal' ? (
-        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} of={{ key: chat, goal: message.n }} repo={repo ?? ''} also={also} latest={latestGoal} />} />
+        <GoalCard goal={message.text} model={message.model} own={{ of: { key: chat, goal: message.n }, repo: repo ?? '', also, latest: latestGoal }} />
       ) : message.kind === 'error' ? (
         <Failed message={message} name={chat} onRetry={onRetry} />
       ) : message.kind === 'stopped' ? (
@@ -251,8 +251,28 @@ function Answer({ text, foot, working }: { text: string; foot: ReactNode; workin
   )
 }
 
-// GoalCard is the goal that the model drafts for forge's planner.
-function GoalCard({ goal, model, foot, working }: { goal: string; model?: string | null; foot: ReactNode; working?: boolean }) {
+// OwnGoal is where a goal that is there stands: in which chat, and for which repositories.
+interface OwnGoal {
+  of: Of
+  repo: string
+  also?: readonly string[]
+  latest: boolean
+}
+
+interface GoalEdit {
+  open: boolean
+  setOpen: (open: boolean) => void
+  changed: boolean
+  undo: () => void
+}
+
+// GoalCard is the goal that the model drafts for forge's planner. Once it is there (own) it is changed where it stands: what
+// was changed stays while the app is open, and one key puts back what the model wrote.
+function GoalCard({ goal, model, foot, working, own }: { goal: string; model?: string | null; foot?: ReactNode; working?: boolean; own?: OwnGoal }) {
+  const [changed, setChanged] = useKept<{ from: string; text: string } | null>(own ? `goal:${own.of.key} ${own.of.goal}` : 'goal', null)
+  const [open, setOpen] = useState(false)
+  const text = own && changed?.from === goal ? changed.text : goal
+  const edit: GoalEdit = { open, setOpen, changed: text !== goal, undo: () => setChanged(null) }
   return (
     <div data-slot="goal" className="flex flex-col overflow-hidden rounded-panel border border-rule-2 bg-module">
       <div className="flex items-center gap-2 border-b border-rule px-3 py-1.5">
@@ -261,9 +281,27 @@ function GoalCard({ goal, model, foot, working }: { goal: string; model?: string
         <span className="flex-1" />
         {model && <Spec spec={model} />}
       </div>
-      <Words text={goal} working={working} className="px-3.5 py-3 text-[13.5px] leading-[1.55]" />
-      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">{foot}</div>
+      {own && open ? (
+        <GoalText text={text} onChange={(text) => setChanged(text === goal ? null : { from: goal, text })} onDone={() => setOpen(false)} />
+      ) : (
+        <Words text={text} working={working} className="px-3.5 py-3 text-[13.5px] leading-[1.55]" />
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">{own ? <GoalKeys goal={text} edit={edit} own={own} /> : foot}</div>
     </div>
+  )
+}
+
+function GoalText({ text, onChange, onDone }: { text: string; onChange: (text: string) => void; onDone: () => void }) {
+  return (
+    <textarea
+      ref={useGrows(text)}
+      autoFocus
+      aria-label="The goal"
+      value={text}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => event.key === 'Escape' && onDone()}
+      className="max-h-[60vh] min-h-24 w-full resize-none border-0 bg-field px-3.5 py-3 text-[13.5px] leading-[1.55] text-ink outline-none focus-visible:ring-2 focus-visible:ring-route/30 focus-visible:ring-inset"
+    />
   )
 }
 
@@ -420,29 +458,29 @@ function Steps({ steps, took, now }: { steps: ChatStep[]; took: string | null; n
 
 // ---- the goal
 
-// GoalKeys is what one does with a goal: plan it, or edit it first on Describe. The run knows the chat that it comes from.
-function GoalKeys({ goal, of, repo, also: further = [], latest }: { goal: string; of: Of; repo: string; also?: readonly string[]; latest: boolean }) {
-  const store = useCommands()
+// GoalKeys is what one does with a goal: plan it, or change it first. The run knows the chat that it comes from.
+function GoalKeys({ goal, edit, own: { of, repo, also = [], latest } }: { goal: string; edit: GoalEdit; own: OwnGoal }) {
   const [draft] = useDraft()
-  const prefs = usePrefsStore()
   const planIt = usePlanIt()
-  const status = useAppStatus()
+  const readOnly = useAppStatus()?.read_only ?? false
   const planned = plannedFrom(useRuns().value?.runs, of.key, of.goal).length > 0 // it can be planned again: that is not what comes next
-  const also = [...further]
-  const plan = () => planIt({ ...draft, goal, repo, also, after: null, chat: of })
-  const edit = () => {
-    takeGoal(prefs, { goal, repo, also, chat: of })
-    store.openPlan(null)
-  }
   return (
     <>
-      <Button size="sm" variant={planned ? 'outline' : 'default'} onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
-        Plan it
-        <Icon name="arrow" size={12} />
+      <PlanKey
+        onPlan={() => planIt({ ...draft, goal, repo, also: [...also], after: null, chat: of })}
+        disabled={readOnly || !repo || !goal.trim()}
+        also={also}
+        look={planned ? 'outline' : 'default'}
+        goesOn
+      />
+      <Button size="sm" variant="outline" aria-pressed={edit.open} onClick={() => edit.setOpen(!edit.open)}>
+        {edit.open ? 'Done' : 'Edit the goal'}
       </Button>
-      <Button size="sm" variant="outline" onClick={edit}>
-        Edit the goal
-      </Button>
+      {edit.changed && (
+        <Button size="sm" variant="ghost" onClick={edit.undo}>
+          As it was drafted
+        </Button>
+      )}
       <span className="flex-1" />
       {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
       <Copy text={goal} what="the goal" />

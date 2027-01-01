@@ -31,6 +31,7 @@ import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo
 import { whyOf } from '@/lib/words'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
+import { HOME_OPEN, isOpenList } from './home-cards'
 import { narrowWindow } from './narrow'
 import { neighbour } from './next-that-way'
 import { History } from './history'
@@ -2985,6 +2986,14 @@ export class WorkbenchStore {
   begin(options: { replace?: boolean } = {}) {
     this.go('#/home', options)
     changeDesk(NEW_RUN, { focus: deskAt(NEW_RUN).focus + 1 })
+  }
+
+  // openOnHome shows one of Home's widgets open.
+  openOnHome(widget: string) {
+    const open = this.prefs.get(HOME_OPEN)
+    const list = isOpenList(open) ? open : []
+    if (!list.includes(widget)) void this.prefs.set(HOME_OPEN, [...list, widget])
+    this.go('#/home')
   }
 
   // openPlan shows a plan on its page: one being planned or waiting for approval; null, a new goal on Home.

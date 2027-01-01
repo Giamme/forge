@@ -297,7 +297,7 @@ describe('App', () => {
 
   it('keeps a goal half written on Home while Runs shows', async () => {
     await renderApp()
-    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const goal = () => screen.findByRole('textbox', { name: 'Your message' })
     const before = await goal()
     fireEvent.change(before, { target: { value: 'Add CSV' } })
     fireEvent.click(areaOn('Runs'))

@@ -93,8 +93,9 @@
   border-color: var(--fd-panel-line-active);
 }
 
-/* Home's blocks are panels of their own: the group that holds them draws no frame around them. */
-.dockview-theme-forge .dv-groupview:has([data-slot='home']) {
+/* Home's widgets are panels of their own, and a chat on its own page has the whole room: the group that holds them draws no
+   frame around them. */
+.dockview-theme-forge .dv-groupview:has([data-slot='home'], [data-slot='chat'][data-alone]) {
   border-color: transparent;
   background-color: transparent;
 }

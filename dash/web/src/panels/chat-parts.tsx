@@ -34,6 +34,7 @@ export function Composer({
   onStop,
   stops = true,
   busy = false,
+  alone = false,
   disabled = false,
   placeholder,
   label,
@@ -55,6 +56,7 @@ export function Composer({
   onStop?: () => void
   stops?: boolean // whether there is an answer to stop yet
   busy?: boolean // the model is answering: the send key stops it
+  alone?: boolean // there is nobody to send it to yet; its second way still goes
   disabled?: boolean
   placeholder: string
   label: string
@@ -71,18 +73,18 @@ export function Composer({
 }) {
   const box = useGrows(value)
   const file = useRef<HTMLInputElement>(null)
-  const words = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
   }, [box, focus])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
+  const sends = ready && !alone
   const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     if (!ready) return
     if (onAlt && (event.ctrlKey || event.metaKey)) onAlt()
-    else onSend()
+    else if (sends) onSend()
   }
   const takes = !!(onPictures || onText) && !disabled
   const paste = (event: ClipboardEvent) => {
@@ -92,14 +94,15 @@ export function Composer({
     event.preventDefault()
     onPictures?.(files)
   }
+  const take = (given: Iterable<File>) => {
+    const files = onPictures ? picturesIn(given) : []
+    const text = files.length ? undefined : textIn(given)
+    if (files.length) onPictures?.(files)
+    else if (text) onText?.(text)
+  }
   const { over, place } = useFileDrop(
     (types) => takes && types.includes('Files'),
-    (dropped) => {
-      const files = onPictures ? picturesIn(dropped) : []
-      const text = files.length ? undefined : textIn(dropped)
-      if (files.length) onPictures?.(files)
-      else if (text) onText?.(text)
-    },
+    (dropped) => take(dropped),
   )
   return (
     <div
@@ -148,41 +151,22 @@ export function Composer({
         <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
           {/* What attaches something: one row of keys, the app's and those of extensions. */}
           <span className="inline-flex flex-none items-center empty:hidden">
-            {onPictures && (
+            {(onPictures || onText) && (
               <>
-                <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+                <Button size="icon-sm" variant="ghost" aria-label={onText ? 'Attach pictures or a text' : 'Attach pictures'} title={onText ? 'Attach pictures, or write what a text file says' : 'Attach pictures (or paste them)'} disabled={disabled} onClick={() => file.current?.click()}>
                   <Icon name="kit:image-plus" size={15} />
                 </Button>
                 <input
                   ref={file}
                   type="file"
-                  accept={PICTURES}
-                  multiple
+                  accept={[onPictures && PICTURES, onText && TEXTS].filter(Boolean).join(',')}
+                  multiple={!!onPictures}
                   hidden
-                  aria-label="Pictures"
+                  aria-label={onText ? 'Pictures or a text' : 'Pictures'}
                   onChange={(event) => {
-                    const files = picturesIn(event.target.files)
+                    const chosen = [...(event.target.files ?? [])]
                     event.target.value = ''
-                    if (files.length) onPictures(files)
-                  }}
-                />
-              </>
-            )}
-            {onText && (
-              <>
-                <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
-                  <Icon name="kit:file-text" size={15} />
-                </Button>
-                <input
-                  ref={words}
-                  type="file"
-                  accept={TEXTS}
-                  hidden
-                  aria-label="The goal from a file"
-                  onChange={(event) => {
-                    const chosen = event.target.files?.[0]
-                    event.target.value = ''
-                    if (chosen) onText(chosen)
+                    take(chosen)
                   }}
                 />
               </>
@@ -214,7 +198,7 @@ export function Composer({
             size="icon"
             aria-label="Send"
             title="Send (Enter)"
-            disabled={!ready}
+            disabled={!sends}
             onClick={() => {
               // And to Stop, which one press too many must not reach.
               box.current?.focus()
@@ -230,15 +214,16 @@ export function Composer({
   )
 }
 
-// ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
-// and picks another. With no default one and no routing in forge's own settings, forge would stop before
-// the plan's table: the chip asks for one.
+// ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews, and picks another.
+// It is there only where that is not the default one, which goes without saying. With no default one and no routing in forge's
+// own settings, forge would stop before the plan's table: the chip asks for one.
 export function ProfileChip({ profile, onPick, disabled }: { profile: string; onPick: (name: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const profiles = useProfiles()
   const rows = profiles.value ?? []
   const standard = rows.find((p) => p.default)
   const missing = profiles.value !== undefined && !profile && (!!profiles.stops || (!standard && !profiles.routed))
+  if (!profile && !missing && !open) return null
   const label = profile || (missing ? 'Pick a profile' : standard?.name || (profiles.routed ? 'forge config' : 'Default'))
   const pick = (name: string) => {
     onPick(name)

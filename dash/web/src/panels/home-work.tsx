@@ -1,5 +1,5 @@
-// At work (Home): the plans being made and the runs at work, each a link to its page. The first runs say
-// what each of their agents does now, live, and each agent is a link to its task.
+// At work (Home): the plans being made and the runs at work. Closed, how far each came; open, each is a link to its page,
+// and the first runs say what each of their agents does now, live, each agent a link to its task.
 import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
@@ -10,23 +10,60 @@ import { workedOn } from '@/lib/parts'
 import { placesText, PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { useHeld } from '@/lib/settled'
-import { runLook, runState, stripOf } from '@/lib/status'
+import { countTasks, runLook, runState, stripOf } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
-import { AddressLink, More, ROW, Section } from './home-parts'
+import { AddressLink, More, ROW } from './home-parts'
+import { WorkTip } from './home-run-tip'
+import { TipLine, TipPart } from './home-tips'
+import { Widget } from './home-widgets'
 import { WorkClock } from './run-parts'
+import { DETAILED, useAtWork } from './use-at-work'
 
-export const DETAILED = 3 // how many runs say what their agents do: each is read live
 const AGENTS = 4 // how many agents of a run show
+const GLANCED = 3 // how many runs a tile has: how far each came
 
-export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plans: Plan[]; loading: boolean; now: number }) {
+export function WorkWidget({ open }: { open: boolean }) {
+  const { runs, plans, loading } = useAtWork()
+  const now = useNow(60_000)
   const none = !runs.length && !plans.length
+  const glance = none ? (
+    <span className="truncate text-muted-foreground">{loading ? '' : 'No run is at work'}</span>
+  ) : (
+    <>
+      {plans.length > 0 && (
+        <span className="inline-flex flex-none items-center gap-1.5">
+          <Lamp state="amber" decorative />
+          {plans.length === 1 ? 'A plan' : `${plans.length} plans`}
+        </span>
+      )}
+      {runs.slice(0, GLANCED).map((run) => (
+        <FarAs key={run.key} run={run} />
+      ))}
+    </>
+  )
+  const says = none ? undefined : (
+    <>
+      {plans.length > 0 && (
+        <TipPart title="Being planned">
+          {plans.map((plan) => (
+            <TipLine key={plan.key} sign={<Lamp state="amber" decorative />} end={placesText(plan)}>
+              {planTitle(plan)}
+            </TipLine>
+          ))}
+        </TipPart>
+      )}
+      {runs.slice(0, GLANCED).map((run) => (
+        <WorkTip key={run.key} run={run} />
+      ))}
+    </>
+  )
   return (
-    <Section title="At work" count={loading ? undefined : runs.length + plans.length} action={<More href="#/runs/all">All runs</More>}>
+    <Widget id="work" name="At work" open={open} count={loading ? undefined : runs.length + plans.length} glance={glance} says={says} action={<More href="#/runs/all">All runs</More>}>
       {none ? (
         loading ? <Reading what="the runs" /> : <Say>No run is at work.</Say>
       ) : (
@@ -43,7 +80,20 @@ export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plan
           ))}
         </ul>
       )}
-    </Section>
+    </Widget>
+  )
+}
+
+// FarAs is how far a run came, as a tile has it.
+function FarAs({ run }: { run: RunSummary }) {
+  const { done, total } = countTasks(run)
+  return (
+    <span className="inline-flex flex-none items-center gap-1.5">
+      <Strip tasks={stripOf(run)} count={false} room={44} />
+      <span className="tabular-nums">
+        {done} of {total}
+      </span>
+    </span>
   )
 }
 

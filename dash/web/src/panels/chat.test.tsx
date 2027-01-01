@@ -346,10 +346,10 @@ describe('Chat', () => {
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p1'))
   })
 
-  it('lists the runs that were planned from a goal below it, and edits the goal as one of this chat', async () => {
+  it('lists the runs that were planned from a goal below it, and edits the goal where it stands', async () => {
     const goal = (n: number, text: string) => ({ n, role: 'assistant', kind: 'goal', text, at: NOW, model: 'opus:high' }) as const
     const talk = chat({ messages: [...chat().messages, goal(3, '# Paginate the search'), goal(4, '# Paginate the search by cursor')] })
-    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    const { h, commands } = await panel(<ChatPanel />, { routes: { [PATH]: talk } })
     const cards = (await screen.findAllByText('The goal for the planner')).map((card) => card.closest<HTMLElement>('[data-n]')!)
     const plans = () => cards.map((card) => within(card).getByRole('button', { name: 'Plan it' }))
     const looks = plans().map((key) => key.className)
@@ -362,8 +362,20 @@ describe('Chat', () => {
     expect(plans()[0].className).not.toBe(looks[0])
     expect(plans()[1].className).toBe(looks[1])
 
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Edit the goal' }))
-    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '# Paginate the search by cursor', repo: '/src/shop', chat: { key: 'c1', goal: 4 } }), { timeout: 2000 })
+    // It is changed where it stands, and planned as it is then.
+    const last = within(cards[1])
+    await userEvent.click(last.getByRole('button', { name: 'Edit the goal' }))
+    const text = last.getByRole('textbox', { name: 'The goal' })
+    expect(text).toHaveFocus()
+    await userEvent.type(text, ', newest first')
+    await userEvent.click(last.getByRole('button', { name: 'Done' }))
+    expect(last.getByRole('heading', { name: 'Paginate the search by cursor, newest first' })).toBeInTheDocument()
+    await userEvent.click(plans()[1])
+    await waitFor(() => expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: '# Paginate the search by cursor, newest first', chat: 'c1', chat_goal: 4 }]))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(last.getByRole('button', { name: 'As it was drafted' }))
+    expect(last.getByRole('heading', { name: 'Paginate the search by cursor' })).toBeInTheDocument()
+    expect(last.queryByRole('button', { name: 'As it was drafted' })).toBeNull()
   })
 
   // What failed, or was stopped, after the user's last message.
@@ -488,7 +500,7 @@ describe('Chat', () => {
         '/app/chats/c2?events=40': chat({ key: 'c2' }),
       },
     })
-    expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
+    expect(await screen.findByText('What should we make?')).toBeInTheDocument()
     await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
