@@ -4,18 +4,18 @@ import { goalOf } from '../desk/goal.js'
 import { commitLine } from '../desk/line.js'
 import { clip, plural } from '../desk/words.js'
 import { calledBy } from '../read/change.js'
+import { focusOn } from './keys.js'
 import { isShut, listOf } from './list.js'
-import { first, Writing } from './writing.js'
+import { Turning } from './turning.js'
+import { first } from './writing.js'
 
 const SECTION = { change: 'changes', begun: 'changes', spec: 'specs', old: 'archive' }
 const keyOf = (one) => one && `${one.kind} ${one.name ?? one.id ?? one.folder ?? one.talk}`
 
 // readingOf is the part of the page that shows what is open, where the arrows scroll.
 export const readingOf = () => document.querySelector('#reading, .alone')
-// focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
-const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
-export class Page extends Writing {
+export class Page extends Turning {
   // kept is what the page has from last time: what is folded, and whether a change shows as it will read.
   constructor({ forge, desk, kept, readOnly = false, draw, keep }) {
     super(forge)
@@ -95,9 +95,11 @@ export class Page extends Writing {
       this.shown = one
       this.tab = tab ?? 'what'
       this.refused = null
+      this.unfolded = new Set()
     } else if (tab || requirement) this.tab = tab ?? 'what'
     if (list) this.section = SECTION[one.kind]
     this.wanted = requirement
+    if (requirement) this.unfolded.add(requirement)
     this.save()
     this.draw()
   }
@@ -253,6 +255,11 @@ export class Page extends Writing {
       archive: () => ({ title: 'Archive it', icon: 'archive', main: true, disabled: off || missing || !!this.archiving, tip: missing ? 'It takes the openspec command, which is not on this computer' : 'OpenSpec writes its requirements into the specs. You see the command first', press: () => this.archive(change) }),
       reply: () => ({ title: 'Answer it', icon: 'message-circle', main: true, disabled: off, tip: 'Opens the chat, where the answers are', press: () => this.answer(this.desk.writer.asksOf(change.name)[0]) }),
       talk: () => ({ title: 'Open the chat', icon: 'sparkles', press: () => this.talkTo(change) }),
+      send: () => (this.canWrite
+        ? { title: `Send ${this.handed(change).length} to the Writer`, icon: 'send', main: true, tip: 'It changes the files, and answers each comment', press: () => this.send(change) }
+        : { title: `Copy ${plural(this.handed(change).length, 'comment')}`, icon: 'copy', main: true, disabled: off, tip: 'With what an agent has to know to go through them', press: () => this.copyAll(change) }),
+      again: () => ({ title: 'Show the comments', icon: 'message-square-text', press: () => this.openList(null) }),
+      ready: () => ({ title: 'It is ready', icon: 'check', main: true, disabled: off, tip: 'All that was said about it is done. Then a run can build it', press: () => this.closeAll(change) }),
       write: () => ({ title: 'Go on with the Writer', icon: 'sparkles', main: true, disabled: !this.canWrite, tip: 'Opens the chat with the words for it. You send them', press: () => this.goOn(change) }),
       mend: () => ({ title: 'Have it mended', icon: 'sparkles', main: true, disabled: !this.canWrite, tip: 'Opens the chat with the words for it. You send them', press: () => this.mend(change) }),
     }[does]()
@@ -294,6 +301,7 @@ export class Page extends Writing {
       does !== 'archive' && { title: 'Archive it all the same', icon: 'archive', disabled: this.readOnly || desk.command.missing || !!this.archiving, run: () => this.archive(change) },
       runs.length > 1 && { title: 'Its runs', icon: 'activity', items: runs.slice(0, 20).map((run) => ({ title: clip(run.goal ?? run.run_id, 60), run: () => this.openRun(run) })) },
       ...this.writerEntries(change),
+      desk.comments.of(change.name).list.length > 0 && { title: 'Its comments', icon: 'message-square-text', run: () => (this.open({ kind: 'change', name: change.name }, { list: false }), this.openList(null)) },
       left.length > 0 && { title: 'Commit its files', icon: 'git-commit-horizontal', disabled: this.readOnly, run: () => this.commit(left, `Plan: ${change.title}`) },
       null,
       { title: 'Copy the goal of its run', icon: 'copy', run: () => this.copy(goalOf(change, { command: !desk.command.missing })) },

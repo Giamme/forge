@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import '../../../internal/extensions/kit/elements.js'
+import { render } from '../../../internal/extensions/kit/html.js'
+import { Beside } from '../../../extensions/openspec/view/beside.js'
+import { Region, regionsIn } from '../../../extensions/openspec/view/region.js'
 import { shopWorld } from './openspec-world.js'
-import { $, $$, app, drawn, emit, forge, press, stage, type, until, words } from './page-app.js'
+import { $, $$, app, drawn, emit, forge, mouse, press, stage, type, until, words } from './page-app.js'
 
 export let world // the shop that is open now
 let n = 0
@@ -21,7 +24,7 @@ export async function open({ before, context = null, ...options } = {}) {
   app.shop = world = shopWorld(options)
   world.project = { ...world.project, id: `shop-${++n}` }
   await before?.(world)
-  Object.assign(window.page.kept, { folded: {}, after: false })
+  Object.assign(window.page.kept, { folded: {}, after: false, turned: null, card: null })
   await (context ? emit('opened', { context, from: null }) : emit('project.changed', world.project))
   await settled()
 }
@@ -52,9 +55,43 @@ export const find = async (text) => {
   await drawn()
 }
 
+// mark marks words in what is read, as somebody does with the mouse: in the first requirement, or paper, that has them.
+export const mark = async (said) => {
+  const spot = regionsIn($('#reading')).map((el) => new Region(el)).map((region) => ({ region, from: region.text.indexOf(said) })).find(({ from }) => from >= 0)
+  const range = spot.region.rangeOf({ from: spot.from, to: spot.from + said.length })
+  const el = range.startContainer.parentElement
+  mouse(el, ['pointerdown'])
+  getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset)
+  mouse(el, ['pointerup', 'click'])
+  await until(() => $('#comment-key') ?? Promise.reject(new Error('no key for a comment')))
+}
+
+// besides is the list of comments beside the page, in an element of its own: what the app does is to carry what both say
+// over its bus.
+export async function besides() {
+  const el = document.body.appendChild(document.createElement('section'))
+  const pane = new Beside({ forge, readOnly: false, draw: (after) => (render(pane.shows(), el), after?.()), keep: () => {} })
+  world.bridge.bus.send.mockImplementation(async ({ topic, data }) => {
+    if (topic === 'beside') pane.hears(data)
+    else if (topic === 'did') pane.did(data)
+    else if (topic === 'page') emit('bus.message', { topic, data })
+  })
+  await pane.ask()
+  await until(() => pane.told ?? Promise.reject(new Error('the page said nothing')))
+  return { el, pane, close: () => (clearTimeout(pane.late), el.remove()) }
+}
+
 // onShop runs the page for the tests of a file.
 export function onShop() {
   beforeAll(async () => {
+    Range.prototype.getClientRects ??= () => [] // jsdom has no layout
+    // And what gets the keyboard takes the marked words there, which no browser does but for a field.
+    const { focus } = HTMLElement.prototype
+    HTMLElement.prototype.focus = function (...how) {
+      const { anchorNode, anchorOffset, focusNode, focusOffset, isCollapsed } = getSelection()
+      focus.apply(this, how)
+      if (!isCollapsed && !this.matches('input, textarea')) getSelection().setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+    }
     stage('openspec', readFileSync('../extensions/openspec/index.html', 'utf8'))
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     app.shop = world = shopWorld()

@@ -1,0 +1,183 @@
+/* beside.css: the look of the panel beside the OpenSpec page: what was said about the change that is open there. bits.css has
+   the small things that both share. */
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  outline: 0;
+}
+.pad {
+  padding: 12px 14px;
+}
+.list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nothing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 24px 28px;
+  color: var(--fd-ink-2);
+  text-align: center;
+  text-wrap: balance;
+}
+.nothing > p {
+  margin: 0;
+}
+.nothing > fd-icon {
+  color: var(--fd-muted);
+}
+.nothing > .wait {
+  width: 200px;
+}
+.nothing kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 4px;
+  background: var(--fd-key);
+  color: var(--fd-ink);
+  font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+.comment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  gap: 9px;
+  padding: 13px 13px 12px 11px;
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+  cursor: default;
+}
+.comment:hover {
+  background: var(--fd-row-hover);
+}
+/* The one that somebody looks at, as its words have on the page. */
+.comment[data-at] {
+  background: color-mix(in srgb, var(--fd-lit-amber) 11%, transparent);
+}
+.comment[data-at][data-state="answered"] {
+  background: color-mix(in srgb, var(--fd-lit-green) 11%, transparent);
+}
+.comment > .pin {
+  margin-top: 1px;
+  cursor: var(--fd-hand, pointer);
+}
+.comment p {
+  margin: 0;
+}
+.comment .on {
+  overflow: hidden;
+  margin-bottom: 2px;
+  color: var(--fd-ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.comment .gone {
+  margin-bottom: 2px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.comment .says {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.comment .says code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-ink) 9%, transparent);
+  font: 0.92em / 1.4 var(--fd-font-mono);
+}
+.comment[data-state="done"] :is(.says, .on) {
+  color: var(--fd-muted);
+}
+.comment .by {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.comment .by b {
+  color: var(--fd-ink-2);
+  font-weight: 600;
+}
+.does {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--fd-motion-fast);
+}
+.does > .fd-tool {
+  width: 24px;
+  height: 22px;
+}
+.comment:is(:hover, :focus-within, [data-at], [data-state="answered"]) .does {
+  opacity: 1;
+}
+@media (hover: none) {
+  .does {
+    opacity: 1;
+  }
+}
+.answer {
+  margin-top: 8px;
+  padding-left: 11px;
+  border-left: 2px solid var(--fd-rule-2);
+}
+.answer[data-agent] {
+  border-left-color: var(--fd-lit-green);
+}
+.answer[data-agent] .says {
+  white-space: normal;
+}
+.answer .says > * + * {
+  margin-top: 6px;
+}
+.more {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 3px;
+}
+.more > textarea {
+  width: 100%;
+  max-height: 300px;
+  font: 13.5px / 1.5 var(--fd-font-sans);
+}
+.more > .keys {
+  justify-content: flex-end;
+}
+
+footer {
+  display: grid;
+  flex: none;
+  gap: 9px;
+  padding: 12px 14px 13px;
+  border-top: 1px solid var(--fd-rule);
+}
+footer p {
+  margin: 0;
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+footer .works {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}

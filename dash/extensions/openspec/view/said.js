@@ -1,12 +1,12 @@
 // said.js: what a requirement says, and what of it is another than before. Words that came are marked, and so are those that
-// went, in the place where they stood. A text that is more than plain sentences, with a list or a table in it, is drawn as
-// Markdown, and held against the one before block by block.
+// went, in the place where they stood. A text that is more than plain sentences, with code or a table in it, is drawn as
+// Markdown, and held against the one before block by block; a list, line by line.
 import { html, nothing } from '../~kit/html.js'
 import { codeIn } from '../read/paper.js'
-import { alike, differences } from '../read/words.js'
+import { pairsOf, spaced } from '../read/pairs.js'
+import { differences } from '../read/words.js'
 
 const MARKS = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<![\w*])\*([^*\s][^*\n]*)\*(?![\w*])|\[([^\]\n]+)\]\([^)\s]+\)/g
-const NEAR = 0.35 // how much two blocks have in common at least for one to be the other, with other words
 
 // inline are the words of a text with the marks that Markdown has inside of a line. A link is its words alone.
 export function inline(text) {
@@ -23,14 +23,26 @@ export function inline(text) {
 
 const PLAIN = /^(?! {0,3}(?:[-*+]|\d{1,9}[.)]|#{1,6}|>)(?:\s|$)| {0,3}(?:```|~~~)|\s*\||\s*<[a-z!/])/i
 
-// blocksOf takes a text apart at its empty lines, but for those in code: [{plain, text}].
+// itemsOf are the lines of a block that is a list with no other list in it, [{text}], or null.
+function itemsOf(lines) {
+  const items = []
+  for (const line of lines) {
+    const [, text] = /^[-*+] +(?!\[[ xX]?\])(\S.*)$/.exec(line) ?? []
+    if (text) items.push({ text })
+    else if (items.length && /^ {2,}(?![-*+] |\d+[.)] )\S/.test(line)) items.at(-1).text += ` ${line.trim()}`
+    else return null
+  }
+  return items
+}
+
+// blocksOf takes a text apart at its empty lines, but for those in code: [{text, plain, items}].
 export function blocksOf(text) {
   const lines = text.split('\n')
   const code = codeIn(lines)
   const blocks = []
   let own = []
   const end = () => {
-    if (own.length) blocks.push({ text: own.join('\n'), plain: own.every((line) => PLAIN.test(line)) })
+    if (own.length) blocks.push({ text: own.join('\n'), plain: own.every((line) => PLAIN.test(line)), items: itemsOf(own) })
     own = []
   }
   lines.forEach((line, i) => {
@@ -45,7 +57,6 @@ const block = ({ plain, text }) => (plain ? html`<p>${inline(text)}</p>` : html`
 // said is a text as it is.
 export const said = (text) => blocksOf(text).map(block)
 
-const spaced = (text) => text.replace(/\s+/g, ' ').trim()
 // mark draws words in a mark, and the space before and after them beside it.
 function mark(text, draw) {
   const [, before, words, after] = /^(\s*)(.*?)(\s*)$/s.exec(text)
@@ -55,30 +66,14 @@ function mark(text, draw) {
 export const marked = (before, after) =>
   differences(spaced(before), spaced(after)).map(({ same, gone, come }) => (same !== undefined ? inline(same) : html`${gone ? mark(gone, (words) => html`<del>${words}</del>`) : nothing}${gone && come && !/\s$/.test(gone) ? ' ' : nothing}${come ? mark(come, (words) => html`<ins>${words}</ins>`) : nothing}`))
 
-// pairsOf lays the blocks of two texts side by side, in the order in which somebody reads them: [[before, after]], null for
-// one that only the other side has.
-export function pairsOf(before, after) {
-  const pairs = []
-  let from = 0
-  for (const one of after) {
-    const same = before.findIndex((old, i) => i >= from && spaced(old.text) === spaced(one.text))
-    const near = same >= 0 ? same : before.findIndex((old, i) => i >= from && old.plain && one.plain && alike(differences(spaced(old.text), spaced(one.text))) >= NEAR)
-    if (near < 0) {
-      pairs.push([null, one])
-      continue
-    }
-    for (; from < near; from++) pairs.push([before[from], null])
-    pairs.push([before[near], one])
-    from = near + 1
-  }
-  for (; from < before.length; from++) pairs.push([before[from], null])
-  return pairs
-}
+const listed = (pairs) => html`<ul class="listed">${pairs.map(([old, now]) => html`<li>${!old ? html`<ins>${inline(now.text)}</ins>` : !now ? html`<del>${inline(old.text)}</del>` : marked(old.text, now.text)}</li>`)}</ul>`
+const canBe = (old, one) => (old.plain && one.plain) || !!(old.items && one.items)
 
 // changed is a text with what is another in it than in the one before.
 export const changed = (before, after) =>
-  pairsOf(blocksOf(before), blocksOf(after)).map(([old, now]) => {
+  pairsOf(blocksOf(before), blocksOf(after), canBe).map(([old, now]) => {
     if (!old) return html`<div class="came">${block(now)}</div>`
     if (!now) return html`<div class="went">${block(old)}</div>`
-    return now.plain && spaced(old.text) !== spaced(now.text) ? html`<p>${marked(old.text, now.text)}</p>` : block(now)
+    if (spaced(old.text) === spaced(now.text)) return block(now)
+    return now.items ? listed(pairsOf(old.items, now.items)) : html`<p>${marked(old.text, now.text)}</p>`
   })

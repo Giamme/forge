@@ -111,7 +111,7 @@ describe('comments in a project', () => {
     expect(stand().says).toBe('1 comment on it has no answer yet.')
     await desk.comments.answer(NAME, 2, 'People asked for it.', 'Writer')
     desk.turned()
-    expect(stand()).toMatchObject({ group: 'waits', lamp: 'green', word: 'Answered', key: 'ready', says: 'All 2 comments on it have an answer. Nothing is wrong by OpenSpec’s rules.' })
+    expect(stand()).toMatchObject({ group: 'waits', lamp: 'green', word: 'Answered', key: 'ready', says: 'Both comments on it have an answer. Nothing is wrong by OpenSpec’s rules.' })
     expect(desk.comments.one(NAME, 1).answers).toMatchObject([{ by: 'Writer', agent: true, text: 'Up to ten.' }])
   })
 
@@ -225,7 +225,8 @@ describe('words that were marked', () => {
   it('are gone with their place still known, where nothing took it', () => {
     const marked = mark('before its last day')
     const text = TEXT.replace(' before its last day', '')
-    expect(placeOf(marked, text)).toEqual({ from: text.indexOf('and while'), to: text.indexOf('and while'), how: 'gone' })
+    const spot = text.indexOf(' and while') // right after the word before
+    expect(placeOf(marked, text)).toEqual({ from: spot, to: spot, how: 'gone' })
   })
 
   it('at the beginning or the end of a text are found by the other side', () => {

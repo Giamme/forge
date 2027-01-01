@@ -2,9 +2,9 @@
   "forge_dash_extension": 2,
   "id": "openspec",
   "name": "OpenSpec",
-  "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words and asks what is yours to decide, what every requirement will say, a run of Forge that builds one, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
+  "about": "For projects that use OpenSpec: the open changes and where each stands, a Writer that makes a change of your words, asks what is yours to decide and answers your comments, what every requirement will say, a run of Forge that builds one, which of its scenarios have a test, and the archive once the work is in. It reads the folder openspec/ by itself, and writes only into the changes there. It uses the openspec command to check a change, to read how its files are written, and to archive one, after you said yes.",
   "version": "0.1.0",
-  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer"] },
+  "app": { "title": "OpenSpec", "icon": "scroll-text", "open": "openspec", "detail": ["writer", "comments"] },
   "panels": [
     {
       "id": "openspec",
@@ -34,6 +34,15 @@
       "role": "main",
       "needs": "project",
       "scope": "run"
+    },
+    {
+      "id": "comments",
+      "title": "Comments",
+      "summary": "What was said about the change that is open, and the answers to it.",
+      "page": "beside.html",
+      "icon": "message-square-text",
+      "role": "detail",
+      "needs": "project"
     },
     {
       "id": "pick",
@@ -87,7 +96,7 @@
         "Where does the code do something else than the specs say?",
         "Write a change for the next thing in our list of ideas"
       ],
-      "tools": ["changes", "change", "selection", "show", "rules", "write", "requirement", "check", "ask"]
+      "tools": ["changes", "change", "selection", "show", "rules", "write", "requirement", "check", "ask", "comments", "answer"]
     }
   ],
   "tools": {
@@ -266,6 +275,33 @@
         "required": ["questions"],
         "additionalProperties": false
       }
+    },
+    "comments": {
+      "title": "Read the comments on a change",
+      "description": "What was said about an open change: each comment that waits for an answer with its number, the words that it is on, the place where those stand now as path:line, and what was said on it so far. Then those that are answered. Read it when somebody asks you to go through the comments, or says that they commented.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": { "change": { "type": "string", "description": "The change, by its name or by words of it", "minLength": 1, "maxLength": 200 } },
+        "required": ["change"],
+        "additionalProperties": false
+      }
+    },
+    "answer": {
+      "title": "Answer a comment",
+      "description": "Puts your answer under a comment on a change, where the person reads it: what you changed for it and where, or why it stays as it was, in one to three sentences. Use it once the files say what you answer, one comment after the other. Each comment gets an answer of its own. It is the person who says that one is done.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "change": { "type": "string", "description": "The change, by its exact name", "minLength": 1, "maxLength": 120 },
+          "comment": { "type": "integer", "description": "The comment, by its number", "minimum": 1, "maximum": 100000 },
+          "text": { "type": "string", "description": "The answer", "minLength": 1, "maxLength": 4000 }
+        },
+        "required": ["change", "comment", "text"],
+        "additionalProperties": false
+      },
+      "changes": "document"
     }
   },
   "actions": {

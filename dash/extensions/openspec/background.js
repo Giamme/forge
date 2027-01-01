@@ -2,6 +2,7 @@
 // something of it, answers the tools of an AI, the Writer's among them, and has the bell tell of a change that can be
 // archived. By itself it never runs openspec: that is for who opens a change or archives one, and for an AI that asks.
 import { forge } from './~kit/forge-kit.js'
+import { commentsOf } from './ai/comments.js'
 import { Desks, has } from './ai/desks.js'
 import { Screen } from './ai/screen.js'
 import { toolsOf } from './ai/tools.js'
@@ -14,7 +15,7 @@ import { soon } from './view/news.js'
 
 const { settings } = await forge.hello
 const desks = new Desks()
-forge.tools.handle({ ...toolsOf(desks, new Screen(forge)), ...writingOf(desks) })
+forge.tools.handle({ ...toolsOf(desks, new Screen(forge)), ...writingOf(desks), ...commentsOf(desks) })
 
 // What the Writer asked was answered once it goes on in that talk. The page that shows the question hears it too: this is
 // for when that is closed by then.

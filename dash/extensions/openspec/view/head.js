@@ -13,13 +13,14 @@ export const more = (page, entries) => tool('ellipsis', 'More', (event) => page.
 // steps are the way of a change, and where it is on it.
 export const steps = (stand) => html`<ol class="steps" aria-label="Where it is">${stepsOf(stand).map(({ title, is, note }) => html`<li data-is=${is} data-works=${(is === 'now' && stand.lamp === 'amber') || nothing} aria-current=${is === 'now' ? 'step' : nothing}><b>${title}</b>${is === 'done' ? html`<fd-icon name="check" size="13" role="img" aria-label="done"></fd-icon>` : note ? html`<span>${note}</span>` : nothing}</li>`)}</ol>`
 
-// tabs are [{id, title, note, tip}], and now is the one that shows. What stands after them is at the end of the line.
+// tabs are [{id, title, note, tip, dot}], and now is the one that shows. dot says in words what is new in one. What stands
+// after them is at the end of the line.
 export const tabs = (page, all, now, after = nothing) => html`<div class="tab-row"><div class="tabs fd-no-scrollbar" role="tablist" aria-label="Its parts" @keydown=${(event) => page.alongTabs(event)}>
-    ${all.map(({ id, title, note, tip }) => html`<button type="button" role="tab" data-tab=${id} aria-selected=${now === id} aria-controls="reading" tabindex=${now === id ? 0 : -1} data-tip=${tip ?? nothing} @click=${() => page.setTab(id)}>${title}${note ? html`<span class="n">${note}</span>` : nothing}</button>`)}
+    ${all.map(({ id, title, note, tip, dot }) => html`<button type="button" role="tab" data-tab=${id} aria-selected=${now === id} aria-controls="reading" tabindex=${now === id ? 0 : -1} data-tip=${tip ?? nothing} @click=${() => page.setTab(id)}>${title}${note ? html`<span class="n">${note}</span>` : nothing}${dot ? html`<i class="dot" role="img" aria-label=${dot}></i>` : nothing}</button>`)}
   </div>${after}</div>`
 
-// reading is the part that scrolls: a column, and the facts beside it.
-export const reading = (column, facts = nothing, label = 'What it says') => html`<div id="reading" class="reading" tabindex="0" role="tabpanel" aria-label=${label}><div class="column">${column}</div>${facts === nothing ? nothing : html`<aside class="facts" aria-label="About it">${facts}</aside>`}</div>`
+// reading is the part that scrolls: a column, and the facts beside it. What lies over the words comes right after them.
+export const reading = (column, facts = nothing, label = 'What it says', over = nothing) => html`<div id="reading" class="reading" tabindex="0" role="tabpanel" aria-label=${label}><div class="column">${column}</div>${over}${facts === nothing ? nothing : html`<aside class="facts" aria-label="About it">${facts}</aside>`}</div>`
 
 // fact is a part of what stands at the side.
 export const fact = (title, body) => html`<section><h3>${title}</h3><div>${body}</div></section>`

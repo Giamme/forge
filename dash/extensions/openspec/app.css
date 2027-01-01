@@ -24,7 +24,8 @@
   overflow: auto;
   outline: 0;
 }
-:root:not([data-fd-pressed]) :is(.alone, .reading):focus-visible {
+/* While words are marked with the keys, those show where the keyboard is. */
+:root:not([data-fd-pressed]) :is(.alone, .reading):focus-visible:not([data-walks]) {
   outline: 2px solid var(--fd-route);
   outline-offset: -2px;
 }
@@ -291,6 +292,14 @@ button.project > fd-icon {
   flex: none;
   flex-wrap: nowrap;
 }
+.head-row > .keys > .said:has(span) {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 8px;
+  font: 500 12.5px / 1 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
 .fd-columns > main > fd-pane-key {
   top: 7px;
   left: calc(var(--over-left) + 10px);
@@ -423,9 +432,19 @@ button.project > fd-icon {
   flex: none;
   height: 29px;
 }
+/* Something in that tab is another since the comments. */
+.tabs .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--fd-lit-green);
+}
 
 /* ---- the reading column and what stands beside it */
 .reading {
+  position: relative;
   display: flex;
   gap: 30px;
   align-items: flex-start;
@@ -485,6 +504,20 @@ button.project > fd-icon {
 }
 .of-spec > .fault {
   margin: 0 2px 8px;
+}
+/* a paper held against how it was: its blocks are drawn one by one */
+div.paper {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+div.paper > * {
+  margin: 0;
+}
+div.paper > * + * {
+  margin-top: 10px;
+}
+div.paper > * + fd-markdown:has(> :is(h2, h3, h4)) {
+  margin-top: 20px;
 }
 /* what waits for an answer, or is being written: a place that is kept for it */
 .asks {
@@ -574,6 +607,87 @@ button.project > fd-icon {
 }
 .facts .line > .words.mono:hover {
   text-decoration-color: currentColor;
+}
+
+/* ---- the words that somebody said something about, and what lies over them while somebody does */
+.column mark {
+  padding-block: 1px;
+  border-bottom: 2px solid var(--mark);
+  background: color-mix(in srgb, var(--mark) 13%, transparent);
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: var(--fd-hand, pointer);
+  --mark: var(--fd-lit-amber);
+}
+.column mark[data-state="answered"] {
+  --mark: var(--fd-lit-green);
+}
+.column mark:is([data-at], [data-state="new"]) {
+  background: color-mix(in srgb, var(--mark) 38%, transparent);
+}
+.column mark[data-state="new"] {
+  border-bottom-color: transparent;
+  border-radius: 2px;
+  cursor: auto;
+}
+.pinned {
+  white-space: nowrap;
+}
+.pinned > .pin {
+  margin: 0 1px 0 4px;
+  vertical-align: 1px;
+  cursor: var(--fd-hand, pointer);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pinned > .pin[data-at] {
+  box-shadow: 0 0 0 2px var(--fd-module), 0 0 0 4px var(--fd-ink-2);
+}
+#comment-key,
+#comment-card {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+}
+#comment-key {
+  box-shadow: var(--fd-shadow-pop);
+}
+#comment-card {
+  width: min(330px, calc(100% - 16px));
+  padding: 10px 10px 9px 13px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 10px;
+  background: var(--fd-module-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+#comment-card > textarea {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  max-height: 240px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 13.5px / 1.5 var(--fd-font-sans);
+  outline: 0;
+  resize: none;
+}
+#comment-card > .keys {
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+#comment-card .on {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- what an archive writes */

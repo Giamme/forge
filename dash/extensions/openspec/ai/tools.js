@@ -1,7 +1,8 @@
 // tools.js: what an AI reads of the project's changes that no file says: where each stands, what OpenSpec would say against
 // one, and what a run of forge has done of it. Each tool is in forge-extension.json under its name. These only read; those
-// that write are in writing.js, and none archives a change: that takes the person's word.
+// that write are in writing.js and comments.js, and none archives a change: that takes the person's word.
 import { calledBy } from '../read/change.js'
+import { those } from '../read/comments.js'
 import { GROUPS, sizeOf } from '../desk/stands.js'
 import { standOf } from '../desk/runs.js'
 import { listed, plural } from '../desk/words.js'
@@ -71,11 +72,13 @@ async function changeText(desk, change) {
   const now = work?.change ?? change
   const faults = desk.faults(change)
   const left = [...(desk.tree?.left ?? [])].filter((path) => path.startsWith(`changes/${change.name}/`))
+  const wait = those(desk.comments.of(change.name).list, 'open', 'sent')
   return [
     `${nameLine(change)}, in openspec/changes/${change.name}\n${standText(stand)}${stand.key === 'build' ? '' : ` The change has ${sizeOf(change) || 'nothing in it yet'}.`}${left.length ? ` Nobody committed ${plural(left.length, 'file')} of it yet.` : ''}`,
     run && runLine(run),
     change.why && `Why\n${change.why}`,
     faults.length > 0 && `What OpenSpec would say against it\n${faultLines(faults)}`,
+    wait.length > 0 && `${plural(wait.length, 'comment')} on it ${wait.length === 1 ? 'waits' : 'wait'} for an answer: the tool comments has ${wait.length === 1 ? 'it' : 'them'}.`,
     desk.sharedBy(change).length > 0 && `Others that change the same\n${desk.sharedBy(change).map(({ change: other, requirements }) => `- ${other.name}: ${listed(requirements.map(({ name }) => name))}`).join('\n')}`,
     deltasText(change),
     now.count.all > 0 && `Its tasks, ${now.count.done} of ${now.count.all} done\n${tasksText(now)}`,

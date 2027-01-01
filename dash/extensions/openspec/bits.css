@@ -220,7 +220,7 @@ time {
   outline: 0;
   transition: border-color var(--fd-motion-base);
 }
-.req + .req {
+:is(.req, .req-line) + :is(.req, .req-line) {
   margin-top: 8px;
 }
 .req[data-found] {
@@ -244,6 +244,47 @@ time {
 .req[data-goes] > header > h3 {
   text-decoration: line-through;
   text-decoration-color: var(--fd-muted);
+}
+.req > header > .note {
+  margin-left: auto;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+/* A requirement in one line, which a press opens. */
+.req-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 14px 6px 11px;
+  border: 1px solid var(--fd-rule);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fd-muted);
+  font: 400 12.5px / 1.5 var(--fd-font-sans);
+  text-align: left;
+}
+button.req-line {
+  cursor: var(--fd-hand, pointer);
+}
+button.req-line:hover {
+  background: var(--fd-row-hover);
+}
+div.req-line {
+  padding-left: 14px;
+}
+.req-line > fd-icon {
+  flex: none;
+}
+.req-line > b {
+  min-width: 0;
+  color: var(--fd-ink);
+  font: 600 14px / 1.4 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.req-line > span {
+  margin-left: auto;
 }
 fd-badge[data-tone] {
   flex: none;
@@ -314,23 +355,23 @@ fd-badge[data-tone="gone"] {
 .req > .fault {
   padding: 5px 14px 0;
 }
-.req :is(ins, del) {
+:is(.req, .paper, .purpose, .tasks) :is(ins, del) {
   padding: 1px 3px;
   border-radius: 3px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-.req ins {
+:is(.req, .paper, .purpose, .tasks) ins {
   background: var(--fd-add);
   color: var(--fd-add-ink);
   text-decoration: none;
 }
-.req del {
+:is(.req, .paper, .purpose, .tasks) del {
   background: var(--fd-del);
   color: var(--fd-del-ink);
   text-decoration-thickness: 1px;
 }
-.req :is(ins, del) code {
+:is(.req, .paper, .purpose, .tasks) :is(ins, del) code {
   background: none;
 }
 :is(.came, .went) {
@@ -444,6 +485,27 @@ fd-badge[data-tone="gone"] {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- the number of a comment: a speech bubble, yellow while it waits for an answer and green once it has one */
+.pin {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px 9px 9px 2px;
+  background: var(--fd-lit-amber);
+  color: #070a08;
+  font: 700 10.5px / 1 var(--fd-font-mono);
+  text-decoration: none;
+}
+.pin[data-state="answered"] {
+  background: var(--fd-lit-green);
+}
+.pin[data-state="done"] {
+  background: var(--fd-lamp-off);
 }
 
 /* ---- which test has which name */
@@ -561,5 +623,8 @@ fd-badge[data-tone="gone"] {
   }
   .req ins {
     border-bottom: 2px solid;
+  }
+  .pin {
+    forced-color-adjust: none;
   }
 }

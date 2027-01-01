@@ -9,7 +9,7 @@ import { first } from './writing.js'
 export const SECTIONS = { changes: 'Changes', specs: 'Specs', archive: 'Archive' }
 const HINTS = { changes: 'Find a change or a requirement', specs: 'Find a spec or a requirement', archive: 'Find an archived change' }
 // What somebody is asked for comes before what they can do at any time.
-const FIRST = ['reply', 'answer', 'plan', 'see', 'take', 'pull', 'switch', 'archive']
+const FIRST = ['reply', 'answer', 'plan', 'see', 'ready', 'send', 'take', 'pull', 'switch', 'archive']
 
 export function listPane(page) {
   const { section } = page

@@ -32,9 +32,6 @@ export class Letters {
     const end = at[to - 1]
     return { from: at[from], to: end + (text.codePointAt(end) > 0xffff ? 2 : 1) }
   }
-  // spot is the place before a letter.
-  spot = (n) => (n < this.at.length ? this.at[n] : this.text.length)
-
   // isWhole says whether no word is cut in two at either end of a part.
   isWhole(from, to) {
     const { text } = this
@@ -62,7 +59,7 @@ function placesOf(words, all) {
 // placeOf finds marked words in a text, or in the Letters of one: {from, to, how}. how is
 //   same   they are there. Of several places it is the one whose surroundings are most like those that they had
 //   other  other words stand between what stood around them
-//   gone   nothing does: from and to are the same place
+//   gone   nothing does: from and to are the same place, right after the word before
 // null says that neither they nor what stood around them is there.
 export function placeOf({ words, before = '', after = '' }, text) {
   const letters = text instanceof Letters ? text : new Letters(text)
@@ -87,7 +84,8 @@ const partOf = ({ from, to, how }) => ({ from, to, how })
 function between(letters, before, after, size) {
   const { all } = letters
   const room = size * 4 + 200
-  const found = (from, to) => (from === to ? { from: letters.spot(from), to: letters.spot(from), how: 'gone' } : { ...letters.span(from, to), how: 'other' })
+  const spot = (n) => (n ? letters.span(n - 1, n).to : 0)
+  const found = (from, to) => (from === to ? { from: spot(from), to: spot(from), how: 'gone' } : { ...letters.span(from, to), how: 'other' })
   const sides = { left: [], right: [] }
   for (let less = 0; less <= LESS; less++) {
     sides.left.push(new Letters(before.trimEnd().split(/\s+/).slice(0, less ? -less : undefined).join(' ')).all)
@@ -133,10 +131,30 @@ function since({ text, at }, n) {
   return first < 0 ? 0 : first
 }
 
+const JOINED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u // writings that leave no space between words
+
+// wholeAt is a part of a text without the spaces at its ends, and with the rest of the words that it begins and ends in:
+// {from, to}, or null where it has no word at all.
+export function wholeAt(text, from, to) {
+  if (!LETTER.test(text.slice(from, to))) return null
+  while (/\s/.test(text[from])) from++
+  while (/\s/.test(text[to - 1])) to--
+  const isIn = (i) => i > 0 && i < text.length && LETTER.test(text[i - 1]) && LETTER.test(text[i]) && !JOINED.test(text[i - 1] + text[i])
+  while (isIn(from)) from--
+  while (isIn(to)) to++
+  return { from, to }
+}
+
+// eachWord are the words of a text in their order: [{from, to}], without the marks around them.
+export const eachWord = (text) => [...text.matchAll(/\S+/g)].flatMap(({ 0: one, index }) => {
+  const letters = [...one.matchAll(/[\p{L}\p{N}\p{M}\p{Sc}%]/gu)]
+  return letters.length ? [{ from: index + letters[0].index, to: index + letters.at(-1).index + letters.at(-1)[0].length }] : []
+})
+
 // wordsAt is a part of a text as a comment keeps it, with what it takes to find it again.
 export function wordsAt(text, from, to) {
   const short = (part) => part.replace(/\s+/g, ' ')
-  return { words: text.slice(from, to).trim(), before: short(text.slice(Math.max(0, from - AROUND), from)).trimStart(), after: short(text.slice(to, to + AROUND)).trimEnd() }
+  return { words: short(text.slice(from, to)).trim(), before: short(text.slice(Math.max(0, from - AROUND), from)).trimStart(), after: short(text.slice(to, to + AROUND)).trimEnd() }
 }
 
 // What a file of Markdown has that no reader sees as words: where links lead, pictures, notes for whoever writes, boxes of

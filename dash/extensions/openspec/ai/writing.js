@@ -22,7 +22,7 @@ const quoted = (names) => listed(names.map((name) => `“${name}”`))
 // ---- which change, and which file of it
 
 // openBy is the open change that is called so, letter by letter: what is written must not land in another one.
-function openBy(desk, name) {
+export function openBy(desk, name) {
   const found = desk.changes.get(name)
   if (found) return found
   const old = desk.past.find((one) => one.name === name)

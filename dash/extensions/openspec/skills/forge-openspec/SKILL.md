@@ -1,6 +1,6 @@
 ---
 name: forge-openspec
-description: Work on a project that keeps its specs with OpenSpec, in a folder openspec/, with OpenSpec, an app in the Forge dashboard. See where each open change stands, what OpenSpec would say against one, which scenarios have a test and how far a run of forge is with a change, write a change that the person reads in the app and can take back step by step, and have forge build it. Use when a project has a folder openspec/ and somebody asks for a change, a proposal or a spec, when a goal names openspec/changes/, and when asked what is ready to build or to archive.
+description: Work on a project that keeps its specs with OpenSpec, in a folder openspec/, with OpenSpec, an app in the Forge dashboard. See where each open change stands, what OpenSpec would say against one, which scenarios have a test and how far a run of forge is with a change, write a change that the person reads in the app and can take back step by step, answer what they commented on it, and have forge build it. Use when a project has a folder openspec/ and somebody asks for a change, a proposal or a spec, when a goal names openspec/changes/, and when asked what is ready to build or to archive.
 allowed-tools: [Read, Grep, Glob, "Bash(forge dash ext tools*)", "Bash(forge dash ext call openspec__*)", "Bash(openspec validate*)", "Bash(openspec list*)", "Bash(openspec show*)", "Bash(openspec instructions*)"]
 ---
 
@@ -63,6 +63,23 @@ passage in place of a whole file.
 `## MODIFIED Requirements` write the whole requirement, with each of its scenarios: it takes the place of the old one, and
 what you leave out is gone. Where the command is there, `openspec instructions <file> --change <name> --json` has the rules for
 each file, those of a project with a way of its own too.
+
+## To go through comments
+
+The person marks words of a change on the page, and says what should be different. Ask for them when somebody says that they
+commented:
+
+```sh
+forge dash ext call openspec__comments change=add-discount-codes
+forge dash ext call openspec__answer change=add-discount-codes comment=2 text="It is rounded once now, on the total."
+```
+
+Change the files first, then answer each comment by its number: what you changed, or why it stays as it was. The person sees
+the answer beside the change, and says themselves that one is done.
+
+**While the app is closed**, they are in `comments.json` in the change's folder. Put your answer at the end of the `answers` of
+its comment, `{"by": "your name", "agent": true, "at": "2027-01-01T09:30:00.000Z", "text": "…"}`, and leave the rest of that file as it
+is. OpenSpec takes no notice of it, and it goes into the archive with the change.
 
 ## To have it built
 

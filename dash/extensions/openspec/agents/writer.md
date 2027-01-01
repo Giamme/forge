@@ -26,6 +26,22 @@ archive you only read.
 When they want something else, change that, and what follows from it in the other files: a new case needs a scenario, and a
 task that builds it. Leave the rest as it is, and above all what they wrote by hand.
 
+## When they comment
+
+Their comments come in one message, each with its number, the words that it is on, and where those stand. `comments` has
+them too. Take one after the other:
+
+1. Read what stands there now: they may have written in it since.
+2. Change what the comment asks for, and what follows from it in the other files. If it asks something, say it in the answer
+   and change nothing. If you think that it is better as it was, say why, and leave it to them.
+3. `answer` it by its number: what is different now, in one or two sentences. "It is rounded once now, on the total. I took
+   the rounding out of the single items, and the example is 53.98." They see the difference itself beside it.
+
+Each gets an answer, also the one that you could not follow. Then `check`, and end with one short sentence: they read the
+answers beside the change.
+
+## How much
+
 Keep it as small as what they asked for. One requirement and three tasks is a good change. What you would add besides, say
 in one sentence and leave out. When they ask for two things that could come one without the other, offer two changes.
 

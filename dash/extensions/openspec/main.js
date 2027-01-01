@@ -17,6 +17,7 @@ import { Page, readingOf } from './view/page.js'
 import { Press } from './view/press.js'
 import { specPane } from './view/spec.js'
 import { broken, nothingHere, nothingOpen, strip } from './view/state.js'
+import { Telling } from './view/telling.js'
 import { begunPane } from './view/writer.js'
 
 const $ = (id) => document.getElementById(id)
@@ -29,6 +30,7 @@ const page = new Page({ forge, desk, kept: kept.page, readOnly: hello.read_only,
 page.help = openHelp
 // While the page archives a change, it looks itself at what that wrote.
 const news = new News(forge, desk, { mine: () => !!page.archiving })
+const telling = new Telling(forge, page) // the panel beside it
 
 // ---- drawing
 
@@ -91,6 +93,7 @@ function now() {
       document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (last) arrive($('pane'))
     }
+    page.putMarks()
     place.mend(paneOf(), isOther)
     last = at
     growing.after()
@@ -150,13 +153,15 @@ const COMMANDS = {
   new: { title: 'New change', icon: 'plus', when: () => desk.ready && !desk.missing && !page.readOnly, does: () => page.create() },
   undo: { title: () => `Undo: ${page.undoes.title}`, when: () => !page.readOnly && !!page.undoes, does: () => page.turnBack() },
   redo: { title: () => `Redo: ${page.redoes.title}`, when: () => !page.readOnly && !!page.redoes, does: () => page.turnBack({ forth: true }) },
+  comment: { title: 'Say something about the marked words', when: () => !!page.spot, does: () => page.comment() },
+  comments: { title: 'Show the comments', when: () => !!open(), does: () => page.openList(null) },
   refresh: { title: 'Read it again', icon: 'refresh-cw', when: () => !!desk.project, does: () => page.refresh() },
   changes: { title: 'Show the open changes', when: () => desk.ready && !desk.missing, does: () => page.show('changes') },
   specs: { title: 'Show the specs', when: () => desk.ready && !desk.missing, does: () => page.show('specs') },
   archive: { title: 'Show the archived changes', when: () => desk.ready && !desk.missing, does: () => page.show('archive') },
   next: { title: () => main()?.title, icon: () => main()?.icon, when: () => !!main() && !main().disabled, does: () => main().press() },
   run: { title: 'Open its run', when: () => !!run(), does: () => page.openRun(run()) },
-  after: { title: () => (page.kept.after ? 'Show what changes' : 'Show how it will read'), when: () => !!open(), does: () => page.keep({ after: !page.kept.after }) },
+  after: { title: () => ({ since: 'Show what is different since your comments', what: page.tab === 'what' ? 'Show what changes' : 'Show it as it is', after: 'Show how it will read' })[page.next], when: () => !!open() && page.ways.length > 1, does: () => page.turnTo(page.next) },
 }
 const wordOf = (value) => (typeof value === 'function' ? value() : value)
 
@@ -164,6 +169,7 @@ const tell = soon(() => {
   const { title } = page
   once('title', { title: title && clip(title, 40) }, forge.panel.set)
   if (desk.ready && page.canWrite) page.tellChat()
+  if (desk.ready && news.visible) telling.tell()
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title: said }]) => ({ id, title: wordOf(said) })) }, forge.commands.set)
   keepSoon()
 }, 120)
@@ -174,6 +180,7 @@ forge.on('command.run', ({ id }) => COMMANDS[id]?.when() && COMMANDS[id].does())
 // An AI asks what the person has before them, or brings something there (ai/screen.js). While they write, it does not.
 forge.on('bus.message', async ({ topic, data }) => {
   if (data?.project !== desk.project?.id || !news.visible || !desk.ready) return
+  if (topic === 'page') return telling.hear(data)
   const answer = (more) => forge.bus.send({ topic: 'here', data: { ask: data.ask, ...more } }).catch(() => {})
   if (topic === 'where') answer({ words: whereNow() })
   if (topic !== 'show') return
@@ -223,6 +230,7 @@ const KEYS = {
   o: () => COMMANDS.run.when() && COMMANDS.run.does(),
   r: () => page.refresh(),
   w: () => COMMANDS.new.when() && COMMANDS.new.does(),
+  m: () => page.mark(),
   '?': () => page.help(),
 }
 
@@ -238,6 +246,7 @@ document.addEventListener('keydown', (event) => {
     const command = COMMANDS[event.shiftKey ? 'redo' : 'undo']
     return command.when() && command.does()
   }
+  if (page.walks(event)) return event.preventDefault()
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.
   if (event.key === 'Escape' && $('pane').contains(event.target)) return page.focus('rows')
@@ -314,20 +323,42 @@ forge.on('opened', async ({ context }) => begin(await forge.project.get(), conte
 forge.on('store.changed', async ({ key }) => {
   if (key === 'writer') await desk.writer.read().then(() => desk.turned(), () => {})
   if (key === 'steps') await page.readSteps()
+  if (key === 'sent') await desk.sent.read().then(() => desk.turned(), () => {})
 })
 forge.on('chat.changed', async (news) => {
   if (news.project !== desk.project?.root) return
   await start
   await page.heard(news)
 })
-// The words that are marked in what is read go along with a message.
-document.addEventListener('selectionchange', soon(() => {
+// The words that are marked in what is read go along with a message, and somebody can say something about them. That is for
+// once the mouse is up.
+let isDown = false
+const seeMarked = soon(() => {
+  if (isDown) return
   const marked = getSelection()
   const text = marked.isCollapsed ? '' : String(marked).trim()
   const inIt = text && $('reading')?.contains(marked.anchorNode)
   page.marked = inIt ? { text, of: marked.anchorNode.parentElement?.closest('.req')?.dataset.requirement ?? '' } : null
+  page.sees()
   tell()
-}, 200))
+}, 120)
+document.addEventListener('selectionchange', seeMarked)
+addEventListener('pointerdown', ({ button }) => {
+  isDown = button === 0
+  page.walk = null
+}, { capture: true })
+for (const up of ['pointerup', 'pointercancel', 'blur']) {
+  addEventListener(up, () => {
+    isDown = false
+    seeMarked()
+  }, { capture: true })
+}
+// A press on a comment, or on its words, shows it in the list; one beside it lets go of it.
+document.addEventListener('click', ({ target }) => {
+  const on = target.closest?.('.pin, mark[data-n]')
+  if (on && (on.matches('.pin') || getSelection().isCollapsed)) page.openList(Number(on.dataset.n ?? on.textContent))
+  else if (page.at !== null && $('reading')?.contains(target) && !on) page.letGo()
+})
 
 // How long a run works grows while somebody looks.
 setInterval(() => news.visible && [...desk.changes.values()].some((change) => desk.stand(change).word === 'Being built') && desk.turned(), 5000)

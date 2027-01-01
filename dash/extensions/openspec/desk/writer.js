@@ -2,6 +2,7 @@
 // asks, and which talks it answers now. The extension's store keeps that for the project, for the page and the background
 // page both add to it.
 const PLACE = { key: 'writer', scope: 'project' }
+const SOON = 6000 // ms in which it begins with what it was sent, where nothing is in the way
 const KEPT = 200 // talks, and questions, of which the oldest go first
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -26,6 +27,7 @@ export class Writer {
     Object.assign(this, keptIn(null))
     this.going = new Map() // talk -> when its turn began
     this.over = new Set() // talks whose turn was seen to end
+    this.sent = null // {change, timer}: a change that it was just sent something about
   }
 
   async read() {
@@ -54,7 +56,17 @@ export class Writer {
   // on is what it is at with a change: {talk, asks, works}.
   on(change) {
     const talk = this.talkOf(change)
-    return { talk, asks: this.asksOf(change), works: !!talk && this.going.has(talk) }
+    return { talk, asks: this.asksOf(change), works: (!!talk && this.going.has(talk)) || this.sent?.change === change }
+  }
+  // wasSent says that something about a change is on its way to it: it is at work on that from now on. over hears of it where
+  // it did not begin.
+  wasSent(change, over) {
+    this.endSent()
+    this.sent = { change, timer: setTimeout(() => (this.endSent(), over()), SOON) }
+  }
+  endSent() {
+    clearTimeout(this.sent?.timer)
+    this.sent = null
   }
 
   // unnamed is how a talk stands about a change that has no name yet: {talk, words, asks, works}. open are those in which
@@ -102,6 +114,7 @@ export class Writer {
     if (!running) {
       this.going.delete(talk)
       this.over.add(talk)
+      this.endSent()
       return
     }
     this.going.set(talk, at)

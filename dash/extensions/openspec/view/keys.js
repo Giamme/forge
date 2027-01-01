@@ -7,6 +7,9 @@ const TICKS = /^(checkbox|radio|button|range)$/
 // isTyping says whether letters go into an element. A box to tick takes none.
 export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !TICKS.test(el.type)))
 
+// focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
+export const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
+
 const canStop = (el) => el.matches(STOPS) && el.tabIndex >= 0 && !el.disabled && (el.checkVisibility?.() ?? true)
 const give = (el, ring) => el?.focus({ preventScroll: !ring, focusVisible: ring })
 
