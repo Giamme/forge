@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
 import { Failed, Stopped } from './chat-ended'
 import { ContextKey } from './context-key'
+import { MentionText } from './mention-text'
 import { PlanKey } from './plan-key'
 import { RunsOfGoal } from './run-marks'
 import { usePlanIt } from './use-next-run'
@@ -94,7 +95,7 @@ export function Messages({
             run={run?.key}
           />
         )),
-        sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} />,
+        sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} reads={sending.reads} />,
         // It has the number that it will have once it is there, and so stays the same part of the page.
         working && (
           <Message
@@ -151,7 +152,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
     )
   }
   if (message.role === 'user') {
-    return <Said n={message.n} text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
+    return <Said n={message.n} text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} reads={message.reads} />
   }
   return (
     <Reply
@@ -349,7 +350,7 @@ function Copy({ text, what, className }: { text: string; what: string; className
 }
 
 // Said is what the user said, over what it is about and its pictures.
-function Said({ n, text, context = [], pictures = [] }: { n?: number; text: string; context?: ChatItem[]; pictures?: string[] }) {
+function Said({ n, text, context = [], pictures = [], reads = [] }: { n?: number; text: string; context?: ChatItem[]; pictures?: string[]; reads?: readonly { name: string; path: string }[] }) {
   return (
     <div data-slot="said" data-n={n} className="flex flex-col items-end gap-1.5">
       {(context.length > 0 || pictures.length > 0) && (
@@ -368,7 +369,9 @@ function Said({ n, text, context = [], pictures = [] }: { n?: number; text: stri
           ))}
         </div>
       )}
-      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">{text}</div>
+      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">
+        <MentionText text={text} names={reads.map(({ name }) => name)} />
+      </div>
     </div>
   )
 }

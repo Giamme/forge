@@ -28,6 +28,8 @@ export type ChatStep = Infer<typeof ChatStep>
 // Whose chat it is: an extension's, by the chat's id in its manifest.
 const ChatAbout = obj('chat about', { extension: optional(str), key: optional(str), chat: optional(str), title: optional(str) })
 
+const ChatRead = obj('folder that a message points into', { name: str, path: str })
+
 export const ChatMessage = obj('chat message', {
   n: int,
   role: literal('user', 'assistant'),
@@ -40,6 +42,7 @@ export const ChatMessage = obj('chat message', {
   model: optional(str),
   context: optional(arr(ChatItem)),
   images: optional(arr(str)), // its pictures, by their names in the chat's folder (pictureUrl)
+  reads: optional(arr(ChatRead)), // outside of the chat's repositories
   steps: optional(arr(ChatStep)),
   seconds: optional(num), // how long the answer took
 })
@@ -144,6 +147,7 @@ export interface ChatMore {
   pictures?: { data: string }[]
   extension?: { key: string; chat: string }
   also?: readonly string[]
+  reads?: readonly { name: string; path: string }[] // folders outside its repositories that the words point at
 }
 
 export const chatApi = {
@@ -164,6 +168,7 @@ export interface Sending {
   text: string
   context: ChatItem[]
   pictures: string[] // addresses
+  reads?: readonly { name: string; path: string }[]
   to: string | null // the chat it goes to, null for a new one
 }
 

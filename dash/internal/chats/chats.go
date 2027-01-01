@@ -334,6 +334,7 @@ func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.Ra
 		return nil, err
 	}
 	defer files.remove()
+	again.Reads = nil // the message that is answered again has its own
 	flags := append([]string{"--detach"}, files.args...)
 	return m.act(ctx, key, "", "retry", append(flags, again.flags()...)...)
 }

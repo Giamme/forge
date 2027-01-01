@@ -28,8 +28,8 @@ commands it may run: any (the default), or read, only those its harness knows to
 agent whose instructions and skills somebody else wrote (forge_skillset.py says how each harness is held to it).
 
 usage: forge run chat new --repo DIR [--repo DIR]... --model SPEC [--chat-dir DIR] [--setup FILE]
-       forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
-                          [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
+       forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--read NAME=DIR]...
+                          [--setup FILE] [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
        forge run chat goal CHAT_DIR [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
        forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
        forge run chat show CHAT_DIR [--events N]
@@ -45,7 +45,9 @@ say   Adds the user's message (FILE, or stdin with `-`) and has the model answer
       then holds an error message saying why). With --detach say prints the chat at once (state
       `replying`): the answer still comes when the terminal or the program that started it closes.
       --context-file is what the message is about, a JSON list of {title, text} (8 at most, 8,000 characters
-      in all), and --image a picture that goes with it (4 at most, 5 MB each); the chat keeps both.
+      in all), and --image a picture that goes with it (4 at most, 5 MB each); the chat keeps both. --read is a folder
+      outside the repositories that the message points at, by the name that it has there (`@shop/src`): the model may
+      read it from then on.
       --setup takes the place of the chat's setup from this message on, and --repo, given for each one, that of its
       repositories: a talk about one can become one about several.
 goal  Has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as a
@@ -63,7 +65,7 @@ Each command prints one JSON object (list: {chats: [...]}). A chat is
   chat_dir, id, repo, repos ([], or those of a run in several, repo being the first: [{name, path}]), model,
   title (the first message's first line), made, updated (epoch seconds),
   about (the setup's, or null), state: idle | replying | drafting,
-  messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?,
+  messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, reads?, steps?, seconds?,
               failure?, wrote?, asked?}],
   turn: null, or {n, kind: reply|goal, model, started, events, steps, text}
   (text: what the model is writing now, '' while it does something else)
@@ -123,6 +125,7 @@ STEP_TEXT = 200              # characters of one
 MAX_SETUP = 1 << 20          # bytes of a setup
 MAX_CONTEXT, MAX_ITEMS = 8000, 8            # characters and items of context one message carries
 MAX_IMAGES, MAX_IMAGE = 4, 5 << 20          # pictures with one message, bytes of one
+MAX_READS = 12               # folders outside the repositories that one message points at, and that one prompt opens
 SENT_IMAGES = 8              # pictures one prompt names: a new session gets the newest ones of the talk
 IMAGE_KINDS = {b'\x89PNG': '.png', b'\xff\xd8\xff': '.jpg', b'GIF8': '.gif', b'RIFF': '.webp'}
 REPLY_TIMEOUT, GOAL_TIMEOUT = 900, 600
@@ -139,7 +142,8 @@ checked by a reviewing model. Your part comes before that: help the user work ou
   how the result could be checked.
 - Be concise and concrete. Markdown is fine. Do not write the implementation.
 - When the user is ready, forge drafts the goal from this conversation and plans it: you do not need to
-  write that goal unless they ask you to."""
+  write that goal unless they ask you to.
+- A word of theirs that begins with @ is a path: in the repository, or in a folder that the message names below it."""
 
 GOAL_BRIEF = """Below is a conversation about a forge run in {where}.
 Write the goal forge's planner will get for that run. The planner did not see the conversation, so the goal
@@ -157,6 +161,14 @@ commands exactly.
 
 Start with the goal's title as a Markdown heading (`# ...`), one line. Write only the goal: no preamble, no
 remarks about the conversation, no code fence around it."""
+
+
+# What a goal says of the folders outside the repositories that the talk pointed at.
+READS_GOAL = """
+
+The conversation points at folders outside of where the run works: {folders}.
+The planner and the agents may read them and change nothing there. Where the goal needs one of them, name it by its
+whole path and say what to look at in it."""
 
 
 class Usage(Exception):
@@ -383,6 +395,36 @@ def images_of(values) -> list:
             raise Usage(f'--image {value} is over {MAX_IMAGE >> 20} MB')
         out.append((path, kind))
     return out
+
+
+def reads_of(values) -> list:
+    """The folders outside the repositories that a message points at, [{name, path}], from --read NAME=DIR: name is what the
+    message calls it."""
+    values = values or []
+    if len(values) > MAX_READS:
+        raise Usage(f'a message points at no more than {MAX_READS} other folders')
+    out = []
+    for value in values:
+        name, _, folder = value.partition('=')
+        path = Path(folder).expanduser()
+        if not name.strip() or len(name) > 200 or not folder:
+            raise Usage(f'--read {value} is not NAME=DIR')
+        if not path.is_dir():
+            raise Usage(f'--read {folder} is not a directory')
+        out.append(dict(name=name, path=str(path.resolve())))
+    return out
+
+
+def reads_in(chat: dict) -> list:
+    """Those of the whole talk, the newest first, without what is in one of its repositories or is not there any more."""
+    repos = [Path(path) for path in ([repo['path'] for repo in chat.get('repos') or []] or [chat.get('repo')]) if path]
+    out = {}
+    for m in reversed(chat.get('messages', [])):
+        for read in m.get('reads') or []:
+            path = Path(read['path'])
+            if read['path'] not in out and path.is_dir() and not any(path == repo or repo in path.parents for repo in repos):
+                out[read['path']] = read
+    return list(out.values())[:MAX_READS]
 
 
 def repos_of(folders) -> list:
@@ -733,6 +775,8 @@ def message_text(m: dict, pictures=None) -> str:
         paths = [pictures[i] for i in m['images'] if i in pictures]
         if paths:
             parts.append('Pictures with this message (look at each one):\n' + '\n'.join(f'- {p}' for p in paths))
+    if m.get('reads'):
+        parts.append('Folders that this message points at, for you to read:\n' + '\n'.join(f'- `{r["name"]}` is {r["path"]}' for r in m['reads']))
     return '\n\n'.join(parts)
 
 
@@ -780,8 +824,8 @@ def conversation(messages: list, limit=HISTORY, pictures=None) -> str:
 def prompt_of(kind: str, chat: dict, pictures=None) -> str:
     own, several = (chat.get('setup') or {}).get('brief'), bool(chat.get('repos'))
     brief = own if own and kind != 'goal' else (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(where=where_of(chat, ' ' if kind == 'goal' else '\n'))
-    if several and kind == 'goal':
-        brief += goal_of_several(chat)
+    if kind == 'goal':
+        brief += goal_of_several(chat) + goal_with_reads(chat)
     elif several and not own:
         brief += SEVERAL_REPLY
     talk = conversation(chat.get('messages', []), pictures=pictures)
@@ -791,6 +835,11 @@ def prompt_of(kind: str, chat: dict, pictures=None) -> str:
 
 def goal_of_several(chat: dict) -> str:
     return SEVERAL_GOAL.format(names=', '.join(f'`{repo["name"]}`' for repo in chat['repos'])) if chat.get('repos') else ''
+
+
+def goal_with_reads(chat: dict) -> str:
+    reads = reads_in(chat)
+    return READS_GOAL.format(folders=', '.join(f'`{read["name"]}` at {read["path"]}' for read in reads)) if reads else ''
 
 
 def said_after(chat: dict, through: int) -> list:
@@ -809,7 +858,7 @@ def continued_prompt(kind: str, chat: dict, through: int, pictures=None) -> str 
         return None
     text = '\n\n'.join(f'({broke[m["kind"]]})\n{words_of(m)}' if m['kind'] in broke else message_text(m, pictures) for m in new)
     if kind == 'goal':
-        ask = GOAL_AGAIN + goal_of_several(chat)
+        ask = GOAL_AGAIN + goal_of_several(chat) + goal_with_reads(chat)
         return (f'{text}\n\n{ask}\n' if text else f'{ask}\n')
     return f'{text}\n' if text else None
 
@@ -864,6 +913,7 @@ def run_turn(folder: Path, n: int) -> int:
     turn_dir = folder / 'turns' / str(n)
     turn_dir.mkdir(parents=True, exist_ok=True)
     limit = int(turn.get('timeout') or (GOAL_TIMEOUT if kind == 'goal' else REPLY_TIMEOUT))
+    repos += [read['path'] for read in reads_in(chat)]
     setup = chat.get('setup') or {}
     session = session_of(chat, spec)
     new = pictures_of(folder, turn_dir, said_after(chat, session[1])) if session else {}
@@ -949,7 +999,7 @@ def take_back(chat: dict) -> str:
 
 
 def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None,
-          repos=None) -> int:
+          repos=None, reads=()) -> int:
     """Starts a turn: the answer to text (kind reply), a draft of the goal (goal), or what failed last (None)."""
     with locked(folder):
         chat = settle(folder, mended(folder, read_chat(folder)))
@@ -963,6 +1013,10 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
             if never_send(repo):
                 raise Refused(f'{"the repository" if not chat.get("repos") else os.path.basename(repo)}\'s .forge/decide.json says '
                               'never-send: forge sends nothing from it to a model', describe(folder, chat, 0))
+        for read in reads:
+            if never_send(read['path']):
+                raise Refused(f'{read["name"]}\'s .forge/decide.json says never-send: forge sends nothing from it to a model',
+                              describe(folder, chat, 0))
         if model:
             chat['model'] = spec_of(model)
         if setup is not None:
@@ -982,7 +1036,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
                 name = f'picture-{i}{ext}'
                 shutil.copyfile(image, turns / str(n) / name)
                 kept.append(f'turns/{n}/{name}')
-            add_message(chat, 'user', 'message', text, context=list(context), images=kept)
+            add_message(chat, 'user', 'message', text, context=list(context), images=kept, reads=list(reads))
         chat['turn'] = dict(n=n, kind=kind, model=chat['model'], started=int(time.time()),
                             **({'timeout': int(timeout)} if timeout else {}))
         write_chat(folder, chat)
@@ -1101,6 +1155,7 @@ def turn_args(prog, argv, text=True, setup=True):
         parser.add_argument('--text-file', required=True)
         parser.add_argument('--context-file')
         parser.add_argument('--image', action='append')
+        parser.add_argument('--read', action='append')
     if setup:
         parser.add_argument('--setup')
     parser.add_argument('--model')
@@ -1119,7 +1174,8 @@ def cmd_say(argv) -> int:
     read_chat(folder)
     return begin(folder, 'reply', text_of(args.text_file), args.model, args.detach, args.timeout,
                  context=context_of(args.context_file), images=images_of(args.image),
-                 setup=setup_of(args.setup) if args.setup else None, repos=repos_of(args.repo) if args.repo else None)
+                 setup=setup_of(args.setup) if args.setup else None, repos=repos_of(args.repo) if args.repo else None,
+                 reads=reads_of(args.read))
 
 
 def cmd_goal(argv) -> int:

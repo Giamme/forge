@@ -45,6 +45,7 @@ export function NextRunComposer({ next, label, placeholder, onTalk, leaving = fa
       <ChatComposer
         place={NEW_RUN}
         project={draft.repo.trim()}
+        also={also}
         label={label}
         placeholder={readOnly ? 'The app is read-only: turn it off in Settings to write here.' : leaving ? 'The model is answering…' : after ? 'What should come on top of it?' : placeholder}
         value={leaving ? desk.text : draft.goal}
@@ -73,7 +74,7 @@ export function NextRunComposer({ next, label, placeholder, onTalk, leaving = fa
         }
         chips={
           <>
-            <RepoChips repo={draft.repo} also={also} onPick={(repo) => change({ repo })} onAlso={(also) => change({ also })} disabled={off} />
+            <RepoChips repo={draft.repo} also={also} folder={draft.folder} onPick={(repo, folder = '') => change({ repo, folder })} onAlso={(also) => change({ also })} disabled={off} />
             {/* Only planning needs one: it is asked for once there is something to plan. */}
             {!leaving && (draft.profile || draft.goal.trim()) && <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />}
           </>

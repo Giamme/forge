@@ -285,7 +285,7 @@ describe('Chat', () => {
     expect(await screen.findByRole('button', { name: 'Another repository' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Repository/ })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Another repository' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'api' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'api' }))
     expect(await screen.findByRole('button', { name: 'Leave out api' })).toBeInTheDocument()
     expect(posts).toEqual([])
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'The API too.{Enter}')

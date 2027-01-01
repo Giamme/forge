@@ -151,8 +151,9 @@ describe('Start a run', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Repository\s*blog$/ }))
     const repos = await screen.findByText('In the repository')
     const popup = repos.closest('[data-slot="popover-content"]') as HTMLElement
-    expect(within(popup).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['gone', 'shop'])
-    await userEvent.click(within(popup).getByRole('button', { name: 'shop' }))
+    // The picked one is among them, with its mark.
+    expect(within(popup).getAllByRole('option').map((b) => b.textContent)).toEqual(['gone', 'shop', 'blog, picked now'])
+    await userEvent.click(within(popup).getByRole('option', { name: 'shop' }))
     // The default profile's planner is the model to talk with.
     expect(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
@@ -175,11 +176,11 @@ describe('Start a run', () => {
     expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument() // the runs are still read
     h.send('runs', { runs: [] })
     await userEvent.click(await screen.findByRole('button', { name: /^Repository\s*c$/ }))
-    const offered = () => within(screen.getByText('In the repository').closest('[data-slot="popover-content"]') as HTMLElement).getAllByRole('button', { pressed: false }).map((b) => b.textContent)
-    expect(offered()).toEqual(['a', 'b'])
+    const offered = () => within(screen.getByText('In the repository').closest('[data-slot="popover-content"]') as HTMLElement).getAllByRole('option').map((b) => b.textContent)
+    expect(offered()).toEqual(['a', 'b', 'c, picked now'])
     // The ones that runs worked in come first; a folder that is gone is not among them.
     h.send('runs', { runs: [runSummary({ repo_root: '/src/b', repo: '/src/b', updated: 5 }), runSummary({ key: 'k2', repo_root: '/src/d', repo: '/src/d', repo_branch: null, updated: 8 })] })
-    await waitFor(() => expect(offered()).toEqual(['b', 'a']))
+    await waitFor(() => expect(offered()).toEqual(['b', 'a', 'c, picked now']))
   })
 
   it('talks it over first: Enter starts a chat with the goal as its first message and opens it', async () => {
@@ -209,8 +210,8 @@ describe('Start a run', () => {
     await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
     expect(screen.getByText('Pick the repository to work in.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another folder' }), 'src/shop{Enter}')
-    expect(await screen.findByText('Write the whole path of the folder, as in /home/you/src/shop.')).toBeInTheDocument()
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Find a repository' }), 'src/shop{Enter}')
+    expect(await screen.findByText('No repository here is called that. The whole path of a folder works too.')).toBeInTheDocument()
     expect(bodies).toEqual([])
     expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands')).toBe(false)
   })

@@ -18,23 +18,26 @@ import (
 	"unicode/utf8"
 )
 
-// The most a message may carry (forge_chat's MAX_CONTEXT, MAX_ITEMS, MAX_IMAGES and MAX_IMAGE).
+// The most a message may carry (forge_chat's MAX_CONTEXT, MAX_ITEMS, MAX_IMAGES, MAX_IMAGE and MAX_READS).
 const (
 	MaxContext  = 8000 // characters, in all
 	MaxItems    = 8
 	MaxPictures = 4
 	MaxPicture  = 5 << 20 // bytes of one
+	MaxReads    = 12
 )
 
 // Message is what the user sends: the words, what they are about, and pictures. Model, when set, is the
 // chat's model from this message on, Setup who answers from this message on, and Repos the repositories
-// that the talk is about from this message on, the first of which the model is started in.
+// that the talk is about from this message on, the first of which the model is started in. Reads are the folders
+// outside of those that the words point at.
 type Message struct {
 	Text     string
 	Model    string
 	Repos    []string
 	Context  []Item
 	Pictures []Picture
+	Reads    []Read
 	Setup    *Setup
 	Timeout  time.Duration // how long the answer may take; 0 leaves it to forge
 }
@@ -44,6 +47,12 @@ type Item struct {
 	Title string `json:"title"`
 	Text  string `json:"text,omitempty"`
 	Icon  string `json:"icon,omitempty"`
+}
+
+// Read is a folder that the model may read from a message on, by the name that the message has for it.
+type Read struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // Picture is a PNG, JPEG, WebP or GIF; forge checks which.
@@ -153,6 +162,14 @@ func (m Message) check() error {
 			return &Invalid{Detail: fmt.Sprintf("a picture is at most %d MB", MaxPicture>>20)}
 		}
 	}
+	if len(m.Reads) > MaxReads {
+		return &Invalid{Detail: fmt.Sprintf("a message points at no more than %d other folders", MaxReads)}
+	}
+	for _, read := range m.Reads {
+		if strings.TrimSpace(read.Name) == "" || strings.ContainsAny(read.Name, "=\x00") || !filepath.IsAbs(read.Path) || strings.ContainsRune(read.Path, 0) {
+			return &Invalid{Detail: "a folder that a message points at has a name and an absolute path"}
+		}
+	}
 	return nil
 }
 
@@ -163,6 +180,9 @@ func (m Message) flags() []string {
 	}
 	for _, repo := range m.Repos {
 		out = append(out, "--repo", repo)
+	}
+	for _, read := range m.Reads {
+		out = append(out, "--read", read.Name+"="+read.Path)
 	}
 	if m.Timeout > 0 {
 		out = append(out, "--timeout", strconv.Itoa(int(m.Timeout/time.Second)))

@@ -12,9 +12,10 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { actIn, changeDesk, sendFrom, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
-import { chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
+import { alsoIn, chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
 import { carried, chatPlace, takeOff, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
 import { useAppStatus } from '@/lib/live'
+import { usePointing } from '@/lib/pointing'
 import { usePickedRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -65,7 +66,8 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   }, [differ, again])
 
   const extension = { key: def.extensionKey ?? '', chat: def.panel }
-  const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension })
+  const { readsOf } = usePointing([project, ...(chat ? alsoIn(chat) : [])])
+  const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, reads: readsOf(text), extension })
   const retry = () => void actIn(place, () => chatApi.retry(key!, changedModel, { extension, repo: project }), 'It could not be tried again', 'again')
 
   // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers, where the user
@@ -124,6 +126,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
         <ChatComposer
           place={place}
           project={project}
+          also={chat ? alsoIn(chat) : undefined}
           items={items}
           room={last?.shown && !said}
           frame={def.frame}

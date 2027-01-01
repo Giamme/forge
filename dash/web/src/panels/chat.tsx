@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, sendFrom, talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
 import { alsoIn, chatApi, chatRepos, chatTitle, others, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
+import { usePointing } from '@/lib/pointing'
 import { useAppStatus } from '@/lib/live'
 import { useLookedAt } from '@/lib/looked-at'
 import { ago, useNow } from '@/lib/time'
@@ -115,7 +116,9 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
   const also = others(chat, desk.also)
   const places = also && { repo: chat.repo ?? '', also }
 
-  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also })
+  const further = desk.also ?? alsoIn(chat)
+  const { readsOf } = usePointing([chat.repo ?? '', ...further])
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also, reads: readsOf(desk.text) })
   const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel, places), 'No goal was drafted', 'goal')
   const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, places), 'It could not be tried again', 'again')
   const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
@@ -145,6 +148,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
           <ChatComposer
             place={place}
             project={chat.repo ?? ''}
+            also={further}
             label="Your message"
             placeholder={readOnly ? 'The app is read-only: turn it off in Settings to chat.' : busy ? 'The model is answering…' : 'Reply…'}
             value={desk.text}
@@ -155,7 +159,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
             busy={busy}
             disabled={readOnly}
             minRows={1}
-            chips={<RepoChips repo={chat.repo ?? ''} also={desk.also ?? alsoIn(chat)} onAlso={(picked) => changeDesk(place, { also: picked })} disabled={busy || readOnly} />}
+            chips={<RepoChips repo={chat.repo ?? ''} also={further} onAlso={(picked) => changeDesk(place, { also: picked })} disabled={busy || readOnly} />}
             extra={
               <>
                 <ModelChip

@@ -2,7 +2,7 @@
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the profile and the model to talk with; repo-chips.tsx has those of the
 // repositories.
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 import { chip } from './chip'
 import { SpecFinder } from './spec-finder'
+import type { usePointAt } from './use-point-at'
 
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
@@ -44,7 +45,8 @@ export function Composer({
   autoFocus = false,
   minRows = 2,
   above,
-  attach,
+  box: given,
+  at,
   onPictures,
   onText,
   focus = 0,
@@ -66,12 +68,13 @@ export function Composer({
   autoFocus?: boolean
   minRows?: number
   above?: ReactNode // over the text: what the message is about, its pictures
-  attach?: ReactNode // beside the picture key: the extensions' keys that attach something
+  box?: RefObject<HTMLTextAreaElement | null>
+  at?: ReturnType<typeof usePointAt> // "@" in the box
   onPictures?: (files: File[]) => void // the chat takes pictures
   onText?: (file: File) => void // a text file's words are the message: a spec written elsewhere
   focus?: number // the box takes the keys each time this counts up
 }) {
-  const box = useGrows(value)
+  const box = useGrows(value, given)
   const file = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
@@ -80,7 +83,8 @@ export function Composer({
   const sends = ready && !alone
   const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
+    at?.onKeyDown(event)
+    if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     if (!ready) return
     if (onAlt && (event.ctrlKey || event.metaKey)) onAlt()
@@ -116,19 +120,28 @@ export function Composer({
       )}
     >
       {above}
-      <textarea
-        ref={box}
-        aria-label={label}
-        rows={minRows}
-        autoFocus={autoFocus}
-        disabled={disabled}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={keyDown}
-        onPaste={paste}
-        className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
-      />
+      <div className="relative flex min-h-0 flex-col">
+        {at?.behind}
+        <textarea
+          ref={box}
+          aria-label={label}
+          {...at?.field}
+          rows={minRows}
+          autoFocus={autoFocus}
+          disabled={disabled}
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => {
+            onChange(event.target.value)
+            at?.look(event.target, true)
+          }}
+          onSelect={(event) => at?.look(event.currentTarget, false)}
+          onBlur={at?.onBlur}
+          onKeyDown={keyDown}
+          onPaste={paste}
+          className="relative max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
+        />
+      </div>
       {hidden.length > 0 && (
         <p role="status" className="m-0 flex items-start gap-2 px-3 pb-2 text-body text-warn-ink">
           <Icon name="eye" size={14} className="mt-[3px] flex-none" />
@@ -149,7 +162,7 @@ export function Composer({
           round one, which stays in its corner. */}
       <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
         <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
-          {/* What attaches something: one row of keys, the app's and those of extensions. */}
+          {/* What goes with the words. */}
           <span className="inline-flex flex-none items-center empty:hidden">
             {(onPictures || onText) && (
               <>
@@ -171,7 +184,7 @@ export function Composer({
                 />
               </>
             )}
-            {attach}
+            {at?.key}
           </span>
           {chips}
         </div>

@@ -53,6 +53,7 @@ type chatBody struct {
 	Text      string          `json:"text"`
 	Context   []chats.Item    `json:"context"`
 	Pictures  []chats.Picture `json:"pictures"`
+	Reads     []chats.Read    `json:"reads"`
 	Extension *struct {
 		Key  string `json:"key"`
 		Chat string `json:"chat"`
@@ -61,7 +62,7 @@ type chatBody struct {
 
 // message is what the page sent, with who answers it when the chat is an extension's.
 func (s *Server) message(body chatBody) (chats.Message, error) {
-	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures}
+	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures, Reads: body.Reads}
 	if body.Also != nil {
 		m.Repos = append([]string{body.Repo}, *body.Also...)
 	}

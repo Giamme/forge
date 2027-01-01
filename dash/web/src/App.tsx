@@ -171,10 +171,10 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
     // and the active panel's border turns route: it is where the next key goes (dock.css). Tab goes from
-    // control to control: with it, the panel that holds the control has that border.
+    // control to control: with it, the panel that holds the control has that border. A Tab that a field took for itself moves nowhere.
     const root = document.documentElement
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
+      if (event.key === 'Tab' && !event.defaultPrevented) root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
         if (markHere(event)) return

@@ -12,6 +12,7 @@ import { rootsOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
 import { lastTry, type Fix } from '@/lib/next'
 import { afterOf, draftProblem, gateOf, goalOf, keepGoal, ofPlan, placesOf, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
+import { readsText, usePointing } from '@/lib/pointing'
 import { usePrefsStore } from '@/lib/prefs'
 import { useRepoToStart } from '@/lib/repos'
 import { namesOf, reposIn } from '@/lib/run-repos'
@@ -155,6 +156,9 @@ export function useDiscardPlan() {
   }
 }
 
+// folderItem is the folder that a talk is about, as its first message has it.
+const folderItem = (folder: string) => (folder ? [{ id: 'folder', title: `${folder}/`, text: 'This talk is about this folder of the repository: begin there.', icon: 'folder' }] : [])
+
 export function useNextRun() {
   useRepoToStart()
   const [draft, change] = useDraft()
@@ -162,10 +166,11 @@ export function useNextRun() {
   const { model } = useChatModels()
   const store = useCommands()
   const planIt = usePlanIt()
+  const { readsOf } = usePointing([draft.repo.trim(), ...draft.also])
 
   // clear empties the composer: its goal went out, and the next one starts anew, in one repository.
   const clear = () => {
-    change({ goal: '', also: [], after: null, chat: null })
+    change({ goal: '', also: [], folder: '', after: null, chat: null })
     clearDesk(NEW_RUN)
   }
 
@@ -178,7 +183,8 @@ export function useNextRun() {
       return false
     }
     const way = fromHere(store)
-    const chat = await sendFrom(NEW_RUN, { text: draft.goal.trim(), to: null, model, project, ...(draft.also.length ? { also: draft.also } : {}) })
+    const text = draft.goal.trim()
+    const chat = await sendFrom(NEW_RUN, { text, items: folderItem(draft.folder), to: null, model, project, reads: readsOf(text), ...(draft.also.length ? { also: draft.also } : {}) })
     if (!chat) return false
     changeDesk(talkPlace(chat.key), { answered: chat, text: deskAt(NEW_RUN).text })
     clear()
@@ -188,7 +194,8 @@ export function useNextRun() {
 
   // plan asks to plan the goal now, with what is attached written below it.
   const plan = () => {
-    const whole = { ...draft, goal: goalWith(draft.goal, desk.attached) }
+    const about = [draft.folder && `Work in the folder \`${draft.folder}\`.`, readsText(readsOf(draft.goal))].filter(Boolean).join('\n\n')
+    const whole = { ...draft, goal: goalWith(about && draft.goal.trim() ? `${draft.goal.trim()}\n\n${about}` : draft.goal, desk.attached) }
     const why = draftProblem(whole)
     say(why)
     if (why) return

@@ -282,6 +282,7 @@ export interface Draft {
   goal: string
   repo: string
   also: string[] // further repositories: one run may change several
+  folder: string // the folder in repo that it is about; '': all of it
   after: After | null
   chat: Of | null
   branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
@@ -295,7 +296,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', also: [], after: null, chat: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', also: [], folder: '', after: null, chat: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -316,6 +317,7 @@ export function readDraft(value: unknown): Draft {
     goal: text('goal'),
     repo: text('repo'),
     also: Array.isArray(v.also) ? v.also.filter(isText) : [],
+    folder: text('folder'),
     after:
       typeof after?.key === 'string' && typeof after.title === 'string'
         ? { key: after.key, title: after.title, ...(isText(at) || (Array.isArray(at) && at.every(isText)) ? { at } : {}) }
@@ -368,7 +370,7 @@ class DraftStore {
     // Work to go on from is in its own repository, the first, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
-    const whole = { ...this.draft, ...(moved ? { after: null } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
+    const whole = { ...this.draft, ...(moved ? { after: null, folder: '' } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
     const also = whole.also.filter((path, at) => !sameFolder(path, whole.repo) && whole.also.findIndex((one) => sameFolder(one, path)) === at)
     this.draft = { ...whole, also, after: next.after === undefined ? startsIn(whole.after, this.draft, [whole.repo, ...also]) : next.after }
     for (const listener of [...this.listeners]) listener()

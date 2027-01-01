@@ -55,7 +55,7 @@ describe('Add panel', () => {
     await waitFor(() => expect(tabs()).toContain('Chats'))
     expect(screen.getByRole('dialog', { name: 'Add a panel to this page' })).toBeInTheDocument()
     await waitFor(() => expect(within(list).queryByRole('option', { name: /^Chats/ })).toBeNull())
-    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual([expect.stringMatching(/^Chat A talk/)])
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual([expect.stringMatching(/^Chat\s*A talk/)])
   })
 
   it('gives its place to Locked on a locked page, which unlocks it, and is not there on a page of no panels', async () => {
