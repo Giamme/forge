@@ -46,6 +46,16 @@ export function growBoxes() {
     }
   })
 
+  // The page itself tells of another width before it is drawn with it. A box measured a frame later cut its words for a
+  // moment, and what stands below it jumped.
+  addEventListener('resize', () => {
+    for (const box of document.querySelectorAll(WORDS)) {
+      if (!given.has(box) || box.clientWidth === widths.get(box)) continue
+      widths.set(box, box.clientWidth)
+      fit(box)
+    }
+  })
+
   const take = (box) => {
     if (given.has(box)) return
     given.set(box, box.style.height)

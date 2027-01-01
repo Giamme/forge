@@ -48,19 +48,21 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
 
 // Messages is the talk, scrolled along with the answer while the reader is at its end. onRetry asks the model once more for
 // what failed last; doing is what a key asked for that forge does not have yet, which shows as if it had. run is the one
-// whose page the talk is on, planned from the goal with that number: there the talk opens.
+// whose page the talk is on, planned from the goal with that number: there the talk opens. end stands below all that was said.
 export function Messages({
   chat,
   sending = null,
   doing = null,
   onRetry,
   run,
+  end,
 }: {
   chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'messages' | 'turn'>
   sending?: Sending | null
   doing?: Doing | null
   onRetry?: () => void
   run?: { key: string; goal?: number }
+  end?: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
   const last = chat.messages[chat.messages.length - 1]
@@ -69,7 +71,7 @@ export function Messages({
   const drafting = chat.turn ? chat.turn.kind === 'goal' : doing === 'goal' || (doing === 'again' && last?.asked === 'goal')
   const name = run ? `chat:${chat.key} ${run.key}` : `chat:${chat.key}`
   const opensAt = run?.goal !== undefined && messages.some((message) => message.n === run.goal)
-  const { log } = useFollowEnd(box, name, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`, true, !opensAt)
+  const { log } = useFollowEnd(box, name, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length} ${!!end}`, true, !opensAt)
   useOpensAt(box, name, opensAt, `[data-n="${run?.goal}"]`, '[data-slot="goal"]')
   const goal = lastGoal(chat)
   // The same list as long as it says the same: a message is not drawn anew for each reading of the chat.
@@ -105,6 +107,7 @@ export function Messages({
           />
         ),
       ]}
+      {!working && end}
     </Talk>
   )
 }
@@ -169,11 +172,7 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
           text={message.text}
           foot={
             <>
-              {message.model && newModel && (
-                <span className="flex items-center opacity-70">
-                  <Spec spec={message.model} />
-                </span>
-              )}
+              {message.model && newModel && <Spec spec={message.model} />}
               <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
             </>
           }

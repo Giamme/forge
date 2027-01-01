@@ -27,7 +27,7 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	setup := &Setup{
 		Brief:   "You are the Designer.",
 		Agent:   &Agent{Name: "Designer", Instructions: "Draw.", Skills: []Skill{{Path: "/ext/skills/canvas", Name: "design-canvas"}}, Mode: "isolated"},
-		Servers: []Server{{Name: "forge", Command: []string{"forge-dash", "mcp"}, Tools: []ServerTool{{Name: "design__add"}}}},
+		Servers: []Server{{Name: "forge", Command: []string{"forge-dash", "mcp", "--talk", "{chat}"}, Call: []string{"forge-dash", "{tool}", "{chat}"}, Tools: []ServerTool{{Name: "design__add"}}}},
 		About:   map[string]any{"extension": "design", "chat": "designer"},
 
 		Commands: CommandsRead,
@@ -69,9 +69,15 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	if read["--image"] != "first|second|" {
 		t.Errorf("pictures %q", read["--image"])
 	}
+	// Its tools server hears which chat it is for; the setup it came from is as it was.
 	var gotSetup Setup
-	if err := json.Unmarshal([]byte(strings.TrimSuffix(read["--setup"], "|")), &gotSetup); err != nil || !reflect.DeepEqual(&gotSetup, setup) {
-		t.Errorf("setup %q: %v", read["--setup"], err)
+	err := json.Unmarshal([]byte(strings.TrimSuffix(read["--setup"], "|")), &gotSetup)
+	if err != nil || len(gotSetup.Servers) != 1 || gotSetup.Servers[0].Command[3] != Key(dir) || gotSetup.Servers[0].Call[2] != Key(dir) || setup.Servers[0].Command[3] != "{chat}" {
+		t.Fatalf("setup %q: %v", read["--setup"], err)
+	}
+	gotSetup.Servers[0].Command, gotSetup.Servers[0].Call = setup.Servers[0].Command, setup.Servers[0].Call
+	if !reflect.DeepEqual(&gotSetup, setup) {
+		t.Errorf("setup %q", read["--setup"])
 	}
 	var gotContext []Item
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(read["--context-file"], "|")), &gotContext); err != nil || !reflect.DeepEqual(gotContext, context_) {

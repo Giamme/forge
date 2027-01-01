@@ -304,6 +304,7 @@ func (m *Manager) Say(ctx context.Context, key string, message Message) (json.Ra
 	if err := message.check(); err != nil {
 		return nil, err
 	}
+	message.Setup = message.Setup.in(key)
 	files, err := message.files()
 	if err != nil {
 		return nil, err
@@ -328,7 +329,7 @@ func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.Ra
 	if err := checkOn(again); err != nil {
 		return nil, err
 	}
-	files, err := Message{Setup: again.Setup}.files()
+	files, err := Message{Setup: again.Setup.in(key)}.files()
 	if err != nil {
 		return nil, err
 	}

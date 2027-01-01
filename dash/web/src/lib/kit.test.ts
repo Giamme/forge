@@ -397,6 +397,15 @@ describe("the kit's client", () => {
     app.onmessage = was
   })
 
+  it('tells a tool who asks it, and in which talk of the app', async () => {
+    const heard: unknown[] = []
+    kit.forge.tools.handle('who', (_input: unknown, { by, talk, changes }: { by: string; talk: string; changes: boolean }) => void heard.push([by, talk, changes]))
+    const ask = (id: number, params: object) => app.postMessage({ jsonrpc: '2.0', id, method: 'tool.call', params: { tool: 'who', input: {}, ...params } })
+    ask(911, { by: 'Writer', talk: 'c7', changes: true })
+    ask(912, {})
+    await vi.waitFor(() => expect(heard).toEqual([['Writer', 'c7', true], ['', '', false]]))
+  })
+
   it('tells what it catches of the page’s own mistakes, and not what a tool says no with', async () => {
     const shown = vi.spyOn(console, 'error').mockImplementation(() => {})
     const heard: { id?: number; method?: string; params?: { message: string; where: string }; error?: { message: string } }[] = []

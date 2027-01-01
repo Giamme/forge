@@ -1,0 +1,1004 @@
+/* app.css: the look of the OpenSpec page. Colours, faces and sizes are the app's tokens; the kit brings the panes, keys,
+   fields and lists, bits.css the small things and the requirements that the pieces in the app's own pages show too. */
+
+/* ---- the panes */
+#app {
+  --left: 320px;
+}
+#app > main {
+  display: flex;
+  overflow: hidden;
+  outline: 0;
+}
+#pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  container: pane / inline-size;
+}
+#pane > .alone,
+.reading {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: 0;
+}
+/* While words are marked with the keys, those show where the keyboard is. */
+:root:not([data-fd-pressed]) :is(.alone, .reading):focus-visible:not([data-walks]) {
+  outline: 2px solid var(--fd-route);
+  outline-offset: -2px;
+}
+
+/* ---- over the page: what is wrong, or nothing to show */
+#strip:empty {
+  display: none;
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+}
+.strip b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.strip > span {
+  flex: 1;
+  min-width: 240px;
+}
+#nothing {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* ---- the list */
+#left > .fd-pane-head {
+  height: 44px;
+  padding: 0 8px 0 10px;
+}
+button.project {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: var(--fd-radius-key);
+  color: var(--fd-ink-strong);
+}
+button.project:hover {
+  background: var(--fd-key-hover);
+}
+button.project > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.project > fd-icon {
+  color: var(--fd-muted);
+}
+.sections {
+  padding: 0 10px 8px;
+}
+.sections > fd-segmented {
+  display: flex;
+  height: 30px;
+}
+.find {
+  display: flex;
+  padding: 0 10px 8px;
+}
+.find > fd-search {
+  flex: 1;
+}
+#left > .trouble {
+  flex-wrap: wrap;
+  margin: 8px 10px;
+}
+#left > .fd-scroll {
+  border-top: 1px solid var(--fd-rule);
+  padding: 4px 6px 16px;
+}
+.rows {
+  position: relative;
+  outline: 0;
+}
+.group {
+  position: sticky;
+  z-index: 1;
+  top: -4px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 6px;
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  font-size: 12px;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.group > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group > .n {
+  margin-left: 0;
+}
+.group > fd-icon {
+  color: var(--fd-muted);
+}
+.group:hover > fd-icon {
+  color: var(--fd-ink-strong);
+}
+.row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 8px 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-key);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+  cursor: default;
+}
+.row[data-wait] {
+  display: block;
+  padding: 10px 8px;
+}
+.row,
+.tabs > button {
+  transition: background-color var(--fd-motion-fast);
+}
+.row > :is(fd-lamp, .ring, .mark):first-child {
+  grid-row: 1 / span 2;
+  margin-top: 5px;
+}
+.row > .ring:first-child {
+  margin-left: 2px;
+}
+.row > .mark:first-child {
+  margin: 3px 0 0 -1px;
+}
+.row > :not(:first-child) {
+  grid-column: 2;
+}
+.row:hover {
+  background: var(--fd-row-hover);
+}
+.row[aria-selected="true"] {
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
+}
+.rows:focus-visible .row[aria-selected="true"] {
+  border-color: var(--fd-route);
+}
+/* With nothing of it open, the list as a whole shows that it has the keyboard. */
+.rows:focus-visible:not(:has([aria-selected="true"]))::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 2px solid var(--fd-route);
+  border-radius: var(--fd-radius-key);
+  content: '';
+  pointer-events: none;
+}
+.row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.row-title > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink);
+  font: 500 13px / 1.45 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row[aria-selected="true"] .row-title > b {
+  color: var(--fd-ink-strong);
+}
+.row-end {
+  flex: none;
+  color: var(--fd-ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.row-end.soft {
+  color: var(--fd-muted);
+}
+.row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.row-by {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.touched {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+}
+.touched > .ring {
+  width: 7px;
+  height: 7px;
+}
+.none {
+  display: grid;
+  justify-items: center;
+}
+.list-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 16px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.list-foot > span {
+  flex: 1;
+}
+
+/* ---- the head of what is read */
+.head-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 10px 0 46px;
+}
+.head-row > .what {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--fd-ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.what > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.head-row > .keys {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.head-row > .keys > .said:has(span) {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 8px;
+  font: 500 12.5px / 1 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.fd-columns > main > fd-pane-key {
+  top: 7px;
+  left: calc(var(--over-left) + 10px);
+  background: transparent;
+}
+.top {
+  flex: none;
+  padding: 2px 20px 13px;
+}
+.top h1 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 20px / 1.3 var(--fd-font-sans);
+  letter-spacing: -0.014em;
+  overflow-wrap: anywhere;
+}
+.top-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  color: var(--fd-ink-2);
+}
+.top-line > p {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Where a change is on its way: what is done is green, what is next light, or amber while a run works on it. */
+.steps {
+  display: grid;
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 5px;
+  margin: 0 20px 12px;
+  padding: 0;
+  list-style: none;
+}
+.steps > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  padding-top: 9px;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.steps > li::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--fd-lamp-off);
+  content: '';
+  opacity: 0.62;
+}
+.steps > li > b {
+  font-weight: 400;
+}
+.steps > li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.steps > li[data-is="done"] {
+  color: var(--fd-ink-2);
+}
+.steps > li[data-is="done"]::before {
+  background: var(--fd-lamp-green);
+  opacity: 1;
+}
+.steps > li > fd-icon {
+  color: var(--fd-lamp-green);
+}
+.steps > li[data-is="now"] > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.steps > li[data-is="now"]::before {
+  background: var(--fd-ink-2);
+  opacity: 1;
+}
+.steps > li[data-works]::before {
+  background: var(--fd-lamp-amber);
+}
+
+.tab-row {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.tab-line {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+.tabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.tabs > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-key);
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: 500 13px / 1 var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.tabs > button:hover {
+  background: var(--fd-row-hover);
+  color: var(--fd-ink-strong);
+}
+.tabs > button[aria-selected="true"] {
+  border-color: var(--fd-tab-active-line);
+  background: var(--fd-tab-sheet-fill);
+  color: var(--fd-ink-strong);
+}
+.tab-row > .how {
+  flex: none;
+  height: 29px;
+}
+/* Something in that tab is another since the comments. */
+.tabs .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--fd-lit-green);
+}
+
+/* ---- the reading column and what stands beside it */
+.reading {
+  position: relative;
+  display: flex;
+  gap: 30px;
+  align-items: flex-start;
+  padding: 16px 20px 48px;
+}
+.column {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  max-width: 860px;
+}
+.lead {
+  margin: 0;
+  color: var(--fd-ink);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.lead > .words {
+  color: var(--fd-ink-2);
+  font-size: 13px;
+}
+.column > .fd-caption {
+  margin: 0;
+}
+.in-words > h2 {
+  margin: 0 0 4px;
+  color: var(--fd-ink-2);
+  font: 600 12px / 22px var(--fd-font-sans);
+}
+.of-spec > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  margin: 0 2px 8px;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+.of-spec > header > h2 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.5 var(--fd-font-sans);
+}
+.of-spec > header .words {
+  color: inherit;
+  text-decoration-color: transparent;
+}
+.of-spec > header .words:hover {
+  text-decoration-color: currentColor;
+}
+.of-spec > .purpose {
+  margin: -4px 2px 10px;
+  color: var(--fd-ink-2);
+}
+.of-spec > .fault {
+  margin: 0 2px 8px;
+}
+/* a paper held against how it was: its blocks are drawn one by one */
+div.paper {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+div.paper > * {
+  margin: 0;
+}
+div.paper > * + * {
+  margin-top: 10px;
+}
+div.paper > * + fd-markdown:has(> :is(h2, h3, h4)) {
+  margin-top: 20px;
+}
+/* what waits for an answer, or is being written: a place that is kept for it */
+.asks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin-top: 8px;
+  padding: 7px 8px 7px 14px;
+  border: 1px dashed var(--fd-rule-2);
+  border-radius: 9px;
+  color: var(--fd-ink-2);
+}
+.asks > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.asks > :is(fd-lamp, .fd-tool) {
+  flex: none;
+}
+.column > .asks {
+  margin-top: 16px;
+}
+.column > .asks + .asks {
+  margin-top: 8px;
+}
+.column > .req + .req {
+  margin-top: -10px;
+}
+.facts {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 226px;
+}
+.facts > section + section {
+  margin-top: 16px;
+}
+.facts > section > div {
+  min-width: 0;
+}
+.facts h3 {
+  margin: 0 0 2px;
+  color: var(--fd-ink-2);
+  font: 600 12px / 22px var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.facts p {
+  margin: 1px 0 3px;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.facts .line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--fd-ink);
+}
+.facts .line > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+.facts .line > span {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.facts .line > span.mono {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.facts .line > small {
+  flex: none;
+  margin-left: auto;
+  color: var(--fd-muted);
+  font-size: 11.5px;
+}
+.facts .line > .words.mono {
+  font-size: 12px;
+  text-decoration-color: transparent;
+}
+.facts .line > .words.mono:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- the words that somebody said something about, and what lies over them while somebody does */
+.column mark {
+  padding-block: 1px;
+  border-bottom: 2px solid var(--mark);
+  background: color-mix(in srgb, var(--mark) 13%, transparent);
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: var(--fd-hand, pointer);
+  --mark: var(--fd-lit-amber);
+}
+.column mark[data-state="answered"] {
+  --mark: var(--fd-lit-green);
+}
+.column mark:is([data-at], [data-state="new"]) {
+  background: color-mix(in srgb, var(--mark) 38%, transparent);
+}
+.column mark[data-state="new"] {
+  border-bottom-color: transparent;
+  border-radius: 2px;
+  cursor: auto;
+}
+.pinned {
+  white-space: nowrap;
+}
+.pinned > .pin {
+  margin: 0 1px 0 4px;
+  vertical-align: 1px;
+  cursor: var(--fd-hand, pointer);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pinned > .pin[data-at] {
+  box-shadow: 0 0 0 2px var(--fd-module), 0 0 0 4px var(--fd-ink-2);
+}
+#comment-key,
+#comment-card {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+}
+#comment-key {
+  box-shadow: var(--fd-shadow-pop);
+}
+#comment-card {
+  width: min(330px, calc(100% - 16px));
+  padding: 10px 10px 9px 13px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 10px;
+  background: var(--fd-module-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+#comment-card > textarea {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  max-height: 240px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 13.5px / 1.5 var(--fd-font-sans);
+  outline: 0;
+  resize: none;
+}
+#comment-card > .keys {
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+#comment-card .on {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- what an archive writes */
+.archiving {
+  padding: 12px 14px 12px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 9px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink);
+}
+.archiving > p {
+  margin: 0;
+}
+.archiving b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.archiving > ul {
+  margin: 9px 0 -4px;
+  padding: 0;
+  list-style: none;
+}
+.archiving li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  border-top: 1px solid var(--fd-rule);
+}
+.archiving li > fd-icon {
+  flex: none;
+  color: var(--fd-ink-2);
+}
+.archiving li > .mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archiving li > small {
+  flex: none;
+  color: var(--fd-ink-2);
+  font-size: 12.5px;
+}
+.archiving > .keys {
+  margin-top: 10px;
+}
+
+/* ---- the changes of the archive that touched a spec */
+.past {
+  margin: -8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.past > li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 1px 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink);
+}
+.past > li > time {
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+.past > li > span:last-of-type {
+  color: var(--fd-ink-2);
+  font-size: 12.5px;
+}
+.past > li > small {
+  grid-column: 2 / -1;
+  color: var(--fd-muted);
+  font-size: 12.5px;
+}
+
+@container pane (max-width: 820px) {
+  .top {
+    padding: 2px 14px 11px;
+  }
+  .top h1 {
+    font-size: 17px;
+  }
+  .steps {
+    margin: 0 14px 11px;
+  }
+  .steps > li > span {
+    display: none;
+  }
+  .tab-row {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 10px 8px;
+  }
+  /* As wide as what is in it, so that the choice beside it goes to a line of its own before a tab is cut. */
+  .tab-row > .tab-line {
+    flex: 1 1 auto;
+  }
+  .reading {
+    flex-direction: column;
+    gap: 22px;
+    align-items: stretch;
+    padding: 14px 14px 32px;
+  }
+  .column {
+    flex: none;
+    max-width: none;
+  }
+  .facts {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px 24px;
+    width: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--fd-rule);
+  }
+  .facts > section + section {
+    margin-top: 0;
+  }
+}
+@container pane (max-width: 560px) {
+  .cases > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head-row > .keys > .fd-key {
+    padding: 0 9px;
+  }
+  .past > li {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .past > li > span:first-of-type {
+    grid-row: 1;
+  }
+  .past > li > :is(time, small) {
+    grid-column: 1;
+  }
+}
+
+/* ---- the keys */
+.help {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 48px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+.help::backdrop {
+  background: var(--fd-scrim);
+}
+.help > header {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.help h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 14px / 1 var(--fd-font-sans);
+}
+.help > .fd-scroll {
+  padding: 4px 18px 18px;
+}
+.help h3 {
+  margin: 14px 0 4px;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.5 var(--fd-font-sans);
+}
+.help dl {
+  margin: 0;
+}
+.help dl > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  align-items: center;
+  min-height: 28px;
+}
+.help dt {
+  display: flex;
+  gap: 4px;
+}
+.help dd {
+  margin: 0;
+}
+.help kbd,
+.help code {
+  padding: 2px 6px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 4px;
+  background: var(--fd-key);
+  color: var(--fd-ink);
+  font: 11.5px / 1.4 var(--fd-font-mono);
+}
+
+/* ---- a new change: what should be different, in somebody's words */
+.new-change {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  color: var(--fd-ink-2);
+  box-shadow: var(--fd-shadow-pop);
+}
+.new-change::backdrop {
+  background: var(--fd-scrim);
+}
+.new-change > header {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 20px;
+}
+.new-change h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1 var(--fd-font-sans);
+}
+.new-change form {
+  display: grid;
+  gap: 10px;
+  padding: 4px 20px 20px;
+}
+.new-change textarea {
+  min-height: 116px;
+  max-height: 46vh;
+  padding: 9px 11px;
+  font: 14px / 1.5 var(--fd-font-sans);
+  resize: vertical;
+}
+.new-change p {
+  margin: 0;
+}
+.new-change .keys {
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+.new-change section {
+  display: grid;
+  gap: 8px;
+  margin: 8px -20px 0;
+  padding: 14px 20px 0;
+  border-top: 1px solid var(--fd-rule);
+}
+.new-change h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+/* The key stands beside the field itself, whose label is over it, and what is wrong with it under it. */
+.by-hand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--fd-space-1) 8px;
+}
+.by-hand > fd-field {
+  display: contents;
+}
+.by-hand > fd-field > * {
+  grid-column: 1;
+}
+.by-hand > .fd-key {
+  grid-area: 2 / 2;
+}
+.by-hand input {
+  font-family: var(--fd-font-mono);
+  font-size: 12.5px;
+}
+@media (width < 480px) {
+  .by-hand {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .by-hand > .fd-key {
+    grid-area: auto / 1;
+    margin-top: 6px;
+  }
+  .new-change .keys > .fd-key {
+    flex: 1;
+  }
+}
+
+/* ---- high contrast: the bar over each step is a picture and keeps its colour; the step a change is at says so in bold. */
+@media (forced-colors: active) {
+  .steps > li {
+    outline: none;
+  }
+  .steps > li::before {
+    opacity: 1;
+    forced-color-adjust: none;
+  }
+  .steps > li[data-is="now"]:not([data-works])::before {
+    background: Highlight;
+  }
+}

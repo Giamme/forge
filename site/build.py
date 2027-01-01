@@ -68,6 +68,7 @@ DOCS_NAV = [
         ("ext-imagine", "Imagine"),
         ("ext-speak", "Speak"),
         ("ext-model", "Model"),
+        ("ext-openspec", "OpenSpec"),
         ("ext-make", "Make your own"),
     ]),
     ("Over time", [

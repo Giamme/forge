@@ -201,8 +201,8 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 		t.Fatalf("servers: %+v", setup.Servers)
 	}
 	server := setup.Servers[0]
-	command := []string{"/opt/forge dash/forge-dash", "mcp", "--extension", "design", "--tools", "add", "--project", project, "--by", "Designer"}
-	call := []string{"/opt/forge dash/forge-dash", "ext", "call", "{tool}", "--fields", "-", "--project", project, "--by", "Designer"}
+	command := []string{"/opt/forge dash/forge-dash", "mcp", "--extension", "design", "--tools", "add", "--project", project, "--by", "Designer", "--talk", chats.Key(dir)}
+	call := []string{"/opt/forge dash/forge-dash", "ext", "call", "{tool}", "--fields", "-", "--project", project, "--by", "Designer", "--talk", chats.Key(dir)}
 	if !slices.Equal(server.Command, command) || !slices.Equal(server.Call, call) || server.Env["XDG_STATE_HOME"] != "/state" {
 		t.Errorf("the server: %+v", server)
 	}

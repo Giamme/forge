@@ -74,8 +74,8 @@ homework isn't a check: the second stage is worth having because it sees the cod
   → [forge-ui](docs/forge-ui.md), [live controls](docs/decomposed-runs.md#changing-a-run-while-it-works)
 - **Or run it all from one window.** The dashboard app takes a goal from a sentence to reviewed code
   on your branch, with no agent session open. Its extensions are apps of their own: a canvas to
-  design on, a map of your architecture, GitHub, CI, and small models that draw and speak on your
-  own computer. → [The dashboard app](#the-dashboard-app)
+  design on, a map of your architecture, GitHub, CI, OpenSpec, and small models that draw and speak
+  on your own computer. → [The dashboard app](#the-dashboard-app)
 
 ## Install
 
@@ -238,11 +238,14 @@ command, host and folder it may use.
 <td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right."><br><b>Model.</b> A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</td>
 </tr>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-openspec.webp" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each."><br><b>OpenSpec.</b> For projects with <a href="https://openspec.dev">OpenSpec</a>: write a change with an AI, comment on its words, have a run build it, and archive it into the specs.</td>
+<td width="50%" valign="middle"><b>Your own.</b> An extension is a folder of plain web files. <code>forge dash ext new</code> starts one, and your AI can make it with you.</td>
+</tr>
 </table>
 
-Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak and Model are one
-press away, under Extensions. GitHub and CI work through the `gh` you are signed in to. You can make
-your own from a folder of plain web files, or have your AI make it.
+Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak, Model and OpenSpec
+are one press away, under Extensions. GitHub and CI work through the `gh` you are signed in to.
 
 → [Extensions](docs/extensions.md)
 

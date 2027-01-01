@@ -518,9 +518,9 @@ func TestAChangeIsLeftToTheConfirmDialog(t *testing.T) {
 }
 
 func TestOnlyTheAppsOwnSettingsAreLeftOut(t *testing.T) {
-	env := ActionEnv([]string{"PATH=/bin", "HOME=/h", "FORGE_DASH_TOKEN=x", "GH_TOKEN=y", "LC_ALL=it_IT.UTF-8", "LANGUAGE=it", "XDG_CONFIG_HOME=/c", "GH_CONFIG_DIR=/g", "SSH_AUTH_SOCK=/s", "noequals"})
+	env := ActionEnv([]string{"PATH=/bin", "HOME=/h", "FORGE_DASH_TOKEN=x", "GH_TOKEN=y", "LC_ALL=it_IT.UTF-8", "LANGUAGE=it", "XDG_CONFIG_HOME=/c", "GH_CONFIG_DIR=/g", "SSH_AUTH_SOCK=/s", "noequals", "DO_NOT_TRACK=1", "OPENSPEC_TELEMETRY=0"})
 	got := strings.Join(env, " ")
-	if got != "PATH=/bin HOME=/h LC_ALL=it_IT.UTF-8 XDG_CONFIG_HOME=/c GH_CONFIG_DIR=/g LANGUAGE=en NO_COLOR=1 GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0" {
+	if got != "PATH=/bin HOME=/h LC_ALL=it_IT.UTF-8 XDG_CONFIG_HOME=/c GH_CONFIG_DIR=/g DO_NOT_TRACK=1 OPENSPEC_TELEMETRY=0 LANGUAGE=en NO_COLOR=1 GH_PROMPT_DISABLED=1 GIT_TERMINAL_PROMPT=0" {
 		t.Fatalf("%s", got)
 	}
 }

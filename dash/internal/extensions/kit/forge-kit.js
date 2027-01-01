@@ -320,7 +320,7 @@ async function answerApp({ id, method, params }) {
     if (tool) {
       const run = await handlerOf('tool', params.tool)
       if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}${firstProblem && `: ${firstProblem}`}`)
-      given = await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })
+      given = await run(params.input ?? {}, { ...scoped, by: params.by ?? '', talk: params.talk ?? '', changes: !!params.changes, signal: controller.signal })
     } else if (method === 'piece.state') {
       const run = await handlerOf('piece', params.piece)
       if (!run) throw new ForgeError('unavailable', `the background page answers no piece ${params.piece}`)
@@ -699,7 +699,8 @@ forge.for = (project) => bridge((name, params, options) => call(name, params, { 
 // forge.tools.handle(name, async (input, call) => answer), on the background page, answers a live tool
 // (handler page). The answer is a text, an object, or {content: [text or a picture (forge.picture)]};
 // an error thrown is what the AI reads. call.files, call.store and the rest work in the AI's project;
-// call.by is who asks, call.signal ends when it no longer waits.
+// call.by is who asks, call.talk the chat of the app it was asked in (its key, '' outside of one), and call.signal ends
+// when it no longer waits.
 forge.tools = { handle: (name, handler) => handle('tool', name, handler) }
 
 // forge.pieces.handle(id, async (rows, call) => states), on the background page, says what a piece with a

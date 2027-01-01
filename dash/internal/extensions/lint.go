@@ -110,7 +110,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Problem: fmt.Sprintf("it asks for %s, and no page or script seems to use it", permission),
 			Fix:     "remove it, so the consent card does not ask for it for nothing"})
 	}
-	// The app knows the commands of git, gh and glab, and one of forge's; for any other it takes the
+	// The app knows the commands of git, gh, glab and openspec, and some of forge's; for any other it takes the
 	// manifest's word on which actions change something, and its card says so.
 	for i, p := range m.Permissions.Programs {
 		if !m.unsure(p) || refused(p) {

@@ -116,6 +116,12 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+    expect(frame.closest('[data-dock]')).toBe(null)
+  })
+
+  it('says in which pane it lies, for a narrow window to lay it over that (dock.css)', async () => {
+    await renderFrame(Object.assign(fakeApi('ext.github.prs'), { location: { type: 'edge', position: 'right' } }))
+    expect(screen.getByTitle('Pull requests, GitHub').closest('[data-dock="right"]')).not.toBe(null)
   })
 
   it('has the keys at once in a window of its own, where its page loads anew', async () => {

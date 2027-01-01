@@ -270,14 +270,14 @@ export const METHODS: MethodDef[] = [
     name: 'chat.open',
     permission: '',
     answers: 'page',
-    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask",
+    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask",
   },
   {
     name: 'chat.send',
     permission: '',
     answers: 'page',
     click: true,
-    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer",
+    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out",
   },
   {
     name: 'chat.context',
@@ -285,7 +285,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['chat.changed'],
     about:
-      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
+      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends",
   },
   {
     name: 'pieces.changed',
@@ -344,7 +344,7 @@ export const EVENTS: EventDef[] = [
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
   { name: 'sound.over', permission: '', about: 'A sound of sound.play has ended, or was stopped: {id}' },
-  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
+  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too, and of a short answer, over before the app saw it, both come at once: the first then with the time at which something was last written there before" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}. Of a run in several repositories, project is that of the first, here and in every event of the run; in one of a task it is that of the repository the task works in' },
   { name: 'task.status', permission: 'runs', about: "The status of a task changed, or of a part of one: data {run, project, task, status, before}" },
@@ -364,7 +364,7 @@ export const REQUESTS: RequestDef[] = [
   {
     name: 'tool.call',
     about:
-      'An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in',
+      'An AI calls one of the live tools (handler page): {tool, input, by, talk, changes}; by is who asks, talk the key of the talk that it asks in, when that is one of the extension’s chats. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in',
   },
   {
     name: 'piece.state',
@@ -552,7 +552,7 @@ export function kitTypesText(): string {
     'export interface Picture { type: \'image\'; mime: string; data: string }',
     'export type ToolAnswer = string | object | { content: (string | { type: \'text\'; text: string } | Picture)[] } | null | undefined | void',
     '/** The bridge, for the project the AI works in, and what is known of its call. */',
-    'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; changes: boolean; signal: AbortSignal }',
+    'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; talk: string; changes: boolean; signal: AbortSignal }',
     '/** A slot\'s context, one per row: project, run, status ... as the slot gives them; empty when there is none. */',
     'export type Row = Record<string, string>',
     'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',

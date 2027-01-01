@@ -139,7 +139,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, and up to 96 tools in place of 32, in an extension and in one of its chats |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool |
 
 ### With TypeScript or React
 
@@ -377,7 +377,33 @@ What goes with your next message stands over the text box as chips, each with a 
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
 you paste or drop, and what you attach from an extension. A page can open the chat with words written in
 for you to send (`forge.chat.open`), or send the words you typed in the page (`forge.chat.send`, after a
-click).
+click). With `behind: true` the chat stays behind what is in front, for a page that shows the answer itself: the status at
+the top says that the agent is at work, and the chat comes to the front where the words cannot go out.
+
+**A talk for each thing.** A chat holds many talks, and you can go back to each. Where every document of yours has a talk
+of its own, keep which one it is: a [live tool](#tools-for-your-ai) hears in `call.talk` in which talk the agent uses it, so
+the background page can note it beside the document that it changed. The page then says which talk belongs to what it shows,
+and the chat turns to it when that changes. The user can open another one all the same.
+
+```js
+await forge.chat.context({ chat: 'writer', items, talk: talks[note] ?? null })          // null: none yet, a new one
+await forge.chat.send({ chat: 'writer', text: 'Write a note on the release', talk: null })
+```
+
+**A question with answers to press.** A model that has to ask does it in its text, and the user types an answer. An agent of
+yours can ask with a tool of your extension instead: the tool keeps the question, and the page hands it to the chat, which
+shows it at the end of that talk. One press answers. Several questions are answered together, and the user can type
+something else each time. What goes out is the title of the question with that of the answer, as the user's own message.
+
+```js
+await forge.chat.context({
+  chat: 'writer', items, talk,
+  asks: [{ talk, title: 'Who reads this note?', options: [{ title: 'The team' }, { title: 'Everybody', text: 'It goes on the site.' }] }],
+})
+```
+
+Take a question away once the agent of its talk starts again, which `chat.changed` tells with `running` and `at`: it was
+answered by then. What the user was writing in one talk stays there while the chat shows another.
 
 Claude Code, OpenClaude, Codex and OpenCode are given the tools directly, and Grok calls them from its
 shell. Antigravity has no way to take them for one chat: the chat says so instead of answering. The talk
@@ -723,6 +749,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Model](../dash/extensions/model/README.md) is a 3D modeller for you and your AI: shapes, mesh editing, sculpting,
   textures and paint, bones and movement, kept as one readable file per model and written out as `.glb` for browsers,
   game engines and Blender.
+- [OpenSpec](../dash/extensions/openspec/README.md) is for projects that use [OpenSpec](https://openspec.dev): it shows
+  the changes of a project and where each stands, writes one with you, takes your comments on its words, has forge build
+  it, and puts it into the specs once its work is in your branch.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -752,8 +781,8 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and that `forge screens capture` does, and refuses an action that uses one
-  without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  `git`, `gh`, `glab` and `openspec` change something, and that `forge screens capture` does, and refuses an action that
+  uses one without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
   argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
   for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
@@ -764,9 +793,10 @@ fields:
   action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders, the locale and where `gh`, `glab` and `git` keep your
-  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`), plus `LANGUAGE=en`, `NO_COLOR=1`,
-  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
+- The environment is your `PATH`, `HOME`, the XDG folders, the locale, where `gh`, `glab` and `git` keep your
+  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`) and what says that no program should count you
+  (`DO_NOT_TRACK`, `OPENSPEC_TELEMETRY`), plus `LANGUAGE=en`, `NO_COLOR=1`, `GH_PROMPT_DISABLED=1` and
+  `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
   language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
   (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
 
@@ -984,7 +1014,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 ```
 
 - The app checks what the AI gives against `input`, a JSON Schema, before the page is asked. `call` is the
-  bridge for the project the AI works in, which need not be the one on screen, and `call.by` says who asks.
+  bridge for the project the AI works in, which need not be the one on screen. `call.by` says who asks, and `call.talk` is
+  the key of the talk that it asks in, when that is one of the extension's own chats.
 - It answers with text, JSON or pictures (`await forge.picture(canvas)`): 8 parts at most, 64 KB of text,
   2 MB a picture. `pictureOf(element)` of `~kit/picture.js` gives the canvas for what stands on the page. An
   error it throws is what the AI reads.
@@ -1003,7 +1034,7 @@ update of forge.
 Tools say what an AI can do, and a **skill** how to do it well: when to use the extension, in which order, what goes
 wrong, how to call the tools from a terminal, and what to do while the app is closed. Every extension of forge's brings one
 (`forge-github`, `forge-ci`, `forge-design-board`, `forge-svg-studio`, `forge-architecture`, `forge-speak`, `forge-imagine`,
-`forge-model`), and any other may, with one line in its manifest:
+`forge-model`, `forge-openspec`), and any other may, with one line in its manifest:
 
 ```json
 "skills": ["skills/my-notes"]
@@ -1956,7 +1987,8 @@ requirements and the change proposals that are open. A requirement is joined wit
 `SHOP-ORD-001`, stands in a test or another file, where a JSON file under `openspec` lists what each requirement is about
 (`{"orders/Place an order": ["src/orders.ts"]}`), or where you or your AI said so on the map. A press on one lights its
 code. A comparison tells which places a proposal names that were changed or not, and asks of each requirement whose code
-changed whether it still holds.
+changed whether it still holds. To write such proposals, build them and archive them there is an extension of its own,
+[OpenSpec](../dash/extensions/openspec/README.md).
 
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
@@ -2097,7 +2129,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
-| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
+| `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh, glab and openspec that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
 | `actions.{name}.cwd` | one of the values |  | `project`, `none` |  |
 | `actions.{name}.destructive` | boolean |  |  |  |
 | `actions.{name}.fields` | object |  | at most 16 |  |
@@ -2272,9 +2304,9 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `jobs.end` | none | the page | It ended: {id} |
 | `sound.play` | none | the page | With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app |
 | `sound.stop` | none | the page | Stops one: {id} |
-| `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask |
-| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
-| `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
+| `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask |
+| `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out |
+| `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
 | `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320, and gets smaller once the pointer has left the sections. With busy the page still waits for what it shows, and the section keeps the room that it had the last time; a height of 0 with it: there is nothing in the page yet, and the app says that it loads. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy |
@@ -2309,7 +2341,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
 | `jobs.stop` | none | The user pressed Stop on the job: {id} |
 | `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
-| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
+| `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too, and of a short answer, over before the app saw it, both come at once: the first then with the time at which something was last written there before |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks}. Of a run in several repositories, project is that of the first, here and in every event of the run; in one of a task it is that of the repository the task works in |
 | `task.status` | runs | The status of a task changed, or of a part of one: data {run, project, task, status, before} |
 | `task.needs_you` | runs | A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which} |
@@ -2325,7 +2357,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 | Request | What it asks |
 |---|---|
 | `page.find` | The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it |
-| `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
+| `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, talk, changes}; by is who asks, talk the key of the talk that it asks in, when that is one of the extension’s chats. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
 | `piece.state` | The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 
 ### The kit's elements
@@ -2354,7 +2386,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-slider` | A slider. | `disabled`: present when it cannot be changed; `label`: its accessible name; `max`: the most (100); `min`: the least (0); `step`: one step (1); `value`: the value | `disabled`: true or false; `value`: the value | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-switch` | A switch with its words beside it. | `bare`: present to leave the words out; `checked`: present when it is on; `disabled`: present when it cannot be changed; `label`: what it turns on | `disabled`: true or false; `value`: true or false | `change`: detail {value}: it was turned |
 | `fd-select` | A small menu to pick one value from. | `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when the value is none of the options (default Mixed); `value`: the picked value | `disabled`: true or false; `options`: [{value, title, group}]; `value`: the picked value | `change`: detail {value}: another was picked |
-| `fd-segmented` | A few choices side by side, as words or icons; the arrow keys move between them. | `clearable`: present when a second press picks none (the value is then null); `disabled`: present when it cannot be changed; `label`: its accessible name; `value`: the picked value | `disabled`: true or false; `options`: [{value, title, icon, keys}]; `value`: the picked value, or null | `change`: detail {value}: another was picked |
+| `fd-segmented` | A few choices side by side, as words or icons; the arrow keys move between them. | `clearable`: present when a second press picks none (the value is then null); `disabled`: present when it cannot be changed; `label`: its accessible name; `value`: the picked value | `disabled`: true or false; `options`: [{value, title, icon, keys, note}], note being a count beside the title; `value`: the picked value, or null | `change`: detail {value}: another was picked |
 | `fd-color` | A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour, or a token by its name. | `clearable`: present when it may be empty; `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when there is none (default None); Mixed says that several have not the same; `value`: a CSS colour, or var(--token) | `disabled`: true or false; `shows`: the colour a var(--token) stands for, by the function el.resolve; `swatches`: [{value, title, token, shows, group}]: the document's own colours, offered first; those with a token are listed with their names, and those with a group stand under it, such as the colours of the others beside the document; `value`: the colour, or null | `change`: detail {value, token}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-ramp` | The colours of a gradient on a bar, for a page that imports ./~kit/ramp.js beside the kit: a stop is pulled along it, a press between two makes another, and the keys do the same. | `disabled`: present when it cannot be changed; `label`: its accessible name; `least`: how few stops may stay (2) | `at`: which of them is picked; `disabled`: true or false; `resolve`: what a stop's colour stands for, a var(--token) say: (color, stop) => a colour; `space`: how a browser mixes them, as CSS says it: in oklab; `stops`: [{at, color}], at from 0 to 1; whatever else one holds stays with it; `takeOut(i)`: takes a stop away: the one that is picked, unless another is named | `change`: detail {value, at}: the stops in their order, once, when it is done; those from before, and {back: true}, when Escape took it back; `input`: detail {value, at}: the stops, while one is pulled; `pick`: detail {value}: another stop was picked |
 | `fd-search` | A search field: Escape empties it. | `label`: its accessible name (default the placeholder); `placeholder`: shown when it is empty; `value`: the text | `value`: the text | `change`: detail {value}: Enter; `input`: detail {value}: the text changed |

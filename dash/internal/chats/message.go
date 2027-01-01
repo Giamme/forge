@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,8 @@ type Skill struct {
 }
 
 // Server is a tools server (MCP on its standard input and output) the harness starts for the chat. Call
-// is the command line of one call, for a harness that takes no server: {tool} is the tool's name.
+// is the command line of one call, for a harness that takes no server: {tool} is the tool's name. In both
+// {chat} is the chat's key, which the server tells the app at each call.
 type Server struct {
 	Name    string            `json:"name"`
 	Command []string          `json:"command"`
@@ -95,6 +97,29 @@ type ServerTool struct {
 	Title       string         `json:"title,omitempty"`
 	Description string         `json:"description,omitempty"`
 	Input       map[string]any `json:"input,omitempty"`
+}
+
+// in is the setup for the chat with this key: its servers are told which one they are for.
+func (s *Setup) in(key string) *Setup {
+	if s == nil || len(s.Servers) == 0 {
+		return s
+	}
+	told := *s
+	told.Servers = slices.Clone(s.Servers)
+	for i, server := range told.Servers {
+		told.Servers[i].Command, told.Servers[i].Call = withChat(server.Command, key), withChat(server.Call, key)
+	}
+	return &told
+}
+
+func withChat(line []string, key string) []string {
+	out := slices.Clone(line)
+	for i, word := range out {
+		if word == "{chat}" {
+			out[i] = key
+		}
+	}
+	return out
 }
 
 func (m Message) check() error {

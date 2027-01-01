@@ -70,7 +70,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["project"] = true
 	case "call":
 		takes["project"] = true
-		takes["fields"], takes["by"] = true, true
+		takes["fields"], takes["by"], takes["talk"] = true, true, true
 	}
 	flags, positional, err := options(args[1:], takes, booleans)
 	if err != nil {
@@ -178,7 +178,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if len(positional) == 0 {
 			return usageError(stderr, "ext call needs a tool: its name as ext tools lists it")
 		}
-		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"]}, os.Stdin)
+		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"], talk: flags["talk"]}, os.Stdin)
 	}
 	return usageError(stderr, "unknown ext command: %s. There are %s", verb, strings.Replace(extVerbs, " or ", " and ", 1))
 }

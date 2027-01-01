@@ -70,7 +70,7 @@ export interface CallOptions { signal?: AbortSignal; transfer?: Transferable[] }
 export interface Picture { type: 'image'; mime: string; data: string }
 export type ToolAnswer = string | object | { content: (string | { type: 'text'; text: string } | Picture)[] } | null | undefined | void
 /** The bridge, for the project the AI works in, and what is known of its call. */
-export type ToolCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { by: string; changes: boolean; signal: AbortSignal }
+export type ToolCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { by: string; talk: string; changes: boolean; signal: AbortSignal }
 /** A slot's context, one per row: project, run, status ... as the slot gives them; empty when there is none. */
 export type Row = Record<string, string>
 export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
@@ -277,11 +277,11 @@ export interface Forge {
     stop(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
-    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask. */
+    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask. */
     open(params?: Params, options?: CallOptions): Promise<any>
-    /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer. Only after a click or key in the frame. */
+    /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out. Only after a click or key in the frame. */
     send(params?: Params, options?: CallOptions): Promise<any>
-    /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends. */
+    /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends. */
     context(params?: Params, options?: CallOptions): Promise<any>
   }
   pieces: {

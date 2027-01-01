@@ -44,6 +44,7 @@ export interface Desk {
   model: string | null // picked for the next message, where the chat has another
   also: readonly string[] | null // likewise the repositories it is about beside its first; null: those that the chat has
   send: string | null // words an extension's page sends for the user (chat.send), for the panel to send
+  behind: boolean // whether the panel stays where it is for them, unless they cannot go out
   focus: number // counts up when the composer is to take the keys
   sending: Sending | null // the message on its way
   doing: Doing | null // what a key of the chat asked for, until forge has it
@@ -51,9 +52,13 @@ export interface Desk {
   problem: string | null
 }
 
-const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, also: null, send: null, focus: 0, sending: null, doing: null, answered: null, problem: null }
+const CLEAR: Desk = { text: '', attached: [], pictures: [], chat: undefined, model: null, also: null, send: null, behind: false, focus: 0, sending: null, doing: null, answered: null, problem: null }
 
 const desks = new Map<string, Desk>()
+// What was being written in a chat when its desk was turned to another: it is there again once the desk comes back.
+type Draft = Pick<Desk, 'text' | 'attached' | 'pictures'>
+const drafts = new Map<string, Draft>()
+const draftKey = (place: string, chat: string | null | undefined) => `${place}\n${chat ?? ''}`
 const listeners = new Set<() => void>()
 
 function changed() {
@@ -95,13 +100,33 @@ export function useDeskChat(desk: Desk, key: string | null) {
 
 export const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+// showChat turns a desk to another of its chats, or with null to a new one. What was being written there stays with the one
+// that it was for.
+export function showChat(place: string, chat: string | null) {
+  const { chat: was, text, attached, pictures } = deskAt(place)
+  if (was === chat) return
+  keepDraft(place, was, { text, attached, pictures })
+  const key = draftKey(place, chat)
+  const own = drafts.get(key) ?? { text: '', attached: [], pictures: [] }
+  drafts.delete(key)
+  changeDesk(place, { chat, model: null, also: null, problem: null, ...own })
+}
+
+function keepDraft(place: string, chat: string | null | undefined, draft: Draft) {
+  const key = draftKey(place, chat)
+  if (draft.text.trim() || draft.attached.length || draft.pictures.length) drafts.set(key, draft)
+  else drafts.delete(key)
+}
+
 // actIn does something with the chat a desk shows, and keeps what it answered or what went wrong with it. The chat
-// shows doing meanwhile: forge takes a moment to start or stop a model.
+// shows doing meanwhile: forge takes a moment to start or stop a model. A desk that was turned to another chat by then
+// stays at that one.
 export async function actIn(place: string, what: () => Promise<Chat>, failed: string, doing: Doing | null = null): Promise<Chat | null> {
+  const shown = deskAt(place).chat
   changeDesk(place, { problem: null, doing })
   try {
     const answered = await what()
-    changeDesk(place, { answered, chat: answered.key, model: null, also: null, doing: null })
+    changeDesk(place, { answered, ...(deskAt(place).chat === shown ? { chat: answered.key, model: null, also: null } : {}), doing: null })
     return answered
   } catch (error) {
     changeDesk(place, { problem: `${failed}: ${wordsOf(error)}`, doing: null })
@@ -153,10 +178,10 @@ export interface Outgoing {
   extension?: { key: string; chat: string }
 }
 
-// sendFrom sends a message with what is on the desk; one that does not go out is back on it. It answers the
-// chat, or null.
+// sendFrom sends a message with what is on the desk; one that does not go out is back on it, or waits for the desk to come
+// back to its chat where that was turned to another meanwhile. It answers the chat, or null.
 export async function sendFrom(place: string, { text, items = [], to, model, project, also, extension }: Outgoing): Promise<Chat | null> {
-  const { pictures, attached } = deskAt(place)
+  const { pictures, attached, chat: shown } = deskAt(place)
   const about = [...items, ...attached].slice(0, MAX_ITEMS)
   const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
   // Each says first which of the pictures shows it, by the name that forge gives them.
@@ -166,7 +191,7 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
   })
   const all = within(told, MAX_CONTEXT)
   const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
-  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url) } })
+  changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url), to: to?.key ?? null } })
   const sent = await actIn(
     place,
     async () => {
@@ -177,7 +202,9 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
     },
     to || extension ? 'The message was not sent' : 'The chat could not start',
   )
-  changeDesk(place, sent ? { sending: null } : { sending: null, text, attached, pictures })
+  const isHere = deskAt(place).chat === shown
+  if (!sent && !isHere) keepDraft(place, shown, { text, attached, pictures })
+  changeDesk(place, sent || !isHere ? { sending: null } : { sending: null, text, attached, pictures })
   return sent
 }
 

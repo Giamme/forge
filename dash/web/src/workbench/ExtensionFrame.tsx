@@ -27,15 +27,20 @@ import { WithoutProject } from './WithoutProject'
 // The frames open now, per extension: its status item goes when the last one closes.
 const openFrames = new Map<string, number>()
 
-function useLocation(api: DockviewPanelApi): string {
+type Location = DockviewPanelApi['location']
+
+function useLocation<T>(api: DockviewPanelApi, read: (at: Location) => T): T {
   return useSyncExternalStore(
     (changed) => {
       const subscription = api.onDidLocationChange(changed)
       return () => subscription.dispose()
     },
-    () => api.location.type,
+    () => read(api.location),
   )
 }
+const typeOf = ({ type }: Location) => type
+// sideOf is the side of the window where a dock has it: the detail pane's is right.
+const sideOf = (at: Location) => (at.type === 'edge' ? at.position : undefined)
 
 // useDocumentTitle is what the tab of a document is called, which its page may change; other panels go by their own name.
 function useDocumentTitle({ instances }: ExtensionPanelDef, api: DockviewPanelApi): string | undefined {
@@ -52,7 +57,8 @@ function useDocumentTitle({ instances }: ExtensionPanelDef, api: DockviewPanelAp
 export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
   const src = usePageAddress(def.host, page)
-  const where = useLocation(api)
+  const where = useLocation(api, typeOf)
+  const side = useLocation(api, sideOf)
   const list = useExtensions()
   const extension = list?.extensions?.find((e) => e.key === key)
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
@@ -176,7 +182,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   // Who goes from frame to frame hears first which document it is.
   const names = [useDocumentTitle(def, api), def.title, def.extensionName].filter((name, i, all) => name && all.indexOf(name) === i)
   return (
-    <div className="relative h-full">
+    <div className="relative h-full" data-dock={side}>
       <iframe
         ref={frame}
         data-slot="extension-frame"

@@ -412,6 +412,20 @@ describe('the placement contract', () => {
     expect(where(m.api, 'worktrees')).toBe('grid')
   })
 
+  // A narrow window lays the pane over the page, and only once it is told (detail-over.ts).
+  it('tells that a pane is there again when a page opens a panel in it', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.store.openHere('inspector')
+    m.store.openHere('change-log')
+    m.store.toggleRegion('detail')
+    expect(m.store.dockVisible('right')).toBe(false)
+    const seen: boolean[] = []
+    m.store.subscribe(() => seen.push(m.store.dockVisible('right')))
+    m.store.openHere('inspector')
+    expect([m.store.dockVisible('right'), seen.at(-1)]).toEqual([true, true])
+  })
+
   it('rule 4, Click selects, Enter or double click opens: a pick stays on the page, opening goes to the address', () => {
     const m = mount()
     m.store.go('#/runs/all')

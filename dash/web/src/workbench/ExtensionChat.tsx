@@ -1,7 +1,8 @@
 // An extension's chat (Contract 8): a panel of the app's own beside the extension's page, where the agent
 // the extension brings answers and works in the extension with its tools. The page says what the chat is
-// about now (what is selected in it): chips on the composer that go with the next message. Forge keeps the
-// talk, as it keeps Start a run's.
+// about now (what is selected in it): chips on the composer that go with the next message. It may also say which
+// talk belongs to what it shows, and what its agent asks, with answers to press. Forge keeps the talk, as it keeps
+// Start a run's.
 import { useEffect, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -20,6 +21,8 @@ import { cn } from '@/lib/utils'
 import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
 import { ModelChip } from '@/panels/chat-parts'
+import { Questions } from '@/panels/chat-questions'
+import { useCommands } from './context'
 import type { ExtensionPanelDef, PanelChat } from './registry'
 import { useLast } from './use-last'
 
@@ -27,6 +30,7 @@ type ChatDef = ExtensionPanelDef & { chat: PanelChat }
 
 export function ExtensionChat({ def }: { def: ChatDef }) {
   const { agent } = def.chat
+  const commands = useCommands()
   const picked = usePickedRow()
   const project = picked?.exists ? picked.root : ''
   const readOnly = useAppStatus()?.read_only ?? false
@@ -37,9 +41,14 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const said = about.items.length > 0
   const last = useLast(def.id, project, { shown: said })
   const chats = useExtensionChats(def.extension, def.panel, project)
-  const key = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
-  const { live, chat } = useDeskChat(desk, key)
-  const { models, model: chosen, choose } = useChatModels(def.extension)
+  const named = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
+  const { live, chat } = useDeskChat(desk, named)
+  // One that somebody removed since: the page that names it cannot know.
+  const gone = !!named && !chat && !!live.error && !!chats.value && !chats.value.some((c) => c.key === named)
+  const key = gone ? null : named
+  const sending = (desk.sending?.to ?? null) === key ? desk.sending : null
+  const asks = key ? (about.asks?.filter((ask) => ask.talk === key) ?? []) : []
+  const { models, model: chosen, reading, choose } = useChatModels(def.extension)
   const model = desk.model ?? chat?.model ?? chosen
   const changedModel = model === chat?.model ? undefined : model
   const busy = !!desk.sending || !!desk.doing || (!!chat && chat.state !== 'idle')
@@ -59,18 +68,20 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const send = (text: string) => void sendFrom(place, { text, items, to: key ? chat : null, model, project, extension })
   const retry = () => void actIn(place, () => chatApi.retry(key!, changedModel, { extension, repo: project }), 'It could not be tried again', 'again')
 
-  // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers.
-  const out = known ? desk.send : null
+  // Words the extension's page sends for the user go out at once, or wait in the box while the agent answers, where the user
+  // has to see them. Just after the app was opened it does not know its models yet: then they go out once it does.
+  const out = known && (model || !reading) ? desk.send : null
   useEffect(() => {
     if (out === null) return
-    changeDesk(place, { send: null })
-    if (busy || !able) writeFor(place, out)
-    else send(out)
+    changeDesk(place, { send: null, behind: false })
+    if (!busy && able) return send(out)
+    writeFor(place, out)
+    if (desk.behind) commands.openPanel(def.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given
   }, [out])
 
   const open = (next: string | null) => changeDesk(place, { chat: next, model: null, problem: null, focus: desk.focus + 1 })
-  const shown = key !== null || desk.sending !== null
+  const shown = key !== null || sending !== null
   const placeholder = !project
     ? picked
       ? `The folder of ${picked.name} is gone.`
@@ -90,7 +101,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           chat={chat}
           chats={chats.value ?? []}
           current={key}
-          begun={key ? undefined : desk.sending?.text}
+          begun={key ? undefined : sending?.text}
           busy={busy}
           readOnly={readOnly}
           onOpen={open}
@@ -98,7 +109,13 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
         />
       )}
       {shown ? (
-        <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} doing={desk.doing} onRetry={able ? retry : undefined} />
+        <Messages
+          chat={chat ?? { key: '', repo: project, messages: [], turn: null }}
+          sending={sending}
+          doing={desk.doing}
+          onRetry={able ? retry : undefined}
+          end={asks.length > 0 && !busy && <Questions key={asks.map((ask) => ask.title).join('\n')} asks={asks} disabled={!able} onAnswer={send} />}
+        />
       ) : (
         <Hello def={def} project={project} onStart={(text) => writeFor(place, text)} />
       )}

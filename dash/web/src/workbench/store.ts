@@ -2364,6 +2364,7 @@ export class WorkbenchStore {
       const location = panel.api.location
       if (location.type === 'edge') this.showDock(location.position as DockSide)
       if (!panel.api.isVisible) panel.group.model.openPanel(panel, { skipSetGroupActive: true })
+      this.changed() // dockview tells of none of this, and a narrow window lays the pane over the page (detail-over.ts)
       return
     }
     this.inactive = true
