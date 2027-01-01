@@ -1,11 +1,12 @@
-// desk.js: a project as the extension's pages see it: its changes and where each stands, its specs, its archive, forge's runs
-// about them, and what git says. All of that is read here, and nothing of it is written here.
+// desk.js: a project as the extension's pages see it: its changes and where each stands, what was said about them, its specs,
+// its archive, forge's runs about them, and what git says. All of that is read here, and nothing of it is written here.
 import { shared } from '../read/against.js'
 import { changeOf } from '../read/change.js'
 import { ofChange } from '../read/check.js'
 import { deltaOf, specOf } from '../read/spec.js'
 import { settingsOf, SPEC_DRIVEN, wayFor, wayOf } from '../read/ways.js'
 import { Command } from './command.js'
+import { Comments } from './comments.js'
 import { each, Folder, FOLDER } from './folder.js'
 import { Git } from './git.js'
 import { standOf } from './stands.js'
@@ -34,11 +35,13 @@ export class Desk {
   }
 
   clear(project, forge) {
+    const git = new Git(forge)
     Object.assign(this, {
       project,
       forge,
       folder: new Folder(forge),
-      git: new Git(forge),
+      git,
+      comments: new Comments(forge, git),
       command: new Command(forge),
       ties: new Ties(),
       writer: new Writer(forge),
@@ -92,7 +95,7 @@ export class Desk {
   // lend has it ask through another bridge for the same project from here on: that of a call which the app or an AI makes
   // ends with its answer.
   lend(forge) {
-    for (const one of [this, this.folder, this.git, this.command, this.writer]) one.forge = forge
+    for (const one of [this, this.folder, this.git, this.command, this.comments, this.writer]) one.forge = forge
   }
 
   // ---- what lies in the project
@@ -125,13 +128,15 @@ export class Desk {
     const { folder, git } = this
     const there = async () => {
       const found = await folder.look()
-      const files = found.missing ? [] : [...[...found.open.values()].flatMap(({ files }) => [...files.values()]), ...found.specs.values(), ...found.schemas, ...[found.config].filter(Boolean)]
+      const files = found.missing ? [] : [...[...found.open.values()].flatMap(({ files, said }) => [...files.values(), ...(said ? [said] : [])]), ...found.specs.values(), ...found.schemas, ...[found.config].filter(Boolean)]
       await folder.read(files, (sizes) => git.here(sizes).catch((error) => soft(error) ?? new Map()))
       return found
     }
     const [found, tree, branches] = await Promise.all([there(), git.look().catch(soft), git.branches().catch(soft)])
     if (mine !== this.round) return
     Object.assign(this, { trouble: null, missing: found.missing, tree, branches: branches ?? new Map() })
+    if ([...(found.open?.values() ?? [])].some(({ said }) => said)) await this.comments.who()
+    if (mine !== this.round) return
     this.take(found.missing ? { open: new Map(), specs: new Map(), past: new Map(), schemas: [], config: null, whole: true } : found)
     this.turned()
   }
@@ -153,6 +158,7 @@ export class Desk {
       const way = wayFor([...texts.keys()], this.ways)
       return [name, { ...changeOf(name, texts, way), way, at, stamp, unread, texts }]
     }))
+    this.comments.take(new Map([...open].flatMap(([name, { said }]) => (said ? [[name, folder.texts.get(said)]] : []))))
     this.specs = new Map([...specs].map(([id, path]) => {
       const was = this.specs.get(id)
       const { stamp, text, trouble } = folder.texts.get(path) ?? {}
@@ -256,8 +262,9 @@ export class Desk {
 
   // stand is where an open change stands (stands.js).
   stand(change) {
-    if (!this.stands.has(change.name)) this.stands.set(change.name, standOf(change, { runs: this.runsOf(change.name), branch: this.tree?.branch ?? null, faults: this.faults(change), writer: this.writer.on(change.name) }))
-    return this.stands.get(change.name)
+    const { name } = change
+    if (!this.stands.has(name)) this.stands.set(name, standOf(change, { runs: this.runsOf(name), branch: this.tree?.branch ?? null, faults: this.faults(change), writer: this.writer.on(name), comments: this.comments.of(name).list }))
+    return this.stands.get(name)
   }
 
   // countOf are the tasks of a change, {all, done}, with those that its run ticked on a branch of its own.

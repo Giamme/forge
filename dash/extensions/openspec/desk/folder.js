@@ -1,5 +1,6 @@
 // folder.js: the project's openspec/ folder through the app: what lies in it, and the text of each file, which is read once
 // for each time that somebody wrote it.
+import { COMMENTS } from '../read/comments.js'
 
 export const FOLDER = 'openspec'
 const AT_ONCE = 6 // calls: the app takes eight of an extension's
@@ -38,8 +39,9 @@ export class Folder {
   }
 
   // look has what is there now: {missing}, or
-  //   {config, specs: Map(id -> path), open: Map(name -> {files: Map(path in it -> path), at}), past: Map(folder -> {files, at}), whole}
-  // whole says that past has the files of each, and not only its name. at is when somebody wrote in it last.
+  //   {config, specs: Map(id -> path), open: Map(name -> {files: Map(path in it -> path), at, said}), past: Map(folder -> {files, at}), whole}
+  // whole says that past has the files of each, and not only its name. at is when somebody wrote in it last, and said the
+  // path of its comments, which are no part of what it says.
   async look() {
     const { entries: top, missing } = await this.list('', false)
     if (missing) return { missing: true }
@@ -54,9 +56,13 @@ export class Folder {
       const [, name, inside] = old ? [] : (OPEN.exec(path) ?? [])
       const [all, key, rest] = old ? [past, old, inOld] : [open, name, inside]
       if (!key || (key === 'archive' && !old) || (!rest && !dir)) continue
-      if (!all.has(key)) all.set(key, { files: new Map(), at: 0 })
+      if (!all.has(key)) all.set(key, { files: new Map(), at: 0, said: null })
       if (!rest || dir) continue
       const one = all.get(key)
+      if (rest === COMMENTS) {
+        one.said = path
+        continue
+      }
       one.files.set(rest, path)
       one.at = Math.max(one.at, modified)
     }

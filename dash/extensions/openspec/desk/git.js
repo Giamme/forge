@@ -58,6 +58,9 @@ export class Git {
     return { branch, commit, left }
   }
 
+  // who is the name that git puts under what is committed here, or ''.
+  who = async () => (await read(this.forge, 'who'))?.trim().split('\n')[0] ?? ''
+
   // branches are those of forge's runs: Map(name -> commit).
   async branches() {
     const said = (await read(this.forge, 'branches')) ?? ''

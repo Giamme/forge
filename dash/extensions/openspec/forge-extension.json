@@ -275,6 +275,11 @@
       "cwd": "project",
       "timeout": 60
     },
+    "who": {
+      "title": "Read the name that git has for the person",
+      "run": ["git", "config", "--get", "user.name"],
+      "cwd": "project"
+    },
     "branches": {
       "title": "List the branches of Forge’s runs",
       "run": ["git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/forge/"],

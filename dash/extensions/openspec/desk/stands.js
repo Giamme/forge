@@ -1,6 +1,7 @@
 // stands.js: where a change is on its way, and what is next. Nothing is kept for it: its files say whether it is written,
 // forge's runs whether it is built, and the branch that is checked out whether its work is here.
 import { deltasOf } from '../read/change.js'
+import { those } from '../read/comments.js'
 import { standOf as runStands, workedOf } from './runs.js'
 import { ago, lasted, listed, plural, upper } from './words.js'
 
@@ -48,7 +49,8 @@ const RUNS = {
 //   branch  the one that is checked out, or null
 //   faults  what is wrong with it (read/check.js, or OpenSpec itself)
 //   writer  what the Writer is at with it: {asks, works} (writer.js)
-export function standOf(change, { runs = [], branch = null, faults = [], writer = null, now = Date.now() } = {}) {
+//   comments  what was said about it (read/comments.js)
+export function standOf(change, { runs = [], branch = null, faults = [], writer = null, comments = [], now = Date.now() } = {}) {
   const { all, done } = change.count
   const [run] = runs
   const at = run && runStands(run)
@@ -61,7 +63,7 @@ export function standOf(change, { runs = [], branch = null, faults = [], writer 
   if (at === 'finished' && !(all && done === all)) return { at: 'take', group: 'waits', lamp: 'green', word: 'Built', next: 'to take in', note: 'waits for you', key: 'take', says: 'Its run is finished. The work is on a branch of its own.', run }
   if (all && done === all) return { at: 'archive', group: 'waits', lamp: 'green', word: 'Done', next: 'to archive', note: 'waits for you', key: 'archive', says: `${all === 1 ? 'Its task is' : `All of its ${all} tasks are`} ticked. The specs do not say so yet.`, run }
   if (at) return { at: 'build', ...RUNS[at], run }
-  return unbuilt(change, { faults, writer })
+  return unbuilt(change, { faults, writer, comments })
 }
 
 // takenIn is how one stands whose work is in a branch of the person's, or of the server's.
@@ -77,15 +79,20 @@ function takenIn({ landed: { branch: into, at, remote } }, { branch, all, done, 
   }
 }
 
-// unbuilt is how one stands that no run took up yet. What the Writer asks comes before all else.
-function unbuilt(change, { faults, writer }) {
+// unbuilt is how one stands that no run took up yet. What the Writer asks comes before all else, and then what was said about
+// the change: one that somebody has something to say against is not ready to build.
+function unbuilt(change, { faults, writer, comments }) {
   const { all, done } = change.count
   const wrong = faults.filter(({ level }) => level === 'error').length
   const isDone = isWhole(change)
   const way = { at: isDone ? 'check' : 'write', word: 'Being written' }
+  const [open, sent, answered] = ['open', 'sent', 'answered'].map((state) => those(comments, state).length)
   if (writer?.asks.length) return { ...way, group: 'waits', lamp: 'hollow-red', next: 'asks you', note: 'asks you', key: 'reply', says: isDone ? 'The Writer needs an answer of yours to go on.' : thereOf(change) }
-  if (writer?.works) return { ...way, group: 'written', lamp: 'amber', next: 'at work', note: 'at work', key: 'talk', says: isDone ? 'The Writer is at work on it.' : `${thereOf(change)} ${lackOf(change)}`.trim() }
+  if (writer?.works) return { ...way, group: 'written', lamp: 'amber', next: 'at work', note: 'at work', key: 'talk', says: sent ? `The Writer goes through ${sent === 1 ? 'the comment' : `the ${sent} comments`} on it.` : isDone ? 'The Writer is at work on it.' : `${thereOf(change)} ${lackOf(change)}`.trim() }
+  if (open) return { ...way, group: 'waits', lamp: 'hollow-red', word: 'Commented', next: `${open} to send`, note: 'to send', key: 'send', says: `${plural(open, 'comment')} on it ${open === 1 ? 'is' : 'are'} not sent yet.` }
+  if (sent) return { ...way, group: 'written', lamp: 'hollow-amber', word: 'Commented', next: 'no answer yet', note: 'no answer yet', key: 'again', says: `${plural(sent, 'comment')} on it ${sent === 1 ? 'has' : 'have'} no answer yet.` }
   if (!isDone) return { ...way, group: 'written', lamp: '', next: all || change.own ? '' : 'no tasks yet', note: 'to go on', key: 'write', says: lackOf(change) }
+  if (answered && !wrong) return { ...way, group: 'waits', lamp: 'green', word: 'Answered', next: 'answered', note: 'answered', key: 'ready', says: `${answered === 1 ? 'The comment on it has' : `All ${answered} comments on it have`} an answer. Nothing is wrong by OpenSpec’s rules.` }
   if (done) return { at: 'build', group: 'built', lamp: 'hollow-amber', word: 'Begun', next: `${done} of ${all}`, note: `${done} of ${all} tasks`, key: 'build', says: `${done} of its ${plural(all, 'task')} ${done === 1 ? 'is' : 'are'} ticked, and no run of forge is about it.` }
   if (wrong) return { at: 'check', group: 'written', lamp: 'hollow-amber', word: 'To mend', next: plural(wrong, 'fault'), note: plural(wrong, 'fault'), key: 'mend', says: `OpenSpec would refuse it as it is: ${plural(wrong, 'thing')} ${wrong === 1 ? 'is' : 'are'} wrong.` }
   return { at: 'build', group: 'ready', lamp: 'off', word: 'Ready to build', next: '', note: 'to start', key: 'build', says: `${sizeOf(change)}.` }
