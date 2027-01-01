@@ -12,3 +12,56 @@ f2cd516	fix(design): say what a component is for though one of its properties is
 22bd640	feat(design): an AI makes any element a copy of a component by its name
 b9ec5fd	fix(design): what is still to be drawn is let go when the board closes
 527d5f5	test(dash): one failure of the extensions' pass causes no other, and a question waits for the last one
+c414c0740	perf(model): work out what would be laid once a picture
+df4641555	fix(model): say that the light mesh is being made, and name its lines in the list
+de85b57b6	fix(model): a face that is dragged goes with all of its corners, and what a hand does to a mesh goes to both sides
+0f789f07c	fix(model): a ring goes round the limb, and is cut where it goes through a point of the middle
+09c792006	fix(model): the sculpt alone is seen without the light mesh over it
+d7b5e7201	fix(model): even points out without drawing open rims together, and lay and pull faces the same on both sides
+d3036fde0	fix(model): draw a light mesh along its sculpt, join bands, and tell faces by where they lie
+d5565249e	fix(model): pull open edges on over the sculpt, and give the fields of a laid piece room
+039b128e3	fix(model): the smoothing brush leaves no dot for each place where it works
+71de003f3	fix(model): a mirrored stroke through the middle is no wider there
+56e0a74cc	fix(model): begin a band at the rim that it is drawn on
+faadc55f9	fix(model): keep the order in which extrude tells its fields
+d82541593	perf(model): a dab of the smoothing brush takes half as long, and every falloff is even along its way
+2e9f2008c	fix(model): what the pointer does after a stroke was taken back is forgotten
+25199b51b	fix(model): a picture that is gone takes only its own prints along, narrow ones print whole, and one with nothing in it says so
+88baa6b95	fix(model): a brush goes by the room that a body has left for faces, and what is pressed in stays when there is none
+7ef51ccd2	fix(model): a radius that somebody types is that of the brush, however near they look, and the field follows the eye
+fc88818b0	fix(model): begin a texture from any ready material alone, and say what its parameters are
+195fb0731	fix(model): a print stays on the side of a thin wall that was pointed at, and one that goes through it says so
+d86c7af7b	fix(model): the ready materials and smart masks do by their names wherever a layer takes one
+096e4b6ba	fix(model): a print goes round a thin rim no further than it is long
+80d5b0c5a	fix(model): a form that is shaped beneath prints comes out as smooth beside them as without
+5867ecdac	fix(model): show what a tool works on also where the model has it hidden
+dc079c4af	fix(model): show all of a stroke after sculpting, from a side from which it is seen
+d6cf5a7d8	fix(model): what is thinner than what a brush keeps goes by a finer form, and is not torn
+2395743fc	fix(model): bake onto what is long and thin, and lay its pieces side by side
+b02082f38	fix(model): have a light version lie near to its sculpt and keep to its number of triangles
+bdfcac51b	fix(model): show finished pictures as they lie on the square, as after a bake
+2280c2920	fix(model): unpack a .png no further than its picture goes
+a13765420	fix(model): every way to work goes on with the body that the one before has left
+a419424f7	fix(model): bake all that stands on a body, however far out, with smooth outlines
+f1b15d430	fix(model): export the bodies that were asked for alone, also in the .glb of their textures
+a6662b3a8	fix(model): say how many points and faces a mesh has after what is done to it
+593be1fe2	wip(model): unfinished, stopped in the middle of a fault
+2bfcd68b7	wip(model): unfinished, stopped in the middle of a fault
+3bc84a333	wip(model): unfinished, stopped in the middle of a fault
+b7037844c	fix(model): letters and bolts that are pressed in have clean edges, with no two points in one place
+26691dc16	fix(model): a mirrored stroke on a body whose sides differ ends, and does not run to a million faces
+2a6cb681a	fix(model): the check and the picture tell what was left out of a file when it was read
+fc0133a74	fix(model): a stamp by a pen gives the same body when the file plays it again
+09fc6097f	fix(model): a place that is just on the inner side of a wall means the inside
+95944a042	fix(model): bodies of an unusual kind no longer run away, take for ever or lose what they had
+1d68f716a	fix(model): a change that comes while prints are still pressed in stands on all of them
+011463d17	fix(model): a light version keeps its form and its own pictures, whatever happens beside it
+9c584b12a	fix(model): thin limbs, bars and rough middles get a sound light mesh
+831753e1a	fix(model): a light mesh over a group keeps to its high-poly parts, and a form keeps what is not said of it
+cf18b0e0e	fix(model): a print stays on its own side of a thin body, and ends where it meets itself
+584ef3ea8	fix(model): a fine stroke costs no more on long narrow faces, cut bodies keep an area in every face, and letters have straight walls at any detail
+51b345ee4	fix(model): a body that takes too long is given up in the time of every tool, and is tried again when it is asked for once more
+cd60eac85	fix(model): at the limit of faces a picture goes onto a mesh that is fine enough for it, and the messages say how long the edges are and what will do
+aa6ecae20	fix(model): a form is shown wholly beside the body at rest, pictures of form alone do not wait for paint, and painting threads let go of bodies that are gone
+299d8c98f	fix(model): a light mesh is tried with a few more or fewer faces where one is wrong, so that it keeps to its number
+b8ca1cc9d	fix(model): only the edges between splinters are turned before they are cut, so that the light on a rounded edge stays even
