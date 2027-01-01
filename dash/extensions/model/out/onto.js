@@ -4,7 +4,7 @@ import { looksOf } from './glb.js'
 import { bakedOn, dressOf, dressedIn, isBaked, isWornBeside } from './textures.js'
 import { TEXTURES } from '../doc/library.js'
 import { aloneIn, filesFor, hiding, notedOn } from '../doc/pair.js'
-import { find } from '../doc/scene.js'
+import { countsIn, find } from '../doc/scene.js'
 import { bodyAlone, bodyIn, placeOf, placed } from '../geo/build.js'
 import { STILL, determinant, inverse, matrixOf, product } from '../geo/vec.js'
 
@@ -49,7 +49,7 @@ async function onto({ builder, coats }, scene, { object, made }, from, how) {
     const { object: one, path } = find(scene, name)
     const over = [...path].reverse().find(({ material }) => material)?.material
     const isAlone = aloneIn(object, name)
-    const list = isAlone ? bodyAlone(scene, builder, one) : placed({ ...scene, objects: [one] }, builder, null, (each) => !each.hidden || each === one, scene)
+    const list = isAlone ? bodyAlone(scene, builder, one) : placed({ ...scene, objects: [one] }, builder, null, countsIn(one), scene)
     const to = isAlone ? alone : product(back, placeOf(path))
     return list.flatMap(({ object: each, matrix, made: its, material }) => {
       if (!its?.mesh.index.length) return []

@@ -349,7 +349,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const wrong = []
           const next = objects.reduce((out, { name, ...fields }, i) => {
             try {
-              return edit.change(out, names[i], fields)
+              return edit.change(out, names[i], 'forms' in fields ? { ...fields, forms: formsWith(find(out, names[i]).object.forms, fields.forms) } : fields)
             } catch (error) {
               if (!(error instanceof edit.Cannot)) throw error
               wrong.push(error.message.startsWith(name) ? error.message : `${name}: ${error.message}`)
@@ -757,6 +757,18 @@ async function gameOf(bench, { scene, name }, as, high) {
   if (wrong) throw new Error(`${name} has nothing for a game yet: ${wrong}`)
   const one = game.left.length === 1
   throw new Error(`${name} has nothing for a game yet, as ${listed(game.left)} ${one ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${one ? 'it as it is' : 'them as they are'}.`)
+}
+
+// formsWith are the forms of an object when somebody says something of some: what is not said of one stays, as its strokes do when only its
+// value is said, and null takes one away.
+function formsWith(was = {}, said) {
+  if (!said || typeof said !== 'object' || Array.isArray(said)) return said
+  const next = { ...was }
+  for (const [name, one] of Object.entries(said)) {
+    if (one === null) delete next[name]
+    else next[name] = typeof one === 'object' ? { ...was[name], ...one } : one
+  }
+  return Object.keys(next).length ? next : null
 }
 
 const bodied = (bench, scene) => !isNothing(bench.measured(scene).box)

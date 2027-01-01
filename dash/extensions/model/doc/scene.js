@@ -451,6 +451,13 @@ export function walk(scene, visit) {
   go(scene.objects, null, 0)
 }
 
+// countsIn says of each object within one whether it counts for the form of that by itself, as a light mesh takes it: what is hidden does
+// not. A high-poly part does, whichever of the two shows, and its light version never does: so it stays the same when a part gets one.
+export function countsIn(object) {
+  const own = namesOf({ objects: [object] })
+  return (one) => one.name === object.name || (!one.looksOf?.some((name) => own.has(name)) && Boolean(one.high || !one.hidden))
+}
+
 export function namesOf(scene) {
   const out = new Set()
   walk(scene, (object) => out.add(object.name))

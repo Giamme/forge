@@ -5,7 +5,7 @@ import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
 import { check } from '../../../extensions/model/doc/check.js'
 import * as edit from '../../../extensions/model/doc/edit.js'
-import { bakedState, forGame, highsIn, lightName, lightsIn, notedOn, pairsOf, seenAs, seenOf } from '../../../extensions/model/doc/pair.js'
+import { bakedState, forGame, highsIn, lightName, lightsIn, notedOn, pairsOf, seenAs, seenOf, signsOf } from '../../../extensions/model/doc/pair.js'
 import { find, readScene } from '../../../extensions/model/doc/scene.js'
 import { closed } from '../../../extensions/model/geo/body.js'
 import { bodyIn, placed } from '../../../extensions/model/geo/build.js'
@@ -87,6 +87,20 @@ describe('the change lighter', () => {
     const plain = await madeOf([CASE, light('Case high')])
     expect(made.key).toBe(plain.made.key)
     expect(made.mesh.positions).toEqual(plain.made.mesh.positions)
+  })
+
+  it('is made of the high-poly parts of a group, also once one of them has a light version of its own that shows in its place', async () => {
+    const plain = await madeOf([CASE, light('Case high')])
+    const [shell, bolts] = CASE.children
+    const own = { name: 'Shell light', shape: 'mesh', looksOf: ['Shell'], modifiers: [{ kind: 'lighter', over: 'Shell', triangles: 100 }] }
+    const paired = { ...CASE, children: [{ ...shell, high: true, hidden: true }, own, bolts] }
+    const { scene, made } = await madeOf([paired, light('Case high')])
+    expect(made.key).toBe(plain.made.key)
+    expect(made.mesh.positions).toEqual(plain.made.mesh.positions)
+    // So it is with what is baked from there, and what somebody hid who means it stays out.
+    expect(signsOf(scene, 'Light', ['Case high']).of).toEqual(signsOf(plain.scene, 'Light', ['Case high']).of)
+    const less = await madeOf([{ ...CASE, children: [shell, { ...bolts, hidden: true }] }, light('Case high')])
+    expect(less.made.key).not.toBe(plain.made.key)
   })
 
   it('says what is missing, and that nothing can be made of itself', async () => {

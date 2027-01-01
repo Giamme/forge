@@ -244,6 +244,21 @@ describe('an AI changes what is there', () => {
     expect(await steps()).toHaveLength(1)
   })
 
+  it('keeps what is not said of a form, as its strokes when only its value is, and takes one away that is null', async () => {
+    const { call, scene } = desk()
+    const forms = () => scene('desk-lamp').objects[0].forms
+    const bend = [{ kind: 'bend', angle: 20 }]
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { modifiers: bend }, blink: { value: 0.5, modifiers: bend } } }] })
+    const before = forms()
+    expect(before.smile.modifiers).toHaveLength(1)
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { value: 1 } } }] })
+    expect(forms()).toEqual({ ...before, smile: { ...before.smile, value: 1 } })
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { blink: null } }] })
+    expect(Object.keys(forms())).toEqual(['smile'])
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: null }] })
+    expect(forms()).toBeUndefined()
+  })
+
   it('and the keys of what moves go along with its place', async () => {
     const { call, scene } = desk()
     await call('change', { model: 'desk-lamp', objects: [{ name: 'Head', rotation: [30, 0, 0] }] })

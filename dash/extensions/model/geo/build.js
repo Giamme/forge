@@ -6,7 +6,7 @@ import { closed, edges, finish, pack, unpack, weld } from './body.js'
 import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
 import { saidIn } from '../doc/refs.js'
-import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
+import { FILE, JOIN, REPEAT, countsIn, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
 import { Bends, pointsAs } from '../rig/bend.js'
 import { brought, fleshIn } from '../rig/bring.js'
@@ -360,9 +360,10 @@ export function linesFor(made) {
 // namedIn are the objects that changes name, each once (namedBy in change.js).
 const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name }) => name).map((one) => [one.key, one])).values()]
 
-// bodyAlone lists the bodies of an object as placed does, but as it is by itself: at rest in its own place, there once, and seen.
+// bodyAlone lists the bodies of an object as placed does, but as it is by itself: at rest in its own place, there once, and with what
+// counts for its form (countsIn in doc/scene.js).
 export function bodyAlone(scene, builder, { position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) {
-  return placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene)
+  return placed({ ...scene, objects: [object] }, builder, null, countsIn(object), scene)
 }
 
 // packedIn is one of those as a change gets it that names an object by itself: { key, packed, matrix }, without what its forms do to

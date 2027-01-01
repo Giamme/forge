@@ -8,7 +8,7 @@ import { inverse, product, round } from '../geo/vec.js'
 import { Cannot, change, insert, move, need, ordered, update } from './edit.js'
 import { filesIn, layersFiles } from './looks.js'
 import { named } from './refs.js'
-import { cleanName, formOf as formIn, find, freshName, holds, kindOf, namesOf, walk } from './scene.js'
+import { cleanName, countsIn, formOf as formIn, find, freshName, holds, kindOf, namesOf, walk } from './scene.js'
 
 // highsIn are the names of all that is high-poly in a scene: what says so, and what lies in it. A join is one body: it says so, and
 // not a part of it.
@@ -181,12 +181,13 @@ function formOver(high, { triangles, how, flow, loose }, was = null) {
   return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}), ...(loose === undefined ? {} : { loose }) }
 }
 
-// sculptedIn are the forms of an object and of what is seen in it: { its name: { value, owners } }, owners being who has one of that name.
+// sculptedIn are the forms of an object and of what counts in it: { its name: { value, owners } }, owners being who has one of that name.
 export function sculptedIn(scene, high) {
   const out = {}
   const { object } = find(scene, high)
+  const counts = countsIn(object)
   walk({ objects: [object] }, (one) => {
-    if (one.hidden && one !== object) return false
+    if (!counts(one)) return false
     for (const [name, { value }] of Object.entries(one.forms ?? {})) (out[name] ??= { value, owners: [] }).owners.push(one.name)
     return true
   })
@@ -289,8 +290,8 @@ const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat'] // but for 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
 // words of the file and not by the mesh that comes of them: a later Model may make a hair of another mesh of the same words.
-// The files that these words name are put into files.
-function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set() } = {}) {
+// The files that these words name are put into files. counts says which of what lies in it belongs to it.
+function told(scene, object, { form = false, over = null, seen = new Set(), files = new Set(), counts = countsIn(object) } = {}) {
   if (seen.has(object.name)) return '"itself"'
   const within = new Set([...seen, object.name])
   const more = []
@@ -310,7 +311,7 @@ function told(scene, object, { form = false, over = null, seen = new Set(), file
   })
   const material = object.material ?? over
   const own = Object.fromEntries(Object.entries(plain).filter(([key]) => !BESIDE.includes(key) && !(form && WORN.includes(key)) && key !== 'material'))
-  const children = (object.children ?? []).filter((one) => !one.hidden).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files })])
+  const children = (object.children ?? []).filter(counts).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within, files, counts })])
   return [JSON.stringify(own), ...(form ? [] : [look(material)]), ...more, ...children].join('\n')
 }
 
