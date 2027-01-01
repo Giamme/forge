@@ -1069,6 +1069,30 @@ skills have one name do not take each other's place either. Read-only mode chang
 does not have. Keep in the skill's `allowed-tools` to its own tools, such as `"Bash(forge dash ext call my-notes__*)"`: the
 person reads that line on the card.
 
+### What forge knows of it
+
+Before a run is planned, forge knows which extensions there are and can suggest one: a drawing of a checkout costs less to
+change than a run that built it. What it knows is what your extension says of itself, so there is nothing to write twice:
+
+- `description` says what it is for, and the `description` of its skill when to use it. Say there what a person would be
+  talking about when your extension helps: "before a run builds screens that nobody has drawn yet".
+- **With a chat of its own** (`chats`) it can take over the conversation in the app, so forge can offer it: a card at the end of
+  an answer, with one key. The key hands the conversation to your agent, with what it should do first; without one, or with
+  **Not now**, forge goes on by itself and leaves your extension alone for the rest of that chat. Forge never hands over by
+  itself. An extension that is not turned on can be suggested too, and its key asks for your card first.
+- **With `planning`** in its manifest, forge itself uses some of its tools while you talk a run over, to answer a small question
+  without asking you: what a change would reach, whether an issue is there already.
+
+```json
+"planning": ["overview", "why"]
+```
+
+Name a few that answer in short, and only tools that read: `ext check` refuses one that changes something. They need the
+extension on, and an AI whose harness takes tools.
+
+An agent in a terminal asks for the same list with `forge dash ext list --for-planning`, with the app open or closed. `/forge`
+does before it plans new screens, icons, or a change whose reach it cannot tell.
+
 ## The kit
 
 Every page can load the app's kit from `~kit/`:
@@ -2034,7 +2058,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
-| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
+| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `list --for-planning` says in a line what each is for and when to use it ([what forge knows of it](#what-forge-knows-of-it)). `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
 | `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
@@ -2183,6 +2207,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `on[].title` | string | yes | not empty; at most 80 characters | What the bell says when it offers the action. |
 | `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
 | `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
+| `planning` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 8 | Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them. |
 | `models` | list |  | at most 8 | Models it runs on the user's computer, in its own frame: the files are data, fetched by the app after a click or shipped in the folder, checked against their hash and served to this extension only. |
 | `models[]` | object |  |  |  |
 | `models[].about` | string |  | at most 300 characters | What it does, in a sentence. |

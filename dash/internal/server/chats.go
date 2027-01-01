@@ -37,6 +37,8 @@ import (
 // [{data}], in base64). An extension's chat sends extension: {key, chat} with each message: the app looks
 // the chat up in the manifest the user accepted, and hands forge that chat's agent, its skills and the
 // tools it lists, as a server the harness starts (forge dash mcp). The page never names any of those.
+// A message that forge answers itself goes with what it is told of the extensions: what each is for, so that it can suggest one,
+// and the tools that read for it (planning in the manifest). declined: ["design"] are those the user does not want there.
 // Any chat can be handed to an extension, and back to forge: whoever answers next has read all that was said, and each
 // answer says whose it is (by, the about of who gave it; none is forge).
 
@@ -57,6 +59,7 @@ type chatBody struct {
 	Context   []chats.Item    `json:"context"`
 	Pictures  []chats.Picture `json:"pictures"`
 	Reads     []chats.Read    `json:"reads"`
+	Declined  []string        `json:"declined"`
 	Extension *struct {
 		Key  string `json:"key"`
 		Chat string `json:"chat"`
@@ -70,6 +73,7 @@ func (s *Server) message(body chatBody) (chats.Message, error) {
 		m.Repos = append([]string{body.Repo}, *body.Also...)
 	}
 	if body.Extension == nil {
+		m.Knows = s.chatKnows(body)
 		return m, nil
 	}
 	if s.opts.Extensions == nil || s.opts.Program == "" {
@@ -81,6 +85,53 @@ func (s *Server) message(body chatBody) (chats.Message, error) {
 	}
 	m.Setup, m.Timeout = s.chatSetup(agent, body.Repo), extensionAnswer
 	return m, nil
+}
+
+// chatKnows is what forge is told of the extensions while it answers in a chat itself. nil where there is nobody to ask about
+// them, or the page named no project.
+func (s *Server) chatKnows(body chatBody) *chats.Knows {
+	if s.opts.Extensions == nil || s.opts.Program == "" || body.Repo == "" {
+		return nil
+	}
+	useful := s.opts.Extensions.Useful(body.Repo)
+	knows := &chats.Knows{Text: extensions.ChatKnows(useful, body.Declined)}
+	reads := map[string]bool{}
+	for _, u := range useful {
+		for _, name := range u.Reads {
+			reads[name] = true
+		}
+	}
+	var tools []extensions.ToolInfo
+	for _, t := range s.opts.Extensions.Tools(body.Repo) {
+		if reads[t.Name] {
+			tools = append(tools, t)
+		}
+	}
+	if len(tools) > 0 {
+		knows.Servers = []chats.Server{s.toolsServer(tools, "", body.Repo, "Forge")}
+	}
+	return knows
+}
+
+// toolsServer is the server that gives a chat these tools, in the name of who calls them. extension narrows it to one's.
+func (s *Server) toolsServer(tools []extensions.ToolInfo, extension, project, by string) chats.Server {
+	server := chats.Server{Name: toolServer, Env: s.opts.ProgramEnv}
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.Name
+		if extension != "" {
+			names[i] = t.Tool
+		}
+		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
+	}
+	of := []string{"--project", project, "--by", by, "--talk", "{chat}"}
+	server.Command = []string{s.opts.Program, "mcp"}
+	if extension != "" {
+		server.Command = append(server.Command, "--extension", extension)
+	}
+	server.Command = append(append(server.Command, "--tools", strings.Join(names, ",")), of...)
+	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
+	return server
 }
 
 // chatSetup is an extension's chat as forge takes it.
@@ -95,19 +146,9 @@ func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup 
 	for _, skill := range c.Skills {
 		setup.Agent.Skills = append(setup.Agent.Skills, chats.Skill{Path: skill.Path, Name: skill.Name})
 	}
-	if len(c.Tools) == 0 {
-		return setup
+	if len(c.Tools) > 0 {
+		setup.Servers = []chats.Server{s.toolsServer(c.Tools, c.Extension.ID, project, c.Agent.Title)}
 	}
-	server := chats.Server{Name: toolServer, Env: s.opts.ProgramEnv}
-	names := make([]string, len(c.Tools))
-	for i, t := range c.Tools {
-		names[i] = t.Tool
-		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
-	}
-	of := []string{"--project", project, "--by", c.Agent.Title, "--talk", "{chat}"}
-	server.Command = append([]string{s.opts.Program, "mcp", "--extension", c.Extension.ID, "--tools", strings.Join(names, ",")}, of...)
-	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
-	setup.Servers = []chats.Server{server}
 	return setup
 }
 

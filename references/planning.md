@@ -8,6 +8,9 @@ A decomposed run needs one, because the capsule prevents two dwarves from touchi
 nothing stops them inventing incompatible *interfaces* at a seam they share. By default **you** write
 it: read the repository, decide the approach, and put it in the tasks' prompts.
 
+Before you plan screens that nobody has drawn, or a change whose reach you cannot tell, see whether one of the
+[app's extensions](extensions.md) should come first.
+
 `--planner <spec>` hands that stage to a named model instead — one dispatch for the whole
 run, never one per task. A single planner is the point: one mind designs both sides of every
 seam, where N independent planners would recreate the problem. Effort defaults to `xhigh`,

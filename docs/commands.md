@@ -191,9 +191,10 @@ dashboard app's Start a run uses it, and so do the chats its extensions have.
 ```
 forge run chat new --repo DIR [--repo DIR]... --model SPEC [--chat-dir DIR] [--setup FILE]
 forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
-                   [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
+                   [--knows FILE] [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
 forge run chat goal CHAT_DIR [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
-forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
+forge run chat retry CHAT_DIR [--setup FILE] [--knows FILE] [--model SPEC] [--repo DIR]... [--detach]
+                   [--timeout S]
 forge run chat hand CHAT_DIR [--setup FILE]
 forge run chat show CHAT_DIR [--events N]
 forge run chat stop CHAT_DIR
@@ -230,6 +231,11 @@ forge run chat rm CHAT_DIR
   somebody else wrote; without it, or with `any`, it may run every command, as in a chat without a setup.
   [What that means for each harness](../references/harnesses.md#an-agent-that-only-reads). Given to `say`, a
   setup takes the place of the chat's own from that message on.
+- **`--knows`** is what forge itself is told besides its planning brief, for a program around the chat: a JSON file
+  `{text, servers}`, with `text` put below the brief and `servers` as in a setup, for what forge looks up by itself. It says
+  nothing of who answers, and holds only while forge does: an agent of a setup is not told it. The app says with it which
+  [extensions](extensions.md#what-forge-knows-of-it) there are. The chat keeps it until another takes its place, and a session
+  that goes on is told again when it changed. A harness that takes no servers answers without them.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
   a message of kind `goal` and in `<chat dir>/goal.md`, for
   `forge run plan --goal-file <chat dir>/goal.md --chat <chat dir>`.
@@ -251,7 +257,7 @@ forge run chat rm CHAT_DIR
 Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `repos` (`[]`, or
 `[{name, path}]` of a chat about several), `model`, `title` (the
 first message's first line), `about` (the setup's, or `null`), `began` (the `about` of who answered first, or `null` for
-forge itself), `made`, `updated`, `state` (`idle`, `replying` or
+forge itself), `hands` (how many times `hand` changed who answers), `made`, `updated`, `state` (`idle`, `replying` or
 `drafting`), `messages: [{n, role, kind, text, at, model, context, images, steps, seconds, by}]` (`by` is who gave an answer: the `about` of the setup
 it was given with, and missing where it was forge itself; `kind` is `message`,
 `goal`, `error` when the model gave no answer, with why, or `stopped`) and `turn` (`null`, or `{n, kind, model,

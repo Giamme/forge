@@ -69,6 +69,7 @@ export const Chat = obj('chat', {
   state: literal(...STATES),
   about: optional(nullable(ChatAbout)),
   began: optional(nullable(ChatAbout)), // who answered first
+  hands: optional(int), // how often it was handed on
   messages: arr(ChatMessage),
   turn: nullable(
     obj('turn', {
@@ -152,6 +153,7 @@ export interface ChatMore {
   extension?: { key: string; chat: string }
   also?: readonly string[]
   reads?: readonly { name: string; path: string }[] // folders outside its repositories that the words point at
+  declined?: readonly string[] // the extensions that Forge is not to suggest there again
 }
 
 export const chatApi = {
@@ -161,7 +163,7 @@ export const chatApi = {
   goal: (key: string, model?: string, more: Pick<ChatMore, 'also'> & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, { ...(model ? { model } : {}), ...more }),
   // What failed or was stopped last, again: the user's message is not said twice.
-  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension' | 'also'> & { repo?: string } = {}) =>
+  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension' | 'also' | 'declined'> & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/retry`, { ...(model ? { model } : {}), ...more }),
   // Who answers from now on, forge itself where extension is left out. Nothing is sent.
   hand: (key: string, repo: string, extension?: { key: string; chat: string } | null) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/hand`, { repo, ...(extension ? { extension } : {}) }),
@@ -261,6 +263,7 @@ export function saidIn(messages: ChatMessage[]): ChatMessage[] {
 // starts with a message less than it: the answer that failed is gone.
 export function isNewer(answered: Chat, read: Chat | undefined): boolean {
   if (!read || answered.messages.length > read.messages.length) return true
+  if ((answered.hands ?? 0) !== (read.hands ?? 0)) return (answered.hands ?? 0) > (read.hands ?? 0) // who answers is no message
   if (!answered.turn || read.turn) return false
   const last = read.messages[read.messages.length - 1]
   return !!last && last.at < (answered.turn.started ?? 0)

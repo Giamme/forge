@@ -28,7 +28,8 @@ const (
 )
 
 // Message is what the user sends: the words, what they are about, and pictures. Model, when set, is the
-// chat's model from this message on, Setup who answers from this message on, and Repos the repositories
+// chat's model from this message on, Setup who answers from this message on, Knows what forge is told besides its brief while it
+// answers itself, and Repos the repositories
 // that the talk is about from this message on, the first of which the model is started in. Reads are the folders
 // outside of those that the words point at.
 type Message struct {
@@ -39,6 +40,7 @@ type Message struct {
 	Pictures []Picture
 	Reads    []Read
 	Setup    *Setup
+	Knows    *Knows
 	Timeout  time.Duration // how long the answer may take; 0 leaves it to forge
 }
 
@@ -67,6 +69,13 @@ type Setup struct {
 	Servers  []Server       `json:"servers,omitempty"`
 	Commands string         `json:"commands,omitempty"` // CommandsRead, or empty for any
 	About    map[string]any `json:"about,omitempty"`    // kept with the chat and shown as it is
+}
+
+// Knows is what forge itself is told besides its planning brief, and what it can look things up with (forge run chat --knows).
+// It says nothing of who answers.
+type Knows struct {
+	Text    string   `json:"text"`
+	Servers []Server `json:"servers,omitempty"`
 }
 
 // CommandsRead holds the agent to commands that change nothing: for one whose instructions and skills
@@ -114,11 +123,23 @@ func (s *Setup) in(key string) *Setup {
 		return s
 	}
 	told := *s
-	told.Servers = slices.Clone(s.Servers)
-	for i, server := range told.Servers {
-		told.Servers[i].Command, told.Servers[i].Call = withChat(server.Command, key), withChat(server.Call, key)
-	}
+	told.Servers = serversIn(s.Servers, key)
 	return &told
+}
+
+func (k *Knows) in(key string) *Knows {
+	if k == nil || len(k.Servers) == 0 {
+		return k
+	}
+	return &Knows{Text: k.Text, Servers: serversIn(k.Servers, key)}
+}
+
+func serversIn(servers []Server, key string) []Server {
+	told := slices.Clone(servers)
+	for i, server := range told {
+		told[i].Command, told[i].Call = withChat(server.Command, key), withChat(server.Call, key)
+	}
+	return told
 }
 
 func withChat(line []string, key string) []string {
@@ -204,7 +225,7 @@ func (p passed) remove() {
 
 // files writes what the message carries for the command to read.
 func (m Message) files() (passed, error) {
-	if m.Setup == nil && len(m.Context) == 0 && len(m.Pictures) == 0 {
+	if m.Setup == nil && m.Knows == nil && len(m.Context) == 0 && len(m.Pictures) == 0 {
 		return passed{}, nil
 	}
 	dir, err := os.MkdirTemp("", "forge-dash-chat-")
@@ -224,6 +245,10 @@ func (m Message) files() (passed, error) {
 	if m.Setup != nil {
 		data, _ := json.Marshal(m.Setup)
 		write("--setup", "setup.json", data)
+	}
+	if m.Knows != nil {
+		data, _ := json.Marshal(m.Knows)
+		write("--knows", "knows.json", data)
 	}
 	if len(m.Context) > 0 {
 		data, _ := json.Marshal(m.Context)

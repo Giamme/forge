@@ -97,6 +97,8 @@ type Manifest struct {
 	Models       []Model            `json:"models,omitempty"`
 	Local        []Local            `json:"local,omitempty"`
 	Skills       []string           `json:"skills,omitempty"`
+	// Planning are its tools that forge may call by itself while a run is talked over (planning.go): they only read.
+	Planning []string `json:"planning,omitempty"`
 }
 
 // Panel is one panel of an extension; its id in the workbench is ext.<extension>.<panel>.
@@ -447,6 +449,15 @@ func (m *Manifest) rules(ask asker) []Problem {
 		at := pointer("/skills", i)
 		if problem := ask(question{name: path.Join(name, "SKILL.md")}); problem != "" {
 			add(at, fmt.Sprintf("the skill folder %q has no SKILL.md", name), "a skill is a folder with SKILL.md in it")
+		}
+	}
+	for i, name := range m.Planning {
+		tool, ok := m.Tools[name]
+		switch {
+		case !ok:
+			add(pointer("/planning", i), fmt.Sprintf("there is no tool %q", name), "name one of its tools")
+		case tool.Changes != "" || m.Actions[tool.Action].Changes:
+			add(pointer("/planning", i), fmt.Sprintf("the tool %q changes something, and forge calls these without being asked to", name), "name tools that only read")
 		}
 	}
 	programs := map[string]bool{}

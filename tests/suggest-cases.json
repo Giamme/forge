@@ -1,0 +1,22 @@
+[
+  {"request": "I want a checkout: address, delivery, payment. Not sure yet how it should look.", "suggest": ["design"]},
+  {"request": "Add an onboarding flow for new users, five short steps.", "suggest": ["design"]},
+  {"request": "The settings page grew over the years and looks messy. Let's make it better.", "suggest": ["design"]},
+  {"request": "We need a page where a customer sees all their orders, also on a phone.", "suggest": ["design"]},
+  {"request": "We still have no logo and no favicon.", "suggest": ["svg"]},
+  {"request": "The icons in the sidebar do not match each other.", "suggest": ["svg"]},
+  {"request": "Split billing out of the main module. I do not know what hangs on it.", "suggest": ["architecture", null]},
+  {"request": "I want rules for which part may use which, this is getting tangled.", "suggest": ["architecture"]},
+  {"request": "The tests on GitHub fail since this morning, and I want that fixed first.", "suggest": ["ci", null]},
+  {"request": "The build on GitHub takes 20 minutes. Make it faster.", "suggest": ["ci", null]},
+  {"request": "Which of our open issues should we do next?", "suggest": ["github", null]},
+  {"request": "Two people opened pull requests for the same thing. Which one do we take?", "suggest": ["github", null]},
+  {"request": "Fix the off-by-one in the pagination of GET /orders.", "suggest": [null]},
+  {"request": "Rename getCwd to currentFolder everywhere.", "suggest": [null]},
+  {"request": "Write tests for the cart.", "suggest": [null]},
+  {"request": "Add rate limiting to the public API, 60 requests a minute for each key.", "suggest": [null]},
+  {"request": "Add a CSV export of the orders to the command line tool.", "suggest": [null]},
+  {"request": "Upgrade to the newest version of the database driver.", "suggest": [null]},
+  {"request": "What does this project do?", "suggest": [null]},
+  {"request": "How would you split this into tasks: search in the orders, saved filters, and an alert when a filter finds something new?", "suggest": [null, "design"]}
+]

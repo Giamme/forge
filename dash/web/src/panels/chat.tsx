@@ -10,13 +10,14 @@ import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, goalWith, sendFrom, talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
-import { agentOf, answererOf, answerers, whoIn } from '@/lib/chat-who'
+import { agentOf, answererOf, answerers, whoIn, type Answerer } from '@/lib/chat-who'
 import { alsoIn, chatApi, chatRepos, chatTitle, others, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { useInstalledExtensions } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useLookedAt } from '@/lib/looked-at'
 import { useDraft } from '@/lib/plans'
 import { usePointing } from '@/lib/pointing'
+import { useDeclined } from '@/lib/suggested'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useChatWays } from '@/workbench/chat-ways'
@@ -134,15 +135,21 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
   const { readsOf } = usePointing([chat.repo ?? '', ...further])
   // Each message says anew who answers it, so that an extension's agent has the tools that are there now.
   const extension = who.at ?? undefined
-  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also, reads: readsOf(desk.text), extension })
+  const { declined, decline, allow } = useDeclined(chat.key)
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also, reads: readsOf(desk.text), extension, declined })
   const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel, places), 'No goal was drafted', 'goal')
-  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, extension ? { ...places, extension, repo: chat.repo ?? '' } : places), 'It could not be tried again', 'again')
+  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, { ...places, repo: chat.repo ?? '', ...(extension ? { extension } : declined.length ? { declined } : {}) }), 'It could not be tried again', 'again')
   // A goal that an extension's page wrote is planned as it stands, with what is attached written below it.
   const plan = () =>
     planIt(
       { ...draft, goal: goalWith(desk.text, desk.attached), repo: chat.repo ?? '', also: [...further], after: null, chat: { key: chat.key } },
       { onPlanned: () => changeDesk(place, { text: '', goal: false, attached: [], pictures: [] }) },
     )
+  // What Forge suggested is done by whom it suggested, once that one has the chat.
+  const take = async (to: Answerer, ask: string) => {
+    allow(to.extension!)
+    await ways.hand(chat, to, place, ask)
+  }
   const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
 
   return (
@@ -162,7 +169,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
           </Button>
         </div>
       )}
-      <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} run={run} />
+      <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} run={run} suggests={{ declined, disabled: busy || readOnly, onTake: (to, ask) => void take(to, ask), onLeave: decline }} />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
         <Problem small text={desk.problem} className="px-1" />
         {/* Home's composer comes to rest here (lib/move.ts). */}

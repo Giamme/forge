@@ -600,6 +600,7 @@
       }
     }
   },
+  "planning": ["overview", "part", "links", "brief", "reach"],
   "skills": ["skills/forge-architecture"],
   "agents": {
     "architect": {

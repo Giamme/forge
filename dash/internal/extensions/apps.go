@@ -63,12 +63,12 @@ type Agent struct {
 // Chat is a chat of the extension's own: the app's chat panel, run as one of its agents, wired to its
 // tools. It is a panel of the extension under its own id.
 type Chat struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Icon     string   `json:"icon,omitempty"`
-	Agent    string   `json:"agent"`
-	Tools    []string `json:"tools,omitempty"`
-	Hello    string   `json:"hello,omitempty"`
+	ID    string   `json:"id"`
+	Title string   `json:"title"`
+	Icon  string   `json:"icon,omitempty"`
+	Agent string   `json:"agent"`
+	Tools []string `json:"tools,omitempty"`
+	Hello string   `json:"hello,omitempty"`
 	// Start and Hint are for where a chat begins before it is known who answers: what one would pick it for there ("Draw a
 	// screen"), and what the empty composer then asks for.
 	Start    string   `json:"start,omitempty"`

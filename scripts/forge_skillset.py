@@ -686,6 +686,11 @@ def server_problem(server) -> str | None:
     return None
 
 
+def takes_servers(harness: str, reads=False) -> bool:
+    """Whether an agent on this harness can have tools of a server at all."""
+    return SERVERS.get(harness) is not None and not (reads and harness == 'kimi')
+
+
 def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict, reads=False) -> tuple:
     """(args, prompt lines) that give `servers` to one run of `harness`; opencode's go into `config`
     instead. reads: the agent is held to reading. Raises Refused when the harness cannot have a tools server."""
@@ -990,6 +995,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
                       f'and {harness} hides skills by name')
     run_config = {}
+    if spec_data.get('without_servers') and servers and not takes_servers(harness, reads):
+        servers = []
+        notes.append(f'{harness} takes no tools server for one run, so this answer has none')
     server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage,
                                             run_config, reads)
     if harness in ('claude', 'openclaude'):

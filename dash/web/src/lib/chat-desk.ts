@@ -189,11 +189,12 @@ export interface Outgoing {
   also?: readonly string[] // further repositories it is about, where that is new to the chat
   reads?: readonly { name: string; path: string }[] // folders outside of them that the words point at (lib/pointing.ts)
   extension?: { key: string; chat: string }
+  declined?: readonly string[] // the extensions that Forge is not to suggest in this chat again (lib/suggested.ts)
 }
 
 // sendFrom sends a message with what is on the desk; one that does not go out is back on it, or waits for the desk to come
 // back to its chat where that was turned to another meanwhile. It answers the chat, or null.
-export async function sendFrom(place: string, { text, items = [], to, model, project, also, reads, extension }: Outgoing): Promise<Chat | null> {
+export async function sendFrom(place: string, { text, items = [], to, model, project, also, reads, extension, declined }: Outgoing): Promise<Chat | null> {
   const { goal, pictures, attached, chat: shown } = deskAt(place)
   const about = [...items, ...attached].slice(0, MAX_ITEMS)
   const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
@@ -209,9 +210,9 @@ export async function sendFrom(place: string, { text, items = [], to, model, pro
     place,
     async () => {
       const images = [...pictures, ...(await Promise.all(looks.map(({ item, image }) => pictureFrom(image, item.title))))].map((p) => ({ data: bytesOf(p.url) }))
-      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(also ? { also } : {}), ...(reads?.length ? { reads } : {}), ...(extension ? { extension } : {}) }
+      const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(also ? { also } : {}), ...(reads?.length ? { reads } : {}), ...(extension ? { extension } : declined?.length ? { declined } : {}) }
       if (!to) return chatApi.create(project, model, text, more)
-      return chatApi.say(to.key, text, model === to.model ? undefined : model, extension || also ? { ...more, repo: project } : more)
+      return chatApi.say(to.key, text, model === to.model ? undefined : model, { ...more, repo: project })
     },
     to || extension ? 'The message was not sent' : 'The chat could not start',
   )

@@ -121,7 +121,9 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 				"panels": [{"id": "main", "title": "Main", "page": "index.html"}],
 				"tools": {
 					"add": {"handler": "page", "title": "Add a frame", "description": "Adds a frame.", "changes": "document", "input": {"type": "object", "properties": {"name": {"type": "string"}}}},
-					"wipe": {"handler": "page", "description": "Removes everything.", "changes": "document"}},
+					"wipe": {"handler": "page", "description": "Removes everything.", "changes": "document"},
+					"look": {"handler": "page", "description": "Looks."}},
+				"planning": ["look"],
 				"agents": {"designer": {"title": "Designer", "file": "agents/designer.md", "skills": ["skills/canvas"]}},
 				"chats": [{"id": "designer", "title": "Design with AI", "agent": "designer", "tools": ["add"]}]}`)},
 			"design/index.html":             {Data: []byte("<!doctype html>")},
@@ -141,6 +143,7 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	var said []string
 	var handed [][]string
 	var setup chats.Setup
+	var knows chats.Knows
 	var items []chats.Item
 	var picture string
 	chatsOf := chats.New(chats.Options{Forge: func(_ context.Context, _ time.Duration, _ string, args ...string) (string, string, int, error) {
@@ -162,6 +165,8 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 				switch arg {
 				case "--setup":
 					_ = json.Unmarshal(data, &setup)
+				case "--knows":
+					_ = json.Unmarshal(data, &knows)
 				case "--context-file":
 					_ = json.Unmarshal(data, &items)
 				case "--image":
@@ -223,6 +228,17 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 	}
 	if i := slices.Index(said, "--timeout"); i < 0 || said[i+1] != "3600" {
 		t.Errorf("the answer's time: %q", said)
+	}
+
+	// A message that forge answers itself says nothing of who answers, and what forge knows of the extensions, with the tools
+	// that read for it.
+	own, _ := json.Marshal(map[string]any{"repo": project, "text": "Hello", "declined": []string{"design"}})
+	if status := f.do(t, "POST", "/app/chats/"+chats.Key(dir)+"/say", headers, string(own)).StatusCode; status != 200 || slices.Contains(said, "--setup") {
+		t.Errorf("forge's own message: %d, %q", status, said)
+	}
+	command = []string{"/opt/forge dash/forge-dash", "mcp", "--tools", "design__look", "--project", project, "--by", "Forge", "--talk", chats.Key(dir)}
+	if !strings.Contains(knows.Text, "- Design (`design`)") || !strings.Contains(knows.Text, `"Not now" to Design`) || len(knows.Servers) != 1 || !slices.Equal(knows.Servers[0].Command, command) || len(knows.Servers[0].Tools) != 1 {
+		t.Errorf("forge knows %+v", knows)
 	}
 
 	response := f.do(t, "GET", "/app/chats/"+chats.Key(dir)+"/picture?name="+url.QueryEscape("turns/1/picture-1.png"), headers, "")

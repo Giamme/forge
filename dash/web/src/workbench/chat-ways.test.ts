@@ -68,6 +68,17 @@ describe('a chat that changes hands', () => {
     return sent
   }
 
+  it('has who takes it asked something at once, and keeps what was being written', async () => {
+    answers(ABOUT)
+    changeDesk(talkPlace('c1'), { text: 'And then' })
+    await hand(wherever().store, mine, design, talkPlace('c1'), [SHOP], undefined, 'Draw the cart.')
+    expect(deskAt(PLACE)).toMatchObject({ chat: 'c1', text: 'And then', send: 'Draw the cart.' })
+    // With no page to stand beside, it waits in the composer of the chat itself.
+    answers(ABOUT)
+    await hand(wherever().store, mine, design, talkPlace('c1'), [], undefined, 'Draw the cart.')
+    expect(deskAt(talkPlace('c1'))).toMatchObject({ text: 'Draw the cart.', send: null })
+  })
+
   it('goes to the page of who takes it, with what was being written', async () => {
     const sent = answers(ABOUT)
     const { store, went } = wherever()

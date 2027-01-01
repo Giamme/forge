@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
 import { alsoIn, lastGoal, modelBefore, partsOf, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
-import { handedIn, type Who } from '@/lib/chat-who'
+import { handedIn, type Answerer, type Who } from '@/lib/chat-who'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useInstalledExtensions } from '@/lib/extensions'
@@ -22,6 +22,7 @@ import { useAppStatus, useRuns } from '@/lib/live'
 import { useOpensAt } from '@/lib/opens-at'
 import { useDraft, type Of } from '@/lib/plans'
 import { plannedFrom } from '@/lib/run-chat'
+import { apart, suggestedIn, written } from '@/lib/suggested'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
@@ -30,6 +31,7 @@ import { ContextKey } from './context-key'
 import { MentionText } from './mention-text'
 import { PlanKey } from './plan-key'
 import { RunsOfGoal } from './run-marks'
+import { SuggestedCard } from './suggested'
 import { usePlanIt } from './use-next-run'
 import { WhoSign } from './who-chip'
 
@@ -52,9 +54,18 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
   )
 }
 
+// Suggests is what comes of an extension that Forge suggests in the talk (lib/suggested.ts).
+export interface Suggests {
+  declined: readonly string[]
+  disabled: boolean
+  onTake: (to: Answerer, ask: string) => void
+  onLeave: (extension: string) => void
+}
+
 // Messages is the talk, scrolled along with the answer while the reader is at its end. onRetry asks the model once more for
 // what failed last; doing is what a key asked for that forge does not have yet, which shows as if it had. run is the one
 // whose page the talk is on, planned from the goal with that number: there the talk opens. end stands below all that was said.
+// Without suggests, what Forge suggested is only told.
 export function Messages({
   chat,
   sending = null,
@@ -62,6 +73,7 @@ export function Messages({
   onRetry,
   run,
   end,
+  suggests,
 }: {
   chat: Pick<Chat, 'key' | 'repo' | 'repos' | 'about' | 'messages' | 'turn'>
   sending?: Sending | null
@@ -69,6 +81,7 @@ export function Messages({
   onRetry?: () => void
   run?: { key: string; goal?: number }
   end?: ReactNode
+  suggests?: Suggests
 }) {
   const box = useRef<HTMLDivElement>(null)
   const last = chat.messages[chat.messages.length - 1]
@@ -85,6 +98,8 @@ export function Messages({
   const also = useMemo(() => further.split('\n').filter(Boolean), [further])
   const extensions = useInstalledExtensions()?.extensions
   const places = handedIn(chat, extensions)
+  const declined = suggests?.declined
+  const suggested = useMemo(() => suggestedIn({ messages: chat.messages, about: chat.about }, declined ?? []), [chat.messages, chat.about, declined])
   const handed = (before: number | null) => places.flatMap((place) => (place.before === before ? [<HandedOver key={`handed ${before}`} who={place.who} />] : []))
   return (
     <Talk box={box} name={chat.key} {...log}>
@@ -103,6 +118,9 @@ export function Messages({
             onRetry={message === last && !working ? onRetry : undefined}
             run={run?.key}
           />,
+          ...suggested.flatMap((one) =>
+            one.after === message.n ? [<SuggestedCard key={`suggested ${one.after}`} suggested={one} disabled={suggests?.disabled || working} onTake={suggests?.onTake} onLeave={suggests?.onLeave} />] : [],
+          ),
         ]),
         ...handed(null),
         sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} reads={sending.reads} />,
@@ -162,7 +180,7 @@ interface Mark {
 // one holds hundreds of them.
 export const Message = memo(function Message({ message, turn, n, word = '', drafts = false, chat, repo, also, latestGoal = false, newModel = false, onRetry, marks, run }: MessageProps) {
   if (!message) {
-    const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
+    const text = (drafts ? unfenced : written)(turn?.text ?? '').trim()
     return (
       <Reply n={n} working writing={!!text} steps={turn?.steps} marks={marks}>
         {drafts && GOAL.test(text) ? (
@@ -192,11 +210,11 @@ export const Message = memo(function Message({ message, turn, n, word = '', draf
         <WroteUntil message={message} onRetry={onRetry} />
       ) : (
         <Answer
-          text={message.text}
+          text={apart(message.text).text}
           foot={
             <>
               {message.model && newModel && <Spec spec={message.model} />}
-              <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
+              <Copy text={apart(message.text).text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
             </>
           }
         />
@@ -240,7 +258,7 @@ function Reply({ n, steps, seconds, working = false, writing = false, marks = []
           {did ? (
             <Steps steps={did} took={i === last && seconds ? `${duration(seconds)}${times > 1 ? ' in all' : ''}` : null} now={working && !writing && i === parts.length - 1} />
           ) : (
-            <Words text={said} className={ANSWER} />
+            <Words text={apart(said).text} className={ANSWER} />
           )}
         </Fragment>
       ))}

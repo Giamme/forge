@@ -310,8 +310,10 @@ describe("an extension's chat", () => {
   it('sends the words the page sends for the user, or keeps them in the box while the agent answers', async () => {
     const { sent, say } = await open({ chats: [summary()] })
     await screen.findByText('form')
-    act(() => changeDesk(PLACE, { send: 'Align these' }))
+    act(() => changeDesk(PLACE, { send: 'Align these', text: 'Half a thought' }))
     await waitFor(() => expect(sent.map((s) => s.body.text)).toEqual(['Align these']))
+    await waitFor(() => expect(box()).toHaveValue('Half a thought'))
+    act(() => changeDesk(PLACE, { text: '' }))
     say({ one: chat({ state: 'replying', messages: [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Align these', at: NOW }] }) })
     await screen.findByRole('button', { name: 'Stop the answer' })
     act(() => changeDesk(PLACE, { send: 'And centre them' }))

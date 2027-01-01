@@ -151,7 +151,7 @@ def _messages(records, folder, busy):
     def close(kind='message'):
         nonlocal now
         if now is not None and (now['text'] or now['events'] or kind != 'message'):
-            steps = forge_chat.steps_of(now['events'], {}, folder, '')
+            steps = forge_chat.steps_of(now['events'], [], folder, '')
             for step, said in zip([step for step in steps if step['kind'] == 'say'], now['said']):
                 step['at'] = said
             took = round(now['at'] - now['since']) if now['at'] and now['since'] else 0

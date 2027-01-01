@@ -50,6 +50,9 @@ describe('a chat', () => {
     expect(isNewer(again, chat([user(1), answer(2, 'message', 45)]))).toBe(false)
     // An answer stopped: a message more, and then the same once it was read.
     const stopped = chat([user(1), answer(2, 'stopped', 40)])
+    const given = { ...failed, hands: 1 }
+    expect(isNewer(given, failed)).toBe(true) // nothing is said as a chat changes hands
+    expect(isNewer(failed, given)).toBe(false)
     expect(isNewer(stopped, again)).toBe(true)
     expect(isNewer(stopped, chat([...stopped.messages]))).toBe(false)
   })

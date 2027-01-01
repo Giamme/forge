@@ -58,10 +58,11 @@ func SkillWarnings(skill fs.FS, folder string, m *Manifest) []Problem {
 	return out
 }
 
-// headWarnings are about what a skill's front matter says of it. Some harnesses call a skill by that name, and some by its folder.
-func headWarnings(file, folder, text string) []Problem {
+// headOf is the name and the description in a skill's front matter.
+func headOf(text string) map[string]string {
 	said := map[string]string{}
-	if head, ok := strings.CutPrefix(strings.TrimPrefix(text, "\uFEFF"), "---\n"); ok {
+	text = strings.ReplaceAll(strings.TrimPrefix(text, "\uFEFF"), "\r\n", "\n")
+	if head, ok := strings.CutPrefix(text, "---\n"); ok {
 		head, _, _ = strings.Cut(head, "\n---")
 		for _, line := range strings.Split(head, "\n") {
 			if key := skillKey.FindStringSubmatch(line); key != nil {
@@ -69,6 +70,12 @@ func headWarnings(file, folder, text string) []Problem {
 			}
 		}
 	}
+	return said
+}
+
+// headWarnings are about what a skill's front matter says of it. Some harnesses call a skill by that name, and some by its folder.
+func headWarnings(file, folder, text string) []Problem {
+	said := headOf(text)
 	var out []Problem
 	switch {
 	case !skillName.MatchString(folder) || folder == "forge":

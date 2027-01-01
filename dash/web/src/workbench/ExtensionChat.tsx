@@ -12,7 +12,7 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { actIn, changeDesk, sendFrom, talkPlace, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
+import { actIn, changeDesk, deskAt, sendFrom, talkPlace, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
 import { alsoIn, chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
 import { broughtTo, carried, chatPlace, takeOff, talksBeside, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
 import { useAppStatus } from '@/lib/live'
@@ -85,9 +85,14 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   // has to see them. Just after the app was opened it does not know its models yet: then they go out once it does.
   const out = known && (model || !reading) ? desk.send : null
   useEffect(() => {
-    if (out === null) return
+    if (out === null || deskAt(place).send !== out) return // it went out already
     changeDesk(place, { send: null, behind: false })
-    if (!busy && able) return send(out)
+    if (!busy && able) {
+      const { text } = deskAt(place)
+      send(out)
+      if (text.trim() && text !== out) changeDesk(place, { text }) // what the person is writing meanwhile stays
+      return
+    }
     writeFor(place, out)
     if (desk.behind) commands.openPanel(def.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given

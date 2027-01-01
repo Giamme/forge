@@ -4,7 +4,7 @@
 import { actIn, carryOver, changeDesk, deskAt, talkPlace, type ContextItem } from '@/lib/chat-desk'
 import { agentOf, FORGE_ANSWERS, sameAgent, type Answerer } from '@/lib/chat-who'
 import { chatApi, type Chat, type ChatSummary } from '@/lib/chats'
-import { besideNow, bring, chatPlace, type Beside as Talk } from '@/lib/extension-chats'
+import { besideNow, bring, chatPlace, writeFor, type Beside as Talk } from '@/lib/extension-chats'
 import { move } from '@/lib/move'
 import { sameFolder, useProjects, type ProjectRow } from '@/lib/projects'
 import { useCommands } from './context'
@@ -75,8 +75,8 @@ export interface Words {
 
 // hand gives a chat to another, and goes to where it stands then. from is the desk it has now. With goal, words that a page
 // wrote as the goal of a run stand in its composer there. It answers the chat, or null where that did not work: the desk says
-// why.
-export async function hand(store: Ways, chat: OneChat, to: Answerer, from: string, projects?: readonly ProjectRow[], goal?: Words): Promise<OneChat | null> {
+// why. With ask, whoever has it now is asked that at once; what was being written stays in the composer.
+export async function hand(store: Ways, chat: OneChat, to: Answerer, from: string, projects?: readonly ProjectRow[], goal?: Words, ask?: string): Promise<OneChat | null> {
   const way = fromHere(store)
   const has = sameAgent(to.at, agentOf(chat.about)) // it has it already, and the chat only goes there
   const answered = has ? null : await actIn(from, () => chatApi.hand(chat.key, chat.repo ?? '', to.at), `${to.name} could not take the chat`, 'hand')
@@ -88,6 +88,8 @@ export async function hand(store: Ways, chat: OneChat, to: Answerer, from: strin
   // The desk beside the page is the extension's own: the next time it shows its latest chat again.
   if (from !== place && from !== talkPlace(handed.key)) changeDesk(from, { chat: undefined, answered: null })
   if (goal) changeDesk(place, { text: goal.text, goal: true, attached: [...deskAt(place).attached, ...(goal.items ?? [])] })
+  if (ask && place !== talkPlace(handed.key)) changeDesk(place, { send: ask })
+  else if (ask) writeFor(place, ask) // it has no page to stand beside here, and nobody who sends it there
   way.go(() => goTo(store, handed, projects, to.at ? 'join' : 'part'), `${to.name} has the chat now`)
   return handed
 }
@@ -111,7 +113,7 @@ export function useChatWays() {
   return {
     // open goes to a chat, wherever it stands.
     open: (chat: OneChat, drawn?: 'join' | 'part') => goTo(store, chat, projects, drawn),
-    hand: (chat: OneChat, to: Answerer, from: string) => hand(store, chat, to, from, projects),
+    hand: (chat: OneChat, to: Answerer, from: string, ask?: string) => hand(store, chat, to, from, projects, undefined, ask),
     // back gives it back to Forge.
     back: (chat: OneChat, from: string) => hand(store, chat, FORGE_ANSWERS, from, projects),
     // deskOf is the desk of a chat where it stands.

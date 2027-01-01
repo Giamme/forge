@@ -304,7 +304,7 @@ func (m *Manager) Say(ctx context.Context, key string, message Message) (json.Ra
 	if err := message.check(); err != nil {
 		return nil, err
 	}
-	message.Setup = message.Setup.in(key)
+	message.Setup, message.Knows = message.Setup.in(key), message.Knows.in(key)
 	files, err := message.files()
 	if err != nil {
 		return nil, err
@@ -324,12 +324,12 @@ func (m *Manager) Goal(ctx context.Context, key string, on Message) (json.RawMes
 }
 
 // Retry has the model do the last thing again, after it failed or was stopped: answer the user's last
-// message, or draft the goal. Of again, only the model, the repositories, the setup and the time it may take count.
+// message, or draft the goal. Of again, only the model, the repositories, who answers with what, and the time it may take count.
 func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.RawMessage, error) {
 	if err := checkOn(again); err != nil {
 		return nil, err
 	}
-	files, err := Message{Setup: again.Setup.in(key)}.files()
+	files, err := Message{Setup: again.Setup.in(key), Knows: again.Knows.in(key)}.files()
 	if err != nil {
 		return nil, err
 	}

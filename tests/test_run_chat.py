@@ -498,7 +498,7 @@ class SaidTests(ChatCase):
     def test_the_answer_itself_is_not_among_what_was_said_before_it(self):
         def said(*texts, answer, **more):
             events = [dict(kind='message', text=text, **more) for text in texts]
-            return [step['text'] for step in self.forge_chat.steps_of([dict(kind='command', command='ls'), *events], {}, '/src', '/chat', answer)[1:]]
+            return [step['text'] for step in self.forge_chat.steps_of([dict(kind='command', command='ls'), *events], [], '/src', '/chat', answer)[1:]]
         self.assertEqual(said('I look first.', 'Use a cursor.', answer='Use a cursor.'), ['I look first.'])
         self.assertEqual(said('Yes.', 'Yes.', answer='Yes.'), ['Yes.'])                 # twice the same is said twice
         # opencode and pi give the pieces of an answer one by one, and forge-ui leaves out the middle of a very long text.
@@ -654,6 +654,7 @@ class SetupTests(ChatCase):
         self.assertTrue(back.endswith('</conversation>\n\nHow would you split it?\n'), back)
         self.assertEqual([m.get('by') for m in self.show(folder)['messages'] if m['role'] == 'assistant'], [None, who, who, None])
         self.assertIsNone(self.show(folder)['began'])
+        self.assertEqual(self.show(folder)['hands'], 2)        # for a program that keeps two readings of it
 
     def test_a_chat_knows_who_began_it(self):
         folder, _ = self.new()
@@ -675,6 +676,65 @@ class SetupTests(ChatCase):
         sent = (folder / 'turns' / '3' / 'side.delivered').read_text()
         self.assertIn('[assistant: another]\nDrew it.', sent)      # its setup did not say what it is called
         self.assertIn("Now write the goal forge's planner will get", sent)
+
+    def knows_file(self, text='There is an extension: Design draws.', **more):
+        data = {'text': text, 'servers': [{'name': 'forge', 'command': ['forge-dash', 'mcp'], 'call': ['forge-dash', 'ext', 'call', '{tool}'],
+                                           'tools': [{'name': 'ci__why', 'title': 'Find why a run failed'}]}], **more}
+        path = self.root / 'knows.json'
+        path.write_text(json.dumps(data))
+        return path
+
+    def test_forge_is_told_what_it_knows_besides_its_brief_and_told_again_when_that_changed(self):
+        folder, _ = self.new()
+        self.answers('One.', 'Two.', 'Three.')
+
+        def say(n, text, *flags):
+            said = self.chat('say', folder, '--text-file', '-', *flags, stdin=text)
+            self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+            return (folder / 'turns' / str(n) / 'side.delivered').read_text()
+
+        first = say(1, 'First', '--knows', self.knows_file())
+        self.assertIn('about to start a forge run', first)
+        self.assertLess(first.index('about to start a forge run'), first.index('There is an extension: Design draws.'))
+        self.assertLess(first.index('There is an extension: Design draws.'), first.index('<conversation>'))
+        self.assertIn('mcp_servers.forge', (folder / 'turns' / '1' / 'side.cmd').read_text())
+        self.assertIsNone(self.state(self.chat('show', folder))['about'])      # it is forge's own chat all the same
+        self.assertEqual(say(2, 'Second', '--knows', self.knows_file()), 'Second\n')
+        third = say(3, 'Third', '--knows', self.knows_file('There is none now.'))
+        self.assertIn('resume', (folder / 'turns' / '3' / 'side.cmd').read_text())
+        self.assertTrue(third.startswith('This is how it stands now'), third)
+        self.assertTrue(third.endswith('There is none now.\n\nThird\n'), third)
+
+    def test_what_forge_knows_is_for_forge_alone(self):
+        folder, _ = self.new('opus')
+        self.answers('A frame.', 'A goal.')
+        said = self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(servers=[]), '--knows', self.knows_file(), stdin='Draw')
+        self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+        turn = folder / 'turns' / '1'
+        self.assertNotIn('There is an extension', (turn / 'side.delivered').read_text())
+        self.assertNotIn('mcp__forge', (turn / 'side.cmd').read_text())
+        # A goal is not about the extensions either, and the message after it is told of them.
+        self.assertEqual(self.chat('hand', folder).returncode, 0)
+        self.answers('# A goal', 'Sure.')
+        self.assertEqual(self.chat('goal', folder).returncode, 0)
+        self.assertNotIn('There is an extension', (folder / 'turns' / '2' / 'side.delivered').read_text())
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='And then?').returncode, 0)
+        self.assertIn('There is an extension', (folder / 'turns' / '3' / 'side.delivered').read_text())
+
+    def test_forge_answers_without_its_tools_where_a_harness_takes_none(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        import forge_skillset
+        chat = {'knows': {'servers': json.loads(self.knows_file().read_text())['servers']}}
+        for has, harness in ((True, 'kimi'), (True, 'grok'), (False, 'antigravity')):
+            spec = forge_chat.agent_spec(chat, False)
+            run = self.root / harness
+            run.mkdir()
+            (run / 'prompt').write_text('Hi')
+            record = forge_skillset.prepare(spec, harness, 'side', str(run), str(self.repo), str(run / 'prompt'))
+            self.assertEqual(bool(record.get('servers')), has, harness)
+        with self.assertRaises(forge_skillset.Refused):        # the agent that works through its tools needs them
+            forge_skillset.prepare(dict(spec, without_servers=False), 'antigravity', 'side', str(run), str(self.repo), str(run / 'prompt'))
 
     def test_nobody_is_handed_a_chat_while_it_is_answered(self):
         folder, _ = self.new()
@@ -748,7 +808,7 @@ class SetupTests(ChatCase):
                       dict(kind='command', command='forge-dash ext call design__add --fields -'),
                       dict(kind='command', command='git log\ngit status', error=True),
                       dict(kind='message', text='Done.')]
-            steps = forge_chat.steps_of(events, setup, '/repo', '/chat', 'Done.')
+            steps = forge_chat.steps_of(events, setup['servers'], '/repo', '/chat', 'Done.')
             self.assertEqual(steps, [
                 dict(kind='say', title='', text='A frame first.'),
                 dict(kind='tool', title='Add a frame', text='name: Home, width: 390, layers: 2 items', tool='design__add'),
