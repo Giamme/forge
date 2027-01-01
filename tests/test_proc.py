@@ -241,6 +241,16 @@ class ForgeProcTests(unittest.TestCase):
                 forge_proc.remove_tree(folder, wait=0.2)
             self.assertEqual(raised.exception.errno, errno.ENOTEMPTY)
 
+    def test_a_folder_goes_with_the_repository_in_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / 'run'
+            subprocess.run(['git', 'init', '-q', '--bare', str(folder / 'all')], check=True)
+            subprocess.run(['git', '-C', str(folder / 'all'), 'hash-object', '-w', '--stdin'], input=b'one', stdout=subprocess.PIPE, check=True)
+            kept = [path for path in (folder / 'all' / 'objects').rglob('*') if path.is_file()]
+            self.assertEqual([path.stat().st_mode & 0o222 for path in kept], [0])       # nobody may write into it
+            forge_proc.remove_tree(folder)
+            self.assertFalse(folder.exists())
+
     @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only Windows has links that git takes for folders')
     def test_a_link_to_another_folder_goes_and_what_it_leads_to_stays(self) -> None:
         from _winapi import CreateJunction
