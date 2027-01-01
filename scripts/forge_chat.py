@@ -181,6 +181,9 @@ remarks about the conversation, no code fence around it."""
 # What whoever answers is told where not all answers of the talk are theirs.
 OTHERS = '\n\nSome answers in the conversation are another assistant\'s, one with tools of its own: each says whose it is.'
 
+# A goal after such a talk: what they made is in the project, and a run finds it there by the path that the goal gives.
+MADE = '\n\nWhere another assistant made something in this project that the run should build from, such as a board of its screens, name it by its path in the repository.'
+
 MEANWHILE = """Since your last answer the user went on in this conversation with another assistant. This was said:
 
 <conversation>
@@ -926,7 +929,7 @@ def prompt_of(kind: str, chat: dict, pictures=None) -> str:
     own, several = (chat.get('setup') or {}).get('brief'), bool(chat.get('repos'))
     brief = own if own and kind != 'goal' else (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(where=where_of(chat, ' ' if kind == 'goal' else '\n'))
     if kind == 'goal':
-        brief += goal_of_several(chat) + goal_with_reads(chat)
+        brief += goal_of_several(chat) + goal_with_reads(chat) + goal_with_made(chat)
     elif not own:
         brief += SEVERAL_REPLY if several else ''
         told = own_knows(chat).get('text')
@@ -952,6 +955,11 @@ def goal_with_reads(chat: dict) -> str:
     return READS_GOAL.format(folders=', '.join(f'`{read["name"]}` at {read["path"]}' for read in reads)) if reads else ''
 
 
+def goal_with_made(chat: dict) -> str:
+    me = answers(chat)
+    return MADE if any(by_another(m, me) for m in chat.get('messages', [])) else ''
+
+
 def said_after(chat: dict, through: int) -> list:
     """The messages a continued session has not seen: those after message `through`."""
     return [m for m in chat.get('messages', []) if words_of(m) and isinstance(m.get('n'), int) and m['n'] > through]
@@ -972,7 +980,7 @@ def continued_prompt(kind: str, chat: dict, through: int, pictures=None, told=No
         return None
     text = '\n\n'.join(f'({broke[m["kind"]]})\n{words_of(m)}' if m['kind'] in broke else message_text(m, pictures) for m in new)
     if kind == 'goal':
-        ask = GOAL_AGAIN + goal_of_several(chat) + goal_with_reads(chat)
+        ask = GOAL_AGAIN + goal_of_several(chat) + goal_with_reads(chat) + goal_with_made(chat)
         return before + (f'{text}\n\n{ask}\n' if text else f'{ask}\n')
     if text and told_of(chat) and told_of(chat) != told:
         before = KNOWS_AGAIN.format(text=own_knows(chat)['text']) + before

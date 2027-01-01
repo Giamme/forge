@@ -366,6 +366,7 @@
       }
     },
     "planning": { "description": "Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+    "tasks": { "description": "Tools that the agent of a run's task gets, when the plan has the task use this extension: ones that the background page answers, which need nobody's yes. Left out, it gets all of those but `show`, `selection`, `ask` and `tell`.", "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
     "skills": { "description": "Skill folders, offered for install through forge's skills commands.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
   }
 }

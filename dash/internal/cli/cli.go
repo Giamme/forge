@@ -73,7 +73,8 @@ commands:
                      for more than before is off until its card is accepted again
   ext list           the extensions, their state and key (--project DIR: with that project's own);
                      --for-planning: what each is for and when to use it, in a line, those that are not
-                     turned on too, for an agent that plans work in this project
+                     turned on too, for an agent that plans work in this project; --for-tasks: what the
+                     agent of a run's task gets of each that is on, where the plan has it use one
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, its consent, and the skill it brought
                      for your agents, unless you changed that

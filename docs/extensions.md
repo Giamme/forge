@@ -2208,6 +2208,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `on[].when` | object |  | at most 8 | Event fields and the values they must equal. |
 | `skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders, offered for install through forge's skills commands. |
 | `planning` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 8 | Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them. |
+| `tasks` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 64 | Tools that the agent of a run's task gets, when the plan has the task use this extension: ones that the background page answers, which need nobody's yes. Left out, it gets all of those but `show`, `selection`, `ask` and `tell`. |
 | `models` | list |  | at most 8 | Models it runs on the user's computer, in its own frame: the files are data, fetched by the app after a click or shipped in the folder, checked against their hash and served to this extension only. |
 | `models[]` | object |  |  |  |
 | `models[].about` | string |  | at most 300 characters | What it does, in a sentence. |

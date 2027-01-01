@@ -1211,6 +1211,7 @@
     }
   },
   "planning": ["overview", "list", "read"],
+  "tasks": ["overview", "list", "read", "changes", "file", "checks", "branches", "choices"],
   "skills": ["skills/forge-github"],
   "agents": {
     "maintainer": {

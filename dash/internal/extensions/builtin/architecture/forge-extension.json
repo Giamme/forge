@@ -601,6 +601,7 @@
     }
   },
   "planning": ["overview", "part", "links", "brief", "reach"],
+  "tasks": ["overview", "part", "links", "find", "brief", "check", "changes", "follow", "reach", "health", "specs", "system", "look"],
   "skills": ["skills/forge-architecture"],
   "agents": {
     "architect": {

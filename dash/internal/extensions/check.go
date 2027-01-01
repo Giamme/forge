@@ -99,6 +99,8 @@ type Manifest struct {
 	Skills       []string           `json:"skills,omitempty"`
 	// Planning are its tools that forge may call by itself while a run is talked over (planning.go): they only read.
 	Planning []string `json:"planning,omitempty"`
+	// Tasks are its tools that the agent of a task gets, when a run's plan has the task use this extension (tasks.go).
+	Tasks []string `json:"tasks,omitempty"`
 }
 
 // Panel is one panel of an extension; its id in the workbench is ext.<extension>.<panel>.
@@ -458,6 +460,15 @@ func (m *Manifest) rules(ask asker) []Problem {
 			add(pointer("/planning", i), fmt.Sprintf("there is no tool %q", name), "name one of its tools")
 		case tool.Changes != "" || m.Actions[tool.Action].Changes:
 			add(pointer("/planning", i), fmt.Sprintf("the tool %q changes something, and forge calls these without being asked to", name), "name tools that only read")
+		}
+	}
+	for i, name := range m.Tasks {
+		tool, ok := m.Tools[name]
+		switch {
+		case !ok:
+			add(pointer("/tasks", i), fmt.Sprintf("there is no tool %q", name), "name one of its tools")
+		case tool.Handler != HandlerPage:
+			add(pointer("/tasks", i), fmt.Sprintf("the tool %q runs an action, which asks the person each time, and nobody sits in front of a task", name), "name tools that the background page answers")
 		}
 	}
 	programs := map[string]bool{}

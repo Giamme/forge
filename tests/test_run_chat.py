@@ -676,6 +676,8 @@ class SetupTests(ChatCase):
         sent = (folder / 'turns' / '3' / 'side.delivered').read_text()
         self.assertIn('[assistant: another]\nDrew it.', sent)      # its setup did not say what it is called
         self.assertIn("Now write the goal forge's planner will get", sent)
+        # A run finds the board by the path that the goal gives.
+        self.assertIn('name it by its path in the repository', sent)
 
     def knows_file(self, text='There is an extension: Design draws.', **more):
         data = {'text': text, 'servers': [{'name': 'forge', 'command': ['forge-dash', 'mcp'], 'call': ['forge-dash', 'ext', 'call', '{tool}'],

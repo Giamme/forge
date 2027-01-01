@@ -69,6 +69,7 @@
   },
   "permissions": { "runs": "read", "programs": ["gh", "git"], "notify": true, "terminal": true },
   "planning": ["overview", "runs", "why"],
+  "tasks": ["overview", "runs", "run", "why", "log", "workflows", "workflow"],
   "skills": ["skills/forge-ci"],
   "agents": {
     "mechanic": {

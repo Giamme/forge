@@ -604,7 +604,7 @@ def show(plan, rows):
     return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
                 live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
                 tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
-                decomposition=decomposition(plan), agents=agents)
+                decomposition=decomposition(plan), agents=agents, extensions=extensions_view(plan))
 
 
 def last_changes(plan):
@@ -626,6 +626,15 @@ def agents_view(plan):
     """The plan's agents and per-task skills (#238, #234), or None when it names none."""
     try:
         return skillset().plan_view(plan)
+    except (OSError, ValueError):
+        return None
+
+
+def extensions_view(plan):
+    """The dashboard app's extensions that the plan can use and which task works with which, or None when there are none."""
+    import forge_extensions
+    try:
+        return forge_extensions.view(plan)
     except (OSError, ValueError):
         return None
 
@@ -1147,6 +1156,41 @@ def cmd_agents(args):
         if kept:
             print('kept (already started): ' + ', '.join(f'{t} ({st})' for t, st in sorted(kept.items())))
     return 0
+
+
+def cmd_extensions(args):
+    """Which extensions of the dashboard app a task works with (forge_extensions.py): tasks/<id>/extensions, read at its next attempt."""
+    import forge_extensions
+    plan, rows = load(args.plan)
+    require_task(rows, args.task)
+    wanted = [(item[:1], item[1:]) for item in args.items] + [('-', name) for name in args.block or []]
+    for sign, name in wanted:
+        if sign not in ('+', '-') or not forge_extensions.ID.fullmatch(name):
+            raise Invalid(f'{sign + name!r}: +ID gives the task an extension, -ID takes it away')
+    if not wanted and not args.clear:
+        raise Invalid('name an extension: +ID gives the task one, -ID takes it away (or --clear)')
+    refuse_task(plan, args.task)
+    root = forge_decompose.root_of(plan)
+    given = [name for sign, name in wanted if sign == '+']
+    if given and not forge_extensions.load(root):
+        forge_extensions.ask(root, [repo.path for repo in forge_repos.all_of(root)])     # before the lock: it asks the app
+    gone = [one for one in given if one not in forge_extensions.offered(root)]
+    if gone:
+        raise Invalid(f'{", ".join(gone)}: no extension that this plan can use. It has '
+                      + (', '.join(forge_extensions.offered(root)) or 'none: the dashboard app is not here, or has none turned on'))
+
+    def work():
+        before = forge_extensions.task_uses(plan, args.task)
+        now = [] if args.clear else list(before)
+        for sign, name in wanted:
+            now = [one for one in now if one != name] + ([name] if sign == '+' else [])
+        if len(now) > forge_extensions.MOST:
+            raise Invalid(f'a task works with {forge_extensions.MOST} extensions at most')
+        forge_extensions.set_task(plan, args.task, now)
+        return ' '.join(now) or None, ' '.join(before) or None, now != before
+
+    return change(args, plan, rows, 'extensions', args.task, 'extensions', work, NEXT_ATTEMPT,
+                  lambda v: f"task {args.task} works with {v.replace(' ', ', ')}" if v else f'task {args.task} works without an extension')
 
 
 def cmd_skills(args):
@@ -2445,6 +2489,13 @@ def parser():
     p.add_argument('--role', choices=('dwarf', 'qa'), help='only for this role (default: both)')
     p.add_argument('--clear', action='store_true', help="drop the task's lines for the role first")
     p.set_defaults(func=cmd_skills)
+    p = sub.add_parser('extensions', help="give a task an extension of the dashboard app (+ID) or take one away (-ID)")
+    common(p)
+    p.add_argument('task')
+    p.add_argument('items', nargs='*', metavar='+ID|-ID', help='an extension of this plan: forge run show lists them')
+    p.add_argument('--block', action='append', default=[], metavar='ID', help='take one away (the same as -ID)')
+    p.add_argument('--clear', action='store_true', help='take all of them away first')
+    p.set_defaults(func=cmd_extensions)
     p = sub.add_parser('models', help='the dwarf and/or qa model of every not-started task of one difficulty tier')
     common(p)
     p.add_argument('tier', help='low, medium or high')
@@ -2533,9 +2584,9 @@ def parser():
 
 
 def skills_argv(argv):
-    """`forge control skills PLAN TASK -docx`: a -S after the task is a skill to block, not an option."""
+    """`forge control skills PLAN TASK -docx`: a -S after the task is a skill to block, not an option. So is an extension's -ID."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] != 'skills':
+    if not argv or argv[0] not in ('skills', 'extensions'):
         return argv
     known = {'--role', '--json', '--actor', '--clear', '--block', '-h', '--help'}
     out, skip, positional = [], False, 0

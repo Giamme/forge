@@ -54,7 +54,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["in"], takes["template"] = true, true
 	case "list":
 		takes["project"] = true
-		booleans["for-planning"] = true
+		booleans["for-planning"], booleans["for-tasks"] = true, true
 	case "enable", "disable":
 		takes["project"] = true
 	case "add":
@@ -153,6 +153,9 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		if flags["for-planning"] == "true" {
 			return c.forPlanning(flags["project"])
+		}
+		if flags["for-tasks"] == "true" {
+			return c.forTasks(flags["project"])
 		}
 		return c.list(flags["project"])
 	case "enable", "disable":
@@ -908,6 +911,34 @@ func (c *extCmd) forPlanning(project string) int {
 		return launcher.ExitOK
 	}
 	fmt.Fprint(c.stdout, extensions.UsefulText(list, true))
+	return launcher.ExitOK
+}
+
+// forTasks says what a task of a run gets of each extension that is on, to forge's core as it plans (scripts/forge_extensions.py).
+func (c *extCmd) forTasks(project string) int {
+	project, err := projectOf(project)
+	if err != nil {
+		return c.fail(launcher.ExitUsage, "%v", err)
+	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	list := m.ForTasks(project)
+	if c.json {
+		c.emit(map[string]any{"extensions": list})
+		return launcher.ExitOK
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(c.stdout, "No extension is on that a task of a run can use.")
+	}
+	for _, e := range list {
+		skill := "no skill"
+		if e.Skill != nil {
+			skill = "the skill " + e.Skill.Name
+		}
+		fmt.Fprintf(c.stdout, "%s: %s and %d tools\n", e.ID, skill, len(e.Tools))
+	}
 	return launcher.ExitOK
 }
 

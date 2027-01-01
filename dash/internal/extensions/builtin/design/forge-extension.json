@@ -279,6 +279,7 @@
       ]
     }
   ],
+  "tasks": ["read", "find", "look", "matrix", "compare", "check", "mend", "history", "add_frame", "write", "change", "move", "layout", "copy", "remove", "set_frame", "arrange", "component", "board", "set_tokens", "note"],
   "skills": ["skills/forge-design-board"],
   "agents": {
     "designer": {
