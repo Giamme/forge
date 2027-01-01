@@ -3,6 +3,7 @@
 // composer goes to the foot, and the chat that it begins has the whole room, at its own address. On the first day, with no
 // run and no chat yet, it says what is ready and how it goes. The composer is there at once; the rest comes together.
 import { useState } from 'react'
+import { useDrawsBack } from '@/backdrop/away'
 import { useDesk, deskAt, NEW_RUN } from '@/lib/chat-desk'
 import { useChats, type Sending } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
@@ -36,6 +37,7 @@ export default function HomePanel() {
   const [held, setHeld] = useState<Sending | null>(null) // its message is out, and the chat comes
   const field = useKeysInField('home', !useAppStatus()?.read_only)
   const leaving = held ?? sending
+  useDrawsBack(!!leaving)
 
   const talk = () => {
     if (!next.draft.repo.trim()) return void next.talk()
@@ -78,7 +80,7 @@ function Hero() {
       data-high={open.length > 0 || undefined}
       className="mx-4 mt-[clamp(34px,21vh,250px)] mb-[18px] text-center text-[28px] leading-[1.2] font-semibold tracking-[-0.02em] text-balance text-ink-strong data-high:mt-[clamp(26px,9vh,92px)]"
     >
-      What should we make?
+      <span data-quiet="60 .3">What should we make?</span>
     </h2>
   )
 }

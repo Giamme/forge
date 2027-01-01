@@ -10,7 +10,7 @@ export type Move = 'start' | 'back' | 'arrive' | 'fold' | 'join' | 'part'
 
 const MOST = 600 // ms that the picture of what was waits for what comes
 
-const lessMotion = () => document.documentElement.dataset.motion === 'less' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+export const lessMotion = () => document.documentElement.dataset.motion === 'less' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // there waits until a page shows what it is to show. The browser draws nothing meanwhile, so a frame would not come.
 async function there(shows: () => boolean) {

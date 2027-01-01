@@ -740,6 +740,13 @@ p[aria-busy='true']::before {
   transition: opacity var(--fd-motion-base);
 }
 
+/* While something moves behind Home (backdrop/Backdrop.tsx), the frame around the page has no ground of its own: it is seen
+   through to the same desk. */
+[data-slot='backdrop'][data-under] ~ [data-slot='area-bar'],
+[data-slot='backdrop'][data-under] ~ * :is([data-slot='page-header'], [data-slot='status-bar'], .dockview-theme-forge) {
+  background-color: transparent;
+}
+
 /* A change of the page whose way is drawn (lib/move.ts). Only while it goes on do things have names, by which the browser
    finds them again on the page that comes: what has data-moves goes to where it is then, and the rest fades. */
 [data-move] [data-moves] {

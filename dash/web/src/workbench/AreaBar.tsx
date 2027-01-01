@@ -79,6 +79,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
       ref={asOneStop}
       aria-label="Areas"
       data-slot="area-bar"
+      data-quiet="50 .22"
       data-labels={labels || undefined}
       onKeyDown={(event) => arrowsGo(event, TILES, { round: true })}
       className={cn('flex flex-none flex-col items-center gap-0.5 bg-desk py-1.5 box-border', labels ? 'w-16' : 'w-12')}

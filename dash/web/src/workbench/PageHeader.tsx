@@ -9,6 +9,7 @@
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
 import { Fragment, useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { EffectsKey } from '@/backdrop/EffectsKey'
 import { Icon } from '@/components/icons'
 import { NameForm } from '@/components/name-form'
 import { useTabRow } from '@/components/tab-row'
@@ -99,7 +100,7 @@ export function PageHeader() {
   const names = trail.map((crumb) => crumb.label).join('\n')
   useEffect(() => titlePage(names ? names.split('\n') : []), [names])
   return (
-    <header data-slot="page-header" className="flex-none bg-desk">
+    <header data-slot="page-header" data-quiet="50 .22" className="flex-none bg-desk">
       <div
         ref={row}
         data-window-drag
@@ -159,6 +160,7 @@ export function PageHeader() {
             </Tip>
           </span>
         )}
+        {r?.page.id === 'home' && <EffectsKey />}
         <Tip label="Search or go to" shortcut={shortcut({ kind: 'palette' })}>
           <button
             type="button"
