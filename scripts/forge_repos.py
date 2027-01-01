@@ -347,7 +347,7 @@ def choose(folders) -> tuple[list[tuple[str, str]], list[str]]:
 
 def _write(path: Path, text: str) -> None:
     beside = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
-    beside.write_text(text, encoding='utf-8')
+    beside.write_bytes(text.encode('utf-8'))        # as it is: git takes the \r that Windows would add for a part of a path
     os.replace(beside, path)
 
 
@@ -537,12 +537,12 @@ def whole(plan, parts) -> tuple[str, str, str]:
            'GIT_COMMITTER_NAME': 'forge', 'GIT_COMMITTER_EMAIL': 'forge@local', 'GIT_COMMITTER_DATE': '@0 +0000'}
 
     def git(*words, text=''):
-        done = subprocess.run(forge_git.command('-C', at, *words), input=text, capture_output=True, text=True, encoding='utf-8',
-                              errors='replace', env=env)
+        done = subprocess.run(forge_git.command('-C', at, *words), input=text.encode('utf-8'), capture_output=True, env=env)
+        out, err = (said.decode('utf-8', 'replace').strip() for said in (done.stdout, done.stderr))
         if done.returncode:
             raise Refused('could not put the repositories of the run together to review them: '
-                          + ((done.stderr.strip().splitlines() or [f'git {words[0]} failed'])[-1]))
-        return done.stdout.strip()
+                          + (err.splitlines() or [f'git {words[0]} failed'])[-1])
+        return out
 
     if not (at / 'HEAD').is_file():
         at.mkdir(parents=True, exist_ok=True)
