@@ -102,6 +102,28 @@ describe('few triangles', () => {
   })
 })
 
+describe('the names that a sculpt has for parts of itself', () => {
+  it('are there on its light version too, at the same places, whatever became of its faces', async () => {
+    const high = { ...SHELL, name: 'Shell high', modifiers: [
+      { kind: 'subdivide', times: 2 },
+      { kind: 'tag', select: { box: [[-1, 0.1, -1], [1, 1, 1]] }, name: 'lid' },
+      { kind: 'mark', select: { box: [[-1, -1, -1], [0, 1, 1]] }, name: 'left' },
+      { kind: 'extrude', select: { facing: 'down' }, by: 0.01 }, // what it makes is new, which is no name
+    ] } // prettier-ignore
+    for (const how of ['fewer', 'even']) {
+      const { points, faces, tags, marks } = (await lightOf(high, { triangles: 300, how })).body
+      const middle = (face, k) => face.reduce((sum, i) => sum + points[i * 3 + k], 0) / face.length
+      expect([...new Set(tags.flat())], how).toEqual(expect.arrayContaining(['lid', null]))
+      expect(tags.flat().filter((tag) => tag && tag !== 'lid')).toEqual([])
+      faces.forEach((face, f) => {
+        if (middle(face, 1) > 0.145) expect(tags[f]).toEqual(['lid'])
+        if (middle(face, 1) < 0.02) expect(tags[f]).toBeNull()
+      })
+      for (let i = 0; i < points.length / 3; i++) if (Math.abs(points[i * 3]) > 0.15) expect(marks.left[i]).toBeCloseTo(points[i * 3] < 0 ? 1 : 0)
+    }
+  })
+})
+
 describe('faces that nobody can see', () => {
   it('are left out where a part lies in another, and their triangles go to the others', async () => {
     const two = { name: 'Two high', children: [{ name: 'Large', shape: 'sphere', radius: 0.2, detail: 'high' }, { name: 'Small', shape: 'sphere', radius: 0.12, detail: 'high', position: [0.2, 0, 0] }] }

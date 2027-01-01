@@ -657,7 +657,7 @@ export class Work {
 }
 
 // The tags that only say what the last change made, or what lies round that ("around"): nothing that a face says of itself.
-const PASSING = [NEW, FRESH, 'around', 'around!']
+export const PASSING = [NEW, FRESH, 'around', 'around!']
 
 // kindsOf gives the faces of one look and the same tags one number.
 export function kindsOf({ faces, looks, tags }) {

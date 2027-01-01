@@ -681,6 +681,32 @@ describe('the forms of a sculpt', { timeout: 120_000 }, () => {
     expect(lab.object('Head')).toBeUndefined()
   })
 
+  it('leave a tooth its form whose root lies in a lip that goes another way, and go along only where they are chosen to', async () => {
+    const lip = { name: 'Lip', shape: 'box', size: [4, 1, 1], position: [0, 0.5, 0] }
+    const fang = { name: 'Fang', shape: 'box', size: [0.2, 0.9, 0.2], position: [0, -0.15, 0] }
+    const light = (name, more) => ({ name, shape: 'mesh', modifiers: [{ kind: 'lighter', over: 'Apart', triangles: 60, loose: 0 }], forms: { snarl: { modifiers: [{ kind: 'like', over: 'High', form: 'snarl', ...more }] } } })
+    const own = { kind: 'move', select: { box: [[-3, -0.01, -1], [3, 0.01, 1]] }, by: [0, 0.3, 0] } // the lower side of the lip
+    const scene = sceneOf([
+      { name: 'High', join: 'union', high: true, hidden: true, children: [lip, fang], forms: { snarl: { modifiers: [own] } } },
+      { name: 'Apart', high: true, hidden: true, children: [{ ...lip, name: 'Lip apart' }, { ...fang, name: 'Fang apart' }] },
+      light('Whole'),
+      light('Left', { select: { box: [[-3, -1, -1], [-1, 2, 1]] } }),
+    ])
+    const builder = await built(scene)
+    const goes = (name) => {
+      const { mesh, forms } = builder.of(find(scene, name).object, scene)
+      return Array.from({ length: mesh.positions.length / 3 }, (_, i) => ({ at: [0, 1, 2].map((k) => mesh.positions[i * 3 + k]), by: [0, 1, 2].map((k) => forms.snarl.positions[i * 3 + k]) }))
+    }
+    const all = goes('Whole')
+    const isFang = ({ at: [x] }) => Math.abs(x) < 0.5
+    expect(all.filter(isFang).map(({ at }) => at[1]).sort((a, b) => a - b).at(-1)).toBeCloseTo(0.3) // its root is in the lip
+    for (const { by } of all.filter(isFang)) expect(Math.hypot(...by)).toBeLessThan(1e-6)
+    const low = (list) => list.filter((one) => !isFang(one) && Math.abs(one.at[1]) < 1e-6)
+    expect(low(all).length).toBeGreaterThan(3)
+    for (const { by } of low(all)) expect(by[1]).toBeCloseTo(0.3)
+    for (const { at, by } of low(goes('Left'))) expect(by[1]).toBeCloseTo(at[0] < 0 ? 0.3 : 0)
+  })
+
   it('come from the parts of a group as well, wherever these stand, and stay right when the sculpt is worked on', async () => {
     const group = { name: 'Hero high', children: [{ ...HEAD, name: 'Skull', origin: 'bottom', position: [0, 1, 0], scale: [0.5, 0.5, 0.5], forms: { swell } }, { name: 'Trunk', shape: 'capsule', radius: 0.3, height: 0.8, detail: 'high', position: [0, 0.4, 0] }] }
     const { call, object, scene } = desk([group])

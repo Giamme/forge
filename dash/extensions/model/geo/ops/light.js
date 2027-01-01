@@ -4,9 +4,10 @@
 import { CREASE, areaVector, closed, cut as cutUp, together, unpack } from '../body.js'
 import { layFlat } from '../charts.js'
 import { fewer } from '../fewer.js'
+import { PASSING } from '../fit.js'
 import { LARGEST } from '../limits.js'
 import { mostOf, piecesOf, seenOf, without } from '../pieces.js'
-import { remeshed } from '../remesh.js'
+import { remeshed, taken } from '../remesh.js'
 import { crossedAlong } from '../strips.js'
 import { say } from '../told.js'
 import { Tree } from '../tree.js'
@@ -39,7 +40,7 @@ const TOLD = 1000 // parts that are told of by their place
 export const LIGHTER = {
   lighter: {
     label: 'Light version',
-    about: 'takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that',
+    about: 'takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. Tags and marks of the other are there on it too, at the same places. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that',
     group: 'remesh',
     heavy: true,
     fields: {
@@ -63,7 +64,9 @@ function lighter(_, { over, triangles, how, loose }, { others = {} } = {}) {
     say(known.told)
     return known.body
   }
-  const out = lightOf(oneOf(parts), { triangles, how, loose })
+  const { tags, marks, ...sculpt } = oneOf(parts)
+  const out = lightOf(sculpt, { triangles, how, loose })
+  out.body = named(out.body, { ...sculpt, tags, marks })
   for (const one of new Set([how, out.told.how])) {
     kept.delete(`${one} ${asked}`)
     kept.set(`${one} ${asked}`, out)
@@ -77,14 +80,25 @@ const skinIn = (pieces) => pieces.reduce((sum, { area }) => sum + area, 0)
 
 const trianglesIn = ({ faces }) => faces.reduce((sum, face) => sum + face.length - 2, 0)
 
-// oneOf is all parts of an object as one body, in the place of that object. What they are made of stays behind: it comes
-// onto the light body as a picture.
+// named gives a light body the names that its sculpt has for parts of itself, tags on faces and marks on points, by the place of the sculpt
+// that is nearest to each: so what comes after finds the jaw, or the teeth, on both.
+function named(light, { points, faces, tags, marks }) {
+  const lasting = tags?.map((own) => own?.filter((tag) => !PASSING.includes(tag)) ?? [])
+  const has = lasting?.some((own) => own.length)
+  if (!has && !marks) return light
+  const of = cutUp({ points, faces, uvs: null, ...(has ? { tags: lasting.map((own) => (own.length ? own : null)) } : {}), ...(marks ? { marks } : {}) })
+  const its = taken(light, of, new Tree(of.points, Uint32Array.from(of.faces.flat())))
+  return { ...light, ...(has ? { tags: its.tags } : {}), ...(marks ? { marks: its.marks } : {}) }
+}
+
+// oneOf is all parts of an object as one body, in the place of that object, with the names that it has for parts of itself. What they are
+// made of stays behind: it comes onto the light body as a picture.
 function oneOf(parts) {
   const bodies = parts.map(({ packed, matrix }) => {
-    const { points, faces, crease } = unpack(packed)
+    const { points, faces, crease, tags, marks } = unpack(packed)
     const places = new Array(points.length)
     for (let i = 0; i < points.length; i += 3) aimed(matrix, [points[i], points[i + 1], points[i + 2]]).forEach((n, k) => (places[i + k] = n + matrix[12 + k]))
-    return { points: places, faces: determinant(matrix) < 0 ? faces.map((face) => face.toReversed()) : faces, uvs: null, crease }
+    return { points: places, faces: determinant(matrix) < 0 ? faces.map((face) => face.toReversed()) : faces, uvs: null, crease, ...(tags ? { tags } : {}), ...(marks ? { marks } : {}) }
   })
   return bodies.length === 1 ? bodies[0] : { ...together(bodies), crease: Math.max(...bodies.map((one) => one.crease ?? CREASE)) }
 }
