@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 2,
+  "forge_dash_extension": 3,
   "id": "ci",
   "name": "CI",
   "about": "The picked project's GitHub Actions: which branches pass, why a run failed and since when, the logs of its jobs, and the workflows to start, through the gh you signed in to. The app holds no GitHub token.",
