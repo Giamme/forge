@@ -199,6 +199,11 @@ const turn = (pane) => {
   studio.pane = pane
   return studio.draw()
 }
+// shows is that for whoever asks from elsewhere in the page: where the pane is away it comes.
+studio.shows = (pane) => {
+  sides.find((one) => one.getAttribute('for') === 'left').open = true
+  turn(pane)
+}
 
 function tabs() {
   render(

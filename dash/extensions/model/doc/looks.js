@@ -125,15 +125,16 @@ const written = {
 // They are as a scene has them once it was read, also where nobody read it since: there one mask is a list as well.
 export const READY = Object.fromEntries(Object.entries(written).map(([name, look]) => [name, readStrictly(MATERIAL, look)]))
 
-export const GROUPS = {
+// EVEN are those of one colour all over, and GROUPS these and the ones that have a texture.
+export const EVEN = {
   Everyday: ['white plastic', 'black plastic', 'red plastic', 'blue plastic', 'yellow plastic', 'green plastic', 'rubber', 'clay', 'ceramic', 'porcelain', 'car paint'],
   Metal: ['steel', 'chrome', 'aluminium', 'iron', 'brass', 'gold', 'copper', 'bronze', 'black metal'],
   'Wood and stone': ['oak', 'walnut', 'pine', 'bark', 'stone', 'marble', 'concrete', 'brick'],
   Soft: ['cloth', 'leather', 'paper', 'skin'],
   Outdoors: ['leaf', 'grass', 'earth', 'sand', 'snow', 'water'],
   'Clear and bright': ['glass', 'frosted glass', 'warm light', 'cold light', 'neon', 'screen'],
-  ...TEXTURED.groups,
 }
+export const GROUPS = { ...EVEN, ...TEXTURED.groups }
 
 // readyFor is the ready material a name means, also with other capitals: { name, look }, or null.
 export function readyFor(name) {
