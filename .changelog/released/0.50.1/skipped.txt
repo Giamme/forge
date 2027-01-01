@@ -1,0 +1,9 @@
+47ce82e	fix(dash): a run whose review never took place is one that is to be reviewed, in its stages too
+8ca2054	feat(dash): the wheel on a run's 3D map goes nearer where the pointer is, and its cards write hours as the app does
+5f40ac5	fix(dash): a run's scale names no moment twice after a pause
+c3e5e2d	feat(dash): a wait that is long beside a short run's work is folded too
+dddcbf2	fix(dash): a run that the app was opened for comes before the first setup
+14ea154	fix: forge's commands keep their usage text with PYTHONOPTIMIZE=2
+45c1e7c	fix(dash): say in words when a display lets nobody in
+146294a	fix(dash): the first card of Workspaces has no ring after a press
+6697ddd	feat(dash): in a table the picked row has the keyboard's ring, and Tab leaves the table where it is
