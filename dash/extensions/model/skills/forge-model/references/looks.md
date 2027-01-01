@@ -51,7 +51,7 @@ all.
 
 **Light enough for a game.** Paint a fine body, and have `light` make a version of it with few faces: its bumps, edges and
 letters are pictures then. The drum below has 1,500 triangles for 9,500, and only its outline tells. `bake` it again after a
-change of the fine one. Skill `model-game` has the whole way, from the sculpt to the engine.
+change of the fine one. `references/game.md` has the whole way, from the sculpt to the engine.
 
 ## Light
 

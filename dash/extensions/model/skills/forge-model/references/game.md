@@ -10,13 +10,13 @@ again, and the game has it.
 | It is | Then |
 |---|---|
 | seen from near, with dents, folds, scales, bolts, letters | the whole way below |
-| plain, or meant to look low-poly: a tree of cones, a toy | build it light at once (skill `model-build`), no sculpt, no bake |
+| plain, or meant to look low-poly: a tree of cones, a toy | build it light at once (`references/build.md`), no sculpt, no bake |
 | far away, or smaller than a hand | build it light, and give it a material |
 | for a printer or a film | the sculpt itself: `export` with `high: true` |
 
 ## The way
 
-1. **The rough form**, of balls, boxes and tubes (skills `model-build` and `model-form`), in real metres. Look at its outline from
+1. **The rough form**, of balls, boxes and tubes (`references/build.md` and `references/form.md`), in real metres. Look at its outline from
    three sides: whatever comes later, that stays.
 2. **High-poly.** Give it a name that says so, "Helmet high". `remesh` it finely, `smooth` it by about three of its edges (a new mesh has small steps), sculpt the
    middle forms, then the fine ones. Do not save faces here: `check` leaves alone what says `high: true`. A body may have a
@@ -83,6 +83,10 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`. The field `bevel` of a box makes it round in many
   steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Crate high"]`, then
   `bake`. It has to stand in the same place, and be about as large.
+- **Its pieces on the picture** are cut where it bends sharply. To say so yourself: `unwrap` with `seams`, such as
+  `{ "faces": [12, 13, 14], "outline": true }` for one piece; `any` takes several. Best are seams along edges and where nobody looks.
+- **An open one**, a cap, a leaf, a shell without a floor, shows its back too: `doubleSided: false` on its material where
+  nobody sees the inside.
 - Moving the light one moves it away from the sculpt, no more. Bake it all the same: it knows its place.
 - Deleted sculpts are gone for good: the light one stays as it is, but nothing can be baked again. Better leave them hidden.
 
@@ -90,10 +94,11 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 - **Both side by side**, as `light` shows them, from the same side. Then `change` both to `hidden: false`: the edges of the light one
   lie over the sculpt. Where the outline of the sculpt comes far out of them, it wants more triangles.
-- **`map: "normal"` is the bumps alone.** Good is an even violet with clean forms in it. Hard steps, speckles and patches of
+- **`map: ["normal"]` is the bumps alone.** Good is an even violet with clean forms in it. Hard steps, speckles and patches of
   another colour are faults.
-- **`mode: "uv"`**: squares of about one size, not drawn out, and few seams. Many tiny pieces waste the picture.
-- **Turn the light**: `world` with another `turn`. False bumps show when the light moves, not in one picture.
+- **`mode: "uv"`**: squares of about one size, not drawn out, and few seams. Many tiny pieces waste the picture. `flat: true` shows
+  the picture itself as a square, with the borders of its pieces.
+- **Turn the light**: `world` with `set: { "turn": 200 }`, then look again. False bumps show when the light moves, not in one picture.
 - **`mode: "mesh"`**: long thin triangles are fine on a flat side, and wrong where it is round or bends.
 
 ## When it goes wrong
@@ -105,6 +110,7 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 | angular against the sky | more `triangles`: no picture mends an outline |
 | bent or slanted bumps near edges and bolts | faces that are too large there: more `triangles`, or `loose: 0` so that they are form |
 | shaded like a pillow on flat sides | the light body has no edges: `how: "fewer"`, or a `bevel` on its large edges |
+| a dark or bright rim beside an edge of a round light body | the edge is drawn as round: `hold` on it before `unwrap`, `{ "kind": "hold", "select": { "faces": [40], "outline": true } }`, and `bake` again |
 | lines where two pieces of the picture meet | a larger `size`; fewer pieces by `how: "soft"` |
 | blurred letters and scratches | `size: 2048`, or the part with them as a light body of its own |
 | hollows black as ink | less `occlusion`: 0.3 to 0.6, as the game has shadows of its own |
@@ -220,4 +226,4 @@ skin can neither turn nor shine, and the lid has no edge. `Lid balls` make the l
  { "export": { "for": "unity", "objects": ["Head", "Left eye", "Right eye"] } }]
 ```
 
-For more of the sculpting skill `model-form`; for layers and wear `model-looks` and `model-materials`; for bones `model-motion`.
+For more of the sculpting `references/form.md`; for layers and wear `references/looks.md` and `references/smart.md`; for bones `references/motion.md`.

@@ -579,7 +579,7 @@ describe('the tool sculpt', () => {
 
   it('stamps a picture of the project, and tells what came of it', async () => {
     const { sculpt, strokes } = open()
-    expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', at: [0, 0.5, 0.5], radius: 0.2, height: 0.02, turn: 15 }] })).toMatch(/1\. stamp: one print of textures\/letter\.png, 0\.02 m deep at most/)
+    expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', at: [0, 0.5, 0.5], radius: 0.2, height: 0.02, turn: 15 }] })).toMatch(/^1\. stamp: one print of textures\/letter\.png at \[0, 0\.5, 0\.5\]\. It goes furthest at \[[^\]]+\], by 0\.02 m/m)
     expect(strokes()).toEqual([expect.objectContaining({ brush: 'stamp', file: 'textures/letter.png', turn: 15 })])
     expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', path: [[-0.3, 0.8, 0.27], [0.3, 0.8, 0.27]], radius: 0.05 }] })).toMatch(/2\. stamp: \d+ prints of textures\/letter\.png along 2 places/)
   })

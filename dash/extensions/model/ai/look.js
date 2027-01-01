@@ -300,7 +300,7 @@ export const hidSay = (hid, how = 'by itself') => (hid.length ? [`${listed(hid)}
 export function sidesFor(scene, views, { user = null } = {}) {
   return views.map((said) => {
     const words = String(said).trim()
-    const key = words.toLowerCase()
+    const key = { below: 'bottom', above: 'top' }[words.toLowerCase()] ?? words.toLowerCase()
     if (VIEWS[key]) return { caption: key, view: { turn: VIEWS[key].turn, lift: VIEWS[key].lift } }
     if (key === 'user') {
       if (!user) throw new Error('The user does not have this model open: say another view.')

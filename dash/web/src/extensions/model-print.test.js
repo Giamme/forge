@@ -260,6 +260,11 @@ describe('in the view', () => {
     for (const text of words) expect(text).toMatch(/^\d+ of \d+ prints are pressed in\. Escape takes them back$/)
     expect(new Set(words).size).toBe(words.length)
     expect(ways.told).toBe(null)
+    // Nor does it stay there while the brush is still down, once all that was asked for so far is pressed in.
+    Object.assign(hand, { since: { from: 0, said: words[0] } })
+    ways.says(words[0])
+    hand.goesOn({ waits: false })
+    expect([ways.told, hand.since]).toEqual([null, null])
     expect(await strokes()).toHaveLength(2)
   })
 

@@ -558,6 +558,8 @@ describe('an AI brings things in and out', () => {
     expect(await open.call('show', { objects: ['Head'], clip: 'Nod', view: 'right' })).toBe('The user has Head before them now, and nod plays.')
     expect(open.told).toMatchObject([{ topic: 'show', data: { title: 'shows Head', path: 'models/desk-lamp', names: ['Head'], clip: 'nod', view: { turn: 90, lift: 0 } } }])
     expect(open.opened).toEqual([])
+    await open.call('show', { view: 'Below' }) // as people call it too
+    expect(open.told.at(-1).data.view).toEqual({ turn: 0, lift: -90 })
     const shut = desk()
     expect(await shut.call('show')).toBe('The user has a key in the app that brings it before them.')
     expect(shut.opened).toEqual([{ panel: 'studio', document: 'models/desk-lamp', tab: false, context: { model: 'models/desk-lamp' } }])
@@ -626,7 +628,10 @@ describe('the skills', () => {
     const example = {
       forge_model: 1, title: 'The lamp of the harbour master', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
     } // prettier-ignore
-    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${await call('guide', { about: name })}\n`])))
+    // The Modeller has each craft as a skill. In a terminal there is one skill, and the others are its files.
+    const craftOf = (folder) => CRAFT.find((name) => skillOf(name) === folder)
+    const beside = (text) => text.replace(/(?:\b[Ss]kills? )?`model-([a-z]+)`/g, (_, folder) => `\`references/${craftOf(folder)}.md\``)
+    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${beside(await call('guide', { about: name }))}\n`])))
     files['format.md'] = await format(call, example)
     for (const [name, text] of Object.entries(files)) {
       const path = join(HERE, 'skills/forge-model/references', name)

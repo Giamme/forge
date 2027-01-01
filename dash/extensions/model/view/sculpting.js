@@ -291,11 +291,12 @@ export class Sculpting {
   // goesOn is told that a stroke has had its share of a picture. Where it has had some of those, and there is more to do, it says how far
   // it is: nobody would know whether anything still comes.
   goesOn(stroke) {
+    const { ways, since: was } = this
     const now = performance.now()
     this.rested = stroke?.waits ? now : null
-    this.since = this.rested && (this.since ?? { from: now, said: null })
+    this.since = this.rested && (was ?? { from: now, said: null })
+    if (!this.since && was?.said && ways.told === was.said) ways.says(null) // all that the brush asked for so far is there
     if (!this.since || now - this.since.from < LATE) return
-    const { ways } = this
     const said = stroke.progress
     if (said !== this.since.said) ways.says((this.since.said = said))
   }

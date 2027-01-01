@@ -73,8 +73,12 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
 - `keep` adds no points, so what is too coarse for the detail stays so. It goes with all brushes but `pattern`, `stamp`, `snake`.
 - **`stamp` presses a picture in**: `file`, a place, a `radius` (half the picture's longer side) and a `height`. For a scar,
   letters, a bolt, a buckle, a wound. `turn` turns it to the left. It lies on the body as a sticker, round forms and all.
+- **Make a round body round before it gets a stamp**: a finer mesh keeps the flat sides that it has, and they show in the light.
+  `sides: 192` for a bell or a shield, or a `remesh` with `sharp: false` and a `smooth`.
 - With a `path` it is one print after the other: stitches, rivets, a zip. They lie side by side until `spacing` says how
   many radii they are apart; `follow: false` keeps each upright, `scatter` and `vary` make warts or gravel out of one.
+- A `path` goes straight from place to place, so on a cone or a ball a row of two places sags, and letters with it: give it five
+  or more at one height, or make the whole word one picture.
 - **`pattern` with a `file`** lays the picture again and again under the brush, `size` wide each time: skin, leather, cloth. All
   over a body it is the change `displace` with `file`.
 - The picture: light goes out, dark stays. On grey ground light goes out and dark goes in. A `.png` of 16 bits, 512 to 1024

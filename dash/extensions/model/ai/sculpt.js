@@ -331,9 +331,10 @@ class Sculpting {
     return [...head, `The form ${own} has ${count(all, 'stroke')}. ${value ? `At rest there is ${plain(value)} of it.` : `At rest there is none of it: a value under forms brings it, or "form ${own}" in a clip.`}`]
   }
 
-  strokeSay({ moved, n, prints, stroke: { brush, path, file } }) {
+  strokeSay({ moved, n, prints, stroke: { brush, path, file, at } }) {
     const { frame } = this
-    if (prints) return `${n}. ${brush}: ${prints === 1 ? 'one print' : `${prints} prints`} of ${file}${path ? ` along ${path.length} places` : ''}, ${plain(moved.far * frame.size)} m deep at most, at ${this.toScene(moved.to)}`
+    // Where a print is highest or deepest lies somewhere within it: that is not the place that was asked for.
+    if (prints) return `${n}. ${brush}: ${prints === 1 ? 'one print' : `${prints} prints`} of ${file}${path ? ` along ${path.length} places` : ` at ${this.toScene(at)}`}. It goes furthest at ${this.toScene(moved.to)}, by ${plain(moved.far * frame.size)} m`
     if (moved.far * frame.size < 1e-7) return `${n}. ${brush}: it moved nothing, as what it does is there already.`
     return `${n}. ${brush}${path ? ` along ${path.length} places` : ''} moved the surface by ${plain(moved.far * frame.size)} m at most, from ${this.toScene(moved.from)} to ${this.toScene(moved.to)}`
   }

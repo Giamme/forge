@@ -345,6 +345,7 @@ What shapes all of a body:
 
 - `over` (the name of an object; needed): the object that it goes along with, or a group: as it is by itself, wherever the two stand
 - `form` (a text; needed): which form of that object, all of it
+- `select` (a choice: see guide mesh): only these of its points go along, and those that soft has in part; when left out all
 
 Another mesh of the same form:
 
@@ -389,7 +390,7 @@ Another mesh of the same form:
   - `rings` (a whole number, from 1 to 12; when left out 2): with round: how many, evenly from the place out to there
   - `sharp` (degrees, from 5 to 170): or its sharp edges: all that turn by more than this
 
-**lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
+**lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. Tags and marks of the other are there on it too, at the same places. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
 
 - `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out, but for a high-poly part: that is in it, and its own light version is not
 - `triangles` (a whole number, from 20 to 1000000; when left out 5000): how many triangles it has at most
@@ -713,7 +714,7 @@ Brushes:
   - `curve` (true or false; when left out true): a path of three places or more is a curve through them; false goes straight from one to the next
   - `radius` (metres, or a list; needed): how far it reaches from its place, in metres, or one for each place of the path: a brow of 5 cm has about 0.02
   - `strength` (a number, from -4 to 4; when left out 1): how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 draw goes 0.3, clay goes 0.16, inflate goes 0.3, layer goes 0.14, crease goes 0.25, pattern goes 0.08, stamp goes 0.1 of its radius
-  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern, stamp: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for flatten, scrape, fill how much further out the plane lies, or in below 0
+  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern, stamp: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way. With a list of radii it goes so far where that is largest, and less where the stroke is thinner, but for layer, stamp; for flatten, scrape, fill how much further out the plane lies, or in below 0
   - `by` ([x, y, z] in metres): for grab: how far and which way, such as [0, 0.1, 0]
   - `angle` (degrees, from -720 to 720; when left out 45): for twist: how far it turns
   - `falloff` (soft | round | sharp | cone | flat): how it fades out toward its rim: flat works evenly nearly to there, sharp only in its middle. When left out soft for draw, inflate, pinch, smooth, grab, twist, grow; sharp for crease; flat for clay, layer, flatten, scrape, fill, pattern, snake
@@ -854,7 +855,7 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `offset` (a number, or two, from -1000 to 1000; when left out [0,0]): how far they are moved, as a part of the picture
 - `turn` (degrees, from -360 to 360; when left out 0): how far they are turned
 - `cutout` (0 to 1; when left out 0): what is less solid than this is not there, with a clean edge: leaves, grilles, lace
-- `doubleSided` (true or false; when left out false): shows its back as well: leaves, paper, cloth
+- `doubleSided` (true or false): whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one
 - `colours` (true or false; when left out true): whether colours that a body has at its corners show through it, as those of a soft join
 - `clearcoatRoughness` (0 to 1; when left out 0.08): how rough the varnish is
 - `sheenColor` (a colour such as #d9a83a): the colour of that light on cloth; left out a lighter one of its own

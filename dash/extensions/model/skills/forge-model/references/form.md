@@ -1,6 +1,6 @@
 # Giving a body its form
 
-Shapes put together (skill `model-build`) are enough for most things. This is for one body that is worked on: `mesh` cuts,
+Shapes put together (`references/build.md`) are enough for most things. This is for one body that is worked on: `mesh` cuts,
 pulls and bevels its faces, `sculpt` strokes its surface, `paint` colours it. Every change stays in the body's list, and can
 be told other numbers later.
 
@@ -50,7 +50,7 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
   quarter of its radius: only that place gets finer. `sculpt` does it by itself when little is missing, and says so.
 - `crease` goes in above 0, and `draw` out: only a crease has its height the other way round.
 - `mirror: "x"` on the call does both sides. Leave it out once for a scar or a crooked smile.
-- A `radius` that is a list gets thin at the ends: a stroke of one width looks like a worm.
+- A `radius` that is a list has a stroke run out at its ends, in width and in height: one of a single width looks like a worm.
 - **Mend, do not pile up.** `change: [{ "at": 3, "set": { "height": 0.004 } }]` gives a stroke of the last change other
   numbers, `drop: [5]` takes one out, and all others are done anew. `mesh` does the same for older changes, with `stroke`.
 
@@ -68,8 +68,12 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
 - `keep` adds no points, so what is too coarse for the detail stays so. It goes with all brushes but `pattern`, `stamp`, `snake`.
 - **`stamp` presses a picture in**: `file`, a place, a `radius` (half the picture's longer side) and a `height`. For a scar,
   letters, a bolt, a buckle, a wound. `turn` turns it to the left. It lies on the body as a sticker, round forms and all.
+- **Make a round body round before it gets a stamp**: a finer mesh keeps the flat sides that it has, and they show in the light.
+  `sides: 192` for a bell or a shield, or a `remesh` with `sharp: false` and a `smooth`.
 - With a `path` it is one print after the other: stitches, rivets, a zip. They lie side by side until `spacing` says how
   many radii they are apart; `follow: false` keeps each upright, `scatter` and `vary` make warts or gravel out of one.
+- A `path` goes straight from place to place, so on a cone or a ball a row of two places sags, and letters with it: give it five
+  or more at one height, or make the whole word one picture.
 - **`pattern` with a `file`** lays the picture again and again under the brush, `size` wide each time: skin, leather, cloth. All
   over a body it is the change `displace` with `file`.
 - The picture: light goes out, dark stays. On grey ground light goes out and dark goes in. A `.png` of 16 bits, 512 to 1024
@@ -220,5 +224,5 @@ grey. The last call moves cheeks and chin, and scar and pores stay what they are
 | slow | `fewer` at the end. When the form is final, `bake` with `what: "form"` freezes it as a mesh; its strokes are gone then |
 | faceted where it is soft | `shade`, or `sharp: false` with the remesh |
 
-A form that bends needs a mesh that is fine at its joints: `guide bones` for its bones, skill `model-motion` for how it moves.
+A form that bends needs a mesh that is fine at its joints: `guide bones` for its bones, `references/motion.md` for how it moves.
 Model it at rest first, limbs a little apart, looking straight ahead.
