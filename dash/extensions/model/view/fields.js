@@ -21,13 +21,15 @@ export const stepOf = (value) => 10 ** Math.min(1, Math.max(-3, Math.floor(Math.
 
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
 
-// number is a field of one number. set(value, live) writes it.
-export function number({ label, tip, value, set, unit, min, max, step = 1, digits = 3, disabled, mixed, clearable, placeholder, tone }) {
+// number is a field of one number. set(value, live) writes it. long says of one without a unit that it is a length: then 30 cm may be typed
+// in it all the same.
+export function number({ label, tip, value, set, unit, long = false, min, max, step = 1, digits = 3, disabled, mixed, clearable, placeholder, tone }) {
   return html`<fd-number
     class=${tone ?? nothing}
     label=${label ?? nothing}
     tip=${tip}
     unit=${unit ?? nothing}
+    in=${long ? 'm' : nothing}
     min=${min ?? nothing}
     max=${max ?? nothing}
     step=${step}
@@ -44,6 +46,8 @@ export function number({ label, tip, value, set, unit, min, max, step = 1, digit
 // row is a control with its name before it.
 export const row = (label, control, tip) => html`<div class="field"><span class="name" data-tip=${tip ? cap(tip) : nothing} data-tip-side="left">${label}</span><div class="value">${control}</div></div>`
 
+const LONG = ['size', 'point'] // kinds of three numbers that are lengths
+
 // three is a place, a turn or a size: three numbers side by side.
 export function three({ kind, name, value, set, unit, step, digits = 3, min, disabled, mixed = [], colours = true }) {
   const letters = LETTERS[kind] ?? LETTERS.point
@@ -53,6 +57,7 @@ export function three({ kind, name, value, set, unit, step, digits = 3, min, dis
       tip: `${name} ${letter}`,
       value: value[i],
       unit,
+      long: LONG.includes(kind),
       step: step ?? stepOf(value[i]),
       digits,
       min,
@@ -99,7 +104,7 @@ export function control(field, { name, value, set, disabled, of, studio, adds })
     case 'size':
       return three({ kind: 'size', name: label, value, set, min: 0.0001, disabled, colours: false })
     case 'sheet':
-      return html`<div class="three two">${['W', 'D'].map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i], min: 0.0001, step: stepOf(value[i]), disabled, set: (n, now) => n !== null && set(value.with(i, n), now) }))}</div>`
+      return html`<div class="three two">${['W', 'D'].map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i], long: true, min: 0.0001, step: stepOf(value[i]), disabled, set: (n, now) => n !== null && set(value.with(i, n), now) }))}</div>`
     case 'lengths':
       if (value === null || value === undefined) return number({ ...one, unit: 'm', step: 0.01, min: 0, placeholder: 'by itself', set: (n, now) => n !== null && set(n, now) })
       if (!Array.isArray(value)) return number({ ...one, unit: 'm', step: stepOf(value), min: 0, set: (n, now) => n !== null && set(n, now) })

@@ -409,6 +409,10 @@ fd-color {
 :is(fd-number, fd-select, fd-search, fd-color):focus-within {
   border-color: var(--fd-route);
 }
+/* What was typed was no number: it stands as it was before, and says for a moment that it did not take it. */
+fd-number[data-refused] {
+  border-color: var(--fd-lamp-red);
+}
 /* The soft ring goes around the whole, not a second time around the field in it. */
 :is(fd-number, fd-select, fd-search, fd-color):has(> :is(input, select):focus-visible) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fd-route) 20%, transparent);

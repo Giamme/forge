@@ -52,6 +52,30 @@ describe('a number field', () => {
     expect(field.value).toBe(24)
   })
 
+  it('turns a length in another unit into its own', () => {
+    number({ label: 'Radius', unit: 'm', value: '0.5', step: '0.01', digits: '3' })
+    for (const text of ['30 cm', '25mm', '1 m + 20 cm', '2*15cm', '10 in', '0,4']) type(text)
+    expect(heard.mock.calls.flat()).toEqual([0.3, 0.025, 1.2, 0.3, 0.254, 0.4])
+    // One that has no room to show its unit says which it is.
+    number({ label: 'X', in: 'm', value: '0', digits: '3' })
+    type('-12 cm')
+    expect(heard).toHaveBeenLastCalledWith(-0.12)
+    // What is no length has none of them.
+    number({ label: 'W', unit: 'px', value: '320' })
+    type('30 cm')
+    expect(field.value).toBe(320)
+  })
+
+  it('shows for a moment that it did not take what was typed', () => {
+    vi.useFakeTimers()
+    number({ label: 'W', value: '390' })
+    type('wide')
+    expect([input.value, field.hasAttribute('data-refused'), input.getAttribute('aria-invalid')]).toEqual(['390', true, 'true'])
+    vi.advanceTimersByTime(1500)
+    expect([field.hasAttribute('data-refused'), input.getAttribute('aria-invalid')]).toEqual([false, null])
+    vi.useRealTimers()
+  })
+
   it('has the same limits in any unit', () => {
     number({ label: 'W', unit: 'px', units: '%', value: '320', min: '0' })
     type('-50%')
