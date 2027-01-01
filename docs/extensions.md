@@ -137,7 +137,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+| `2` | 0.50.1 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
 
 ### With TypeScript or React
 
