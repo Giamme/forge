@@ -424,6 +424,40 @@ describe("an extension's chat", () => {
     left()
   })
 
+  describe('tells them of each answer', () => {
+    // hears is a page of the extension: what it was told so far.
+    const hears = () => {
+      const emit = vi.fn()
+      onTestFinished(joined({ key: KEY, panel: 'canvas', host: { emit } as never }))
+      return () => emit.mock.calls.map(([, { talk, running, at }]) => [talk, running, at])
+    }
+
+    it('where the next began before the app had looked again', async () => {
+      const told = hears()
+      const { say } = await open({ chats: [summary({ state: 'replying', count: 1 })] })
+      await waitFor(() => expect(told()).toEqual([['c1', true, NOW * 1000]]))
+      say({ chats: [summary({ state: 'replying', count: 1, updated: NOW + 1 })] }) // it is still the same one
+      say({ chats: [summary({ state: 'replying', count: 3, updated: NOW + 9 })] })
+      await waitFor(() => expect(told().slice(1)).toEqual([['c1', false, (NOW + 9) * 1000], ['c1', true, (NOW + 9) * 1000]]))
+      expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswering')
+      say({ chats: [summary({ count: 4, updated: NOW + 12 })] })
+      await waitFor(() => expect(told().slice(3)).toEqual([['c1', false, (NOW + 12) * 1000]]))
+    })
+
+    it('where it came and went between two looks, and not of those that were there before', async () => {
+      const told = hears()
+      const { say } = await open({ chats: [summary({ count: 2 })] })
+      await screen.findByText('form')
+      say({ chats: [summary({ key: 'c2', count: 2, made: NOW + 3, updated: NOW + 5 }), summary({ count: 4, updated: NOW + 9 })] })
+      const both = [['c2', true, (NOW + 3) * 1000], ['c2', false, (NOW + 5) * 1000], ['c1', true, NOW * 1000], ['c1', false, (NOW + 9) * 1000]]
+      await waitFor(() => expect(told()).toEqual(both))
+      say({ chats: [summary({ count: 4, updated: NOW + 9 })] }) // one look that missed a chat
+      say({ chats: [summary({ key: 'c2', count: 2, updated: NOW + 11, title: 'Another name' }), summary({ count: 4, updated: NOW + 9 })] })
+      await new Promise((done) => setTimeout(done, 100))
+      expect(told()).toEqual(both)
+    })
+  })
+
   it('is its project’s own on Windows too, where git writes a folder with / and the system does not', async () => {
     const emit = vi.fn()
     const left = joined({ key: KEY, panel: 'canvas', host: { emit } as never })

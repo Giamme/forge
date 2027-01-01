@@ -164,15 +164,19 @@ export interface Answering {
   chat: string // the chat's id in its manifest
   project: string
   at: number // when that began, in ms
+  count: number // its messages by then
 }
 
 let answering: readonly Answering[] = []
 
+// answeringOf is that of a chat, null where it is none of an extension's.
+export function answeringOf({ key, about, repo, updated, count }: ChatSummary): Answering | null {
+  return about?.extension && about.chat ? { key, extension: about.extension, chat: about.chat, project: repo ?? '', at: (updated ?? 0) * 1000, count } : null
+}
+
 // setAnswering says which chats of extensions are answered now, from the list of all chats (ChatsAtWork).
 export function setAnswering(chats: readonly ChatSummary[] | undefined): readonly Answering[] {
-  answering = (chats ?? []).flatMap((c) =>
-    c.state !== 'idle' && c.about?.extension && c.about.chat ? [{ key: c.key, extension: c.about.extension, chat: c.about.chat, project: c.repo ?? '', at: (c.updated ?? 0) * 1000 }] : [],
-  )
+  answering = (chats ?? []).flatMap((c) => (c.state === 'idle' ? [] : (answeringOf(c) ?? [])))
   return answering
 }
 
