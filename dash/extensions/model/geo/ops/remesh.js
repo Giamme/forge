@@ -12,7 +12,7 @@ const USUAL = 125_000 // and at the most, where nobody says how many: more than 
 export const REMESH = {
   remesh: {
     label: 'Even mesh',
-    about: 'gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not',
+    about: 'gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not. The rims of thin plates come out ragged, unless its faces are far smaller than they are thick: finer keeps them',
     group: 'remesh',
     heavy: true,
     fields: {

@@ -128,7 +128,7 @@ describe('the check', () => {
   it('finds what cannot be made, a group with nothing in it, and a material that nothing has', async () => {
     const found = await says([box('Fine', [0, 0.5, 0]), { name: 'Bad', shape: 'extrude', path: 'M0 0L1 0' }, { name: 'Nothing', children: [] }], { materials: { Spare: { color: '#00ff00' } } })
     expect(found.map((one) => [one.kind, one.names])).toEqual([['broken', ['Bad']], ['empty', ['Nothing']], ['unused', []]])
-    expect(found[2].say).toBe('Nothing is made of Spare.')
+    expect(found[2].say).toContain('No object is made of the material Spare')
   })
 
   it('finds a lamp in a body that lets no light out', async () => {

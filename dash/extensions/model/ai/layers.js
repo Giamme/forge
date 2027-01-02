@@ -1,6 +1,7 @@
 // layers.js: the tools with which an AI works on textures as somebody does in the Texture workspace: the layers of a material
 // or of the paint on one body as a stack, masks, the brush in a hand, and the shelf of smart materials and masks. What they
 // write is what the page writes.
+import { adriftIn } from '../doc/check.js'
 import * as edit from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
 import { MATERIAL, READY } from '../doc/looks.js'
@@ -8,11 +9,12 @@ import { EMPTY, find, kindOf } from '../doc/scene.js'
 import { MASK, PAINTED, PAINTS, readPaint } from '../paint/fields.js'
 import { fullAs, isStroked, strokesAt, withStrokes } from '../paint/hand.js'
 import { PLACED } from '../paint/masks.js'
-import { KINDS, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '../paint/shelf.js'
+import { KINDS, layerFrom, maskFrom, materialFrom, partIn, partOf, stencilFrom, tipFrom } from '../paint/shelf.js'
 import { followed, letGo, parameterOf, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { STROKE } from '../paint/strokes.js'
 import { bared, hidSay } from './look.js'
+import { readOnto, setOnto } from './onto.js'
 import { layersSay, maskSaid, pathsIn, reached, spotOf } from './paint.js'
 import { frameOf, intoBody } from './within.js'
 import { clip, count, listed, lookSay, turnsSay } from './words.js'
@@ -84,7 +86,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
   async function told(bench, doc, done, of, { head = [], look = true } = {}) {
     const layers = of.layers(doc.scene)
     const { name, covers } = await shownOn(bench, doc.scene, of)
-    const lines = [...(done ? [] : [nothing]), ...head, ...(layers.length ? [`The layers of ${of.whose}, from the lowest up:`, ...layersSay(layers, covers)] : [`There are no layers on ${of.whose}.`]), ...(name ? [] : ['Nothing is made of it yet.'])]
+    const lines = [...(done ? [] : [nothing]), ...head, ...(layers.length ? [`The layers of ${of.whose}, from the lowest up:`, ...layersSay(layers, covers)] : [`There are no layers on ${of.whose}.`]), ...adriftIn(doc.scene).filter((one) => (of.look ? one.material === of.look : one.object === of.object)).map((one) => one.say), ...(name ? [] : ['Nothing is made of it yet.'])]
     return tellNear(bench, doc, done, { head: lines, look: look && Boolean(done), name })
   }
 
@@ -116,6 +118,10 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
   function thingFrom(bench, scene, kind, { material, object, layer, thing }) {
     if (thing !== undefined) return thing
     if (kind === 'tip') throw new Error('a tip is written down: thing { "form": "bristle", "scatter": 0.3 }')
+    if (kind === 'part') {
+      if (object === undefined) throw new Error('object says what is kept: an object, or a group with all in it')
+      return partOf(scene, known(scene, [object])[0])
+    }
     const of = stackOn(bench, scene, { material, object })
     if (kind === 'material' && of.look && layer === undefined) return without(scene.materials[of.look], 'from')
     const layers = of.layers(scene)
@@ -156,6 +162,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
     const bodies = [body('Ball', { shape: 'sphere', radius: 0.25, position: [-0.58, 0.25, 0] }), body('Block', { shape: 'box', size: [0.42, 0.42, 0.42], bevel: 0.012, position: [0, 0.21, 0] }), body('Cup', { shape: 'lathe', profile: [[0, 0], [0.25, 0], [0.25, 0.09], [0.19, 0.12], [0.19, 0.3], [0.25, 0.33], [0.25, 0.42], [0.2, 0.42], [0.17, 0.34], [0.13, 0.2], [0, 0.18]], position: [0.6, 0, 0] })]
     const paper = { color: '#e9e6de', roughness: 0.8 }
     const board = (stroke, more) => [body('Board', { shape: 'box', size: [1.2, 0.8, 0.02], position: [0, 0.4, 0], paint: { size: 2048, layers: [{ kind: 'strokes', color: '#22313d', ...more, strokes: [stroke] }] } })]
+    if (own.kind === 'part') return partIn(EMPTY, own).scene
     const { look, objects = bodies } = {
       material: () => ({ look: materialFrom(own, values) }),
       mask: () => ({ look: { color: '#9aa1a6', roughness: 0.55, layers: [{ kind: 'fill', color: '#b3402a', roughness: 0.8, mask: [maskFrom(own, values)] }] } }),
@@ -179,7 +186,8 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
     const scene = sampled(own, values)
     await bench.seen(scene)
     const flat = ['tip', 'stencil'].includes(own.kind)
-    return taken(bench, scene, [{ caption: own.name, view: flat ? { turn: 0, lift: 0 } : { turn: 16, lift: 24 }, fit: ['Sample'] }], { fit: ['Sample'], only: true })
+    const [{ name }] = scene.objects
+    return taken(bench, scene, [{ caption: own.name, view: flat ? { turn: 0, lift: 0 } : { turn: 16, lift: 24 }, fit: [name] }], { fit: [name], only: true })
   }
   const TURNS = ['material', 'mask'] // the kinds that have parameters
 
@@ -228,6 +236,25 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
     return told(bench, doc, done, of, { head: [`${own.name} lies over it as one group, all over until it gets a mask.`, ...(lost.length ? [`Not in it, as it is of a whole material: ${lost.join(', ')}.`] : [])], look })
   }
 
+  // partTo puts a part into a model: on the surface of something, or at the middle of the model.
+  async function partTo(own, { bench, doc, onto, look }) {
+    let names = []
+    let notes = []
+    const how = onto === undefined ? null : readOnto(typeof onto === 'string' ? { object: onto } : onto, own.name)
+    if (how) how.object = known(doc.scene, [how.object])[0]
+    const done = await bench.change(doc, `Add ${own.name}`, async (scene) => {
+      const made = partIn(scene, own, { strict: true })
+      names = made.objects.map(({ name }) => name)
+      notes = made.notes
+      if (!how) return made.scene
+      await bench.made(made.scene)
+      const set = setOnto(made.scene, bench.builder, names, how)
+      notes = [...notes, ...set.notes]
+      return set.scene
+    }, { names: () => names }) // prettier-ignore
+    return done ? tell(bench, doc, done, { head: [`${names[0]} is in the model${how ? '' : ', at [0, 0, 0]: the tool attach sets it on something, once or many times'}.`, ...notes], look }) : nothing
+  }
+
   const SHELVING = {
     list({ shelf, kind, find: words }) {
       const has = (own) => !words || words.toLowerCase().split(/\s+/).some((word) => `${own.name} ${own.about} ${own.tags.join(' ')}`.toLowerCase().includes(word))
@@ -240,6 +267,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
           ...(plain.length ? [`${all.length ? 'And plain' : 'Plain'} materials, of one look all over, with nothing to turn:`, `  ${listed(plain, 60)}`] : []),
         ]
       })
+      if (kind === 'part' || (!kind && !(words && out.length))) out.push('Ready parts (bolts, hinges, latches, lamps and more) are shapes: guide parts lists them.')
       return out.length ? [...out, ...(kind || words ? [] : ['kind or find tells more of some; do look shows one.'])].join('\n') : `The shelf has nothing ${words ? `for ${words}` : 'of that kind'}.`
     },
 
@@ -250,7 +278,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
 
     async save(input) {
       const { bench, shelf, kind, name, model, material, object, layer, thing, parameters, about, tags, place, replace } = input
-      if (!kind || !name) throw new Error('save takes kind (material, mask, tip or stencil) and name')
+      if (!kind || !name) throw new Error('save takes kind (material, mask, tip, stencil or part) and name')
       if (parameters && !TURNS.includes(kind)) throw new Error(`a ${kind} has no parameters: materials and masks have`)
       const scene = thing === undefined ? (await bench.doc(model, { reads: true })).scene : EMPTY
       let value = thingFrom(bench, scene, kind, { material, object, layer, thing })
@@ -259,9 +287,9 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
       const { one: own } = await shelf.save(kind, { name, about: about ?? there?.about, tags: tags ?? there?.tags, thing: value }, { place, replace, by: bench.by })
       bench.tell(`Keep ${own.name} on the shelf`, {})
       // What it was made from is that thing of the shelf from now on, with its parameters.
-      const is = thing === undefined && kind !== 'stencil' ? await linked(bench, await bench.doc(model), own, { material, object, layer }) : null
+      const is = thing === undefined && !['stencil', 'part'].includes(kind) ? await linked(bench, await bench.doc(model), own, { material, object, layer }) : null
       const said = JSON.stringify(own.name)
-      const use = { material: `material ${said} gives it to any object, in any model${place === 'mine' ? ' of any project' : ''}`, mask: `the tool mask with mask ${said} puts it on a layer`, tip: `brush with tip ${said} paints with it`, stencil: `brush with stencil ${said} paints through it` }[kind]
+      const use = { material: `material ${said} gives it to any object, in any model${place === 'mine' ? ' of any project' : ''}`, mask: `the tool mask with mask ${said} puts it on a layer`, tip: `brush with tip ${said} paints with it`, stencil: `brush with stencil ${said} paints through it`, part: `shelf with do put, kind part and name ${said} puts it into any model, and with onto on the surface of something` }[kind]
       const bare = TURNS.includes(kind) && !own.parameters.length
       return seen([`${own.name} is on the shelf, ${PLACED_AT[place]}: ${use}.`, lineSay(own), ...(is ? [is] : []), ...(bare ? ['It turns nothing yet: save it again with replace and parameters { "Wear": { "sets": "Paint/mask/1/from" } }, and the user gets a slider for each.'] : [])], await pictureOf(input, own))
     },
@@ -285,10 +313,12 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
     },
 
     async put(input) {
-      const { bench, model, material, object, objects } = input
+      const { bench, model, material, object, objects, onto } = input
       const doc = await bench.doc(model)
       const own = namedOf(input)
       const said = JSON.stringify(own.name)
+      if (own.kind === 'part') return partTo(own, { ...input, doc })
+      if (onto !== undefined) throw new Error('onto is for a part: a material goes on objects')
       if (own.kind !== 'material') throw new Error({ mask: `a mask goes on a layer: the tool mask, with layer and mask ${said}`, tip: `a tip goes into the hand: the tool brush, with tip ${said}`, stencil: `a stencil goes before the brush: the tool brush, with stencil ${said}` }[own.kind])
       const users = known(doc.scene, objects)
       if (users.length) return givenTo(users, own, { ...input, doc })

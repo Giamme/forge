@@ -101,6 +101,20 @@ export const namedBy = (change) =>
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)
 
+// upTo makes changes one after the other until one cannot be made: { body, why }, why saying what was wrong with that one, or null. What
+// comes after it is left out as well, as it may be about what that one would have made.
+export function upTo(of, changes) {
+  let body = of
+  for (const change of changes) {
+    try {
+      body = step(body, change)
+    } catch (error) {
+      return { body, why: error.message }
+    }
+  }
+  return { body, why: null }
+}
+
 // CUTS are those that cut faces where points may lie in one line, which leaves faces without an area now and then.
 const CUTS = new Set(['knife', 'triangulate', 'mirror', 'divide', 'connect', 'boolean', 'solidify', 'dissolve', 'merge'])
 

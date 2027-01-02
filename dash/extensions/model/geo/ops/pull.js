@@ -390,7 +390,7 @@ export const inset = {
       faces.forEach((f, n) => (most = Math.min(most, roomIn(of, net, f, bundle.corners[n].map((one) => goes.get(one)), by))))
       return { faces, bundle, goes }
     })
-    if (by > most * 0.9999) fail(`by ${plain(by)} is more than there is room for: at most ${below(most * 0.999)} fits`)
+    if (by > most * 0.9999) fail(`by ${plain(by)} is more than there is room for: at most ${below(most * 0.999)} fits. Where short edges of its outline leave no room, extrude with by 0 and size 0.9 draws the whole of it in towards its middle`)
     for (const { faces, bundle, goes } of ready) {
       const rows = (one) => {
         const p = add(pointOf(of.points, one.point), mul(goes.get(one), by))

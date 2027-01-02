@@ -19,6 +19,9 @@ const POINTS = 200_000 // of one body that are asked how far they are
 const TURN = Math.cos(10 * RAD) // looks that are further apart than that from one spot to the next want several rays
 const STEP = 1.5 // spots: where the surface is so much higher from one to the next it is another part
 const RAYS = 24_000_000 // for all spots that want several, about
+const ASIDE = 0.85 // spots: how far beside the middle of one these go at most
+const WIDER = 0.2 // how much wider at most what shines gets by that, as the square of how wide it is
+const DRAWN = 0.08 // of all light: where a spot is so much brighter than the one beside it, something is drawn there, such as a letter
 const FACES = 0.5 // the cosine up to which two faces look the same way
 
 // worn has a body wear others: { fresh, strips } where its places on the square will not do, or { maps, missed, unseen }. mesh and
@@ -82,6 +85,29 @@ class Others {
     }
     this.tree = new Tree(this.points, this.tris)
     this.way = [0, 0, 0] // where the triangle looks that was asked last
+    this.pieceOf = this.pieces()
+  }
+
+  // pieces gives each triangle the number of its piece, which is what hangs together by its points.
+  pieces() {
+    const { tris, sources } = this
+    const up = new Int32Array(this.points.length / 3).map((_, i) => i)
+    let base = 0
+    for (const { from, positions } of sources) {
+      // Corners in one place are one point: by the number that the mesh has for it, or by where they are.
+      const known = new Map()
+      for (let i = 0; i < positions.length / 3; i++) {
+        const key = from ? from[i] : `${positions[i * 3]} ${positions[i * 3 + 1]} ${positions[i * 3 + 2]}`
+        if (known.has(key)) joinLow(up, known.get(key) + base, i + base)
+        else known.set(key, i)
+      }
+      base += positions.length / 3
+    }
+    for (let i = 0; i < tris.length; i += 3) {
+      joinLow(up, tris[i], tris[i + 1])
+      joinLow(up, tris[i], tris[i + 2])
+    }
+    return Int32Array.from({ length: tris.length / 3 }, (_, t) => topOf(up, tris[t * 3]))
   }
 
   // looks says how much a triangle looks some way, from -1 to 1, and has its own way in `way`: out of its body, whichever way round its
@@ -107,32 +133,20 @@ class Others {
     return this.tree.ray(at[0] + look[0] * reach, at[1] + look[1] * reach, at[2] + look[2] * reach, -look[0], -look[1], -look[2], reach * 2) < reach * 2 ? this.tree.hit : -1
   }
 
-  // without gives the numbers of those boxes whose piece is not among the triangles that were met. A piece is what hangs together
-  // by its points; one that fills a box, but for `little`, is that of the box.
+  // without gives the numbers of those boxes whose piece is not among the triangles that were met. A piece that fills a box, but for
+  // `little`, is that of the box.
   without(boxes, met, little) {
     if (!boxes.length) return []
-    const { tris, sources } = this
+    const { tris, sources, pieceOf } = this
     const points = sources.some(({ still }) => still) ? Float32Array.from(this.points) : this.points
-    const up = new Int32Array(points.length / 3).map((_, i) => i)
     let base = 0
-    for (const { from, still, positions } of sources) {
+    for (const { still, positions } of sources) {
       if (still) points.set(still, base * 3)
-      // Corners in one place are one point: by the number that the mesh has for it, or by where they are.
-      const known = new Map()
-      for (let i = 0; i < positions.length / 3; i++) {
-        const key = from ? from[i] : `${positions[i * 3]} ${positions[i * 3 + 1]} ${positions[i * 3 + 2]}`
-        if (known.has(key)) joinLow(up, known.get(key) + base, i + base)
-        else known.set(key, i)
-      }
       base += positions.length / 3
     }
-    for (let i = 0; i < tris.length; i += 3) {
-      joinLow(up, tris[i], tris[i + 1])
-      joinLow(up, tris[i], tris[i + 2])
-    }
-    const pieces = new Map() // the first of its corners -> [its box, whether it was met]
+    const pieces = new Map() // its number -> [its box, whether it was met]
     for (let i = 0; i < tris.length; i++) {
-      const top = topOf(up, tris[i])
+      const top = pieceOf[(i / 3) | 0]
       if (!pieces.has(top)) pieces.set(top, [[Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], false])
       const piece = pieces.get(top)
       for (let k = 0; k < 3; k++) {
@@ -149,9 +163,10 @@ class Others {
 
 // finder gives what finds the place of the others that a spot of a body wears, when nobody says how far to look: the triangle, or
 // -1, with the place on it in the tree's hitU and hitV. It is the furthest that stands on the body there: on the way out one goes on
-// for as long as there is no air, or hardly any, so a wall behind it is not met. Where nothing stands there it is what lies below.
+// for as long as there is no air, or hardly any, so a wall behind it is not met. Over that bit of air lies another part, a bolt or a plate:
+// where the same piece goes on beyond it that is the other side of a fold. Where nothing stands there it is what lies below.
 function finder(ground, others) {
-  const { tree } = others
+  const { tree, pieceOf } = others
   const { long } = ground
   const own = new Nearest(ground.at, ground.mesh.index)
   const [out, deep] = reaches(ground, others, own)
@@ -188,12 +203,15 @@ function finder(ground, others) {
       if (!one.isOpen) inside = one.isOut ? inside + 1 : Math.max(0, inside - 1)
       one.isIn = inside > 0
     }
+    const under = () => tree.ray(at[0] + x * hair, at[1] + y * hair, at[2] + z * hair, -x, -y, -z, deep + hair)
     let last = -1
     let level = 0
+    let whose = crossed.length && !crossed[0].isOut && crossed[0].far <= lies && under() < deep + hair ? pieceOf[tree.hit] : -1
     for (let i = 0; i < crossed.length; i++) {
       const one = crossed[i]
-      if (!one.isIn && one.far - level > lies) break
+      if (!one.isIn && (one.far - level > lies || (!one.isOut && pieceOf[one.t] === whose))) break
       level = one.far
+      whose = pieceOf[one.t]
       if (one.isOut) last = i
     }
     for (; last >= 0; last--) {
@@ -203,7 +221,7 @@ function finder(ground, others) {
       tree.hitV = one.v
       return one.t
     }
-    const far = tree.ray(at[0] + x * hair, at[1] + y * hair, at[2] + z * hair, -x, -y, -z, deep + hair)
+    const far = under()
     if (!(far < deep + hair)) return -1
     const [t, u, v] = [tree.hit, tree.hitU, tree.hitV]
     if (!isIts(at, look, hair - far, t)) return -1
@@ -236,6 +254,7 @@ function reaches({ at, long, mesh: { index } }, { sources }, own) {
 // ---- what each spot sees
 
 const WIDE = 10 // numbers for what one place looks like: colour and glow as light, not as they are written
+const LIGHT = [0, 1, 2, 7, 8, 9] // which of them those are
 
 // Seen is what the spots of a body see of the others: for each where it is, hits, where it looks there, ways, and by the pictures on
 // it, tilts, and what it looks like.
@@ -321,13 +340,10 @@ class Seen {
     const { spots, one, tri, hits, ways, tilts, look, met } = this
     const [at, to] = [new Float32Array(3), new Float32Array(3)]
     for (let n = 0; n < spots.count; n++) {
-      spots.fill(n, 1, at, to)
-      let t = this.see(at, to)
-      if (!this.found && spots.isBeyond(n)) {
-        // A spot beyond the edge of its piece goes on as the surface does there; where that ends it is as the edge is.
-        spots.fill(n, 1, at, to, true)
-        t = this.see(at, to)
-      } else if (!this.found) this.missed++
+      // A spot beyond the edge of its piece is as the edge is there: straight on from it there is another part, or nothing.
+      spots.fill(n, 1, at, to, true)
+      const t = this.see(at, to)
+      if (!this.found && !spots.isBeyond(n)) this.missed++
       tri[n] = t
       met[t] = 1
       for (let k = 0; k < 3; k++) {
@@ -339,7 +355,9 @@ class Seen {
     }
   }
 
-  // smooth has those spots see from several places in them that see something else than one beside them, and take the mean.
+  // smooth has those spots see from several places in them that see something else than one beside them, and take the mean: more of it from
+  // near their middle, and some from just beyond, so that a narrow rounding that runs askew over the picture is as bright all along and
+  // not in dashes. Where they look many ways within one spot what shines there is that much wider: a mirror that is bent is none.
   smooth() {
     const { spots, one, tilts, look, met } = this
     const list = this.changing()
@@ -347,29 +365,33 @@ class Seen {
     const many = Math.max(2, Math.min(4, Math.floor(Math.sqrt(RAYS / list.length))))
     const [at, to] = [new Float32Array(3), new Float32Array(3)]
     const [sum, all] = [new Float64Array(3), new Float64Array(WIDE)]
+    const aside = (x) => Math.sign(x) * (1 - Math.sqrt(1 - 2 * Math.abs(x))) * ASIDE
     for (const n of list) {
       sum.fill(0)
       all.fill(0)
       for (let i = 0; i < many * many; i++) {
         // No two of them in one row or column, so that a side that goes along the picture has as many steps.
         const [x, y] = [i % many, Math.floor(i / many)]
-        spots.beside(n, (x + (y + 0.5) / many) / many - 0.5, (y + (x + 0.5) / many) / many - 0.5, at, to)
+        spots.beside(n, aside((x + (y + 0.5) / many) / many - 0.5), aside((y + (x + 0.5) / many) / many - 0.5), at, to)
         met[this.see(at, to)] = 1
-        for (let k = 0; k < 3; k++) sum[k] += one.tilt[k]
+        const long = Math.hypot(...one.tilt) || 1
+        for (let k = 0; k < 3; k++) sum[k] += one.tilt[k] / long
         for (let k = 0; k < WIDE; k++) all[k] += one.look[k]
       }
       const long = Math.hypot(...sum) || 1
       for (let k = 0; k < 3; k++) tilts[n * 3 + k] = sum[k] / long
       for (let k = 0; k < WIDE; k++) look[n * WIDE + k] = all[k] / (many * many)
+      look[n * WIDE + 4] = spread(look[n * WIDE + 4], long / (many * many))
     }
   }
 
-  // changing are the spots beside which it looks another way, is made of something else, or lies higher or lower.
+  // changing are the spots beside which it looks another way, is made of something else or has another colour, or lies higher or lower.
   changing() {
-    const { spots, others, ways, hits, tri } = this
+    const { spots, others, ways, hits, tri, look } = this
     const { size, count, cell, of, isle, tri: on } = spots
     const { runOf } = others
     const most = (spots.px * STEP) ** 2
+    const isDrawn = (n, o) => LIGHT.some((k) => Math.abs(look[n * WIDE + k] - look[o * WIDE + k]) > DRAWN)
     const is = new Uint8Array(count)
     for (let n = 0; n < count; n++) {
       const c = cell[n]
@@ -380,7 +402,7 @@ class Seen {
         // How far the one lies above the plane of the other: steep walls between them are not seen by either.
         const [x, y, z] = [hits[a] - hits[b], hits[a + 1] - hits[b + 1], hits[a + 2] - hits[b + 2]]
         const high = x * ways[b] + y * ways[b + 1] + z * ways[b + 2]
-        if (same < TURN || runOf[tri[n]] !== runOf[tri[o]] || high * high > most) is[n] = is[o] = 1
+        if (same < TURN || runOf[tri[n]] !== runOf[tri[o]] || high * high > most || isDrawn(n, o)) is[n] = is[o] = 1
       }
     }
     return Uint32Array.from({ length: is.reduce((sum, one) => sum + one, 0) }, ((n) => () => {
@@ -389,6 +411,9 @@ class Seen {
     })(0))
   }
 }
+
+// spread is how rough a place is whose looks have a mean of such a length: 1 where all are alike, less the more ways they go (Toksvig).
+const spread = (rough, long) => Math.sqrt(Math.sqrt(Math.min(1, rough ** 4 + Math.min(WIDER, (2 * (1 - long * long)) / Math.max(3 * long - long ** 3, 1e-3)))))
 
 // taken reads a picture as it lies on a body: up says that its rows begin at the foot.
 function taken({ laid, ...picture }, u, v) {

@@ -1,5 +1,7 @@
 // carrying.js: what somebody drags off the shelf (shelf-pane.js) and lets go of over a body, its flat texture, or a row of the
-// tree of layers.
+// tree of layers. A part goes onto the surface right there, or onto the ground.
+import { pointed } from './spot.js'
+
 export const CARRIED = 'application/x-forge-shelf'
 
 // dragged is what is under way: the browser says only of what kind it is until it is let go of.
@@ -49,11 +51,13 @@ export function takeCarried(studio, pane) {
   }
   const onBody = (event) => {
     const { left, top } = stage.el.getBoundingClientRect()
-    const name = stage.hit(event.clientX - left, event.clientY - top)?.name ?? null
-    marks(name)
-    return name
+    const [x, y] = [event.clientX - left, event.clientY - top]
+    const isPart = dragged.entry.kind === 'parts'
+    const hit = stage.hit(x, y, { locked: isPart })
+    marks(hit?.name ?? null)
+    return isPart ? (hit ?? pointed(stage, x, y)) : (hit?.name ?? null)
   }
-  over(stage.el, onBody, (entry, name) => studio.stock.onBody(entry, name), () => marks(null))
+  over(stage.el, onBody, (entry, at) => (entry.kind === 'parts' ? studio.stock.part(entry, at) : studio.stock.onBody(entry, at)), () => marks(null))
   over(flat.el, () => studio.ways.held?.name ?? null, (entry, name) => studio.stock.onBody(entry, name), () => {})
   const tree = () => pane.querySelector('.stack fd-tree')
   // lights marks the row that something would go on. It stays the same element: over one that is drawn anew meanwhile the

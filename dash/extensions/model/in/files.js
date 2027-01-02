@@ -1,9 +1,9 @@
 // files.js: 3D files of others: .glb, .gltf and .obj. One is read once and gives a mesh of all that is in it, or of
 // one part by its name, with the materials it brings. apart.js makes objects of its parts, and clips of its movements.
 import { hexOf } from '../doc/fields.js'
-import { MATERIAL } from '../doc/looks.js'
+import { MATERIAL, THROUGH } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
-import { BufferAttribute, BufferGeometry, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
+import { BufferAttribute, BufferGeometry, Color, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
 import { Aside } from './aside.js'
 import { boned, fleshOf, placedAs } from './flesh.js'
 import { dressed } from './mtl.js'
@@ -438,6 +438,11 @@ function laidOf(texture) {
   })())
 }
 
+// goingThrough is the light that a file lets through thin parts, which three.js does not draw, as what out/glb.js made it of.
+function goingThrough({ diffuseTransmissionFactor: part = 0, diffuseTransmissionColorFactor: [r, g, b] = [1, 1, 1] } = {}) {
+  return part > 0 ? { scattering: Math.min(1, round(part / THROUGH, 3)), scatterColor: hexOf(new Color().setRGB(r, g, b).getHex()) } : {}
+}
+
 // lookOf is a material of three.js as ours: its numbers, and its pictures as they came.
 function lookOf(material, images) {
   if (!material?.color) return {}
@@ -461,6 +466,7 @@ function lookOf(material, images) {
     ...(material.attenuationDistance && material.attenuationDistance !== Infinity ? { attenuationDistance: material.attenuationDistance, attenuationColor: hexOf(material.attenuationColor.getHex()) } : {}),
     ...(material.dispersion ? { dispersion: material.dispersion } : {}),
     ...(material.alphaTest ? { cutout: material.alphaTest } : {}),
+    ...goingThrough(material.userData.gltfExtensions?.KHR_materials_diffuse_transmission),
     ...(material.normalMap && material.normalScale.x !== 1 ? { normalScale: material.normalScale.x } : {}),
     ...laidOf([material.map, material.normalMap, material.roughnessMap, material.emissiveMap].find(Boolean) ?? { userData: { laid: {} } }),
     map: picture(material.map) ?? null,

@@ -8,10 +8,10 @@ import { kindOf } from '../doc/scene.js'
 import { Bench, dropped } from '../geo/bench.js'
 import { bodyIn, placed } from '../geo/build.js'
 import { pack } from '../geo/body.js'
-import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
+import { determinant, inverse, moved } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
 import { Brush } from './brush.js'
-import { needsOf } from './fields.js'
+import { linked, needsOf, stacked } from './fields.js'
 import { rowsIn } from './laying.js'
 import { Live } from './live.js'
 import { pngOf, readPicture } from './png.js'
@@ -19,10 +19,11 @@ import { masked, pathOf, rowsOf } from './stack.js'
 import { Tree } from './tree.js'
 
 const ROOM = 384 * 1024 * 1024 // bytes that textures take at the most which no object at hand has
-const QUICK = 256 // pixels of the small one that shows first
-const HANDS = 3 // threads that paint at the same time
+const QUICK = 256 // pixels of the small one that shows first, and of the smallest there are
+const FIRST = 1024 // pixels of the largest body's, where nobody says it
+const HANDS = Math.max(2, Math.min(6, (globalThis.navigator?.hardwareConcurrency ?? 4) - 1)) // threads that paint at the same time
 const SMALLS = 400 // small pictures of layers that are kept
-const FULL = 24 // bodies with a texture of their own, from which on each has a smaller one
+const FULL = 24 // textures of that size, from which on each has a smaller one
 const MANY = 100_000 // triangles of a body from which on its texture takes longer to make than most that is done to it
 
 // Hand is one thread. A small texture, which shows until the whole one is there, goes before whole ones that have not begun:
@@ -295,7 +296,7 @@ export class Coats {
     let plan = null
     if (runs) {
       const own = runs.filter((run) => run.own)
-      const size = own.length ? (object.paint?.size ?? (Math.max(0, ...own.map(({ look }) => look.size ?? 0)) || this.sizeOf(object, scene))) : 0
+      const size = own.length ? (object.paint?.size ?? this.sizeOf(object, scene)) : 0
       if (same && old.plan.size === size) return old.plan
       const key = [made.key, ...runs.map((run) => (run.own ? `o ${run.told}` : run.square ? `s ${run.square} ${run.size} ${run.told}` : run.joined ? `j ${run.told}` : ''))].join('|')
       plan = { key: `${key} ${size}`, small: `${key} ${QUICK}`, size, runs }
@@ -305,12 +306,15 @@ export class Coats {
   }
 
   runsOf(object, made, over, scene) {
-    const paint = nameless(object.paint?.layers ?? [])
+    const paint = object.paint?.layers ?? []
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
       const masks = this.masksOn(object, name === over)
-      const own = nameless(this.layersOf(object, look, masks)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      if (paint.length || (own.length && (!l.tile || masks.length))) return { name, look, own: true, coat: coatOf(look, l, [...own, ...paint]) }
+      const own = lentTo(made, this.layersOf(object, look, masks)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      if (paint.length || (own.length && (!l.tile || masks.length))) {
+        const { layers, order } = stacked(own, paint)
+        return { name, look, own: true, order, coat: coatOf(look, l, layers) }
+      }
       if (own.length) return { name, look, square: l.tile, size: l.size ?? 1024, coat: coatOf(look, l, own) }
       return !look.three && isParted(look) ? { name, look, joined: true, coat: coatOf(look, l, []) } : { name, look }
     })
@@ -332,27 +336,43 @@ export class Coats {
     return layers
   }
 
-  // sizeOf is how large the texture of a body is where nobody says it: by how large the body is against the largest that
-  // has one. Of very many each is smaller.
+  // sizeOf is how large the texture of a body is. What its material says, or 1,024, is for the largest body that has it: each
+  // smaller one gets as many dots to a metre and no more, as a bolt with the texture of a whole door would only keep everybody
+  // waiting. So no body has more than twice as many dots to a metre as the widest of the scene would have of the same size: else a
+  // material that only small things have would give each of them the picture of a door, and a change of who wears it paint all of them anew.
+  // Its own paint may say more. Where there are very many bodies that nobody said a size for, all but the largest have half of it.
   sizeOf(object, scene) {
-    if (!this.sizes.has(scene)) {
-      const long = new Map()
-      const painted = (one, material) => one.paint || [material, ...(one.modifiers ? saidIn(one, 'material') : [])].some((name) => scene.materials[name]?.layers)
-      let waits = false
-      for (const { object: one, matrix, made, material } of placed(scene, this.builder)) {
-        if (!made || !painted(one, material)) continue
-        waits ||= Boolean(made.waiting)
-        if (isNothing(made.box)) continue
-        const wide = boxSize(made.box)
-        const own = Math.max(...[0, 1, 2].map((k) => wide[k] * Math.hypot(matrix[k * 4], matrix[k * 4 + 1], matrix[k * 4 + 2])))
-        long.set(one.name, Math.max(long.get(one.name) ?? 0, own))
-      }
-      const most = Math.max(...long.values(), 1e-9)
-      const sizes = new Map([...long].map(([name, own]) => [name, (own > most * 0.3 ? 1024 : own > most * 0.1 ? 512 : 256) / (long.size > FULL && own <= most * 0.9 ? 2 : 1)]))
-      if (waits) return Math.max(256, sizes.get(object.name) ?? 1024)
-      this.sizes.set(scene, sizes)
+    const known = this.sizes.get(scene)
+    if (known) return known.get(object.name) ?? FIRST
+    const wide = new Map() // a body -> how many metres its texture is wide
+    const most = new Map([[null, 0]]) // a material that says a size -> those of the largest body that has it, and of all bodies
+    const has = new Map() // a body -> its materials that say one
+    let waits = false
+    for (const { object: one, matrix, made, material } of placed(scene, this.builder)) {
+      const names = [material, ...(one.modifiers ? saidIn(one, 'material') : [])].filter((name) => scene.materials[name]?.layers)
+      if (!made || !(one.paint || names.length)) continue
+      waits ||= Boolean(made.waiting)
+      const own = Math.max(wide.get(one.name) ?? 0, spanOf(made.mesh) * Math.cbrt(Math.abs(determinant(matrix))))
+      const said = names.filter((name) => scene.materials[name].size)
+      wide.set(one.name, own)
+      has.set(one.name, said)
+      for (const name of [null, ...said]) most.set(name, Math.max(most.get(name) ?? 0, own))
     }
-    return Math.max(256, this.sizes.get(scene).get(object.name) ?? 1024)
+    const part = (name, own, size) => (own ? Math.min(size, Math.max(QUICK, 2 ** Math.ceil(Math.log2((size * own) / Math.max(most.get(name), most.get(null) / 2)) - 0.3))) : QUICK)
+    const sizes = new Map([...wide].map(([name, own]) => [name, has.get(name).length ? Math.max(...has.get(name).map((look) => part(look, own, scene.materials[look].size))) : part(null, own, FIRST)]))
+    const free = [...sizes].filter(([name]) => !has.get(name).length)
+    if (free.reduce((sum, [, size]) => sum + (size / FIRST) ** 2, 0) > FULL) for (const [name, size] of free) if (wide.get(name) <= most.get(null) * 0.9) sizes.set(name, Math.max(QUICK, size / 2))
+    if (!waits) this.sizes.set(scene, sizes)
+    return sizes.get(object.name) ?? FIRST
+  }
+
+  // dots is about how many dots the texture of a body has to a metre of it, or null where it has none. What is laid out on the
+  // square anew fills a good half of it.
+  dots(object, made, over, scene) {
+    const { runs, size } = this.plan(object, made, over, scene) ?? {}
+    const square = runs?.find((run) => run.square)
+    if (!runs?.some(({ own }) => own)) return square ? square.size / square.square : null
+    return size / (spanOf(made.mesh) || 1)
   }
 
   // want has a texture made that is not there yet, and before it a small one where that is quicker.
@@ -491,9 +511,10 @@ export class Coats {
   wholly(object, made, over, scene) {
     return looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const own = this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      const coat = coatOf(look, l, nameless([...own, ...(object.paint?.layers ?? [])]))
-      return { name, look, own: true, before: own, coat, told: JSON.stringify(coat) }
+      const own = lentTo(made, this.layersOf(object, look, this.masksOn(object, name === over))).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      const { layers, order } = stacked(own, object.paint?.layers ?? [])
+      const coat = coatOf(look, l, layers)
+      return { name, look, own: true, before: own, order, coat, told: JSON.stringify(coat) }
     })
   }
 
@@ -510,9 +531,9 @@ export class Coats {
     const layers = (look ? scene.materials[look]?.layers : object.paint?.layers) ?? []
     const own = pathOf(layers, path)
     const row = rowsOf(layers, { up: true }).findIndex((one) => String(one.path) === String(own))
-    const rows = runs.map(({ name: worn, before }) => (look ? (worn === look ? row : null) : rowsIn(before) + row))
+    const rows = runs.map(({ name: worn, before, order }) => (look && worn !== look ? null : inOrder(order, look ? row : rowsIn(before) + row)))
     // It is another one when it changes, or what lies beneath it, which its masks may go by.
-    const under = runs.map(({ coat, before }, r) => rows[r] !== null && [coat.under, coat.layers.slice(0, (look ? 0 : before.length) + own[0] + 1)])
+    const under = runs.map(({ coat, before, order }, r) => rows[r] !== null && [coat.under, order ? coat.layers : coat.layers.slice(0, (look ? 0 : before.length) + own[0] + 1)])
     const key = JSON.stringify([made.key, size, mask, rows, under])
     if (!this.smalls.has(key)) {
       while (this.smalls.size > SMALLS) this.smalls.delete(this.smalls.keys().next().value)
@@ -539,7 +560,7 @@ export class Coats {
     // On many faces it is as large as the texture: what is reckoned of the body for that is at hand, and takes long for another size.
     const wide = (isLarge(made.mesh) && this.plan(object, made, over, scene)?.size) || QUICK
     for (const [row, { said, layer, look: of }] of own.entries()) {
-      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: wide, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map((_, r) => (r === run ? row : null)), placed: true })
+      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: wide, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map(({ order }, r) => (r === run ? inOrder(order, row) : null)), placed: true })
       const [u, v] = [0, 1].map((k) => parts.reduce((sum, part, c) => sum + mesh.uvs[mesh.index[t * 3 + c] * 2 + k] * part, 0))
       const [x, y] = [u, v].map((n) => Math.min(size - 1, Math.max(0, Math.floor(n * size))))
       out.push({ look: of, said, layer, part: data[(y * size + x) * 4 + 3] / 255 })
@@ -626,7 +647,7 @@ export class Coats {
   async bake(object, made, over, scene, { size, occlusion }) {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const layers = [...this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
+      const { layers } = stacked(lentTo(made, this.layersOf(object, look, this.masksOn(object, name === over))).map((layer) => ({ times: l.scale, ...layer })), object.paint?.layers ?? [])
       return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
     })
     const { bright, parts } = brightness(runs.map(({ look }) => look))
@@ -701,8 +722,9 @@ export class Coats {
     const materials = {}
     const paint = { covers: [], area: 0 }
     runs?.forEach((run, r) => {
-      const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
-      if (!covers) return
+      const laid = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
+      if (!laid) return
+      const covers = run.order ? run.order.map((row) => laid[row]) : laid
       const many = rowsIn(run.look.layers ?? [])
       const area = areaOf(mesh, mesh.runs[r])
       const add = (to, more) => {
@@ -950,19 +972,29 @@ function shrunk({ size: from, data }, size) {
   return { size, data: out }
 }
 
-// nameless are layers without what only somebody who works on them needs to know: so another name makes no texture anew.
-const nameless = (layers) => layers.map(({ name: _, ...layer }) => {
-  if (layer.kind !== 'group') return layer
-  const { from: __, parameters: ___, ...rest } = layer
-  return { ...rest, layers: nameless(layer.layers) }
-})
-
 const threeOf = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255)
 const hexOf = (three) => `#${three.map((n) => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, '0')).join('')}`
 
 // isParted says whether the pictures of a material have to be put together before a graphics card or a .glb takes them: how
 // solid it is goes with its colour, bumps come out of heights, and what is rough and what is metal are one picture.
 const isParted = (look) => Boolean(look.opacityMap || look.heightMap || ((look.roughnessMap || look.metalnessMap) && look.roughnessMap !== look.metalnessMap))
+
+// inOrder is which row of all that lies on a run one is, of its material's own rows and then those of the paint (stacked).
+const inOrder = (order, row) => (order ? order[row] : row)
+
+// lentTo are the layers of a material as they lie on one body. A mask by a name of faces means the bodies that have such faces: on one
+// that has none the layer is nowhere, where paint of the body's own would be told of it.
+function lentTo(made, layers) {
+  if (!layers.length || !JSON.stringify(layers).includes('"by":"tag"')) return layers
+  const has = new Set((bodyIn(made).tags ?? []).flat())
+  const go = (one) => {
+    if (Array.isArray(one)) return one.map(go)
+    if (!one || typeof one !== 'object') return one
+    const next = Object.fromEntries(Object.entries(one).map(([key, value]) => [key, key === 'mask' || key === 'masks' || key === 'layers' ? go(value) : value]))
+    return one.by === 'tag' && !has.has(one.name) ? { ...next, lent: true } : next
+  }
+  return go(layers)
+}
 
 // coatOf is what brush.js is told of a material: { under, layers, occlusion }.
 function coatOf(look, l, layers) {
@@ -981,7 +1013,7 @@ function coatOf(look, l, layers) {
       ...(own.length ? { maps: Object.fromEntries(own.map(([slot, map]) => [slot, typeof map === 'object' ? map.name : map])), repeat: l.repeat, offset: l.offset, turn: l.turn, normalScale: l.normalScale, heightScale: l.heightScale } : { repeat: [1, 1], offset: [0, 0], turn: 0 }),
       ...(Object.keys(whole).length ? { whole: quiet(whole) } : {}),
     },
-    layers,
+    layers: linked(layers),
     occlusion: l.occlusion,
   }
 }
@@ -1036,6 +1068,13 @@ function meanIn(data) {
   let count = 0
   for (let i = 0; i < data.length; i += step, count++) for (let k = 0; k < 3; k++) sum[k] += data[i + k]
   return sum.map((n) => n / count / 255)
+}
+
+// spanOf is how many metres the texture of a mesh is wide: what is laid out on the square anew fills a good half of it.
+const wides = new WeakMap()
+function spanOf(mesh) {
+  if (!wides.has(mesh)) wides.set(mesh, Math.sqrt((mesh.runs ?? [{ start: 0, count: mesh.index.length }]).reduce((sum, run) => sum + areaOf(mesh, run), 0) / 0.55))
+  return wides.get(mesh)
 }
 
 // areaOf is the area of a run of a mesh.

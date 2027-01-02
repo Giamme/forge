@@ -4,7 +4,7 @@
 import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, glowOf, isBright } from '../doc/looks.js'
 import { lightsIn } from '../doc/pair.js'
-import { LIGHT, find, kindOf } from '../doc/scene.js'
+import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, placeOf, placed, tight, turnToward } from '../geo/build.js'
 import { NOTHING, RAD, SAME, STILL, boxAfter, boxCentre, boxJoin, boxSize, distance, isNothing, matrixOf, moved, product, round, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
@@ -67,6 +67,24 @@ const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1
 
 // isWorn says whether a picture of some kind shows what the bodies are made of: one of their form alone does not.
 export const isWorn = ({ mode = 'material', map = null, weights = null }) => Boolean(map || mode === 'material' || mode === 'flat') && !weights
+
+// scatters has a material be drawn as what light goes into: how far, and in which colour it comes out again.
+function scatters(material, { scattering, scatterColor }) {
+  const { r, g, b } = new Color(scatterColor)
+  const most = Math.max(r, g, b, 0.01)
+  material.defines = { ...material.defines, SCATTERS: '' }
+  material.userData.scatters = { x: r / most, y: g / most, z: b / most, w: scattering }
+}
+
+// isClear is a material that lets nearly all light through, such as the clear skin of an eye or a pane: it throws no shadow.
+const isClear = (look) => (look.transmission ?? 0) >= 0.9 && !look.thickness && !look.attenuationColor
+
+// lightThrough has the clear pieces of a mesh throw no shadow on what lies behind them, while the rest of it does.
+function lightThrough(mesh, looks) {
+  const set = (material, on) => Object.assign(material, { colorWrite: on, depthWrite: on })
+  mesh.onBeforeShadow = (renderer, object, camera, light, form, material, group) => set(material, !(group && isClear(looks[group.materialIndex])))
+  mesh.onAfterShadow = (renderer, object, camera, light, form, material) => set(material, true)
+}
 
 export class World {
   // patch(material) lets the painter change how a material is drawn; picture(map, how) gives a texture, or null until
@@ -222,7 +240,8 @@ export class World {
     const coloured = this.weights ? Boolean(made.skin) : Boolean(made.mesh.colours) && real
     const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
     const mesh = flesh(this.form(made, node.copy), made, node.copy, materials.length === 1 ? materials[0] : materials)
-    mesh.castShadow = !looks.every(isBright)
+    mesh.castShadow = !looks.every((look) => isBright(look) || isClear(look))
+    if (mesh.castShadow && looks.some(isClear)) lightThrough(mesh, looks)
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
     if (this.mode === 'lines' && !this.map) mesh.add(this.lines(made))
@@ -312,6 +331,11 @@ export class World {
       vertexColors: coloured,
       wireframe: this.isWire,
     })
+    if (l.scattering) scatters(material, l)
+    if (l.glint) {
+      material.defines = { ...material.defines, GLINT: '' }
+      material.userData.glint = l.glint
+    }
     if (l.sheen) material.sheenColor = l.sheenColor ? new Color(l.sheenColor) : new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
     if (l.opacity < 1 || (look?.clear && !l.cutout)) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
     if (maps.length) this.maps.set(material, maps)
@@ -345,6 +369,7 @@ export class World {
     if (coloured) material.color.set('#ffffff')
     material.vertexColors = coloured
     material.userData.shown = this.shown
+    if (look.scattering) scatters(material, look)
     this.patch(material)
     this.looks.set(key, material)
     return material
@@ -604,6 +629,18 @@ export class World {
     return [...found.path.slice(at + 1), found.object].reduce((matrix, one) => product(matrix, localOf(one)), base)
   }
 
+  // lensOf is how a camera sees, with focus as how far away all is clear: where it does not say so that is what it looks at, and
+  // without that the middle of all there is.
+  lensOf(name) {
+    const object = this.objectOf(name)
+    const lens = filled(CAMERA, object)
+    const matrix = this.matrixOf(name)
+    if (!lens.blur || lens.focus || !matrix) return lens
+    const all = this.boxOf()
+    const to = (Array.isArray(object.look) ? object.look : object.look && this.middleOf(object.look)) || (isNothing(all) ? [0, 0, 0] : boxCentre(all))
+    return { ...lens, focus: Math.max(distance(matrix.slice(12, 15), to), 1e-4) }
+  }
+
   // groupOf is the place of the group an object lies in.
   groupOf(name) {
     const parent = find(this.scene, name)?.path.at(-1)
@@ -612,12 +649,12 @@ export class World {
 
   // hit is the first object a ray meets, at a place from -1 to 1 in the picture of a camera: { name, point, normal,
   // far }, or null. Locked ones are looked through.
-  hit(camera, x, y, { locked = false } = {}) {
+  hit(camera, x, y, { locked = false, without = null } = {}) {
     this.ray ??= new Raycaster()
     this.ray.setFromCamera(new Vector2(x, y), camera)
     for (const one of this.ray.intersectObject(this.root, true)) {
       const { name } = one.object.userData
-      if (!name || (!locked && this.isLocked(name))) continue
+      if (!name || without?.has(name) || (!locked && this.isLocked(name))) continue
       const normal = one.face ? one.face.normal.clone().transformDirection(one.object.matrixWorld).toArray() : [0, 1, 0]
       return { name, point: one.point.toArray(), normal, far: one.distance }
     }

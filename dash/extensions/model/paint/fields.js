@@ -2,8 +2,12 @@
 // the patterns are is in patterns.js, and where a layer is in masks.js.
 import { fieldsFor, filled, read, readStrictly } from '../doc/fields.js'
 import { MASK, MASKS, PATTERN, PATTERNS, PLACED, SMART, patterned } from './masks.js'
+import { SQUARE } from './codes.js'
+import { EMBLEMS, FRAMES } from './emblems.js'
+import { WHATS } from './label.js'
 import { LAYERS } from './patterns.js'
 import { STROKES } from './strokes.js'
+import { FONTS } from './type.js'
 import { RETOUCH, WIDE, isWide } from './wide.js'
 
 export { MASK }
@@ -48,6 +52,38 @@ const facing = some('way', 'where it is seen from; when left out from where the 
 const mirror = PLACED.stroke.fields.mirror
 const depth = some('length', 'how deep it goes into the body: more lets it lie on what is strongly bent', { some: true })
 
+const worn = { kind: 'part', of: 0, about: 'how much of it is rubbed and torn off, its corners first. On chipped paint a mask by layer does better: it goes where the paint went' }
+const font = { kind: 'choice', of: 'block', from: Object.keys(FONTS), about: 'its letters' }
+const PRINTED = Object.keys(FONTS).filter((one) => one !== 'round') // our own letters are for engraving
+const spacing = { kind: 'factor', of: 0, min: -0.2, max: 3, about: 'how much further apart its letters stand, in capitals: .1 to .3 for a word in small capitals' }
+const weight = { kind: 'part', of: 0.4, about: 'how bold it is; .4 is as the face was drawn' }
+const align = { kind: 'choice', of: 'center', from: ['left', 'center', 'right'], about: 'how its lines stand to one another' }
+const signed = { kind: 'choice', from: Object.keys(EMBLEMS) }
+const frame = some('choice', 'what its signs stand in, in place of what each has by itself', { from: Object.keys(FRAMES) })
+
+// What a row of a label can say: what it is, by one of the first six, and how it looks.
+const ROW = {
+  text: some('text', 'words; \\n begins a new line, and " | " a new column: "SERIAL NO. | 0471\\nWEIGHT | 42 kg". What is too long gets smaller', { most: 600 }),
+  code: some('text', 'a barcode of this text, which a scanner reads (Code 128), with the text below', { most: 40 }),
+  square: some('text', 'a QR code of this text or address', { most: SQUARE }),
+  signs: some('names', 'signs side by side', { from: Object.keys(EMBLEMS), most: 12 }),
+  line: some('part', 'a line across, so thick as a part of the width: .005'),
+  stripes: some('flag', 'a band of slanting stripes, black on the colour that band says, else on yellow'),
+  high: some('part', 'how tall a capital, the bars, the square, the signs or the stripes are, as a part of the label\'s width: .03 is small print, .055 what is usual, .1 and more a heading'),
+  font: some('choice', 'its letters, where they are not those of the label', { from: PRINTED }),
+  weight: some('part', weight.about),
+  spacing: some('factor', spacing.about, { min: -0.2, max: 3 }),
+  align: some('choice', 'where it stands in its row, left when left out', { from: align.from }),
+  ink: some('colour', 'its colour, where it is not that of the label'),
+  band: some('colour', 'it lies on a band of this colour from side to side: a heading'),
+  frame,
+  gap: some('part', 'the room above it, as a part of the width'),
+}
+const oneThing = (row) => {
+  const all = WHATS.filter((what) => row[what] !== undefined && row[what] !== false)
+  if (all.length !== 1) throw new Error(all.length ? `a row is one thing, and this has ${all.join(' and ')}: give each a row of its own` : `a row says what it is by one of ${WHATS.join(', ')}`)
+}
+
 Object.assign(LAYERS, WIDE)
 const STENCIL = patterned('a pattern that the paint goes through, fixed on the body: { "kind": "picture", "file": …, "scale": 0.3 }, where what is light lets it through, or any other: { "kind": "dots" }')
 
@@ -69,9 +105,10 @@ export const PAINTS = {
     label: 'Decal',
     about: 'a picture of the project pressed on in one place: a label, a sign, a face. Where it is clear, the body shows',
     fields: {
-      file: { kind: 'text', of: null, most: 300, needed: true, about: 'the picture, a .png, .jpg or .webp, by its path in the project' },
+      file: { kind: 'text', of: null, most: 300, needed: true, about: 'the picture, a .png, .jpg, .webp or .svg, by its path in the project. Words in an .svg come in a font of the computer: turn them into outlines, or press them on by text' },
       at: place,
       size: { kind: 'length', of: 0.1, some: true, about: 'how wide it is' },
+      worn,
       facing,
       depth,
       mirror,
@@ -80,18 +117,44 @@ export const PAINTS = {
   },
   text: {
     label: 'Text',
-    about: 'words or a number pressed on in one place, in plain rounded letters',
+    about: 'words or a number pressed on in one place, in one of ten typefaces',
     fields: {
       text: { kind: 'text', of: null, most: 200, needed: true, about: 'the words; \\n begins a new line' },
       at: place,
       size: { kind: 'length', of: 0.05, some: true, about: 'how tall a capital is' },
-      weight: { kind: 'part', of: 0.4, about: 'how bold it is' },
-      align: { kind: 'choice', of: 'center', from: ['left', 'center', 'right'], about: 'how its lines stand to one another' },
+      font,
+      weight,
+      spacing,
+      align,
+      worn,
       facing,
       depth,
       mirror,
     },
     base: { color: '#1c1d1f' },
+  },
+  label: {
+    label: 'Label',
+    about: 'a label, data plate or sign pressed on in one place, set from rows: headings, small print, barcodes, signs, lines, stripes. They find their places by themselves',
+    fields: {
+      rows: { kind: 'list', of: null, item: ROW, each: oneThing, most: 30, needed: true, about: 'what is on it from above down, each row one thing: [{ "text": "WARNING", "band": "#c8321f", "high": 0.09 }, { "text": "High voltage.\\nDisconnect first." }, { "code": "KX7-0098" }]' },
+      at: place,
+      size: { kind: 'length', of: 0.1, some: true, about: 'how wide it is' },
+      tall: some('length', 'how tall it is; left out as tall as its rows need', { some: true }),
+      paper: { kind: 'colour', of: '#e6e1d3', about: 'the colour of what it is printed on: paper, yellow, metal' },
+      ink: { kind: 'colour', of: '#1b1b1a', about: 'the colour of what is printed' },
+      clear: { kind: 'flag', of: false, about: 'it has no paper: only the ink is on the body, as sprayed through a stencil' },
+      border: { kind: 'part', of: 0, about: 'a line round it, so thick as a part of its width: .01' },
+      round: { kind: 'part', of: 0.015, about: 'how round its corners are, as a part of its width' },
+      font: { kind: 'choice', of: 'block', from: PRINTED, about: 'its letters' },
+      sign: some('choice', 'a sign at its left, beside all rows that lie on no band', signed),
+      frame,
+      worn,
+      facing,
+      depth,
+      mirror,
+    },
+    base: { color: null, roughness: 0.6, metalness: 0 },
   },
   ...LAYERS,
   ...RETOUCH,
@@ -99,6 +162,7 @@ export const PAINTS = {
 
 export const PAINTED = {
   ...LAYER,
+  on: some('text', 'the layer of the material that it lies right on, by its name: it is only where that is, and what the material has over that goes over it too. Words on "Paint" chip off along with the paint, and scratches, rust and dirt run over them', { most: 60, layer: true }),
   mask: mask(PLACED),
   select: some('select', 'only on the faces that a choice means'),
 }
@@ -209,8 +273,9 @@ export function patternWith(raw, times = 1) {
 export function maskedWith(raw, times = 1) {
   const { fields, usual } = PLACED[raw.by]
   const out = { by: raw.by, ...filled(fieldsFor({ table: PLACED, common: MASK }, raw.by), raw) }
-  // live is said by a pad (pad.js) of the strokes that somebody is just painting.
+  // live is said by a pad (pad.js) of the strokes that somebody is just painting, and of is the mark of the layer that a mask goes by (linked).
   if (raw.live) out.live = true
+  if (raw.of !== undefined) out.of = raw.of
   if (raw.by === 'group') return { ...out, from: 0, to: 1, ragged: 0, masks: out.masks.map((one) => maskedWith(one, times)) }
   for (const key of ['from', 'to', 'ragged']) out[key] ??= usual[key]
   if (raw.by === 'pattern') out.pattern = patternWith(raw.pattern, times)
@@ -218,6 +283,99 @@ export function maskedWith(raw, times = 1) {
   if (out.to < out.from) out.to = raw.to === undefined ? Math.min(1, out.from + 0.1) : out.to
   if (out.from > out.to && raw.from === undefined) out.from = Math.max(0, out.to - 0.1)
   return longer(fields, out, times)
+}
+
+// linked are layers without what only somebody who works on them needs to know, so that another name makes no texture anew. A
+// mask by layer has in place of a name the mark of that layer, a number that the layer has too: it is the nearest of that name
+// that lies further down. lost hears of each name that none has, with the layer whose mask says it.
+export function linked(layers, lost = () => {}) {
+  const marks = new Map() // a layer -> its mark
+  const below = [] // those that lie further down than what is looked at
+  const asks = (masks) => [masks ?? []].flat().some((one) => one.by === 'layer' || (one.by === 'group' && asks(one.masks)))
+  const of = (masks, layer) => [masks].flat().map((mask) => {
+    if (mask.by === 'group') return asks(mask) ? { ...mask, masks: of(mask.masks, layer) } : mask
+    if (mask.by !== 'layer') return mask
+    const { name, ...rest } = mask
+    const wanted = String(name).trim().toLowerCase()
+    const found = below.findLast((one) => one.name?.toLowerCase() === wanted)
+    if (!found) return lost(name, layer), rest
+    if (!marks.has(found)) marks.set(found, marks.size + 1)
+    return { ...rest, of: marks.get(found) }
+  })
+  const go = (list) => list.map((layer) => {
+    const { name: _, ...own } = layer
+    if (asks(layer.mask)) own.mask = of(layer.mask, layer)
+    if (layer.kind !== 'group') return below.push(layer), [layer, own]
+    const { from: __, parameters: ___, ...rest } = own
+    rest.layers = go(layer.layers)
+    below.push(layer)
+    return [layer, rest]
+  })
+  // A layer has its mark only once all that lie over it were asked.
+  const marked = (pairs) => pairs.map(([layer, own]) => ({ ...own, ...(own.layers ? { layers: marked(own.layers) } : {}), ...(marks.has(layer) ? { mark: marks.get(layer) } : {}) }))
+  return marked(go(layers))
+}
+
+// stacked puts the paint of an object on the layers of its material: on top of them, and what lies right on one of them (on)
+// over that one and beneath all that comes after it. order says for each row of the material's own and then of the paint
+// (rowsOf with up) which row of the whole it is, or is null where the paint simply comes last.
+export function stacked(own, paint) {
+  if (!paint.some(({ on }) => on)) return { layers: [...own, ...paint], order: null }
+  const calls = (layer, name) => layer.name?.toLowerCase() === name || Boolean(layer.layers?.some((one) => calls(one, name)))
+  const over = own.map(() => [])
+  const last = []
+  for (const layer of paint) {
+    const { on, ...rest } = layer
+    const at = on ? own.findLastIndex((one) => calls(one, on.trim().toLowerCase())) : -1
+    const put = on ? { ...rest, mask: [...[layer.mask ?? []].flat(), { by: 'layer', name: on }] } : layer
+    ;(over[at] ?? last).push([layer, put])
+  }
+  const layers = [...own.flatMap((one, i) => [[one, one], ...over[i]]), ...last]
+  const begins = new Map()
+  let row = 0
+  const many = ({ layers: inner }) => 1 + (inner?.reduce((sum, one) => sum + many(one), 0) ?? 0)
+  for (const [from] of layers) {
+    begins.set(from, row)
+    row += many(from)
+  }
+  return { layers: layers.map(([, put]) => put), order: [...own, ...paint].flatMap((one) => Array.from({ length: many(one) }, (_, i) => begins.get(one) + i)) }
+}
+
+// relinked are layers whose masks by layer follow other names: names says what layers are called now that were called otherwise,
+// as { "Paint": "Old paint" }.
+export function relinked(layers, names) {
+  if (!layers || !Object.keys(names).length) return layers
+  const of = (masks) => {
+    const out = masks.map((mask) => {
+      if (mask?.by === 'group') {
+        const own = of(mask.masks)
+        return own === mask.masks ? mask : { ...mask, masks: own }
+      }
+      return mask?.by === 'layer' && Object.hasOwn(names, mask.name) ? { ...mask, name: names[mask.name] } : mask
+    })
+    return out.some((one, i) => one !== masks[i]) ? out : masks
+  }
+  const out = layers.map((layer) => {
+    const own = layer.layers ? relinked(layer.layers, names) : layer.layers
+    const list = [layer.mask ?? []].flat()
+    const masks = of(list)
+    const on = layer.on && Object.hasOwn(names, layer.on) ? names[layer.on] : layer.on
+    if (own === layer.layers && masks === list && on === layer.on) return layer
+    return { ...layer, ...(on === layer.on ? {} : { on }), ...(masks === list ? {} : { mask: Array.isArray(layer.mask) ? masks : masks[0] }), ...(own === layer.layers ? {} : { layers: own }) }
+  })
+  return out.some((one, i) => one !== layers[i]) ? out : layers
+}
+
+// unlinked are the names that masks of some layers go by and that no layer further down has: [{ layer, name }]. under are
+// layers that lie below them all, as those of a material do below the paint on one object.
+export function unlinked(layers, under = []) {
+  const lost = []
+  const all = (list) => list.flatMap((layer) => [layer, ...(layer.layers ? all(layer.layers) : [])])
+  const own = new Set(all(layers))
+  linked([...under, ...layers], (name, layer) => own.has(layer) && lost.push({ layer, name }))
+  const names = new Set(all(under).map((layer) => layer.name?.toLowerCase()))
+  for (const layer of own) if (layer.on && !names.has(layer.on.trim().toLowerCase())) lost.push({ layer, name: layer.on })
+  return lost
 }
 
 // needsOf says what a list of layers asks for besides the mesh: the pictures that they name, wherever in them, and whether

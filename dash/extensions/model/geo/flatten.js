@@ -6,7 +6,7 @@ const EVEN = 1.3 // how much larger a part of a piece may be than another before
 const NEAR = 1e-4 // of what was wrong at the beginning: what is less wrong is right
 
 // sidesOf are the triangles of a piece laid down each by itself: x of the second corner, x and y of the third.
-function sidesOf({ shell, list }) {
+export function sidesOf({ shell, list }) {
   const { points, tris } = shell
   const out = new Float64Array(list.length * 3)
   list.forEach((t, i) => {
@@ -376,7 +376,7 @@ function lies(piece, sides) {
 }
 
 // crosses says whether some lines cross one another, those apart that share an end.
-function crosses(rims, uv) {
+export function crosses(rims, uv) {
   const count = rims.length / 2
   if (count < 4) return false
   let long = 0

@@ -6,12 +6,15 @@ import { unpack } from './body.js'
 import { measured } from './flow/measure.js'
 import { joined } from './join.js'
 import { denseIn } from './lay.js'
-import { Maker, buffersOf } from './make.js'
+import { Maker, buffersOf, readied } from './make.js'
+import { letGo } from './net.js'
 
 const ready = Module().then((kit) => {
   kit.setup()
   return kit
 })
+
+const LARGE = 50_000 // triangles of a body whose net is not kept for the next order
 
 const maker = new Maker()
 
@@ -19,7 +22,9 @@ addEventListener('message', async ({ data: { id, tree, colours, order, light, pa
   try {
     if (light) return postMessage({ id, made: measured(unpack(light), denseIn(parts), mirror) })
     if (order) {
+      await readied(order)
       const made = maker.make(order, await ready)
+      if (made.mesh.index.length / 3 > LARGE) letGo()
       return postMessage({ id, made }, buffersOf(made))
     }
     const mesh = joined(await ready, tree, (material) => colours[material] ?? colours[''])

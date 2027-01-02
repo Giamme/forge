@@ -8,13 +8,15 @@
 import { RAD } from '../geo/vec.js'
 import { lit } from '../doc/looks.js'
 import { adjusted } from './adjust.js'
-import { coatedWith } from './fields.js'
+import { PAINTS, coatedWith } from './fields.js'
+import { labelled, shapeOf } from './label.js'
 import { letteredBy } from './letters.js'
 import { PLACED } from './masks.js'
 import { clouds, step } from './noise.js'
 import { LAYERS, PIXEL, sample } from './patterns.js'
 import { mirrored } from './strokes.js'
-import { Wide, isWide, widely } from './wide.js'
+import { Halt, halted } from './anchor.js'
+import { Stage, Wide, isWide, widely } from './wide.js'
 
 export const BIT = 2048 // spots at a time
 const LEAST = 0.004 // of a layer: what is less is not there
@@ -150,26 +152,48 @@ export function programOf(layers, room, told = () => {}, { row = 0, under = { lo
     const own = row
     row += 1 + (raw.kind === 'group' ? rowsIn(raw.layers) : 0)
     if (raw.hidden && !(room.peek?.row >= own && room.peek.row < row)) continue
-    if (isWide(raw.kind)) out.push(taken(raw, room, own, (sum) => told(own, sum)))
-    else out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null))
+    // What goes by where another layer is waits until that lies everywhere.
+    const asks = room.anchors ? namedBy(raw.mask).filter((mark) => room.anchors.has(mark) && !room.known.has(mark)) : []
+    if (asks.length) out.push(waiting(asks, room, own))
+    const anchor = room.anchors?.get(raw.mark)?.cover ?? null
+    if (isWide(raw.kind)) out.push(taken(raw, room, own, (sum) => told(own, sum), anchor))
+    else out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under, anchor }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null, anchor))
+    for (const step of out.slice(asks.length ? -2 : -1)) step.row = own
   }
   return out
 }
 
+// namedBy are the marks of the layers that some masks go by, and marksIn all that are asked for in a list of layers.
+const namedBy = (masks) => (masks ? [masks].flat() : []).flatMap((one) => (one.by === 'layer' ? [one.of] : one.by === 'group' ? namedBy(one.masks) : []))
+export const marksIn = (layers) => layers.flatMap(({ mask, layers: own }) => [...namedBy(mask), ...(own ? marksIn(own) : [])]).filter((mark) => mark !== undefined)
+
+// waiting has the texture halt before a layer until those that its masks go by lie everywhere (anchor.js).
+function waiting(asks, room, row) {
+  const key = room.rows - row + 0.5
+  if (!room.wides.has(key)) room.wides.set(key, new Halt(Stage, room.spots))
+  const op = room.wides.get(key)
+  op.runs.add(room.run)
+  for (const mark of asks) {
+    op.anchors.add(room.anchors.get(mark))
+    room.known.add(mark)
+  }
+  return halted(op)
+}
+
 // taken lays a layer that takes what lies beneath from elsewhere (wide.js). Every run of a body has it as so many from the
 // top: that is the same one for all of them.
-function taken(raw, room, row, told) {
+function taken(raw, room, row, told, anchor) {
   const key = room.rows - row
   const layer = coatedWith(raw)
   if (!room.wides.has(key)) room.wides.set(key, new Wide(layer, room))
   const op = room.wides.get(key)
   op.runs.add(room.run)
   if (layer.live) room.pad?.wide(op)
-  return widely(op, maskOf(layer.mask, room), told, room.peek?.row === row ? room.peek : null)
+  return widely(op, maskOf(layer.mask, room), told, room.peek?.row === row ? room.peek : null, anchor)
 }
 
 // together lays the layers of a group, and mixes what came of them with what was there, by its mask and its opacity.
-function together(raw, room, told, { row, under }) {
+function together(raw, room, told, { row, under, anchor }) {
   const { opacity, blend, mask, only } = coatedWith(raw)
   const covers = maskOf(mask, room)
   const { low, high } = under // before what is in it adds to that
@@ -183,6 +207,7 @@ function together(raw, room, told, { row, under }) {
   const goes = only ? only.flatMap((channel) => does[channel]) : STATE.filter((key) => key !== 'dark')
   const stays = STATE.filter((key) => key !== 'dark' && !goes.includes(key))
   const colours = goes.includes('r')
+  const inks = anchor && colours && isInked(raw.layers)
   const { peek } = room
   const [seen, inner] = [peek?.row === row ? peek : null, peek && peek.row > row && peek.row <= row + rowsIn(raw.layers)]
   return (state, bit) => {
@@ -201,7 +226,7 @@ function together(raw, room, told, { row, under }) {
     if (!sum && !inner && !bit.whole) return
     for (const key of STATE) was[key].set(count === BIT ? state[key] : state[key].subarray(0, count))
     const outer = state.cover
-    const tells = Boolean(mixed || outer)
+    const tells = Boolean(mixed || outer || anchor)
     if (tells) cover.fill(0)
     state.cover = tells ? cover : null
     bit.within = inner ? null : within ? part.map((w, i) => w * within[i]) : part
@@ -222,11 +247,15 @@ function together(raw, room, told, { row, under }) {
       } else for (let i = 0; i < count; i++) now[i] = before[i] + (now[i] - before[i]) * part[i]
     }
     if (outer && colours) for (let i = 0; i < count; i++) outer[i] += (1 - outer[i]) * cover[i] * part[i]
+    if (anchor) for (let i = 0; i < count; i++) anchor[bit.n[i]] = (inks ? cover[i] : 1) * part[i] * (within ? within[i] : 1)
   }
 }
 
+// isInked says whether any of some layers has a colour.
+const isInked = (layers) => layers.some((one) => (one.kind === 'group' ? isInked(one.layers) : one.color || one.file || PAINTS[one.kind]?.base?.color))
+
 // changed lays one layer that only changes what lies beneath: adjust.
-function changed(raw, room, told, under, peek) {
+function changed(raw, room, told, under, peek, anchor) {
   const layer = coatedWith(raw)
   const { opacity } = layer
   const covers = maskOf(layer.mask, room)
@@ -241,6 +270,7 @@ function changed(raw, room, told, under, peek) {
       if (within && within[i] === 0) continue
       const w = covers ? opacity * covers(i, bit) : opacity
       if (peek) peek.part[bit.n[i]] = w
+      if (anchor) anchor[bit.n[i]] = within ? w * within[i] : w
       if (w < LEAST) continue
       sum += within ? w * within[i] : w
       change(state, i, w, bit)
@@ -250,8 +280,8 @@ function changed(raw, room, told, under, peek) {
 }
 
 // alone lays one layer.
-function alone(raw, room, told, under, peek) {
-  if (raw.kind === 'adjust') return changed(raw, room, told, under, peek)
+function alone(raw, room, told, under, peek, anchor) {
+  if (raw.kind === 'adjust') return changed(raw, room, told, under, peek, anchor)
   const layer = coatedWith(raw)
   const { kind, color, color2, roughness, roughness2, metalness, glow, alpha, opacity, blend, levels, mask, bare = false } = layer
   const high = layer.height
@@ -259,11 +289,13 @@ function alone(raw, room, told, under, peek) {
   const covers = maskOf(mask, room)
   const out = new Float64Array(4)
   const mixed = BLENDS[blend]
-  // What has no second colour is only where its first one is.
-  const [allColour, allRough] = [color2 !== null || kind === 'picture', roughness2 !== null]
+  // What has no second colour is only where its first one is, and what has one lies everywhere: but for those that say
+  // themselves where they lie (own), as rust does.
+  const own = LAYERS[kind]?.own ?? !LAYERS[kind]
+  const [allColour, allRough] = [!own && color2 !== null, !own && roughness2 !== null]
   const from = color2 ?? color
   const picture = kind === 'picture' && layer.as !== 'height'
-  const decal = kind === 'decal' && layer.file
+  const decal = (kind === 'decal' && layer.file) || kind === 'label' // it brings its own colours
   const paints = !bare && (color || picture || decal)
   const shades = !bare && !color && kind === 'brushed'
   // Between what heights lies what was there, for masks and for what fills it up.
@@ -281,6 +313,7 @@ function alone(raw, room, told, under, peek) {
       let w = opacity
       if (covers) w *= covers(i, bit)
       if (peek) peek.part[bit.n[i]] = peek.as === 'mask' ? (opacity > 0 ? w / opacity : 0) : 0
+      if (anchor) anchor[bit.n[i]] = 0
       if (w < LEAST) continue
       out[2] = 1
       pattern(i, bit, out)
@@ -288,7 +321,8 @@ function alone(raw, room, told, under, peek) {
       const there = out[2]
       sum += within ? w * there * within[i] : w * there
       if (peek && peek.as !== 'mask') peek.part[bit.n[i]] = w * there
-      const wc = w * (allColour ? (picture ? there : 1) : there)
+      const wc = w * (allColour ? 1 : there)
+      if (anchor) anchor[bit.n[i]] = (within ? within[i] : 1) * (paints ? wc : w * there) // what has two colours lies everywhere
       if (wc > 0.002 && paints) {
         let r
         let g
@@ -330,7 +364,7 @@ function alone(raw, room, told, under, peek) {
       }
       const wr = w * (allRough ? 1 : there)
       if (roughness !== null) state.rough[i] += ((roughness2 === null ? roughness : roughness2 + (roughness - roughness2) * v) - state.rough[i]) * wr
-      if (metalness !== null) state.metal[i] += (metalness - state.metal[i]) * w * there
+      if (metalness !== null) state.metal[i] += (metalness - state.metal[i]) * wc
       if (alpha !== null) state.a[i] += (alpha - state.a[i]) * w * there
       if (glow) {
         state.er[i] += (glow[0] - state.er[i]) * w * there
@@ -375,7 +409,7 @@ function stencilled(pattern) {
 function patternOf(layer, room) {
   const { kind, seed, turn, warp } = layer
   if (kind === 'stroke' || kind === 'strokes') return (i, bit, out) => ((out[0] = out[1] = 1), (out[3] = 0))
-  if (kind === 'decal' || kind === 'text') return pressed(layer, room)
+  if (kind === 'decal' || kind === 'text' || kind === 'label') return pressed(layer, room)
   const one = LAYERS[kind]
   const { box, tile, px } = room
   const picture = kind === 'picture' ? room.pictures[layer.file] : null
@@ -500,13 +534,12 @@ function patternOf(layer, room) {
 
 // pressed is a picture or a text that is pressed on a body at a place, as seen from where the body looks there.
 function pressed(layer, room) {
-  const { at, facing, size, turn, depth, mirror, bump } = layer
+  const { at, facing, turn, depth, mirror, bump, worn, seed } = layer
   const { ground, pictures, px } = room
-  const picture = layer.kind === 'text' ? letteredBy(layer) : pictures[layer.file]
-  if (!picture) return (i, bit, out) => ((out[0] = out[1] = out[2] = out[3] = 0), (PIXEL[3] = 0))
+  const printed = printOf(layer, pictures, px)
+  if (!printed) return (i, bit, out) => ((out[0] = out[1] = out[2] = out[3] = 0), (PIXEL[3] = 0))
+  const { picture, wide, high } = printed
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const wide = layer.kind === 'text' ? (size * picture.width) / picture.em : size
-  const high = (wide * picture.height) / picture.width
   const places = mirrored([[at]], mirror).map(([place], n) => {
     const p = ground.onto(place)
     const look = facing && !n ? wayOf(facing) : ground.lookAt(p)
@@ -518,6 +551,14 @@ function pressed(layer, room) {
   const deep = depth ?? Math.max(wide, high) / 2
   const fine = (px / wide) * picture.width // pixels of the picture that a spot covers
   const reads = fine > 1.5 ? Math.min(4, Math.ceil(fine)) : 1
+  // What wears off goes in flakes as large as a letter, at the corners and the rim first.
+  const flake = (layer.kind === 'text' ? layer.size : Math.min(wide, high)) * 0.4
+  const limit = worn * 1.5 - 0.75
+  const left = (p, u, v) => {
+    const rim = 1 - step(0, 0.3, Math.min(Math.min(u, 1 - u) * wide, Math.min(v, 1 - v) * high) / Math.min(wide, high))
+    const own = clouds(p[0] / flake, p[1] / flake, p[2] / flake, 5, 311 + seed) * 0.8 - (layer.kind === 'text' ? 0 : rim * 0.35 * Math.min(1, worn * 3))
+    return step(limit - 0.03, limit + 0.03, own)
+  }
   return (i, { at: spots, looks }, out) => {
     out[0] = 1
     out[1] = out[2] = out[3] = 0
@@ -547,10 +588,25 @@ function pressed(layer, room) {
         PIXEL[2] = b / a
       }
       out[2] = (a / (reads * reads)) * sees
+      if (worn > 0 && out[2] > 0) out[2] *= left([spots[i * 3], spots[i * 3 + 1], spots[i * 3 + 2]], u, v)
       out[1] = bump === false ? 0 : out[2]
       return
     }
   }
+}
+
+// printOf is what is pressed on, as a picture, and how wide and high it lies there. Words and labels are printed as fine as the
+// spots of the texture can show, in steps, so that one that is only a little larger need not be made anew.
+function printOf(layer, pictures, px) {
+  const { kind, size } = layer
+  const stepped = (n, low, most) => Math.min(most, Math.max(low, 2 ** (Math.ceil(Math.log2(Math.max(1, n)) * 2) / 2)))
+  if (kind === 'text') {
+    const picture = letteredBy(layer, Math.round(stepped((size / px) * 1.2, 48, 1024)))
+    const wide = (size * picture.width) / picture.em
+    return { picture, wide, high: (wide * picture.height) / picture.width }
+  }
+  const picture = kind === 'label' ? labelled(layer, Math.round(stepped((size / px) * 1.2, 128, 3000))) : pictures[layer.file]
+  return picture && { picture, wide: size, high: kind === 'label' ? size * shapeOf(layer).high : (size * picture.height) / picture.width }
 }
 
 const SIDES = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1] }
@@ -567,10 +623,12 @@ export function maskOf(masks, room) {
       const own = maskOf(mask.masks, room) ?? (() => 1)
       return { how, at: invert ? (i, bit) => 1 - own(i, bit) : own }
     }
-    if (tile && one.needs) throw new Error(`a mask by ${mask.by} is about the form of a body, and a texture with tile lies on none: leave out tile, or the mask`)
+    if (tile && one.needs && one.needs !== 'anchor') throw new Error(`a mask by ${mask.by} is about the form of a body, and a texture with tile lies on none: leave out tile, or the mask`)
     const more = { ...room, ground }
     if (one.needs === 'bends' || one.needs === 'both') more.bend = spots.bend(one.needs === 'both' ? undefined : (mask.width ?? undefined))
+    if (one.needs === 'turns') more.turns = [1, 0.25].map((part) => spots.bend((mask.width ?? Math.min(ground.long / 30, ground.narrow / 14)) * part))
     if (one.needs === 'both') more.shade = spots.shade(mask.width ?? undefined)
+    if (one.needs === 'anchor') more.anchor = room.anchors?.get(mask.of) ?? null
     const at = mask.by === 'pattern' ? stencilled(patternOf(mask.pattern, room)) : one.make(mask, more)
     const grain = mask.by === 'edges' ? (mask.width ?? ground.long / 50) * 0.9 : ground.long / 18
     const near = mask.by === 'edges' || mask.by === 'hollows'

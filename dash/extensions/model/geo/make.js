@@ -3,7 +3,7 @@
 // again.
 import { CHANGES, namedBy, step } from './change.js'
 import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
-import { shaped } from './shapes.js'
+import { SHAPES, shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
 import { saidIn } from '../doc/refs.js'
@@ -14,11 +14,14 @@ import { weighed } from '../rig/weigh.js'
 const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
 const LONG = 700 // ms that a step takes whose body is kept too, wherever it comes: what is done after it is soon done again
-const ROOM = 400_000_000 // bytes that they have at the most, all together
+const ROOM = 240_000_000 // bytes that they have at the most, all together: a browser ends a page that takes too much
 const PICTURES = 256 * 1024 * 1024 // bytes that the pictures have which are kept, with the reliefs of each
 
 // isHeavy says whether an object's body is made beside the page.
-export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
+export const isHeavy = (object) => Boolean(SHAPES[object.shape]?.heavy || object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
+
+// readied is there once what the shape of an order is made from has been read, or null where that takes nothing.
+export const readied = ({ shape }) => SHAPES[shape]?.needs?.() ?? null
 
 // shiftOf is how far a body goes so that the point of its box that its origin names is where it stands.
 export function shiftOf(box, origin) {
@@ -48,6 +51,7 @@ export class Maker {
   //   pictures  { file: picture } as picture.js reads them: those that changes name
   //   skin      see rig/rest.js
   //   flesh, brought    what a file has to bend it, and which of its forms are the forms of these names (rig/bring.js)
+  // Where a change cannot be made it has { why } too, and is what it was before that one.
   // kit is Manifold's module, for changes that cut one body with another: context.kit.
   make(order, kit = null) {
     const { key, origin, changes, forms, skin } = order
@@ -57,24 +61,33 @@ export class Maker {
     for (const change of list) keys.push(short(`${keys.at(-1)}${JSON.stringify(change)}${this.otherKey(order, change)}`))
     // Where it stands is told by the body before the first heavy change.
     const upTo = first < 0 ? list.length : first
-    const early = this.until(order, list, keys, upTo)
+    const begun = this.until(order, list, keys, upTo)
+    const early = begun.body
+    let { why } = begun
     const shift = shiftOf(boxOf(early.points), origin)
     let at = list.length
     while (at > upTo && !this.kept.has(keys[at])) at--
-    let body = at === upTo ? early : this.keep(keys[at], this.kept.get(keys[at]))
+    let body = why || at === upTo ? early : this.keep(keys[at], this.kept.get(keys[at]))
     const context = { kit, others: this.others(order, shift), pictures: this.pictures(order) }
-    for (let i = at; i < list.length; i++) {
+    for (let i = at; i < list.length && !why; i++) {
       const from = performance.now()
-      body = step(body, list[i], context)
+      try {
+        body = step(body, list[i], context)
+      } catch (error) {
+        // It is as it was before that change then, so that one sees what there is. What holds on to its points needs all of it.
+        if (forms || skin || order.flesh) throw error
+        why = error.message
+        break
+      }
       const isDear = performance.now() - from > LONG
       if (isDear) this.dear.add(keys[i + 1])
       if (isDear || i >= list.length - LAST) this.keep(keys[i + 1], body)
     }
     const mesh = finish(body)
-    const out = { mesh, shift, open: !closed(body), packed: pack(body) }
+    const out = { mesh, shift, open: !closed(body), packed: pack(body), ...(why ? { why } : {}) }
     if (forms) out.forms = Object.fromEntries(Object.entries(forms).map(([name, how]) => [name, this.form(body, mesh, name, apart(how), context)]))
     if (order.flesh) {
-      const carried = new Carried(order.mesh, order.flesh, this.until(order, list, keys, 0), body, mesh)
+      const carried = new Carried(order.mesh, order.flesh, this.until(order, list, keys, 0).body, body, mesh)
       if (skin?.from) out.skin = carried.skin(skin.bones, shift)
       for (const [name, from] of Object.entries(order.brought)) out.forms[name] = carried.form(from, forms[name].length ? out.forms[name] : null)
     }
@@ -84,13 +97,20 @@ export class Maker {
     return out
   }
 
-  // until is the body after so many of its changes.
+  // until is the body after so many of its changes, { body }, or with { why } as far as it came.
   until(order, list, keys, upTo) {
     let at = upTo
     while (at > 0 && !this.kept.has(keys[at])) at--
     let body = this.kept.get(keys[at]) ?? this.base(order)
-    for (let i = at; i < upTo; i++) body = step(body, list[i])
-    return this.keep(keys[upTo], body)
+    for (let i = at; i < upTo; i++) {
+      try {
+        body = step(body, list[i])
+      } catch (error) {
+        if (order.forms || order.skin || order.flesh) throw error
+        return { body, why: error.message }
+      }
+    }
+    return { body: this.keep(keys[upTo], body), why: null }
   }
 
   base({ shape, fields, mesh, crease }) {
@@ -165,10 +185,10 @@ function roomOf(bodies) {
   }
   for (const { points, faces, uvs, looks, tags, colours, marks } of bodies) {
     add(points, 8)
-    add(faces, 44)
-    add(uvs, 88)
+    add(faces, 56)
+    add(uvs, 104)
     add(looks, 4)
-    add(tags, 4)
+    add(tags, 36)
     add(colours, 8)
     for (const values of Object.values(marks ?? {})) add(values, 8)
   }

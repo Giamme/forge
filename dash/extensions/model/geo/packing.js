@@ -158,3 +158,201 @@ function laidIn(outlines, order, columns, cell) {
   }
   return { side: Math.max(height, width), places }
 }
+
+// ---- pieces in the gaps of others
+
+const ROWS = 640 // of cells that the square has when pieces are laid into the gaps of others
+const NESTS = [0.68, 0.72, 0.76, 0.8, 0.84, 0.88, 0.92, 0.96] // sides of the square that are tried, against how large it is without that
+
+const FEW = 800 // pieces that are laid so: of more, as thousands of loose leaves, each is hardly larger than a cell, and it takes long
+
+// nested gives places as packed does, and lays small pieces into what the large ones leave empty: into a frame, beside a slanted edge. It
+// takes longer, and is as good at the least.
+export function nested(pieces, margin) {
+  const plain = packed(pieces, margin)
+  if (pieces.length < 2 || pieces.length > FEW) return plain
+  const all = pieces.map(upright)
+  const reachOf = (uv, first) => {
+    let [from, to] = [Infinity, -Infinity]
+    for (let k = first; k < uv.length; k += 2) [from, to] = [Math.min(from, uv[k]), Math.max(to, uv[k])]
+    return to - from
+  }
+  // How large the square was in the pieces' own size: by the piece that is the longest.
+  const long = all.reduce((best, one, i) => (Math.max(one.wide, one.high) > Math.max(all[best].wide, all[best].high) ? i : best), 0)
+  const was = Math.max(all[long].wide, all[long].high) / Math.max(reachOf(plain[long], 0), reachOf(plain[long], 1))
+  const order = all.map((_, i) => i).sort((a, b) => Math.max(all[b].wide, all[b].high) - Math.max(all[a].wide, all[a].high) || all[b].wide * all[b].high - all[a].wide * all[a].high || a - b)
+  let [low, high] = [0, NESTS.length]
+  let best = null
+  while (low < high) {
+    const middle = (low + high) >> 1
+    const side = was * NESTS[middle]
+    const places = filledIn(all, order, side, margin * side)
+    if (places) [best, high] = [{ side, places }, middle]
+    else low = middle + 1
+  }
+  if (!best) return plain
+  const { side, places } = best
+  return all.map(({ uv, wide, high: tall }, i) => {
+    const { turn, x, y } = places[i]
+    const out = new Float64Array(uv.length)
+    for (let k = 0; k < uv.length; k += 2) {
+      const [u, v] = turnedBy(turn, uv[k], uv[k + 1], wide, tall)
+      out[k] = Math.min(1, Math.max(0, (u + x) / side))
+      out[k + 1] = Math.min(1, Math.max(0, (v + y) / side))
+    }
+    return out
+  })
+}
+
+// filledIn lays all pieces into a square of that side, each as low as it goes, or is null where they have no room in it.
+function filledIn(all, order, side, gap) {
+  const cell = side / ROWS
+  const words = Math.ceil(ROWS / 32)
+  const taken = new Uint32Array(ROWS * words)
+  const [band, wide, blocked] = [new Uint32Array(words), new Uint32Array(words), new Uint32Array(words)]
+  const places = []
+  const free = new Uint16Array(ROWS).fill(ROWS) // the longest row of free cells in each row
+  // Where a plain piece had no room, one that is as large both ways has none either.
+  const full = []
+  for (const i of order) {
+    let best = null
+    const shapes = [0, 1, 2, 3].map((turn) => cellsOf(all[i], turn, cell, gap))
+    const turns = shapes[0].plain ? [0, 1] : [0, 1, 2, 3]
+    for (const turn of turns) {
+      const { rows, columns, runs } = shapes[turn]
+      if (columns > ROWS || rows > ROWS) continue
+      const from = !shapes[turn].plain ? 0 : full.reduce((most, one) => (one.columns <= columns && one.rows <= rows ? Math.max(most, one.y) : most), 0)
+      let found = null
+      // Most rows are told at once: no gap in them is as long as the piece is wide there.
+      const needs = runs.map(({ from: a, to: b, spans }) => [a, b, Math.max(0, ...spans.map(([c, d]) => d - c))]).sort((a, b) => b[2] - a[2])
+      for (let y = from; y + rows <= (best ? Math.min(best.y + best.rows - 1, ROWS) : ROWS); y++) {
+        if (!fits(free, y, needs)) continue
+        const x = roomAt(taken, words, y, runs, columns, { band, wide, blocked })
+        if (x < 0) continue
+        found = { turn, x, y, rows, runs }
+        break
+      }
+      if (found) best = found
+      if (shapes[turn].plain && found) full.push({ columns, rows, y: found.y })
+    }
+    if (!best) return null
+    for (const { from, to, spans } of best.runs)
+      for (let r = best.y + from; r < best.y + to; r++) {
+        for (const [a, b] of spans) setBits(taken, r * words, best.x + a, best.x + b)
+        free[r] = longestIn(taken, r * words)
+      }
+    places[i] = { turn: best.turn, x: best.x * cell + gap / 2, y: best.y * cell + gap / 2 }
+  }
+  return places
+}
+
+// fits says whether each row that a piece would lie in has a gap as long as it needs there.
+function fits(free, y, needs) {
+  for (const [from, to, wide] of needs) for (let r = y + from; r < y + to; r++) if (free[r] < wide) return false
+  return true
+}
+
+// longestIn is how many cells the longest gap of a row has.
+function longestIn(taken, start) {
+  let [most, have] = [0, 0]
+  for (let x = 0; x < ROWS; x++) {
+    if ((taken[start + (x >> 5)] >>> (x & 31)) & 1) have = 0
+    else if (++have > most) most = have
+  }
+  return most
+}
+
+// roomAt is the first column at which a piece has room with its foot in row y, or -1.
+function roomAt(taken, words, y, runs, columns, { band, wide, blocked }) {
+  blocked.fill(0)
+  for (const { from, to, spans } of runs) {
+    band.fill(0)
+    for (let r = y + from; r < y + to; r++) for (let w = 0, o = r * words; w < words; w++) band[w] |= taken[o + w]
+    for (const [a, b] of spans) {
+      wide.set(band)
+      for (let have = 1; have < b - a; ) {
+        const step = Math.min(have, b - a - have)
+        orShifted(wide, wide, step)
+        have += step
+      }
+      orShifted(blocked, wide, a)
+    }
+  }
+  // The last column at which it still lies in the square.
+  const last = ROWS - columns
+  for (let w = 0; w * 32 <= last; w++) {
+    const free = ~blocked[w] >>> 0
+    if (!free) continue
+    const x = w * 32 + (31 - Math.clz32(free & -free))
+    if (x <= last) return x
+  }
+  return -1
+}
+
+// orShifted adds to bits those of others, moved down by so many columns. Going up, it may be the same list.
+function orShifted(out, of, by) {
+  const [words, bits] = [by >> 5, by & 31]
+  for (let w = 0; w + words < of.length; w++) {
+    const low = of[w + words] >>> bits
+    const next = bits && w + words + 1 < of.length ? of[w + words + 1] << (32 - bits) : 0
+    out[w] |= low | next
+  }
+}
+
+function setBits(list, start, from, to) {
+  for (let x = from; x < to; ) {
+    const end = Math.min(to, (x | 31) + 1)
+    const many = end - x
+    list[start + (x >> 5)] |= (many === 32 ? 0xffffffff : ((1 << many) - 1) << (x & 31)) >>> 0
+    x = end
+  }
+}
+
+// cellsOf are the cells that a piece takes, turned by so many quarters, with half the gap around it: { rows, columns, runs, plain }. runs are
+// rows that are alike, each { from, to, spans }, spans being the columns that are taken in them, from and to; plain says that it looks the
+// same turned by a half.
+function cellsOf({ uv, rims, wide, high }, turn, cell, gap) {
+  const [w, h] = turn % 2 ? [high, wide] : [wide, high]
+  const [columns, rows] = [w, h].map((n) => Math.max(1, Math.ceil((n + gap) / cell - 1e-9)))
+  const marks = new Uint8Array(columns * rows)
+  const ends = []
+  for (let i = 0; i < rims.length; i++) ends.push(turnedBy(turn, uv[rims[i] * 2], uv[rims[i] * 2 + 1], wide, high).map((n) => (n + gap / 2) / cell))
+  const reach = gap / 2 / cell + 0.5
+  // Within its outline, by how often a row meets that on the way to the middle of a cell.
+  for (let y = 0; y < rows; y++) {
+    const met = []
+    for (let i = 0; i < ends.length; i += 2) {
+      const [[ax, ay], [bx, by]] = [ends[i], ends[i + 1]]
+      if (ay > y + 0.5 !== by > y + 0.5) met.push(ax + ((y + 0.5 - ay) / (by - ay)) * (bx - ax))
+    }
+    met.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < met.length; i += 2) for (let x = Math.max(0, Math.ceil(met[i] - 0.5)); x + 0.5 < met[i + 1] && x < columns; x++) marks[y * columns + x] = 1
+  }
+  // And along it, as far as the gap goes.
+  for (let i = 0; i < ends.length; i += 2) {
+    const [[ax, ay], [bx, by]] = [ends[i], ends[i + 1]]
+    const [dx, dy] = [bx - ax, by - ay]
+    const long = dx * dx + dy * dy
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - reach)); y <= Math.min(rows - 1, Math.max(ay, by) + reach); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - reach)); x <= Math.min(columns - 1, Math.max(ax, bx) + reach); x++) {
+        if (marks[y * columns + x]) continue
+        const [px, py] = [x + 0.5 - ax, y + 0.5 - ay]
+        const t = long ? Math.min(1, Math.max(0, (px * dx + py * dy) / long)) : 0
+        if (Math.max(Math.abs(px - dx * t), Math.abs(py - dy * t)) < reach) marks[y * columns + x] = 1
+      }
+  }
+  const runs = []
+  for (let y = 0; y < rows; y++) {
+    const spans = []
+    for (let x = 0; x < columns; x++) {
+      if (!marks[y * columns + x]) continue
+      const from = x
+      while (x < columns && marks[y * columns + x]) x++
+      spans.push([from, x])
+    }
+    const key = spans.join()
+    if (runs.at(-1)?.key === key) runs.at(-1).to = y + 1
+    else runs.push({ key, from: y, to: y + 1, spans })
+  }
+  return { rows, columns, runs: runs.filter(({ spans }) => spans.length), plain: runs.length === 1 && runs[0].spans.length === 1 }
+}

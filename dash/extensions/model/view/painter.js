@@ -2,8 +2,7 @@
 // takes many, each with the light from another part of the sky and the eye moved by less than a pixel, and shows
 // their mean: soft shadows, dark corners and clean edges, as light really makes them. Another outline goes over the
 // picture that is there. Pictures for files, for the wall and for an AI are taken the same way, at any size.
-import { filled } from '../doc/fields.js'
-import { WORLD } from '../doc/scene.js'
+import { aroundOf } from '../doc/scene.js'
 import { boxCentre, boxSize, isNothing } from '../geo/vec.js'
 import {
   BufferAttribute,
@@ -30,6 +29,7 @@ import {
   OrthographicCamera,
   PCFShadowMap,
   PMREMGenerator,
+  PerspectiveCamera,
   PlaneGeometry,
   RGBAFormat,
   Scene,
@@ -43,6 +43,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from '../vendor/three.js'
+import { CONCRETE, concreteOn } from './concrete.js'
 import { Eye } from './eye.js'
 import { boxBy } from './flesh.js'
 import { Pace } from './pace.js'
@@ -51,19 +52,105 @@ import { shownIn } from './shown.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
-const LAMPS = 256
 // Of a dozen lamps not one may reach a corner that a hundred would light a little. So the first pictures have a part of
-// the sky's light even, as the plain one has all of it; in the mean of many that is no longer seen.
+// the sky's light even, as the plain one has all of it; in the mean of many that is no longer seen. A mean of few has less of it
+// in each of them, for it would take the depth of its shadows.
 const FIRST = { count: 16, even: 0.42 }
+const evenIn = (n, count) => (count < SAMPLES ? 0.42 / Math.max(1, count / 7) : n < FIRST.count ? FIRST.even : 0)
 
 // ---- changes to three.js's own shaders -----------------------------------------------------------------------
 
 // Two things of a material are told apart that three.js draws as one: the even light of the sky, which has no
 // shadows, and what shines in a surface. The lamps that stand for the sky give the first and must not add to the second.
-const MAPS = ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += skyShare * getIBLIrradiance( geometryNormal );')
-const DIRECT = `uniform float skyShare;\nuniform vec3 skyFrom;\nfloat gloss( const in vec3 way ) { return distance( way, skyFrom ) < 1e-3 ? 0.0 : 1.0; }\n${ShaderChunk.lights_physical_pars_fragment
-  .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss( directLight.direction ) * irradiance * specularBRDF')
-  .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += gloss( directLight.direction ) * ccIrradiance')}`
+// What is not as smooth as a mirror takes that from the lamps as well, whose shadows then darken its hollows; a mirror shows
+// the whole sky at once. A lamp stands for some of what is round it: what shines of it is that much wider.
+const MAPS = ShaderChunk.lights_fragment_maps
+  .replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += skyShare * max( getIBLIrradiance( geometryNormal ) - keyLight * max( dot( geometryNormal, keyFrom ), 0.0 ), vec3( 0.0 ) );')
+  .replace('radiance += iblRadiance;', 'radiance += ( 1.0 - byLamps( material.roughness ) ) * iblRadiance;')
+  .replace('clearcoatRadiance += getIBLRadiance(', 'clearcoatRadiance += ( 1.0 - byLamps( material.clearcoatRoughness ) ) * getIBLRadiance(')
+// What light goes into comes back to the eye a little beside where it went in: where the light fades it goes on in the colour of what is
+// inside, and hollows that little light comes to are not grey but of that colour.
+const DIRECT = `uniform float skyShare, inMean, spread;
+#ifdef SCATTERS
+  uniform vec4 scatters;
+  vec3 scattered( const in float dotNL ) { return mix( vec3( dotNL ), pow( vec3( dotNL ), 1.0 - 0.52 * scatters.rgb ) * ( 1.0 - 0.14 * scatters.rgb ), scatters.a ); }
+#else
+  vec3 scattered( const in float dotNL ) { return vec3( dotNL ); }
+#endif
+uniform vec3 skyFrom, keyFrom, keyLight;
+float byLamps( const in float rough ) { return inMean * ( 1.0 - skyShare ) * smoothstep( 0.1, 0.3, rough ); }
+${ShaderChunk.lights_physical_pars_fragment
+  .replace(/(void RE_Direct_Physical\([^)]*const in PhysicalMaterial )material([^)]*\) \{)/, `$1given$2
+  PhysicalMaterial material = given;
+  bool ofSky = distance( directLight.direction, skyFrom ) < 1e-3;
+  bool ofKey = keyLight.r + keyLight.g + keyLight.b > 0.0 && distance( directLight.direction, keyFrom ) < 1e-3;
+  float gloss = 1.0, coat = 1.0, cavity = 1.0;
+  if ( ofSky || ofKey ) {
+    float part = ofSky ? inMean : inMean * ( 1.0 - skyShare );
+    gloss = part * smoothstep( 0.1, 0.3, material.roughness );
+    material.roughness = min( sqrt( sqrt( pow4( material.roughness ) + spread * spread ) ), 1.0 );
+    #ifdef USE_CLEARCOAT
+      coat = part * smoothstep( 0.1, 0.3, material.clearcoatRoughness );
+      material.clearcoatRoughness = min( sqrt( sqrt( pow4( material.clearcoatRoughness ) + spread * spread ) ), 1.0 );
+    #endif
+  }
+  // What a texture says of small hollows is not in the form, so no lamp knows of it.
+  #ifdef USE_AOMAP
+    if ( ofSky ) cavity = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;
+  #endif`)
+  .replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color * cavity;')
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert', 'reflectedLight.directDiffuse += scattered( dotNL ) * directLight.color * cavity * BRDF_Lambert')
+  .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss * irradiance * specularBRDF')
+  .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += coat * ccIrradiance')}`
+
+// From afar one dot of the screen has many bumps of a texture in it, and the mean of the ways that they look is the shorter the more these
+// differ: what shines there is that much wider (Toksvig). Without it a worn metal glitters from afar.
+const BUMPS = ShaderChunk.normal_fragment_maps.replace(/(vec3 mapN = texture2D\( normalMap[^;]*;)/, '$1\n  bumpy = clamp( length( mapN ), 0.5, 1.0 );')
+const ROUGH = ShaderChunk.lights_physical_fragment.replace('material.roughness += geometryRoughness;', `material.roughness = sqrt( sqrt( min( 1.0, pow4( material.roughness ) + min( 0.2, 2.0 * ( 1.0 - bumpy * bumpy ) / ( 3.0 * bumpy - bumpy * bumpy * bumpy ) ) ) ) );
+material.roughness += geometryRoughness;`)
+
+// The dots that the edge of a shadow is made soft with lie turned another way in each picture of the mean, and there are more of
+// them than in one that stands alone; in that one they lie another way at each dot of it, which would stay as grain where only few
+// lamps reach. Of a closed body only what looks away from a lamp throws its shadow (three.js), so nothing shadows itself and a
+// shadow begins where things touch; what is seen from both sides does, and stands back a little.
+// A mean of few pictures has few places of a lamp in it, and as many copies of each shadow beside one another. There the edge in each
+// of them is as soft as the next copy is far away: a lamp says so by a radius below 0, which is how far apart its places are, as a
+// slope. How far a shadow falls is asked step by step, since such a map only says whether something is nearer to the lamp than that.
+const [AROUND, DEEP] = [1.04, 53.5] // how far a lamp's map reaches about the middle, and how deep it is, in sizes of what it lights
+const FALLS = [1.6, 6] // how far a shadow falls at most, in such sizes, and in how many steps, each half as far, that is looked for
+const SHADOW = ShaderChunk.shadowmap_pars_fragment
+  .replaceAll('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = ( whirl.x + whirl.y * interleavedGradientNoise( gl_FragCoord.xy ) ) * PI2;')
+  .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5[^;]*;/, `float lit = 0.0;
+        // No dabs are the quick way, where the page draws without a graphics card while somebody works.
+        if ( dabs == 0 ) {
+          for ( int i = 0; i < 4; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi ) * radius, shadowCoord.z ) );
+          shadow = lit * 0.25;
+        } else {
+        // Far from any edge nothing of that has to be asked: six places near and far say all the same.
+        float first = 0.0;
+        if ( shadowRadius < 0.0 ) {
+          radius = texelSize * 1.5;
+          for ( int i = 0; i < 4; i ++ ) first += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi + 2.0 ) * ${(FALLS[0] / AROUND / 2).toFixed(3)} * - shadowRadius, shadowCoord.z ) );
+          for ( int i = 0; i < 2; i ++ ) first += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 2, phi ) * radius, shadowCoord.z ) );
+        }
+        if ( shadowRadius < 0.0 && ( first < 0.001 || first > 5.999 ) ) shadow = first / 6.0;
+        else {
+        if ( shadowRadius < 0.0 ) {
+          float fall = ${(FALLS[0] / DEEP).toFixed(6)};
+          for ( int k = 0; k < ${FALLS[1]}; k ++ ) {
+            float across = fall * ${(DEEP / AROUND / 2).toFixed(3)} * - shadowRadius;
+            float free = 1.0;
+            for ( int i = 0; i < 5; i ++ ) free = min( free, texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 5, phi + float( k ) ) * across, shadowCoord.z - fall ) ) );
+            if ( free < 0.5 ) { radius = max( radius, vec2( across ) ); break; }
+            fall *= 0.5;
+          }
+        }
+        for ( int i = 0; i < dabs; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, dabs, phi ) * radius, shadowCoord.z ) );
+        shadow = lit / float( dabs );
+        }
+        }`)
+  .replace('float getShadow( sampler2DShadow', 'uniform vec2 whirl;\nuniform int dabs;\n#ifdef DOUBLE_SIDED\n#define STANDS_BACK 0.00008\n#else\n#define STANDS_BACK 0.0\n#endif\nfloat getShadow( sampler2DShadow')
+  .replaceAll('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - STANDS_BACK;')
 
 // The ground that only shadows are seen on: how much light the key and the sky's lamp would give there, and how much
 // of it arrives.
@@ -91,6 +178,15 @@ vec4 ground( const in float dark ) {
   return vec4( pool.rgb * light * ( 1.0 - dark * shadow ) / max( a, 1e-4 ), a );
 }`
 
+// A high window beside whoever looks, to their left, which goes along with them: the light in an eye. It goes from a little below the eye to far
+// above it, so that some of it is seen under heavy lids too.
+const GLINT = `{
+  vec3 back = reflect( - normalize( vViewPosition ), normal );
+  vec2 off = vec2( atan( back.x, back.z ) + 0.25, asin( clamp( back.y, - 1.0, 1.0 ) ) - 0.13 );
+  vec2 edge = smoothstep( vec2( 0.14, 0.28 ), vec2( 0.06, 0.16 ), abs( off ) );
+  outgoingLight += vec3( 2.4 * glint * edge.x * edge.y * step( 0.0, back.z ) );
+}`
+
 const QUAD = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }'
 
 const MEAN = `uniform sampler2D past, now; uniform float share; varying vec2 vUv;
@@ -106,7 +202,7 @@ void main() {
 // The last step: light to the numbers of a screen (Khronos's neutral curve, which keeps the colours of a material),
 // what is behind it, the glow about what is brighter than white, and the lines round what is picked.
 const SCREEN = `uniform sampler2D image, mask, near, wide, sky;
-uniform float exposure, glow, lines, plainly;
+uniform float exposure, glow, lines, plainly, film, rim;
 uniform vec4 back, spot;
 uniform int behind;
 uniform mat4 unproject;
@@ -123,13 +219,28 @@ vec3 neutral( vec3 c ) {
   c *= top / peak;
   return mix( c, vec3( top ), 1.0 - 1.0 / ( 0.15 * ( peak - top ) + 1.0 ) );
 }
+// As film takes it: darks go down softly and keep their colour, the middle is steep, brights roll off, and what is very bright
+// turns white. A hair of what shines on all alike is taken away first, as it makes colours pale.
+vec3 filmed( vec3 c ) {
+  float haze = min( c.r, min( c.g, c.b ) );
+  c = 1.3 * ( c - ( haze < 0.006 ? haze - haze * haze / 0.012 : 0.003 ) );
+  float peak = max( c.r, max( c.g, c.b ) );
+  if ( peak <= 0.0 ) return vec3( 0.0 );
+  float x = pow( peak, 1.3 );
+  float y = x / ( x * 0.84 + 0.44 );
+  float pale = smoothstep( 0.55, 1.2, y ) * 0.8;
+  return min( mix( pow( c / peak, vec3( 1.15 ) ), vec3( 1.0 ), pale ) * y, vec3( 1.0 ) );
+}
+vec3 tone( vec3 c ) { return film > 0.0 ? filmed( c ) : neutral( c ); }
 vec3 encode( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) ); }
 void main() {
   vec4 c = texture2D( image, vUv );
+  vec2 off = vUv - 0.5;
+  float edge = 1.0 - rim * smoothstep( 0.08, 0.62, dot( off, off ) * 1.3 );
   // Light with nothing solid behind it, as on glass, covers as much as it is bright.
   float a = clamp( max( c.a, max( c.r, max( c.g, c.b ) ) * exposure ), 0.0, 1.0 );
   vec3 halo = glow > 0.0 ? ( texture2D( near, vUv ).rgb * 0.55 + texture2D( wide, vUv ).rgb * 0.45 ) * glow : vec3( 0.0 );
-  vec3 front = a > 0.0 ? encode( plainly > 0.0 ? c.rgb / a : neutral( c.rgb / a * exposure + halo ) ) : vec3( 0.0 );
+  vec3 front = a > 0.0 ? encode( plainly > 0.0 ? c.rgb / a : tone( ( c.rgb / a * exposure + halo ) * edge ) ) : vec3( 0.0 );
   vec4 ground = back;
   if ( behind == 1 ) {
     vec4 p = unproject * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 );
@@ -137,9 +248,9 @@ void main() {
     float s = sin( turn ), k = cos( turn );
     d = vec3( d.x * k - d.z * s, d.y, d.x * s + d.z * k );
     vec3 light = texture2D( sky, vec2( atan( d.z, d.x ) * 0.15915494 + 0.5, asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 + 0.5 ) ).rgb;
-    ground = vec4( encode( neutral( light * exposure ) ), 1.0 );
+    ground = vec4( encode( tone( light * exposure * edge ) ), 1.0 );
   }
-  vec3 round = 1.0 - ( 1.0 - ground.rgb ) * ( 1.0 - encode( neutral( halo ) ) );
+  vec3 round = 1.0 - ( 1.0 - ground.rgb ) * ( 1.0 - encode( tone( halo ) ) );
   vec4 o = vec4( front * a + round * ground.a * ( 1.0 - a ), a + ground.a * ( 1.0 - a ) );
   if ( ground.a < 1.0 && o.a > 0.0 ) o.rgb /= o.a;
   if ( lines > 0.0 && vUv.x > spot.x && vUv.y > spot.y && vUv.x < spot.z && vUv.y < spot.w ) {
@@ -167,6 +278,16 @@ const PLACED = 'varying vec3 vPlace;\nvoid main() { vec4 p = modelMatrix * vec4(
 // What lies on what is there and lets it through, without being held for transparent by three.js.
 const OVER = { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, depthWrite: false }
 
+// A photographer walks round a thing with the lamps: where a key would stand behind it, or right before it, the whole studio is
+// turned until that is on the left of the eye again. aside is how many degrees round that takes.
+const [NEAR, WIDE_OFF] = [-25, -80]
+export function aside(turn, from) {
+  const off = (degrees) => ((((degrees + 180) % 360) + 360) % 360) - 180
+  const now = off((Math.atan2(from[0], from[2]) * 180) / Math.PI - turn)
+  if (now >= WIDE_OFF && now <= NEAR) return 0
+  return [off(NEAR - now), off(WIDE_OFF - now)].reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a))
+}
+
 // ---- where pictures are taken --------------------------------------------------------------------------------
 
 class Film {
@@ -185,6 +306,7 @@ class Film {
         wideA: () => make(width / 9, height / 9),
         wideB: () => make(width / 9, height / 9),
         out: () => make(width, height, { type: UnsignedByteType }),
+        mirror: () => make(width / 2, height / 2, { depthBuffer: true }),
         half: () => new Film(Math.ceil(width / 2), Math.ceil(height / 2), float),
       }[name]()
       return this[`_${name}`]
@@ -269,7 +391,7 @@ export class Painter {
     const clear = this.renderer.setClearColor.bind(this.renderer)
     this.renderer.setClearColor = (colour, alpha = 1) => (alpha === 0.5 ? clear(0x000000, 0) : clear(colour, alpha))
     Object.assign(this.renderer.shadowMap, { enabled: true, type: PCFShadowMap, autoUpdate: false })
-    this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() }, reach: { value: new Vector2(0, 1) } }
+    this.uniforms = { skyShare: { value: 1 }, inMean: { value: 0 }, spread: { value: 0.03 }, skyFrom: { value: new Vector3() }, keyFrom: { value: new Vector3() }, keyLight: { value: new Vector3() }, whirl: { value: new Vector2(0, 1) }, dabs: { value: 5 }, reach: { value: new Vector2(0, 1) } }
     this.skies = new Map()
     this.taken = 0
     this.pace = new Pace(gl)
@@ -304,7 +426,7 @@ export class Painter {
     const shader = (fragmentShader, uniforms) => new ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])), depthTest: false, depthWrite: false, blending: NoBlending })
     this.mean = shader(MEAN, { past: null, now: null, share: 1 })
     this.blur = shader(BLUR, { image: null, way: new Vector2() })
-    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, plainly: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
+    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, plainly: 0, film: 0, rim: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
     this.dark = new MeshBasicMaterial({ color: '#000000' })
     this.inMask = [new MeshBasicMaterial({ color: new Color(1, 0, 0) }), new MeshBasicMaterial({ color: new Color(0, 1, 0) })]
     this.colours = { back: '#0e1210', grid: '#4f5b54', lines: 1, picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
@@ -314,14 +436,15 @@ export class Painter {
   patch = (material) => {
     const { shown } = material.userData
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms)
-      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS)
+      Object.assign(shader.uniforms, this.uniforms, material.userData.scatters ? { scatters: { value: material.userData.scatters } } : {}, material.userData.glint ? { glint: { value: material.userData.glint } } : {})
+      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS).replace('#include <normal_fragment_maps>', `float bumpy = 1.0;\n${BUMPS}`).replace('#include <lights_physical_fragment>', ROUGH)
+      if (material.userData.glint) shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float glint;\nvoid main() {').replace('#include <opaque_fragment>', `${GLINT}\n#include <opaque_fragment>`)
       // What shines in glass is added to what is seen through it.
       if (material.transmission) shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '')
       if (shown) shader.fragmentShader = shownIn(shader.fragmentShader, shown)
     }
     if (material.transmission) Object.assign(material, { transparent: true, premultipliedAlpha: true })
-    material.customProgramCacheKey = () => `model${material.transmission ? ' glass' : ''}${shown ? ` ${shown}` : ''}`
+    material.customProgramCacheKey = () => `model${material.transmission ? ' glass' : ''}${material.userData.glint ? ' glint' : ''}${shown ? ` ${shown}` : ''}`
   }
 
   groundLook() {
@@ -329,11 +452,11 @@ export class Painter {
     look.transparent = false
     const own = { share: { value: new Vector2() }, pool: { value: { x: 1, y: 1, z: 1, w: 0 } }, round: { value: { x: 0, y: 0, z: 0, w: 1 } } }
     look.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, own)
+      Object.assign(shader.uniforms, own, { whirl: this.uniforms.whirl, dabs: this.uniforms.dabs })
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vPlace;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\nvPlace = ( modelMatrix * vec4( position, 1.0 ) ).xyz;')
       // Its shadows are looked up where it is, not a hair above: they begin where a thing stands.
       shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', ShaderChunk.shadowmap_vertex.replaceAll(/directionalLightShadows?\[? ?i? ?\]?\.shadowNormalBias/g, '0.0'))
-      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmask_pars_fragment>', `${GROUND}\n${MASK}`).replace('vec4( color, opacity * ( 1.0 - getShadowMask() ) )', 'ground( opacity )')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <shadowmask_pars_fragment>', `${GROUND}\n${MASK}`).replace('vec4( color, opacity * ( 1.0 - getShadowMask() ) )', 'ground( opacity )')
     }
     look.customProgramCacheKey = () => 'model ground'
     look.userData = own
@@ -356,6 +479,31 @@ export class Painter {
     return look
   }
 
+  // stoneLook is the floor of concrete.
+  stoneLook() {
+    const look = new MeshPhysicalMaterial({ roughness: 0.6, metalness: 0, ...OVER })
+    this.patch(look)
+    this.stone = concreteOn(this.renderer)
+    this.nothing = Object.assign(new DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true })
+    const own = { round: { value: { x: 0, y: 0, z: 0, w: 1 } }, about: { value: { x: 0, y: 0, z: 1, w: 0 } }, concrete: { value: this.stone.texture }, mirror: { value: this.nothing }, dots: { value: new Vector2(1, 1) } }
+    const before = look.onBeforeCompile
+    look.onBeforeCompile = (shader) => {
+      before(shader)
+      Object.assign(shader.uniforms, own)
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vPlace;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\nvPlace = ( modelMatrix * vec4( position, 1.0 ) ).xyz;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `${CONCRETE.head}\nvoid main() {`)
+        .replace('#include <map_fragment>', CONCRETE.tone)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CONCRETE.rough}`)
+        .replace('#include <normal_fragment_maps>', CONCRETE.lean)
+        .replace('#include <aomap_fragment>', CONCRETE.shine)
+        .replace('#include <opaque_fragment>', 'diffuseColor.a *= 1.0 - smoothstep( round.w * 0.3, round.w, distance( vPlace.xz, round.xy ) );\n#include <opaque_fragment>')
+    }
+    look.customProgramCacheKey = () => 'model concrete'
+    look.userData = own
+    return look
+  }
+
   // sky is what a kind of light needs, made once: the map things shine in, and its lamps.
   sky(kind) {
     if (!this.skies.has(kind)) {
@@ -363,9 +511,11 @@ export class Painter {
       const picture = (at) => Object.assign(new DataTexture(pictureOf(at), WIDE, HIGH, RGBAFormat, FloatType), { mapping: EquirectangularReflectionMapping, minFilter: LinearFilter, magFilter: LinearFilter, needsUpdate: true })
       const map = picture(sky.at)
       this.pmrem ??= new PMREMGenerator(this.renderer)
-      const lamps = lampsOf(sky, LAMPS)
+      const own = new Map()
+      const lamps = (count) => own.get(count) ?? own.set(count, lampsOf(sky, count)).get(count)
       // What a flat ground gets from it, beside the key.
-      const level = lamps.reduce((sum, { from, colour }) => sum + Math.max(from[1], 0) * Math.max(...colour), 0) / (lamps.length || 1)
+      const all = lamps(SAMPLES)
+      const level = all.reduce((sum, { from, colour }) => sum + Math.max(from[1], 0) * Math.max(...colour), 0) / (all.length || 1)
       this.skies.set(kind, { sky, map, behind: sky.behind ? picture(sky.behind) : map, env: kind === 'none' ? null : this.pmrem.fromEquirectangular(map).texture, lamps, level })
     }
     return this.skies.get(kind)
@@ -373,11 +523,12 @@ export class Painter {
 
   // ---- one picture -------------------------------------------------------------------------------------------
 
-  // ready puts the light, the ground and the grid where a world needs them. It gives what the passes need.
-  ready(world, { grid = false, eye = null, ground, sky: kind } = {}) {
-    const w = filled(WORLD, world.scene?.world ?? {})
+  // ready puts the light, the ground and the grid where a world needs them. It gives what the passes need. samples is how many
+  // pictures there will be: the sky's light is spread over as many lamps. walks says that a studio goes round with the eye.
+  ready(world, { grid = false, eye = null, ground, sky: kind, samples = SAMPLES, walks = false } = {}) {
+    const said = world.scene?.world ?? {}
+    const w = aroundOf(kind ? { ...said, light: kind } : said)
     if (ground) w.ground = ground
-    if (kind) w.light = kind
     // Where a colour says something there is no shadow, no glow and nothing behind it that could be taken for one.
     if (world.shown) Object.assign(w, { ground: 'none', background: 'plain' })
     const { env, sky, lamps, level } = this.sky(w.light)
@@ -388,7 +539,6 @@ export class Painter {
     }
     world.three.environment = env
     world.three.environmentIntensity = w.strength
-    world.three.environmentRotation.set(0, (w.turn * Math.PI) / 180, 0)
     const all = world.boxOf()
     const box = isNothing(all) ? { min: [-0.5, 0, -0.5], max: [0.5, 0.5, 0.5] } : all
     const centre = boxCentre(box)
@@ -397,7 +547,9 @@ export class Painter {
       const a = (w.turn * Math.PI) / 180
       return [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)]
     }
+    if (walks && sky.walks && eye) w.turn += aside(eye.turn, sky.key.from) // what somebody turned it by is counted from there, all the way round
     const key = sky.key && { ...sky.key, from: unit(turned(sky.key.from)) }
+    world.three.environmentRotation.set(0, (w.turn * Math.PI) / 180, 0)
     const far = size * 14
     if (eye) {
       const at = Eye.at(eye)
@@ -408,10 +560,10 @@ export class Painter {
     for (const light of [this.key, this.lamp]) {
       light.target.position.fromArray(centre)
       const { camera } = light.shadow
-      Object.assign(camera, { left: -size * 1.04, right: size * 1.04, top: size * 1.04, bottom: -size * 1.04, near: size * 0.5, far: far + size * 40 })
+      Object.assign(camera, { left: -size * AROUND, right: size * AROUND, top: size * AROUND, bottom: -size * AROUND, near: size * 0.5, far: size * (DEEP + 0.5) })
       camera.updateProjectionMatrix()
-      light.shadow.bias = -0.00004
-      light.shadow.normalBias = size * (light === this.key ? 0.0022 : 0.0045)
+      light.shadow.bias = -0.000004
+      light.shadow.normalBias = size * 0.0012
     }
     if (key) this.key.color.setRGB(...key.colour, LinearSRGBColorSpace)
     this.key.intensity = key ? key.power * w.strength : 0
@@ -426,14 +578,23 @@ export class Painter {
       one.scale.set(wide * 2.2, 1, wide * 2.2)
     }
     this.ground.visible = w.ground === 'shadow' && w.light !== 'none'
-    this.floor.visible = w.ground === 'floor'
-    this.floor.material.color.set(this.colours.floor).convertSRGBToLinear()
-    Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 6.5 } })
+    const stone = w.ground === 'concrete'
+    this.floor.visible = w.ground === 'floor' || stone
+    this.plainFloor ??= this.floor.material
+    this.floor.material = stone ? (this.stoned ??= this.stoneLook()) : this.plainFloor
+    if (stone) {
+      this.floor.material.color.set('#666663')
+      Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 11 } })
+      Object.assign(this.floor.material.userData.about.value, { x: centre[0], y: centre[2], z: size * 3.2, w: 0 })
+    } else {
+      this.floor.material.color.set(this.colours.floor).convertSRGBToLinear()
+      Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 6.5 } })
+    }
     Object.assign(this.ground.material.userData.round, { value: { ...round, z: size * 2.3 } })
     const [r, g, b] = rgb(this.colours.pool)
     Object.assign(this.ground.material.userData.pool, { value: { x: r, y: g, z: b, w: this.colours.light } })
     this.ground.material.opacity = 0.62
-    this.grid.visible = Boolean(grid) && w.ground !== 'floor'
+    this.grid.visible = Boolean(grid) && w.ground !== 'floor' && !stone
     if (this.grid.visible) {
       const u = this.grid.material.uniforms
       const fine = Math.log10(Math.max(eye?.far ?? size * 4, 1e-4) / 7)
@@ -461,17 +622,22 @@ export class Painter {
       light.shadow.mapSize.setScalar(light.isPointLight ? 512 : 1024)
     })
     const bright = !world.shown && [...world.looks.values()].some((look) => look.emissiveIntensity > 1 && look.emissive.getHex())
-    return { world, w, centre, size, far, key, lamps, up, level: level * w.strength, turned, bright }
+    return { world, w, sky, centre, size, far, key, lamps: lamps(samples), count: samples, up, level: level * w.strength, turned, bright, mirrors: stone && box.min[1] > low - size * 0.02 ? low : null }
   }
 
   // pass draws the world once in a target. n is which of the pictures it is that the mean is made of, or null for one
   // that stands alone.
-  pass(of, camera, target, n = null, shadows = true) {
-    const { world, centre, far, key, lamps, up, level, turned, w } = of
+  pass(of, camera, target, n = null, shadows = true, { again = false } = {}) {
+    const { world, centre, far, key, lamps, count, up, level, turned, w } = of
     const { renderer, uniforms } = this
     const lamp = n === null || !lamps.length ? null : lamps[n % lamps.length]
-    const even = lamp ? (n < FIRST.count ? FIRST.even : 0) : 1
+    const even = lamp ? evenIn(n, count) : 1
     uniforms.skyShare.value = even
+    uniforms.inMean.value = lamp ? 1 : 0
+    uniforms.keyLight.value.set(0, 0, 0)
+    uniforms.whirl.value.set(n === null ? 0 : (n * 0.381966) % 1, n === null ? 1 : 0)
+    const few = n !== null && count < SAMPLES
+    uniforms.dabs.value = n === null ? 5 : this.quick ? 0 : few ? 14 : 9
     this.lamp.intensity = 0
     const share = this.ground.material.userData.share.value
     const total = up * w.strength + level || 1
@@ -486,21 +652,26 @@ export class Painter {
         from = unit(from.map((v, k) => v + (x[k] * Math.cos(a) + y[k] * Math.sin(a)) * r))
       }
       this.key.position.fromArray(from.map((v, k) => centre[k] + v * far))
-      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : 1.5
+      if (key.shines) {
+        uniforms.keyLight.value.fromArray(key.colour).multiplyScalar(this.key.intensity)
+        uniforms.keyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
+      }
+      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : few && !this.quick ? (-1.6 * key.soft) / Math.sqrt(count) : 1.5
     }
     if (lamp) {
       const from = turned(lamp.from)
       this.lamp.position.fromArray(from.map((v, k) => centre[k] + v * far))
       this.lamp.color.setRGB(...lamp.colour, LinearSRGBColorSpace)
       this.lamp.intensity = w.strength * (1 - even)
-      this.lamp.shadow.radius = n < FIRST.count ? 12 : 5
+      this.lamp.shadow.radius = few && !this.quick ? -Math.min(0.3, 1.2 / Math.sqrt(count)) : n < FIRST.count ? 12 : 6
       uniforms.skyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
       share.y = (Math.max(from[1], 0) * Math.max(...lamp.colour) * w.strength * (1 - even)) / total
     }
     this.key.shadow.autoUpdate = shadows || n !== null
     this.lamp.shadow.autoUpdate = Boolean(lamp)
     for (const light of world.lamps) if (light.castShadow) light.shadow.autoUpdate = shadows || n === 0
-    renderer.shadowMap.needsUpdate = shadows || n !== null
+    renderer.shadowMap.needsUpdate = !again && (shadows || n !== null)
+    if (this.floor.material === this.stoned) this.stoned.userData.dots.value.set(target?.width ?? 1, target?.height ?? 1)
     renderer.setRenderTarget(target)
     renderer.clear()
     renderer.render(world.three, camera)
@@ -546,6 +717,8 @@ export class Painter {
       exposure: w.exposure,
       glow: bright ? 0.2 : 0,
       plainly: world.shown ? 1 : 0,
+      film: of.sky.film ?? 0,
+      rim: of.sky.film ? 0.36 : 0,
       lines: outline ? lines : 0,
       spot: { x: spot[0] - (lines + 1) * texel.x, y: spot[1] - (lines + 1) * texel.y, z: spot[2] + (lines + 1) * texel.x, w: spot[3] + (lines + 1) * texel.y },
       back: { x: r, y: g, z: b, w: clear ? 0 : 1 },
@@ -652,13 +825,15 @@ export class Painter {
     const { film, pace, soft, taken } = this
     if (!taken) pace.begin()
     else if (!pace.ready()) return taken
-    const of = this.ready(world, { grid: options.grid, eye: eye.state })
+    const of = this.ready(world, { grid: options.grid, eye: eye.state, samples: most })
     const camera = eye.frame(film.width / film.height, world.boxOf())
     const end = performance.now() + budget
     const last = Math.min(most, taken + (soft ? 1 : pace.many))
+    this.quick = soft
     do {
-      this.add(of, camera, film, this.taken++)
+      this.add(of, camera, film, this.taken++, eye.state)
     } while (this.taken < last && performance.now() < end)
+    this.quick = false
     if (this.taken >= Math.min(most, 12)) {
       const again = this.shown?.film === film
       this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }
@@ -671,11 +846,62 @@ export class Painter {
 
   meanOf = (film, n) => film.get(n % 2 ? 'meanB' : 'meanA')
 
-  add(of, camera, film, n) {
-    camera.setViewOffset(film.width, film.height, halton(n, 2) - 0.5, halton(n, 3) - 0.5, film.width, film.height)
-    this.pass(of, camera, film.get('one'), n)
+  add(of, camera, film, n, { blur = 0, focus = 0, far = 1, fov = 30 } = {}) {
+    // An edge that one bright panel lights is made smooth by the few lamps that stand for it: these move the eye each another way.
+    const { at = n } = of.lamps[n % (of.lamps.length || 1)] ?? {}
+    camera.setViewOffset(film.width, film.height, halton(at, 3) - 0.5, halton(at, 5) - 0.5, film.width, film.height)
+    const clear = focus || far
+    const back = blur > 0 && this.leaned(camera, { far: clear, open: blur * 0.06 * clear * Math.tan((fov * Math.PI) / 360) }, n)
+    const mirrored = of.mirrors !== null
+    if (mirrored) this.mirrored(of, camera, film.get('mirror'), n)
+    this.pass(of, camera, film.get('one'), n, true, { again: mirrored })
+    if (back) back()
     camera.clearViewOffset()
     this.draw(this.mean, this.meanOf(film, n), { past: this.meanOf(film, n + 1).texture, now: film.get('one').texture, share: 1 / (n + 1) })
+  }
+
+  // leaned moves the eye to another place of its lens: { far, open } are how far away all is clear, and how wide the lens is.
+  // It gives what puts it back.
+  leaned(camera, { far, open }, n) {
+    if (!camera.isPerspectiveCamera) return null
+    const [r, a] = [Math.sqrt(halton(n, 5)) * open, halton(n, 7) * 2 * Math.PI]
+    const [x, y] = [Math.cos(a) * r, Math.sin(a) * r]
+    const [{ elements: p }, at] = [camera.projectionMatrix, camera.position.clone()]
+    p[8] -= (p[0] * x) / far
+    p[9] -= (p[5] * y) / far
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const { elements: m } = camera.matrixWorld
+    camera.position.set(at.x + m[0] * x + m[4] * y, at.y + m[1] * x + m[5] * y, at.z + m[2] * x + m[6] * y)
+    camera.updateMatrixWorld()
+    return () => {
+      camera.position.copy(at)
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+    }
+  }
+
+  // mirrored draws what the floor reflects: all as it is upside down under it. A rough floor leans another way at each of
+  // its dots: here all of it leans at random another way each time, which moves a thing in it the further, the higher it is.
+  mirrored(of, camera, target, n) {
+    const low = of.mirrors
+    const [u, a] = [halton(n, 7) * 0.96, halton(n, 5) * 2 * Math.PI]
+    const lean = 2 * 0.2 * Math.sqrt(u / (1 - u))
+    const [x, z] = [Math.cos(a) * lean, Math.sin(a) * lean]
+    const down = new Matrix4().set(1, x, 0, -x * low, 0, -1, 0, 2 * low, 0, z, 1, -z * low, 0, 0, 0, 1)
+    const eye = (this.beneath ??= Object.assign(new PerspectiveCamera(), { matrixAutoUpdate: false, matrixWorldAutoUpdate: false }))
+    Object.assign(eye, { near: camera.near, far: camera.far, isPerspectiveCamera: camera.isPerspectiveCamera, isOrthographicCamera: camera.isOrthographicCamera })
+    eye.layers.mask = camera.layers.mask
+    // Left and right change places as well, so that the front of a face stays its front.
+    eye.projectionMatrix.makeScale(-1, 1, 1).multiply(camera.projectionMatrix)
+    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+    eye.matrixWorldInverse.multiplyMatrices(camera.matrixWorldInverse, down)
+    eye.matrixWorld.copy(eye.matrixWorldInverse).invert()
+    const seen = [this.ground, this.floor, this.grid].filter((one) => one.visible)
+    for (const one of seen) one.visible = false
+    this.pass(of, eye, target, n)
+    for (const one of seen) one.visible = true
+    Object.assign(this.stoned.userData.mirror, { value: target.texture })
+    this.stoned.userData.about.value.w = 1
   }
 
   // prepared has the programs of a world's looks made before its first picture. A browser that can makes them beside the
@@ -716,13 +942,13 @@ export class Painter {
       this.shots = new Film(w, h, this.float && w * h < 3_000_000)
     }
     const film = this.shots
-    const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground })
+    const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground, sky: options.sky, samples, walks: options.walks })
     const camera = eye.frame(w / h, world.boxOf())
     let image
     let n = 0
     if (samples > 1) {
       const end = performance.now() + within
-      do this.add(of, camera, film, n++)
+      do this.add(of, camera, film, n++, eye.state)
       while (n < samples && (within === Infinity || this.wait(film) < end))
       image = this.meanOf(film, n - 1).texture
     } else {
@@ -765,6 +991,7 @@ export class Painter {
       env?.dispose()
     }
     this.pmrem?.dispose()
+    this.stone?.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
   }

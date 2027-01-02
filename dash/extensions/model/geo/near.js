@@ -137,7 +137,7 @@ export class Skin {
         continue
       }
       for (let t = node.from; t < node.to; t++) {
-        const far = pierced(from, way, ...this.triangle(t))
+        const far = pierced(from, way, this.corners, t * 9)
         if (far !== null && far < most) most = found(far, t) ?? most
       }
     }
@@ -203,13 +203,15 @@ export class Skin {
   }
 
   // holds says whether a point lies inside a closed body: a ray out of it goes through its skin an odd number of times.
-  holds(point) {
+  // About asks along one way only: where that runs along an edge it may be wrong.
+  holds(point, about = false) {
     if (!this.top || point.some((n, k) => n < this.top.min[k] || n > this.top.max[k])) return false
     let inside = 0
     for (const way of WAYS) {
       let count = 0
       this.hits(point, way, () => void count++)
       inside += count % 2
+      if (about) return inside > 0
     }
     return inside > WAYS.length / 2
   }
@@ -218,31 +220,54 @@ export class Skin {
 // Three ways that no face or edge of a usual body lies along.
 const WAYS = [[0.5281, 0.6613, 0.5327], [-0.7019, 0.3541, 0.6181], [0.2113, -0.8237, 0.5261]]
 
+// These two are asked some million times for a large body, and so make no lists.
 function enters({ min, max }, from, back) {
-  let [near, far] = [0, Infinity]
+  let near = 0
+  let far = Infinity
   for (let k = 0; k < 3; k++) {
-    const [a, b] = [(min[k] - from[k]) * back[k], (max[k] - from[k]) * back[k]]
+    const a = (min[k] - from[k]) * back[k]
+    const b = (max[k] - from[k]) * back[k]
     // Along a side of the box both are no number, or endless.
-    if (Number.isNaN(a) || Number.isNaN(b)) continue
-    near = Math.max(near, Math.min(a, b))
-    far = Math.min(far, Math.max(a, b))
+    if (a !== a || b !== b) continue
+    if (a < b) {
+      if (a > near) near = a
+      if (b < far) far = b
+    } else {
+      if (b > near) near = b
+      if (a < far) far = a
+    }
   }
   return near <= far ? near : Infinity
 }
 
-// pierced is how far along a ray a triangle is met, or null.
-function pierced(from, way, a, b, c) {
-  const [ab, ac] = [sub(b, a), sub(c, a)]
-  const p = cross(way, ac)
-  const det = dot(ab, p)
+// pierced is how far along a ray a triangle is met, or null. Its corners begin at i in a list of them.
+function pierced(from, way, of, i) {
+  const [wx, wy, wz] = way
+  const ax = of[i]
+  const ay = of[i + 1]
+  const az = of[i + 2]
+  const bx = of[i + 3] - ax
+  const by = of[i + 4] - ay
+  const bz = of[i + 5] - az
+  const cx = of[i + 6] - ax
+  const cy = of[i + 7] - ay
+  const cz = of[i + 8] - az
+  const px = wy * cz - wz * cy
+  const py = wz * cx - wx * cz
+  const pz = wx * cy - wy * cx
+  const det = bx * px + by * py + bz * pz
   if (Math.abs(det) < 1e-18) return null
-  const s = sub(from, a)
-  const u = dot(s, p) / det
+  const sx = from[0] - ax
+  const sy = from[1] - ay
+  const sz = from[2] - az
+  const u = (sx * px + sy * py + sz * pz) / det
   if (u < -1e-9 || u > 1 + 1e-9) return null
-  const q = cross(s, ab)
-  const v = dot(way, q) / det
+  const qx = sy * bz - sz * by
+  const qy = sz * bx - sx * bz
+  const qz = sx * by - sy * bx
+  const v = (wx * qx + wy * qy + wz * qz) / det
   if (v < -1e-9 || u + v > 1 + 1e-9) return null
-  const far = dot(ac, q) / det
+  const far = (cx * qx + cy * qy + cz * qz) / det
   return far >= 0 ? far : null
 }
 
@@ -327,7 +352,7 @@ function through(skin, i, j, little) {
       const [a, b] = [off(two, from), off(two, to)]
       if (a * b >= 0 || Math.min(Math.abs(a), Math.abs(b)) < little) continue
       const way = sub(to, from)
-      const far = pierced(from, way, ...face)
+      const far = pierced(from, way, face.flat(), 0)
       if (far !== null && far <= 1) return add(from, mul(way, far))
     }
   }
@@ -349,7 +374,7 @@ function apart(a, b) {
     for (let i = 0; i < 3; i++) {
       const [from, to] = [one[i], one[(i + 1) % 3]]
       const way = sub(to, from)
-      const far = pierced(from, way, ...two)
+      const far = pierced(from, way, two.flat(), 0)
       if (far !== null && far <= 1) {
         const at = add(from, mul(way, far))
         return { square: 0, from: at, to: at }

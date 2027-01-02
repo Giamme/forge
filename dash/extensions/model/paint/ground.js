@@ -4,6 +4,7 @@
 import { EMPTY, Shell, fullOf, layFlat, twinsOf } from '../geo/charts.js'
 import { facesOf, pointsOf } from '../geo/select.js'
 import { boxOf } from '../geo/vec.js'
+import { REGIONS } from '../geo/person/places.js'
 import { chance, step } from './noise.js'
 import { Tiles } from './strokes.js'
 import { Tree } from './tree.js'
@@ -31,6 +32,8 @@ export class Ground {
     this.list = Array.from(this.runOf.keys()).filter((t) => wanted[this.runOf[t] - 1])
     this.sizes = new Map()
     this.lay()
+    // How wide it is across, about: of a strap, a rod or a plank that is far less than it is long.
+    this.narrow = this.list.reduce((sum, t) => sum + this.shell.areas[t], 0) / (2 * this.long) || this.long
   }
 
   // lay finds places for all that gets a texture: those that the body brings, where no two of its faces share one, or new
@@ -187,8 +190,16 @@ export class Ground {
   // marked is a mask that a mark of the body says, and chosen one that a choice means.
   marked(name) {
     const values = this.body?.marks?.[name]
+    // A skin goes by the places of a person: on a hand there is no nose, and a beast of one's own may have none of them.
+    if (!values && Object.hasOwn(REGIONS, name)) return () => 0
     if (!values) throw new Error(`the body has no mark called ${name}${told(Object.keys(this.body?.marks ?? {}))}`)
     return this.between(values)
+  }
+
+  // hasTag says whether a face of the body is called so.
+  hasTag(name) {
+    this.tags ??= new Set((this.body?.tags ?? []).flat())
+    return this.tags.has(name)
   }
 
   chosen(select) {
@@ -446,11 +457,8 @@ export class Spots {
       let r = v[from + i]
       let p = 1 - q - r
       if (on && (p < 0 || q < 0 || r < 0)) {
-        const [x, y, z] = [Math.max(0, p), Math.max(0, q), Math.max(0, r)]
-        const all = x + y + z
-        p = x / all
-        q = y / all
-        r = z / all
+        ;[q, r] = this.atEdge(tri[from + i], q, r)
+        p = 1 - q - r
       }
       places[i * 3] = at[a] * p + at[b] * q + at[c] * r
       places[i * 3 + 1] = at[a + 1] * p + at[b + 1] * q + at[c + 1] * r
@@ -491,18 +499,68 @@ export class Spots {
   // isBeyond says whether a spot lies beyond the edge of its piece.
   isBeyond = (n) => this.u[n] < 0 || this.v[n] < 0 || this.u[n] + this.v[n] > 1
 
-  // beside is as place, of a place in the square so many parts of a spot to the right of the middle of one and above it.
-  beside(n, dx, dy, places, looks) {
-    const { size, u, v } = this
+  // sidesOf are two sides of a triangle on the picture, from its first corner on, in spots.
+  sidesOf(t) {
     const { uvs } = this.ground
-    const t = this.tri[n] * 6
-    const [x1, y1] = [(uvs[t + 2] - uvs[t]) * size, (uvs[t + 3] - uvs[t + 1]) * size]
-    const [x2, y2] = [(uvs[t + 4] - uvs[t]) * size, (uvs[t + 5] - uvs[t + 1]) * size]
-    const det = x1 * y2 - x2 * y1
+    const { size } = this
+    const o = t * 6
+    return [(uvs[o + 2] - uvs[o]) * size, (uvs[o + 3] - uvs[o + 1]) * size, (uvs[o + 4] - uvs[o]) * size, (uvs[o + 5] - uvs[o + 1]) * size]
+  }
+
+  // atEdge is the place on a triangle that is next to one beyond it on the picture, both as how much they have of its second and third corner.
+  atEdge(t, q, r) {
+    const [x1, y1, x2, y2] = this.sidesOf(t)
+    const [x, y] = [q * x1 + r * x2, q * y1 + r * y2]
+    let best = [Infinity, 0, 0]
+    // Each side goes from one corner to another: [how much of the second corner and of the third at its beginning, and at its end].
+    for (const [q0, r0, q1, r1] of [[0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 1]]) {
+      const [ax, ay] = [q0 * x1 + r0 * x2, q0 * y1 + r0 * y2]
+      const [bx, by] = [q1 * x1 + r1 * x2 - ax, q1 * y1 + r1 * y2 - ay]
+      const along = Math.max(0, Math.min(1, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1)))
+      const far = (ax + bx * along - x) ** 2 + (ay + by * along - y) ** 2
+      if (far < best[0]) best = [far, q0 + (q1 - q0) * along, r0 + (r1 - r0) * along]
+    }
+    return [best[1], best[2]]
+  }
+
+  // beside is as place, of a place in the square so many parts of a spot to the right of the middle of one and above it. Where that is not
+  // on its piece any more it is the place next to it on the edge: what lies beyond is another side of the body, which has a picture of its own.
+  beside(n, dx, dy, places, looks) {
+    const { size, u, v, tri, of, cell, isle } = this
+    const { uvs } = this.ground
+    const own = tri[n]
+    // whereOn is the place on a triangle, as place wants it.
+    const whereOn = (t) => {
+      const [x1, y1, x2, y2] = this.sidesOf(t)
+      const det = x1 * y2 - x2 * y1
+      const at = t === own ? [u[n] * x1 + v[n] * x2 + dx, u[n] * y1 + v[n] * y2 + dy] : [x - uvs[t * 6] * size, y - uvs[t * 6 + 1] * size]
+      return [(at[0] * y2 - at[1] * x2) / det, (at[1] * x1 - at[0] * y1) / det]
+    }
+    const isOn = ([q, r]) => q >= -1e-6 && r >= -1e-6 && q + r <= 1 + 1e-6
+    let [x, y] = [0, 0]
+    let [t, found] = [own, whereOn(own)]
+    if (!isOn(found)) {
+      const [x1, y1, x2, y2] = this.sidesOf(own)
+      x = uvs[own * 6] * size + u[n] * x1 + v[n] * x2 + dx
+      y = uvs[own * 6 + 1] * size + u[n] * y1 + v[n] * y2 + dy
+      const c = cell[n]
+      const [right, up] = [dx < 0 ? -1 : 1, (dy < 0 ? -1 : 1) * size]
+      for (const near of [c + right, c + up, c + right + up]) {
+        const other = near >= 0 && near < of.length && of[near] >= 0 ? tri[of[near]] : own
+        if (other === own || isle[other] !== isle[own]) continue
+        const at = whereOn(other)
+        if (!isOn(at)) continue
+        ;[t, found] = [other, at]
+        break
+      }
+      if (t === own) found = this.atEdge(own, ...found)
+    }
     const [q, r] = [u[n], v[n]]
-    u[n] = q + (dx * y2 - dy * x2) / det
-    v[n] = r + (dy * x1 - dx * y1) / det
+    tri[n] = t
+    u[n] = found[0]
+    v[n] = found[1]
     this.place(n, places, looks)
+    tri[n] = own
     u[n] = q
     v[n] = r
   }

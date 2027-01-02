@@ -3,8 +3,7 @@
 // is drawn with it.
 import { placeIn } from '../anim/clip.js'
 import { rootOf } from '../anim/figure.js'
-import { filled } from '../doc/fields.js'
-import { CAMERA, EMPTY, find } from '../doc/scene.js'
+import { EMPTY, find } from '../doc/scene.js'
 import { Builder } from '../geo/build.js'
 import { RAD, SAME, anglesOf, clamp, inverse, isNothing, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
@@ -331,11 +330,16 @@ export class Stage {
     const { through, world } = this
     if (!through) return
     const matrix = world.matrixOf(through)
-    if (!matrix) {
-      this.through = null
-      return
-    }
-    this.eye.state = seenBy(matrix, filled(CAMERA, world.objectOf(through)), this.eye.state.far)
+    if (!matrix) return this.leave()
+    this.eye.state = seenBy(matrix, world.lensOf(through), this.eye.state.far)
+  }
+
+  // leave has the eye be its own again, where it is, without what the lens of a camera made soft.
+  leave() {
+    if (!this.through) return
+    const { blur: _, focus: _focus, ...state } = this.eye.state
+    this.through = null
+    this.eye.state = state
   }
 
   // goal is where the eye will be in a moment: where it flies to, or where all of a model that was just opened is seen.
@@ -372,7 +376,7 @@ export class Stage {
 
   // go flies to another view: { turn, lift } of a named one, or a whole state. holds is what that one was fitted to.
   go(to, { fast = false, holds = 'far' in to ? null : this.holds } = {}) {
-    this.through = null
+    this.leave()
     if (this.fresh && !('far' in to)) {
       this.fresh.from = { ...this.fresh.from, ...to }
       return this.changed('eye')
@@ -409,10 +413,11 @@ export class Stage {
   // holds once that has come.
   fit(names = null, side = null) {
     this.bring()
+    this.leave()
     const from = { ...(this.fresh?.from ?? this.flight?.to ?? this.eye.state), ...side }
     const holds = { names }
     if (!this.fresh && (!this.studio.builder.waiting.size || this.world.pointsOf(names).length)) return this.go(this.fitted(names, from), { holds })
-    Object.assign(this, { through: null, flight: null, fresh: { names, from }, holds })
+    Object.assign(this, { flight: null, fresh: { names, from }, holds })
     this.changed('eye')
   }
 
@@ -425,9 +430,8 @@ export class Stage {
     this.flight = null
     this.holds = null
     if (!name) {
-      const { state } = this.eye
-      this.through = null
-      this.eye.state = { ...state, fov: START.fov }
+      this.leave()
+      this.eye.state = { ...this.eye.state, fov: START.fov }
     } else this.through = name
     this.changed('eye')
     this.studio.draw()

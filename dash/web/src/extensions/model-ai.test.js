@@ -68,7 +68,7 @@ describe('the tools', () => {
   it('the guide has something to say of each of its topics, how it is done well among them', async () => {
     const { call } = desk()
     const { enum: topics } = manifest.tools.guide.input.properties.about
-    expect(topics).toEqual([...Object.keys(TOPICS), ...CRAFT])
+    expect(topics.toSorted()).toEqual([...Object.keys(TOPICS), ...CRAFT].toSorted())
     for (const about of topics) expect((await call('guide', { about })).length, about).toBeGreaterThan(200)
     expect(await call('guide')).toBe(await call('guide', { about: 'objects' }))
     expect(await call('guide', { about: 'build' })).toMatch(/^# Building a model\n/)
@@ -172,7 +172,7 @@ describe('an AI builds', () => {
   it('and hears of all that is wrong at once, with nothing made', async () => {
     const { call, paths } = desk({})
     const wrong = [{ name: 'Lid', shape: 'box', sise: [1, 1, 1] }, { name: 'Row', shape: 'blob' }, { name: 'Dot', shape: 'sphere', radius: 'big' }, { name: 'Eye', camera: true, look: 'Nobody' }]
-    await expect(call('create', { name: 'x', objects: wrong })).rejects.toThrow(/Lid: a box has no sise: it has size, bevel.*; Row: there is no shape "blob".*; Dot: /)
+    await expect(call('create', { name: 'x', objects: wrong })).rejects.toThrow(/Lid: a box has no sise \(that is size.*; Row: there is no shape "blob".*; Dot: /)
     await expect(call('create', { name: 'x', objects: wrong.slice(3) })).rejects.toThrow('Eye looks at Nobody, and there is no object of that name')
     await expect(call('create', { name: 'x', objects: [], clips: { go: { length: 1, tracks: { Nobody: { position: [[0, [0, 0, 0]]] } } } } })).rejects.toThrow('the clip go moves Nobody, and there is no object of that name')
     await expect(call('create', { name: 'x', world: { colour: 'red' } })).rejects.toThrow(/has no colour/)
@@ -227,7 +227,7 @@ describe('an AI builds', () => {
     expect(await call('add', { model: 'desk-lamp', objects: [{ name: 'Mote', shape: 'sphere', radius: 0.01, position: [1, 1, 1] }] })).toMatch(/The check says:\n- Mote touches nothing else: .* m are between Mote and Shade, which is nearest\./)
     const told = await call('add', { model: 'desk-lamp', objects: [{ name: 'Pen', shape: 'capsule', radius: 0.004, height: 0.14, rotation: [0, 0, 90], position: [0.2, 0.004, 0] }] })
     expect(told).not.toContain('The check says')
-    expect(told).toContain('The check still finds 1 thing from before.')
+    expect(told).toContain('The check still finds 1 thing from before: "Mote touches nothing else')
   })
 })
 
@@ -330,7 +330,7 @@ describe('an AI changes what is there', () => {
     expect(JSON.stringify(scene('desk-lamp').objects[1]).match(/"material":"[^"]*"/g)).toEqual(['"material":"Dark oak"'])
     await call('material', { name: 'brass', objects: ['Rod'] })
     expect(scene('desk-lamp').materials.brass).toMatchObject({ metalness: 1 })
-    await expect(call('material', { name: 'Red', set: { shine: 1 } })).rejects.toThrow('a material has no shine: it has color')
+    await expect(call('material', { name: 'Red', set: { shine: 1 } })).rejects.toThrow('a material has no shine (that is ')
   })
 
   it('a picture on a material, and hears when it is not there', async () => {
@@ -437,7 +437,7 @@ describe('an AI brings things in and out', () => {
     expect(await call('read', { model: 'cart.glb', as: 'json', objects: ['Bed'] })).toContain('"part": "Bed"')
     expect(await call('measure', { model: 'assets/cart.glb', objects: ['Bed', 'Wheel'] })).toContain('Bed: 2 x 0.2 x 1 m')
     // It stands where it likes: one that lies under the ground has nothing wrong with it.
-    expect(await call('check', { model: 'cart.glb' })).toBe('assets/cart.glb is fine: the check finds nothing. It does not see how it looks: look does.')
+    expect(await call('check', { model: 'cart.glb' })).toContain('The check finds nothing wrong with assets/cart.glb')
     await expect(call('change', { model: 'cart.glb', objects: [{ name: 'Bed', size: 1 }] })).rejects.toThrow('assets/cart.glb is a 3D file, which is not changed: look, read, measure and check take it as it is, create makes a model of it with from, and bring puts it into one.')
     await expect(call('read', { model: 'boat.glb' })).rejects.toThrow('There is no file boat.glb that Model reads. The project has assets/cart.glb.')
 
@@ -575,12 +575,12 @@ describe('the skills', () => {
   // A part is an object. A recipe is a list of calls, each { tool: what it takes }.
   const taught = CRAFT.flatMap((name) => blocks(skill(`${skillOf(name)}/SKILL.md`)))
   const parts = taught.filter((one) => !Array.isArray(one)).map((one) => [one.name, one])
-  const recipes = taught.filter(Array.isArray).map((calls) => [calls[0].add.objects[0].name, calls])
+  const recipes = taught.filter(Array.isArray).map((calls) => [calls.find(({ add }) => add).add.objects[0].name, calls])
 
   it.each(parts)('teach parts that hold: %s', async (_, object) => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
-    expect(await call('check')).toMatch(/^part is fine/)
+    expect(await call('check')).toMatch(/^The check finds nothing wrong with part\./)
   })
 
   // The head that smiles takes longest by far: 105 seconds on a quick computer, and 135 on those of GitHub.
@@ -598,7 +598,8 @@ describe('the skills', () => {
       expect(said, tool).not.toMatch(/met nothing|more than fits|come out torn|comes out ragged|too far off the surface|moved nothing/)
     }
     // Nothing reads a picture where there is no page: of a baked one the check says that, and nothing else.
-    const found = (await call('check')).split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
+    // What it still wants, such as a plan, is another matter.
+    const found = (await call('check')).split(/\nWhat it still wants|\nIt does not see/)[0].split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
     expect(found).toEqual([])
   })
 

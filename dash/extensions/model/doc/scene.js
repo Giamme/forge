@@ -1,18 +1,20 @@
 // scene.js: what a model's file holds, and reading it. A scene is plain JSON:
-//   { forge_model: 1, title, about, world, materials: { name: look }, objects: [object], clips: { name: clip } }
+//   { forge_model: 1, title, about, plan, world, materials: { name: look }, objects: [object], clips: { name: clip } }
 // An object has a name that no other has, and is a shape, a light, a camera, or a group of the objects within it; a
 // group with `join` makes one body of them. A scene is never changed in place: edit.js gives a new one.
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
-import { SHAPES } from '../geo/shapes.js'
+import { PARTS } from '../geo/parts.js'
+import { SHAPES, piecesOf } from '../geo/shapes.js'
 import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
 import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
-import { alike, colour, read, readAll, readStrictly } from './fields.js'
+import { alike, colour, filled, hasNo, read, readAll, readStrictly } from './fields.js'
 import { HIGH, PAIR } from './high.js'
 import { faultIn } from './json.js'
 import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
+import { PLAN, readPlan } from './plan.js'
 import { named, saidIn } from './refs.js'
 
 export const VERSION = 1
@@ -52,6 +54,8 @@ export const LIGHT = {
 
 export const CAMERA = {
   fov: { kind: 'angle', of: 35, min: 5, max: 120, about: 'how much it sees, from below to above; 20 is a long lens, 60 a wide one' },
+  blur: { kind: 'factor', of: 0, max: 1, about: 'how soft all becomes that is nearer or further away than its focus, as with an open lens: 0.2 is a little, 1 much. Pictures and the view at rest show it' },
+  focus: { kind: 'length', of: 0, about: 'how far away all is clear, in metres; 0 is what it looks at, and without that the middle of the model' },
 }
 
 export const FILE = {
@@ -69,21 +73,26 @@ export const JOIN = {
 
 export const REPEAT = {
   count: { kind: 'count', of: 3, min: 2, max: 200, about: 'how many there are, the first one with them' },
-  offset: { kind: 'point', of: [0, 0, 0], about: 'how far each is from the one before' },
+  offset: { kind: 'point', of: [0, 0, 0], about: 'how far each is from the one before, along the axes of the group or the scene that it lies in, however it is turned itself' },
   turn: { kind: 'turn', of: [0, 0, 0], about: 'how far each is turned against the one before' },
   grow: { kind: 'factor', of: 1, min: 0.01, max: 100, about: 'how large each is against the one before' },
   around: { kind: 'choice', of: null, from: AXES, about: 'the axis of the group they stand around, in a ring' },
   angle: { kind: 'angle', of: 360, min: -3600, max: 3600, about: 'how far round the ring goes' },
+  places: { kind: 'seats', of: null, about: 'where each of them stands instead, [x, y, z] or [x, y, z, rx, ry, rz], counted from the object itself, along its own axes as it is turned; the tool attach sets many on a surface and writes them' },
 }
 
 export const WORLD = {
-  light: { kind: 'choice', of: 'studio', from: ['studio', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: none leaves only the lights of the scene' },
+  light: { kind: 'choice', of: 'studio', from: ['studio', 'dark', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: dark is a dark studio with large soft lamps on a floor of concrete, for a picture to show; none leaves only the lights of the scene' },
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'turns that light about the scene' },
   strength: { kind: 'factor', of: 1, max: 10, about: 'how strong it is' },
   exposure: { kind: 'factor', of: 1, min: 0.05, max: 10, about: 'how bright the picture is' },
-  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'none'], about: 'what is under the scene: only shadows, a floor, or nothing' },
-  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light), clear (see-through in pictures), or a colour' },
+  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'concrete', 'none'], about: 'what is under the scene: only shadows, a floor, one of concrete that things are reflected in a little, or nothing' },
+  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light, in a dark studio its wall), clear (see-through in pictures), or a colour' },
 }
+
+// What a light brings along where the world does not say it.
+const BRINGS = { dark: { ground: 'concrete', background: 'sky' } }
+export const aroundOf = (world = {}) => filled(WORLD, { ...BRINGS[world.light], ...world })
 
 // What an object is, by what it says.
 export const kindOf = (object) => (object.shape === 'file' ? 'file' : object.shape ? 'shape' : object.light ? 'light' : object.camera ? 'camera' : object.join ? 'join' : object.bone ? 'bone' : 'group')
@@ -125,12 +134,13 @@ export function readScene(text) {
   if (Number(raw.forge_model) > VERSION) throw new Wrong(`it is of a later kind (${raw.forge_model}) than this extension reads (${VERSION}): update the extension`)
   const problems = []
   const say = (where) => (field, message) => problems.push({ where, field, message })
-  const { forge_model: _, title, about, world, materials, objects, clips, ...rest } = raw
+  const { forge_model: _, title, about, plan, world, materials, objects, clips, ...rest } = raw
   const used = new Set()
   const scene = {
     forge_model: VERSION,
     ...(typeof title === 'string' && title.trim() ? { title: title.trim().slice(0, 200) } : {}),
     ...(typeof about === 'string' && about.trim() ? { about: about.trim().slice(0, 2000) } : {}),
+    ...(isPlain(plan) ? { plan: { ...others(plan, PLAN), ...readPlan(plan, say('the plan')) } } : {}),
     ...rest,
     world: isPlain(world) ? { ...others(world, WORLD), ...readAll(WORLD, world, say('world')) } : {},
     materials: {},
@@ -214,7 +224,9 @@ const ALIKE = {
 } // prettier-ignore
 
 const plainly = (raw) => {
-  const other = typeof raw.shape === 'string' && !SHAPES[raw.shape] && ALIKE[raw.shape.toLowerCase()]
+  const said = typeof raw.shape === 'string' && !SHAPES[raw.shape] && raw.shape.toLowerCase()
+  const part = said && Object.keys(PARTS).find((name) => name.toLowerCase() === said) // D ring and T handle have a capital
+  const other = said && (ALIKE[said] ?? (part ? { shape: 'part', part } : null))
   return other ? { ...other, ...raw, shape: other.shape } : raw
 }
 
@@ -240,7 +252,8 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   const bare = !out.shape && !out.light && !out.camera
   const fields = fieldsOf(bare && raw.join !== undefined ? { join: raw.join } : bare && raw.bone ? { bone: raw.bone } : out)
   Object.assign(out, readAll(fields, raw, problem))
-  if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
+  if (out.pieces) readPieces(out, problem)
+  if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, hasNo(whatIs(out), [key], Object.keys(fields), knownFields(out)))
   Object.assign(out, readAll(PLACE, raw, problem))
   readRest(out, raw, problem, strict)
   Object.assign(out, readAll(LOOKS, raw, problem), readAll(pairOf(out), raw, problem))
@@ -253,7 +266,19 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   return out
 }
 
-const labelOf = (raw) => (isPlain(raw) && (SHAPES[raw.shape]?.label ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : raw.bone ? 'Bone' : 'Group'))) || 'Object'
+// readPieces leaves out what a ready part has no piece of.
+function readPieces(out, problem) {
+  const { part = SHAPES.part.fields.part.of, pieces } = out
+  const has = piecesOf(out).tags ?? []
+  const strange = Object.keys(pieces).filter((one) => !has.includes(one))
+  if (!strange.length) return
+  problem('pieces', `${out.shape === 'part' ? `a ${part} has` : `${out.shape} have`} no piece called ${strange.join(', ')}: ${has.length ? `it has ${has.join(', ')}` : 'it is all of one'}`)
+  const left = Object.entries(pieces).filter(([one]) => has.includes(one))
+  if (left.length) out.pieces = Object.fromEntries(left)
+  else delete out.pieces
+}
+
+const labelOf = (raw) => (isPlain(raw) && ((raw.shape === 'part' && Object.hasOwn(PARTS, raw.part ?? '') ? `${raw.part[0].toUpperCase()}${raw.part.slice(1)}` : SHAPES[raw.shape]?.label) ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : raw.bone ? 'Bone' : 'Group'))) || 'Object'
 
 export const whatIs = (object) => ({ shape: `a ${object.shape}`, file: 'a file', light: `a ${object.light} light`, camera: 'a camera', join: 'a join', bone: 'a bone', group: 'a group' })[kindOf(object)]
 
@@ -279,13 +304,14 @@ function readRest(out, raw, problem, strict) {
     const list = [value].flat()
     if (!list.length) return undefined
     const all = list.map((one) => {
-      if (!isPlain(one)) throw new Error('{ count, offset } for a row, or { count, around } for a ring')
+      if (!isPlain(one)) throw new Error('{ count, offset } for a row, { count, around } for a ring, or { places } for any')
       const got = readAll(REPEAT, one, (_, message) => {
         throw new Error(message.replace(/ takes /, ': '))
       })
+      if (got.places) return { places: got.places }
       return { count: got.count ?? REPEAT.count.of, ...got }
     })
-    if (all.reduce((n, one) => n * one.count, 1) > MOST.copies) throw new Error(`${MOST.copies} copies at most`)
+    if (all.reduce((n, one) => n * (one.places?.length ?? one.count), 1) > MOST.copies) throw new Error(`${MOST.copies} copies at most`)
     return all.length === 1 ? all[0] : all
   })
   attempt('modifiers', (value) => {

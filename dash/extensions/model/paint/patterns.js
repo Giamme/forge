@@ -8,6 +8,7 @@
 //   unit     of a flat one: after how far, both ways, it begins again
 //   without  what every layer can say and this one has no use for
 //   whole    it is asked as (layer, room) => at(i, bit, x, y, z, out): it knows more of a spot than where it is (formula.js)
+//   own      it says itself where it lies, also when it has two colours, as rust does: of all others two colours lie everywhere
 //   filter   it brings nothing of its own, but changes what lies beneath: adjust.js, wide.js
 //   make     (layer, room) => at(x, y, z, out), which says of a place, in metres:
 //            out[0] from 1, its first colour, to 0, its second; out[1] how high it is, from 0 to 1; out[2] how much of it
@@ -211,11 +212,16 @@ export const LAYERS = {
     label: 'Scratches',
     about: 'thin lines that something has left, all ways or along one',
     flat: true,
+    own: true,
     fields: {
       scale: scale(0.06, 'how long the longest are'),
       amount: part(0.4, 'how many there are'),
       width: { kind: 'length', of: 0.0005, some: true, about: 'how wide they are' },
       spread: part(1, '1 has them go all ways, 0 along x, or as turn says'),
+      vary: part(0.64, 'how much shorter than the longest some are'),
+      bent: part(0.12, 'how much they are bent'),
+      broken: part(0, 'how much of each is left out, as where something skipped over it'),
+      patchy: part(0, '1 has them in groups, with whole places between them'),
       lay: LAY,
     },
     base: { color: null, color2: null },
@@ -223,9 +229,28 @@ export const LAYERS = {
     unit: ({ scale: s }) => [s, s],
     make: scratched,
   },
+  dents: {
+    label: 'Dents',
+    about: 'hits here and there: round pits with a raised rim, some with a hole in the middle. It is relief alone; a mask by layer of its name has the paint above come off around them',
+    flat: true,
+    own: true,
+    fields: {
+      scale: scale(0.15, 'how far apart they are'),
+      amount: part(0.4, 'how many there are'),
+      width: { kind: 'length', of: 0.014, some: true, about: 'how wide the largest are' },
+      vary: part(0.6, 'how much smaller than that some are'),
+      deep: part(0.4, 'how many of them have a hole in the middle'),
+      lay: LAY,
+    },
+    base: { color: null, color2: null },
+    high: ({ width }) => -width * 0.24,
+    unit: ({ scale: s }) => [s, s],
+    make: dented,
+  },
   rust: {
     label: 'Rust',
     about: 'patches that eat into metal, orange at their rims and dark within, over what is beneath',
+    own: true,
     fields: { scale: scale(0.08, 'how wide a patch is'), amount: part(0.5, 'how much of it there is'), pitted: part(0.5, 'how much it has eaten into it') },
     base: { color: '#9a4f22', color2: '#4e2c1c', roughness: 0.93, metalness: 0 },
     high: ({ scale: s }) => s * 0.02,
@@ -286,6 +311,7 @@ export const LAYERS = {
     label: 'Formula',
     about: 'what you write down: 1 is color, 0 is color2, or nothing without one. In it high = …; there = …; shade = …; say how high it is, how much of it there is, and how much lighter; guide textures has what a formula can say',
     whole: true,
+    own: true,
     fields: FORMULA,
     base: { color: null, color2: null },
     high: () => 0,
@@ -302,8 +328,9 @@ export const LAYERS = {
   },
   picture: {
     label: 'Picture',
-    about: 'a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',
+    about: 'a .png, .jpg, .webp or .svg of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',
     flat: true,
+    own: true,
     fields: {
       file: { kind: 'text', of: null, most: 300, needed: true, about: 'the picture, by its path in the project' },
       scale: scale(0.5, 'how wide it is on the body'),
@@ -790,42 +817,116 @@ function brushed({ scale: s, length: long, seed }, room) {
   }
 }
 
-function scratched({ scale: s, amount, width, spread, seed }, room) {
-  const wide = Math.max(width, room.px * 0.75)
+function scratched({ scale: s, amount, width, spread, vary, bent, broken, patchy, seed }, room) {
+  // Less than a dot to each side of its middle, a line would come out as beads.
+  const wide = Math.max(width, room.px * 1.1)
   const pale = Math.min(1, width / wide)
-  return (u, v, _, out) => {
-    let best = 0
-    // Three lots, each finer than the one before, with one in every cell that may reach into the next ones.
-    for (let lot = 0; lot < 3; lot++) {
-      const k = lot + 1
-      const size = s / k
-      const [wu, wv] = [room.wraps[0] * k, room.wraps[1] * k]
-      const [x, y] = [u / size, v / size]
-      const [xi, yi] = [Math.floor(x), Math.floor(y)]
-      const near = (wide / size + 0.031) ** 2 // how far beside its line it is still seen; it is bent by 0.03 at most
+  // How many a lot of four by four cells has, so that they stand in groups.
+  const some = patchy ? (a, b, lot) => amount * (1 - patchy + patchy * 2.6 * step(0.35, 0.95, chance((a + (b & 3)) >> 2, b >> 2, lot * 8 + 7, seed))) : () => amount
+  // Three lots, each finer than the one before, with one in every cell that may reach into the next ones. Those about a cell
+  // are looked up once, as the next spot most often lies in the same one.
+  const lots = [0, 1, 2].map((lot) => {
+    const k = lot + 1
+    const size = s / k
+    const [wu, wv] = [room.wraps[0] * k, room.wraps[1] * k]
+    const own = { size, near: [], x: NaN, y: NaN }
+    own.about = (xi, yi) => {
+      own.x = xi
+      own.y = yi
+      own.near.length = 0
       for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {
           const [a, b] = [wrap(xi + i, wu), wrap(yi + j, wv)]
-          if (chance(a, b, lot * 8, seed) > amount) continue
-          const half = 0.18 + 0.32 * chance(a, b, lot * 8 + 2, seed)
-          const dx = x - xi - i - chance(a, b, lot * 8 + 3, seed)
-          const dy = y - yi - j - chance(a, b, lot * 8 + 4, seed)
-          if (dx * dx + dy * dy > half * half + near) continue // it is too far off, whichever way it runs
+          if (chance(a, b, lot * 8, seed) > some(a, b, lot)) continue
+          const half = 0.5 * (1 - vary * (1 - chance(a, b, lot * 8 + 2, seed)))
           const turn = (chance(a, b, lot * 8 + 1, seed) - 0.5) * Math.PI * spread + (1 - spread) * 0.06 * (chance(a, b, lot * 8 + 5, seed) - 0.5)
-          const [c, n] = [Math.cos(turn), Math.sin(turn)]
-          const along = dx * c + dy * n
-          if (along > half || along < -half) continue
-          const off = Math.abs(dy * c - dx * n + 0.12 * along * along) * size
-          if (off > wide) continue
-          const end = 1 - (along / half) ** 2
-          const h = (1 - off / wide) * end * pale * (0.5 + 0.5 * chance(a, b, lot * 8 + 6, seed))
-          if (h > best) best = h
+          own.near.push({
+            x: xi + i + chance(a, b, lot * 8 + 3, seed), y: yi + j + chance(a, b, lot * 8 + 4, seed), c: Math.cos(turn), n: Math.sin(turn), half,
+            far: half * half + (wide / size + 0.25 * bent + 0.001) ** 2, // how far off its middle it is still seen, as it is bent
+            strong: 0.5 + 0.5 * chance(a, b, lot * 8 + 6, seed), p: a * 7.3 + lot, q: b * 5.1,
+          })
         }
+      }
+    }
+    return own
+  })
+  return (u, v, _, out) => {
+    let best = 0
+    for (const lot of lots) {
+      const { size } = lot
+      const x = u / size
+      const y = v / size
+      const xi = Math.floor(x)
+      const yi = Math.floor(y)
+      if (xi !== lot.x || yi !== lot.y) lot.about(xi, yi)
+      for (const one of lot.near) {
+        const dx = x - one.x
+        const dy = y - one.y
+        if (dx * dx + dy * dy > one.far) continue // it is too far off, whichever way it runs
+        const { c, n, half } = one
+        const along = dx * c + dy * n
+        if (along > half || along < -half) continue
+        const off = Math.abs(dy * c - dx * n + bent * along * along) * size
+        if (off > wide) continue
+        let end = 1 - (along / half) ** 2
+        if (broken) end *= 1 - broken * step(0.42, 0.56, 0.5 + 0.7 * soft((along * size) / (width * 9), one.p, one.q, seed + 23))
+        const h = (1 - off / wide) * end * pale * one.strong
+        if (h > best) best = h
       }
     }
     out[0] = 1
     out[1] = best
     out[2] = clamp(best * 1.6)
+    out[3] = 0
+  }
+}
+
+// dented has one hit in some of the cells: an oval pit whose rim is no even line, as deep as high says at 1, with the metal
+// pushed up around it.
+function dented({ scale: s, amount, width, vary, deep, seed }, room) {
+  const seen = shown(width * 0.8, room)
+  const edge = Math.min(0.5, Math.max(0.12, (room.px * 2) / width))
+  const [wu, wv] = room.wraps
+  const near = []
+  let [lastX, lastY] = [NaN, NaN]
+  const about = (xi, yi) => {
+    lastX = xi
+    lastY = yi
+    near.length = 0
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const [a, b] = [wrap(xi + i, wu), wrap(yi + j, wv)]
+        if (chance(a, b, 0, seed) > amount) continue
+        const r = (width / 2) * (1 - vary * chance(a, b, 1, seed))
+        const turn = chance(a, b, 5, seed) * Math.PI
+        near.push({ x: (xi + i + chance(a, b, 3, seed)) * s, y: (yi + j + chance(a, b, 4, seed)) * s, r, c: Math.cos(turn), n: Math.sin(turn), long: 1 + 0.5 * chance(a, b, 6, seed), deep: chance(a, b, 7, seed) < deep, p: a * 7.1, q: b * 3.3 })
+      }
+    }
+  }
+  return (u, v, _, out) => {
+    const xi = Math.floor(u / s)
+    const yi = Math.floor(v / s)
+    if (xi !== lastX || yi !== lastY) about(xi, yi)
+    let high = 0
+    let there = 0
+    for (const one of near) {
+      const { r, c, n } = one
+      const dx = u - one.x
+      const dy = v - one.y
+      if (dx * dx + dy * dy > r * r * 8) continue
+      const p = (dx * c + dy * n) / (r * one.long)
+      const q = (dy * c - dx * n) / r
+      const d = Math.sqrt(p * p + q * q) * (1 + 0.24 * soft(p * 1.6 + one.p, q * 1.6 + one.q, 0.5, seed + 9))
+      if (d > 1.9) continue
+      const hole = d < 0.45 && one.deep ? 1 - (d / 0.45) ** 2 : 0
+      const h = (d < 1 ? 0.55 * (1 - d * d) ** 1.5 : 0) + 0.45 * Math.sqrt(hole) - 0.13 * Math.exp(-(((d - 1.15) / 0.2) ** 2))
+      if (Math.abs(h) > Math.abs(high)) high = h
+      const own = 1 - step(1 - edge, 1, d)
+      if (own > there) there = own
+    }
+    out[0] = clamp(high)
+    out[1] = high * seen
+    out[2] = there * seen
     out[3] = 0
   }
 }

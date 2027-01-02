@@ -1,6 +1,8 @@
 // What the mesh tools of Model stand on: faces and points that keep what they say through every cut, choices that find
 // them again, bodies that are made beside the page, and names that go along.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deskOf } from '../../../extensions/model/ai/desk.js'
+import { toolsOf } from '../../../extensions/model/ai/tools.js'
 import { change, rename, renameLook, usersOf } from '../../../extensions/model/doc/edit.js'
 import { write } from '../../../extensions/model/doc/format.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
@@ -14,7 +16,9 @@ import { filled } from '../../../extensions/model/doc/fields.js'
 import { SHAPES } from '../../../extensions/model/geo/shapes.js'
 import { Space } from '../../../extensions/model/ai/place.js'
 import { frameOf, intoBody } from '../../../extensions/model/ai/within.js'
-import { one, sceneOf } from './model-kit.js'
+import { one, project, sceneOf, serve, worker } from './model-kit.js'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const box = () => make('box', { size: [2, 2, 2] })
@@ -247,5 +251,37 @@ describe('places in the scene', () => {
     expect(intoBody({ select: { kind: 'select' } }, { select: choice }, await at({ rotation: [0, 180, 0] })).select.box).toEqual([[-3, -1, -1], [-1, 3, 1]])
     const turned = await at({ rotation: [0, 30, 0] })
     expect(() => intoBody({ select: { kind: 'select' } }, { select: choice }, turned)).toThrow(/this body is turned/)
+  })
+})
+
+describe('a new change', () => {
+  const lab = (object) => {
+    const own = project({ 'models/it/scene.json': JSON.stringify(sceneOf([object])) })
+    serve(own)
+    const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: vi.fn(), shown: vi.fn() })
+    return { ...own, call: (name, input) => tools[name]({ model: 'it', object: object.name, look: false, ...input }, { ...own.bridge, by: 'Claude Code' }) }
+  }
+
+  const SLAB = { name: 'Slab', shape: 'box', size: [1, 0.1, 1], modifiers: [{ kind: 'finer', edge: 0.06 }] }
+
+  it('of a pattern makes only those faces fine that it lies on, and one in an old file all of them as before', async () => {
+    const { call, scene } = lab(SLAB)
+    await call('mesh', { ops: [{ kind: 'displace', pattern: 'soft', size: 0.06, height: 0.004, select: { near: [0.4, 0.05, 0.4], radius: 0.15 } }] })
+    const now = scene('it').objects[0].modifiers[1]
+    expect(now).toMatchObject({ within: true })
+    const { within: _, ...old } = now
+    const faces = async (change) => (await one({ ...SLAB, modifiers: [...SLAB.modifiers, change] })).made.mesh.index.length / 3
+    expect(await faces(now)).toBeLessThan((await faces(old)) * 0.4)
+  })
+
+  it('that swells a body leaves its thin edges on it, and one in an old file goes as far as before', async () => {
+    const blade = { name: 'Blade', shape: 'mesh', points: [[-0.1, 0, 0], [0.1, 0, 0], [0, 0.004, 0], [0, -0.004, 0], [-0.1, 0, 1], [0.1, 0, 1], [0, 0.004, 1], [0, -0.004, 1]], faces: [[0, 2, 1, 3], [4, 7, 5, 6], [0, 4, 6, 2], [2, 6, 5, 1], [1, 5, 7, 3], [3, 7, 4, 0]] }
+    const { call, scene } = lab(blade)
+    await call('mesh', { ops: [{ kind: 'move', select: 'all', out: 0.002 }] })
+    const [change] = scene('it').objects[0].modifiers
+    expect(change).toMatchObject({ limit: 2 })
+    const wide = async ({ limit: _, ...rest }, more = {}) => (await one({ ...blade, modifiers: [{ ...rest, ...more }] })).made.box.max[0]
+    expect(await wide(change, { limit: 2 })).toBeLessThan(0.1045)
+    expect(await wide(change)).toBeGreaterThan(0.115)
   })
 })

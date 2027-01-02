@@ -112,7 +112,7 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
     const dark = occlusion ?? (coats.isShaded(object, made, over, next) ? 0 : 1)
     const got = make ? await make(body, next, { size: across, occlusion: dark }) : (!dark && (await coats.asItIs(object, made, over, next, across))) || (await coats.bake(object, made, over, next, { size: across, occlusion: dark }))
     if (!got.fresh) {
-      const first = got.runs ? got.runs[0] : { look: {}, coat: { under: {} } }
+      const first = got.runs ? got.runs[0] : { look: got.shines ?? {}, coat: { under: {} } }
       const several = Boolean(got.runs) && new Set(got.runs.map(({ look }) => JSON.stringify(['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].map((key) => look[key] ?? 0)))).size > 1
       return { ...got, scene: next, body, dark, across, wide: sizeFor(wide), unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
     }

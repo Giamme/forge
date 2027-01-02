@@ -50,6 +50,27 @@ describe('steps', () => {
     expect(other.undoes(touches('icons/b.svg')).title).toBe('Theirs')
   })
 
+  it('keep as many as the store takes at once, and the newest whatever it is', async () => {
+    const { bridge, steps, text } = await start()
+    const { update } = bridge.store
+    const sizes = []
+    bridge.store.update = (place, work) => update(place, (value) => ((value) => (sizes.push(JSON.stringify(value).length), value))(work(value)))
+    const long = (letter, many) => `<svg id="${letter.repeat(many)}"/>`
+    for (const [letter, many] of [['a', 250_000], ['b', 250_000], ['c', 250_000]]) await steps.run({ title: letter, by: 'you' }, (work) => work.write('icons/b.svg', long(letter, many)))
+    await steps.load()
+    expect(steps.list.map((step) => step.title)).toEqual(['c'])
+    await steps.run({ title: 'small', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    // One that is larger than the store takes is done like any other, and says why it stays when it is to be taken back.
+    await steps.run({ title: 'huge', by: 'you' }, (work) => work.write('icons/b.svg', long('d', 800_000)))
+    expect(text('icons/b.svg')).toBe(long('d', 800_000))
+    await steps.load()
+    expect(steps.list.map((step) => step.title)).toEqual(['c', 'small', 'huge'])
+    expect(Math.max(...sizes)).toBeLessThan(1_000_000)
+    await expect(steps.undo()).rejects.toThrow('“huge” cannot be undone: it changed more of icons/b.svg than the app keeps of a step')
+    await steps.undo()
+    expect(text('icons/a.svg')).toBe(A)
+  }) // prettier-ignore
+
   it('are all on the list when another page has it read again while one is being kept', async () => {
     const { bridge, steps } = await start()
     const { get, set } = bridge.store

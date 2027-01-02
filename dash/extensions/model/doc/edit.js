@@ -4,11 +4,15 @@
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
 import { namedBy } from '../geo/change.js'
+import { PARTS, sizeOf } from '../geo/parts.js'
+import { sectionOf } from '../geo/sweep.js'
 import { SHAPES } from '../geo/shapes.js'
+import { relinked } from '../paint/fields.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
-import { alike, colour, colourNames, filled, readAll } from './fields.js'
+import { alike, colour, colourNames, filled, hasNo, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
+import { PLAN, changedPlan, namedPlan } from './plan.js'
 import { named, saidIn } from './refs.js'
 import { MOST, MOVES, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, holds, kindOf, knownFields, namesOf, namesWhere, readClip, readKeys, readLook, readObject, trackOf, tracksIn, walk, whatIs } from './scene.js'
 
@@ -135,7 +139,11 @@ export function resized(object, [x, y, z]) {
     cylinder: () => round && { radius: of.radius * x, height: of.height * y, ...(of.top === null ? {} : { top: of.top * x }) },
     torus: () => even && { radius: of.radius * x, tube: of.tube * x },
     lathe: () => round && { profile: of.profile.map(([out, up]) => [out * x, up * y]) },
+    text: () => Math.abs(x - y) < 1e-6 && { size: of.size * x, depth: of.depth * z, bevel: of.bevel * Math.min(x, z) },
     extrude: () => Array.isArray(of.path) && { path: of.path.map(([a, b]) => [a * x, b * y]), depth: of.depth * z },
+    part: () => ({ size: rounded(sizeOf(PARTS[of.part], of.size).map((n, k) => n * [x, y, z][k]), 5) }),
+    sweep: () => even && { points: of.points.map((p) => mul(p, x)), size: rounded(sectionOf(of).map((n) => n * x), 5), ...(of.wall === null ? {} : { wall: of.wall * x }), bend: of.bend * x, bevel: of.bevel * x },
+    loft: () => even && { sections: of.sections.map((one) => ({ ...one, at: rounded(mul(one.at, x), 5), size: rounded([one.size].flat().map((n) => n * x), 5) })) },
     tube: () => even && { points: of.points.map((p) => mul(p, x)), radius: Array.isArray(of.radius) ? of.radius.map((r) => r * x) : of.radius * x },
   }[of && object.shape]?.()
   return own || { scale: (object.scale ?? [1, 1, 1]).map((n, k) => n * [x, y, z][k]) }
@@ -208,6 +216,7 @@ export function rename(scene, name, wanted) {
     if (one.look === name) out = update(out, now, (o) => ({ ...o, look: to }))
     if (saidIn(one, 'object').has(name)) out = update(out, now, (o) => named(o, (what, other) => (what === 'object' && other === name ? to : other)))
   })
+  out = withPlan(out, namedPlan(scene.plan, name, to))
   const clips = Object.entries(out.clips)
   if (!clips.some(([, clip]) => name in clip.tracks)) return out
   return { ...out, clips: Object.fromEntries(clips.map(([key, clip]) => [key, name in clip.tracks ? { ...clip, tracks: Object.fromEntries(Object.entries(clip.tracks).map(([one, tracks]) => [one === name ? to : one, tracks])) } : clip])) }
@@ -488,7 +497,7 @@ export function made(scene, value, wanted) {
   const { name, base, ...look } = value
   const from = base ? (scene.materials[lookNamed(scene, base)] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from${near(base, [...new Set([...Object.keys(scene.materials), ...Object.keys(READY)])])}`)) : {}
   const strange = Object.keys(look).filter((key) => !(key in MATERIAL))
-  if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('a material', strange, Object.keys(MATERIAL)))
   const read = { ...from, ...readLook(look, (_, message) => fail(message)) }
   const label = cleanName(name ?? '') || freshName(new Set(Object.keys(scene.materials)), wanted ? `${wanted} material` : 'Material')
   return { scene: withLook(scene, label, read), name: label }
@@ -524,7 +533,7 @@ export function relook(scene, name, fields) {
   const look = scene.materials[name]
   if (!look) throw new Cannot(`there is no material called ${name}${near(name, Object.keys(scene.materials))}`)
   const strange = Object.keys(fields).filter((key) => !(key in MATERIAL))
-  if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('a material', strange, Object.keys(MATERIAL)))
   const next = { ...look, ...fields }
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
   const read = readLook(next, (_, message) => fail(`${name}: ${message}`))
@@ -543,10 +552,15 @@ export function relayered(scene, name, layers, names = {}) {
       const material = object.material ?? over
       const children = object.children && own(object.children, object.join ? null : material)
       let done = children && children !== object.children ? { ...object, children } : object
-      if (material !== name || !object.paint?.masks) return done
+      if (material !== name || !object.paint) return done
+      // The paint on one object may go by where a layer of its material is, when none of its own is called so.
+      const mine = new Set(rowsOf(object.paint.layers ?? []).map(({ layer }) => layer.name))
+      const after = object.paint.layers && relinked(object.paint.layers, Object.fromEntries(Object.entries(names).filter(([was]) => !mine.has(was))))
+      if (after !== object.paint.layers) done = { ...done, paint: { ...object.paint, layers: after } }
+      if (!object.paint.masks) return done
       const masks = object.paint.masks.map((one) => (Object.hasOwn(names, one.layer) ? { ...one, layer: names[one.layer] } : one)).filter(({ layer }) => there.has(layer))
       if (alike(masks, object.paint.masks)) return done
-      const { masks: __, ...paint } = object.paint
+      const { masks: __, ...paint } = done.paint
       const { paint: ___, ...rest } = done
       done = masks.length || paint.layers ? ordered({ ...rest, paint: { ...paint, ...(masks.length ? { masks } : {}) } }) : rest
       return done
@@ -563,7 +577,7 @@ export function renameLook(scene, name, wanted) {
   if (!scene.materials[name]) throw new Cannot(`there is no material called ${name}`)
   if (scene.materials[to]) throw new Cannot(`there is another material called ${to}`)
   const materials = Object.fromEntries(Object.entries(scene.materials).map(([key, look]) => [key === name ? to : key, look]))
-  return { ...swapLook(scene, name, to), materials }
+  return { ...withPlan(swapLook(scene, name, to), namedPlan(scene.plan, name, to)), materials }
 }
 
 // swapLook has every object of one material take another, or none.
@@ -608,9 +622,24 @@ export function worded({ forge_model, title, about, ...rest }, words) {
   return { forge_model, ...(name ? { title: name.slice(0, 200) } : {}), ...(note ? { about: note.slice(0, 2000) } : {}), ...rest }
 }
 
+// withPlan gives the scene another plan, or none. It stands at the head of the file too.
+function withPlan(scene, plan) {
+  if (plan === scene.plan) return scene
+  const { forge_model, title, about, plan: _, ...rest } = scene
+  return { forge_model, ...(title ? { title } : {}), ...(about ? { about } : {}), ...(plan ? { plan } : {}), ...rest }
+}
+
+// planned changes what the plan says (changedPlan in plan.js).
+export function planned(scene, fields) {
+  const strange = Object.keys(fields).filter((key) => !(key in PLAN))
+  if (strange.length) throw new Cannot(hasNo('a plan', strange, Object.keys(PLAN)))
+  const plan = changedPlan(scene.plan, fields, (_, message) => fail(message))
+  return alike(plan ?? null, scene.plan ?? null) ? scene : withPlan(scene, plan)
+}
+
 export function changeWorld(scene, fields) {
   const strange = Object.keys(fields).filter((key) => !(key in WORLD))
-  if (strange.length) throw new Cannot(`the world has no ${strange.join(', ')}: it has ${Object.keys(WORLD).join(', ')}`)
+  if (strange.length) throw new Cannot(hasNo('the world', strange, Object.keys(WORLD)))
   const next = { ...scene.world, ...fields }
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
   const world = readAll(WORLD, next, (_, message) => fail(message))

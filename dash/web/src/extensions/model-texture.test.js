@@ -23,6 +23,7 @@ import { Tree } from '../../../extensions/model/paint/tree.js'
 import { texturesFor } from '../../../extensions/model/out/textures.js'
 import { fakeBridge } from './fake-bridge.js'
 import { built, sceneOf } from './model-kit.js'
+import { human } from '../../../extensions/model/geo/person.js'
 import { UNDER, bodyOf, painted, seenAt } from './model-paint-kit.js'
 
 const KEYS = ['colour', 'normal', 'rough', 'glow']
@@ -559,7 +560,7 @@ describe('the shelf', () => {
     const { shelf } = await shelfOf({ 'models/shelf/materials/bad.json': '{ "name": "Bad", "material": { "layers": [{ "kind": "velvet" }] } }', 'models/shelf/notes.txt': 'x' })
     expect(shelf.own).toMatchObject([{ id: 'project/materials/bad', wrong: expect.stringContaining('velvet') }])
     expect(() => shelf.find('bad')).toThrow('bad on the shelf cannot be used: it does not read')
-    expect(() => shelf.find('a rusty thing', 'material')).toThrow('Near to that: rusty iron')
+    expect(() => shelf.find('a rusty thing', 'material')).toThrow(/Near to that: .*rusty iron/)
     await expect(shelf.save('material', { name: 'X', thing: { ...BRASS, parameters: { Red: { sets: 'Lid/color' } } } })).rejects.toThrow('the parameter Red: there is no layer Lid')
     await expect(shelf.save('mask', { name: 'X', thing: { by: 'strokes', strokes: [] } })).rejects.toThrow(/masks takes/)
   })
@@ -590,16 +591,24 @@ describe('the shelf', () => {
     await expect(shelf.save('stencil', { name: 'X', thing: { kind: 'fill' } })).rejects.toThrow(/one of noise/)
   })
 
-  it('has ready ones that all read, and whose parameters all turn something that shows', async () => {
+  // There are many, and each is painted twice for each parameter: so they are seen to in four parts.
+  it.each([0, 1, 2, 3])('has ready ones that all read, and whose parameters all turn something that shows: part %i', async (part) => {
     const { shelf } = await shelfOf()
     // A body with edges and hollows, which looks up, down and to all sides.
     const jar = bodyOf('lathe', { profile: [[0, 0], [0.13, 0], [0.13, 0.06], [0.09, 0.07], [0.09, 0.2], [0.13, 0.21], [0.13, 0.27], [0.06, 0.3], [0, 0.3]] })
-    const looks = ({ kind, thing }) => painted(jar, kind === 'material' ? [layerFrom({ name: 'It', kind, thing }).layer] : [{ kind: 'fill', color: '#000000', mask: maskFrom({ name: 'It', kind, thing }) }], { size: 128 })
-    for (const one of shelf.list()) {
+    // And somebody, as skin goes by the places of a head.
+    await human()
+    const head = bodyOf('person', { detail: 1 })
+    const old = bodyOf('person', { detail: 2, moles: 20 }) // the coarsest that has moles
+    const [onJar, onHead, onOld] = [new Brush(), new Brush(), new Brush()] // each finds out once how its body bends and how much light comes to it
+    const ofSkin = (thing) => JSON.stringify(thing).includes('"by":"mark"')
+    const placed = (thing, name) => (!ofSkin(thing) ? [jar, onJar] : name === 'Moles' ? [old, onOld] : [head, onHead])
+    const looks = ({ kind, thing }, [body, brush]) => painted(body, kind === 'material' ? [layerFrom({ name: 'It', kind, thing }).layer] : [{ kind: 'fill', color: '#000000', mask: maskFrom({ name: 'It', kind, thing }) }], { size: 128, brush })
+    for (const one of shelf.list().filter((_, i) => i % 4 === part)) {
       expect(one.parameters.filter(({ wrong }) => wrong), one.name).toEqual([])
       for (const { name, field } of one.parameters) {
         const ends = field.kind === 'colour' ? ['#ff0000', '#0000ff'] : [0, 1]
-        const [low, high] = ends.map((value) => looks({ ...one, thing: withParameter(one.thing, name, value, one.kind === 'material' ? MATERIAL : undefined) }))
+        const [low, high] = ends.map((value) => looks({ ...one, thing: withParameter(one.thing, name, value, one.kind === 'material' ? MATERIAL : undefined) }, placed(one.thing, name)))
         expect(off(low, high), `${one.name}: ${name}`).toBeGreaterThan(12)
       }
     }

@@ -480,6 +480,15 @@ describe('the check of a mesh', () => {
     const [found] = await only('through', [mesh(points, faces)])
     expect(found.say).toMatch(/^The surface of Crate runs through itself at \[0\.\d+, [01](\.\d+)?, /)
     expect(await only('through', [mesh(points.slice(0, 24), [...faces.slice(0, 21), [20, 21, 22, 23]])])).toEqual([])
+    // Goes on to a second loop, and both places are named.
+    const further = [...way, [0.4, -1.4, Math.PI * 1.5], [1, -2, 0], [4, -2, 0], [5, -2, 0], [5.6, -1.4, Math.PI / 2], [5, -0.8, Math.PI], [4.4, -1.4, Math.PI * 1.5], [4.4, -2.6, Math.PI * 1.5]]
+    const last = (further.length - 1) * 4
+    const long = [[3, 2, 1, 0], ...further.slice(1).flatMap((_, i) => [0, 1, 2, 3].map((k) => [i * 4 + k, i * 4 + ((k + 1) % 4), i * 4 + 4 + ((k + 1) % 4), i * 4 + 4 + k])), [last, last + 1, last + 2, last + 3]]
+    const [both] = await only('through', [mesh(further.flatMap(([x, y, turn]) => ring(x, y, turn)), long)])
+    expect(both.say).toMatch(/runs through itself at \[[^\]]+\] and \[[^\]]+\]: from outside/)
+    const at = both.say.match(/\[[^\]]+\]/g).map((place) => JSON.parse(place)[0]).sort((a, b) => a - b)
+    expect(at[0]).toBeLessThan(1)
+    expect(at[1]).toBeGreaterThan(4)
     const twice = [...CORNERS, ...CORNERS.map((p) => p.map((n) => n + 0.7))]
     expect(await only('through', [mesh(twice, [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])).toEqual([])
   })

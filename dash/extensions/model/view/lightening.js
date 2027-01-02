@@ -11,6 +11,7 @@ import { makers, worked } from './pairing.js'
 const { triangles: COUNT } = CHANGES.lighter.fields
 const HOW = [
   { value: '', title: 'As it comes out best' },
+  { value: 'parts', title: 'Anew, out of the same parts: what is built' },
   { value: 'fewer', title: 'Keep its edges: machines, weapons' },
   { value: 'soft', title: 'Soft: skin, stone, cloth' },
   { value: 'even', title: 'Even four-cornered faces' },
@@ -34,7 +35,7 @@ export function openLightening(studio, name = studio.picked[0]) {
   const taking = () => {
     const own = there.find((one) => one.name === want.to)
     const form = own?.modifiers?.find(({ kind }) => kind === 'lighter')
-    Object.assign(want, { triangles: own?.budget ?? form?.triangles ?? COUNT.of, how: form?.how ?? '', size: own?.baked?.size ? String(own.baked.size) : '', occlusion: own?.baked ? (own.baked.occlusion ?? 0) : DARK })
+    Object.assign(want, { triangles: own?.budget ?? form?.triangles ?? COUNT.of, how: form?.how ?? '', inside: form?.inside ?? false, had: form?.inside ?? false, size: own?.baked?.size ? String(own.baked.size) : '', occlusion: own?.baked ? (own.baked.occlusion ?? 0) : DARK })
   }
   taking()
 
@@ -50,7 +51,7 @@ export function openLightening(studio, name = studio.picked[0]) {
     try {
       const own = want.to === FRESH ? want.name.trim() : want.to
       if (!own) throw new Error('Say what it is called')
-      const said = { triangles: want.triangles, name: own, ...(want.how ? { how: want.how } : {}), ...(want.bake ? { ...(want.size ? { size: Number(want.size) } : {}), occlusion: want.occlusion } : { bake: false }) }
+      const said = { triangles: want.triangles, name: own, ...(want.how ? { how: want.how } : {}), ...(want.inside !== want.had ? { inside: want.inside } : {}), ...(want.bake ? { ...(want.size ? { size: Number(want.size) } : {}), occlusion: want.occlusion } : { bake: false }) }
       const made = await worked(studio, `${want.to === FRESH ? 'Make' : 'Renew'} ${own}, the light version of ${high}`, (now) => lightened(makers(studio), now, high, said, studio.doc.folder), { pick: [own] })
       if (made) {
         const body = studio.builder.of(find(studio.scene, own).object, studio.scene)
@@ -80,6 +81,7 @@ export function openLightening(studio, name = studio.picked[0]) {
           ${row('Triangles', number({ tip: 'Triangles', value: want.triangles, min: COUNT.min, max: COUNT.max, digits: 0, step: 500, disabled: works, set: (n) => n && set('triangles')(n) }), COUNT.about)}
           <div class="field"><span class="name"></span><div class="value"><fd-segmented label="So many triangles" ?disabled=${works} .options=${EACH.map((n) => ({ value: String(n), title: n.toLocaleString('en') }))} .value=${live(String(want.triangles))} @change=${({ detail }) => set('triangles')(Number(detail.value))}></fd-segmented></div></div>
           ${row('Its form', choice({ label: 'How its faces come about', disabled: works, value: want.how, options: HOW, set: set('how') }), CHANGES.lighter.fields.how.about)}
+          ${row('Inside', html`<fd-switch bare label="Keep what nobody sees from outside" ?disabled=${works} .value=${live(want.inside)} @change=${({ detail }) => set('inside')(detail.value)}></fd-switch>`, CHANGES.lighter.fields.inside.about)}
           ${row('Bake', html`<fd-switch bare label="Put the bumps and colours on it" ?disabled=${works} .value=${live(want.bake)} @change=${({ detail }) => set('bake')(detail.value)}></fd-switch>`, 'The bumps, colours and hollows of the high-poly body, as pictures on the light one')}
           ${want.bake ? html`${row('Pictures', choice({ label: 'How large its pictures are', disabled: works, value: want.size, options: SIZES, set: set('size') }))}
             ${row('Hollows', control({ kind: 'part', of: DARK }, { name: 'hollows', value: want.occlusion, disabled: works, of: 'light hollows', set: set('occlusion') }), 'how dark hollows are in the pictures')}` : nothing}

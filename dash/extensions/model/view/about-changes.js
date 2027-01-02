@@ -50,7 +50,7 @@ export class AboutChanges {
   async other(anchor, { name }, file) {
     const { studio } = this
     await studio.findImages()
-    const all = studio.images.filter((path) => path !== file).slice(0, 60)
+    const all = studio.photos.filter((path) => path !== file).slice(0, 60)
     if (!all.length) throw new Error('There is no other .png, .jpg or .webp in the project: drop one on the page first')
     return studio.bridge.menu(anchor, all.map((path) => ({ title: path, run: () => studio.attempt(() => studio.edit(`Another picture on ${name}`, (scene) => repictured(scene, name, file, path))) })))
   }
@@ -141,7 +141,7 @@ export function fresh(kind, studio, object) {
   const low = Number.isFinite(box.min[1]) ? box.min[1] : 0
   const of = {
     noise: () => ({ amount: part(0.05), size: part(0.3) }),
-    displace: () => ({ height: part(0.02), size: part(0.2) }),
+    displace: () => ({ height: part(0.02), size: part(0.2), within: true }),
     lattice: () => ({ moves: [{ part: 'top', by: [part(0.1), 0, 0] }] }),
     follow: () => ({ path: [0, 0.5, 1].map((t) => [round(middle[0] + Math.sin(t * Math.PI) * size * 0.2, 3), round(low + wide[1] * t, 3), round(middle[2], 3)]) }),
     finer: () => ({ edge: part(0.05) }),
@@ -149,7 +149,7 @@ export function fresh(kind, studio, object) {
     extrude: () => ({ by: part(0.2) }),
     inset: () => ({ by: part(0.05) }),
     bevel: () => ({ width: part(0.03) }),
-    move: () => ({ out: part(0.05) }),
+    move: () => ({ out: part(0.05), limit: 2 }),
     slide: () => ({ to: 'up' }),
     wrap: () => ({ offset: part(0.002) }),
   }

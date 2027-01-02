@@ -2,6 +2,14 @@
 // says oak or stone looks as it always did. All their lengths are those of the real thing: `scale` on a material makes
 // them larger or smaller at once.
 import { MATERIALS } from './smarts.js'
+import { LIVING } from './living.js'
+import { WORN } from './worn.js'
+
+// painted is the worn paint of worn.js in a colour of its own.
+const painted = (color) => {
+  const { thing } = WORN['worn painted steel']
+  return { ...thing, layers: thing.layers.map((one) => (one.name === 'Paint' ? { ...one, color } : one)) }
+}
 
 const looks = {
   // ---- wood
@@ -88,25 +96,20 @@ const looks = {
   ] },
   // ---- metal
   'brushed steel': { color: '#c3c7cb', metalness: 1, roughness: 0.32, anisotropy: 0.5, layers: [{ kind: 'brushed' }] },
-  'scratched metal': { color: '#aeb2b6', metalness: 1, roughness: 0.28, layers: [
-    { kind: 'noise', scale: 0.12, detail: 4, roughness: 0.46, roughness2: 0.24, height: 0 },
-    { kind: 'scratches', scale: 0.05, amount: 0.8, width: 0.0006, roughness: 0.65, color: '#d9dcdf', opacity: 0.7 },
-    { kind: 'scratches', scale: 0.11, amount: 0.5, width: 0.0012, roughness: 0.55, color: '#7f8387', opacity: 0.8, seed: 5 },
+  'scratched metal': { color: '#9fa3a6', metalness: 1, roughness: 0.3, layers: [
+    { kind: 'noise', scale: 0.12, detail: 5, contrast: 0.2, color: '#a9adb0', color2: '#868a8d', roughness: 0.44, roughness2: 0.26, height: 0 },
+    { kind: 'noise', scale: 0.0016, stretch: [8, 1, 1], detail: 3, contrast: 0.2, color: '#ffffff', color2: '#4a4a4a', blend: 'overlay', opacity: 0.12, roughness: 0.28, roughness2: 0.44, height: 0 },
+    { kind: 'scratches', scale: 0.11, amount: 0.26, width: 0.0008, bent: 0.16, vary: 0.85, broken: 0.5, patchy: 0.8, roughness: 0.5, color: '#d5d9dc', opacity: 0.8 },
+    { kind: 'scratches', scale: 0.045, amount: 0.3, width: 0.0005, vary: 0.85, patchy: 0.7, roughness: 0.55, color: '#c9cdd0', opacity: 0.6, seed: 5 },
     { kind: 'fill', color: '#d8dbde', roughness: 0.2, opacity: 0.8, mask: { by: 'edges' } },
     { kind: 'fill', color: '#4b4a48', roughness: 0.75, metalness: 0.4, opacity: 0.6, mask: { by: 'hollows' } },
   ] },
-  'worn painted metal': { color: '#8f9296', metalness: 1, roughness: 0.42, layers: [
-    { kind: 'noise', scale: 0.03, color: '#a9acb0', color2: '#74777b', roughness: 0.5, height: 0 },
-    { kind: 'fill', color: '#2f6f8f', roughness: 0.42, metalness: 0, height: 0.0004, mask: [{ by: 'edges', invert: true, ragged: 0.7 }, { by: 'noise', scale: 0.09, from: 0.24, to: 0.28 }] },
-    { kind: 'noise', scale: 0.2, color: '#a9a9a9', blend: 'multiply', opacity: 0.5, height: 0, mask: { by: 'relief', from: 0.4, to: 0.9 } },
-    { kind: 'rust', scale: 0.05, amount: 0.75, opacity: 0.9, mask: [{ by: 'relief', invert: true, from: 0.3, to: 0.7 }, { by: 'noise', scale: 0.1, from: 0.42, to: 0.55 }] },
-    { kind: 'fill', color: '#33302b', roughness: 0.9, opacity: 0.55, mask: { by: 'hollows' } },
-    { kind: 'scratches', scale: 0.08, amount: 0.35, width: 0.0006, color: '#c4c8cb', metalness: 1, roughness: 0.4 },
-  ] },
+  'worn painted metal': painted('#2d5a74'),
   'rusty iron': { color: '#6d6f72', metalness: 1, roughness: 0.6, layers: [
-    { kind: 'noise', scale: 0.06, color: '#7b7e81', color2: '#4f5154', roughness: 0.62, height: 0.0004 },
-    { kind: 'rust', scale: 0.14, amount: 0.8, pitted: 0.8 },
-    { kind: 'noise', scale: 0.03, detail: 6, color: '#c4722f', opacity: 0.45, height: 0.0005, mask: { by: 'noise', scale: 0.11, from: 0.5, to: 0.7 } },
+    { kind: 'noise', scale: 0.06, detail: 5, color: '#75777a', color2: '#4f5154', roughness: 0.5, roughness2: 0.66, height: 0.0002 },
+    { kind: 'noise', name: 'Rust', scale: 0.022, detail: 7, contrast: 0.35, color: '#7b4a30', color2: '#38231a', roughness: 0.96, roughness2: 0.84, metalness: 0, height: 0.0006, mask: { by: 'noise', scale: 0.15, detail: 7, from: 0.27, to: 0.33 } },
+    { kind: 'noise', name: 'Fresh rust', scale: 0.012, detail: 5, contrast: 0.3, color: '#a7643a', color2: '#7a4528', roughness: 0.97, metalness: 0, opacity: 0.55, height: 0.0002, mask: [{ by: 'noise', scale: 0.07, detail: 7, from: 0.52, to: 0.7, seed: 3 }, { by: 'layer', name: 'Rust' }] },
+    { kind: 'speckle', name: 'Pits', scale: 0.011, amount: 0.3, width: 0.2, vary: 0.9, color: '#1d1512', opacity: 0.6, roughness: 0.95, height: -0.0004 },
   ] },
   'old copper': { color: '#b8734f', metalness: 1, roughness: 0.4, layers: [
     { kind: 'noise', scale: 0.08, color: '#c17e57', color2: '#6e4330', roughness: 0.45, height: 0 },
@@ -137,12 +140,6 @@ const looks = {
     { kind: 'scratches', scale: 0.04, amount: 0.4, width: 0.0005, color: '#a57d5a', opacity: 0.6 },
   ] },
   // ---- living things
-  'human skin': { color: '#dfa588', roughness: 0.5, sheen: 0.2, layers: [
-    { kind: 'noise', scale: 0.05, detail: 4, color: '#e6ae92', color2: '#d18f76', height: 0 },
-    { kind: 'noise', style: 'cells', scale: 0.0018, height: 0.00012, roughness: 0.55, roughness2: 0.42 },
-    { kind: 'speckle', scale: 0.012, amount: 0.25, width: 0.18, color: '#a9654a', opacity: 0.4 },
-    { kind: 'fill', color: '#b5604d', opacity: 0.35, blend: 'multiply', mask: { by: 'hollows' } },
-  ] },
   'dragon scales': { color: '#3f6b44', roughness: 0.4, layers: [
     { kind: 'scales', form: 'pointed', color: '#4f8453', color2: '#152a1c', scale: 0.035, vary: 0.4, roughness: 0.32, roughness2: 0.7 },
     { kind: 'noise', scale: 0.2, color: '#1d4a4f', opacity: 0.5, blend: 'soft', height: 0 },
@@ -184,10 +181,12 @@ const looks = {
 } // prettier-ignore
 
 const groups = {
+  'Textured: worn': Object.keys(WORN),
+  'Textured: living': Object.keys(LIVING),
   'Textured: wood': ['oak wood', 'walnut wood', 'pine wood', 'floor boards', 'old planks', 'tree bark', 'painted game wood'],
   'Textured: stone': ['rough stone', 'mossy stone', 'granite', 'white marble', 'dark marble', 'terrazzo', 'bare concrete', 'plaster', 'brick wall', 'floor tiles', 'cobblestones', 'roof tiles', 'wet mossy rock'],
   'Textured: metal': ['brushed steel', 'scratched metal', 'worn painted metal', 'rusty iron', 'old copper', 'hammered brass', 'carbon fibre', 'verdigris brass', 'candy paint', 'sticker case'],
-  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'quilted leather', 'human skin', 'dragon scales'],
+  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'quilted leather', 'dragon scales'],
   'Textured: ground': ['grass ground', 'dry earth', 'forest floor', 'desert sand', 'fresh snow', 'lava'],
 }
 

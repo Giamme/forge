@@ -69,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes (also sections along a line, and blades), parts (76 ready ones, from bolts to latches, hinges, handles, vents, lamps and castors, and how to set many at once), joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). marks (words, labels, signs and barcodes on a body), people (read it for anything living with a face, a hand or a figure, creatures too: a real body to begin from, its forms, faces, folds, named places, skins, eyes and teeth). And how it is done well: build (read it before you make anything that is to look good: what a professional model has and a first try lacks, the order of work, rounds of review, one whole tested example), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (worn materials and their knobs, words, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
+            "enum": ["objects", "shapes", "parts", "joins", "modifiers", "mesh", "sculpt", "people", "flow", "bones", "materials", "textures", "marks", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }
@@ -168,14 +168,14 @@
           "bones": { "type": "boolean", "description": "Shows the bones through the bodies" },
           "weights": { "type": "string", "description": "Of bodies with a skin: all shows which bone holds what, each in a colour of its own; the name of a bone shows how much it holds", "minLength": 1, "maxLength": 200 },
           "grid": { "type": "boolean", "description": "Shows the ground’s grid" },
-          "at": { "type": "array", "description": "Near: the place [x, y, z] in the scene that is in the middle. Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "at": { "type": ["array", "string"], "description": "Near: the place [x, y, z] in the scene that is in the middle, or on a person its name, such as \"left eye\". Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "wide": { "type": "number", "description": "How many metres of it the picture is wide", "minimum": 1e-05, "maximum": 100000 },
-          "from": { "type": "array", "description": "The place [x, y, z] of the eye, in place of a side; it looks to at, or to the middle", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "from": { "type": ["array", "string"], "description": "The place [x, y, z] of the eye, in place of a side; it looks to at, or to the middle", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "inside": {
             "type": "object",
             "description": "Cuts it open: what lies to one side of a place is taken away, and the cut faces are filled",
             "properties": {
-              "at": { "type": "array", "description": "The place; the middle when left out", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "at": { "type": ["array", "string"], "description": "The place; the middle when left out", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
               "way": { "description": "Which side goes: front when left out, up, down, left, right, back, or [x, y, z]" }
             },
             "additionalProperties": false
@@ -228,7 +228,7 @@
     },
     "check": {
       "title": "Check a model",
-      "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
+      "description": "What is wrong with a model as far as numbers tell, and what it has too little of for what its plan says it is for. Wrong: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
       "handler": "page",
       "timeout": 300,
       "input": {
@@ -243,38 +243,157 @@
         }
       }
     },
+    "review": {
+      "title": "Judge a model as a professional would",
+      "description": "Looks at a model the way somebody judges it who did not make it: from far, from the middle and from near where it is barest, and measures how much there is to see at each size of detail beside what models made by professionals have. It tells what of the plan is missing, which sides are bare, how the colours are shared out, and how it changed since the last review. Then it asks you for the three worst things: answer them by mending them, and review again, three rounds at the least. Use it after the large forms, after the details, and after the materials; with goal beside the picture that it is to look like.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "objects": {
+            "type": "array",
+            "description": "Only these of it, by name",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "goal": {
+            "type": "string",
+            "description": "A picture of the project that it is to look like, by its path; left out: that of the plan",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
     "create": {
       "title": "Make a new model",
-      "description": "A new model in models/<name>/, with all its objects, materials and movements in one go. Read guide objects and shapes once before the first. It answers with a picture and with what the check finds.",
+      "description": "A new model in models/<name>/, with objects, materials and movements in one go. Before the first read guide build, objects and shapes, and plan what the real thing consists of: what is to look good is made in steps, its large forms first, then parts and details with add. It answers with a picture and with what the check finds.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
-          "name": { "type": "string", "description": "Its name, such as desk-lamp", "minLength": 1, "maxLength": 80 },
-          "title": { "type": "string", "description": "Its name for people, where it is another than the folder’s", "minLength": 1, "maxLength": 120 },
-          "about": { "type": "string", "description": "What it is, in a sentence", "minLength": 1, "maxLength": 500 },
+          "name": {
+            "type": "string",
+            "description": "Its name, such as desk-lamp",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "title": {
+            "type": "string",
+            "description": "Its name for people, where it is another than the folder’s",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "about": {
+            "type": "string",
+            "description": "What it is, in a sentence",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "plan": {
+            "type": "object",
+            "description": "Its plan, as the tool plan takes it: { level, story, forms, parts, details, materials, marks, wear }"
+          },
           "objects": {
             "type": "array",
-            "description": "The objects, each { name, shape | light | camera or children, its fields, position, rotation, material }: see guide",
-            "items": { "type": "object" },
+            "description": "The objects, each { name, shape | light | camera or children, its fields, position, rotation, material }, and onto for one that is set on another: see guide objects and parts",
+            "items": {
+              "type": "object"
+            },
             "minItems": 1,
             "maxItems": 500
           },
-          "materials": { "type": "object", "description": "Its materials by name, each { color, roughness, metalness, … } or { base: a ready one, … }" },
-          "clips": { "type": "object", "description": "Its movements by name, each { length, play, tracks }: see guide movement" },
-          "world": { "type": "object", "description": "Light, ground and background: see guide world" },
+          "materials": {
+            "type": "object",
+            "description": "Its materials by name, each { color, roughness, metalness, … } or { base: a ready one, … }"
+          },
+          "clips": {
+            "type": "object",
+            "description": "Its movements by name, each { length, play, tracks }: see guide movement"
+          },
+          "world": {
+            "type": "object",
+            "description": "Light, ground and background: see guide world"
+          },
           "from": {
             "type": "string",
             "description": "Begins as a starter (lamp, robot, rocket, cup, island, crate), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
             "minLength": 1,
             "maxLength": 300
           },
-          "replace": { "type": "boolean", "description": "Writes over the model of this name, if there is one, as one step" },
-          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+          "replace": {
+            "type": "boolean",
+            "description": "Writes over the model of this name, if there is one, as one step"
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves out the picture of what came of it"
+          }
         },
         "required": ["name"]
+      }
+    },
+    "plan": {
+      "title": "Plan a model",
+      "description": "Writes down what a model is to become and everything that the real thing consists of, and tells what of it is there by now. Use it before you build anything that is to look good: what makes a model look professional is that nothing of the real thing is missing, and what is not written down is not made. level says for what it is and how much such a model has at the least: simple, phone, game, hero. forms, parts, details, materials, marks and wear are lists; the answer asks for each of them what to think of. With nothing said it tells the plan and what is still open.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "level": {
+            "description": "For what it is: simple, phone (small on a screen), game (a prop that one walks up to), hero (seen from near)",
+            "enum": ["simple", "phone", "game", "hero"]
+          },
+          "story": {
+            "type": "string",
+            "description": "In a sentence or two what it is, how old, who uses it, and what happened to it: the wear comes from that",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "goal": {
+            "description": "Pictures of the project that it is to look like, by their paths"
+          },
+          "forms": {
+            "description": "The large forms that it consists of: what one still sees from ten steps away. A list, or { name: [what it is called in the model] }"
+          },
+          "parts": {
+            "description": "The parts: what opens, turns, holds, carries, protects, cools, connects. As forms"
+          },
+          "details": {
+            "description": "The small things: screws, seams, edges, ribs, holes, labels’ plates, cables. As forms"
+          },
+          "materials": {
+            "description": "What it is made of, each as it looks: \"olive paint, matt, worn at the edges\". As forms"
+          },
+          "marks": {
+            "description": "What stands on it: names, numbers, warnings, arrows, scales. As forms"
+          },
+          "wear": {
+            "description": "What happened to it, and where: scratches, chips, rust, dust, stains, dents. As forms"
+          }
+        }
       }
     },
     "add": {
@@ -305,7 +424,7 @@
     },
     "change": {
       "title": "Change objects",
-      "description": "Sets fields of objects that are there: size, position, rotation, material, modifiers, repeat, any of them. What you do not say stays; null takes a field back to what it is without it. A key that moves with the object goes along.",
+      "description": "Sets fields of objects that are there: size, position, rotation, material, modifiers, repeat, any of them. What you do not say stays, also within form, face, folds, pieces and forms, where you say only the names that change; modifiers and all other lists are set as a whole. null takes a field, or one of those names, back to what it is without it. A key that moves with the object goes along.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -357,7 +476,7 @@
             "minLength": 1,
             "maxLength": 40
           },
-          "to": { "type": "array", "description": "Goes to this point of the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "to": { "type": ["array", "string"], "description": "Goes to this point of the scene, [x, y, z], or on a person a place by its name", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "point": {
             "type": "string",
             "description": "With to: which point of them goes there: bottom (when left out), center, top, left, right, front, back",
@@ -369,6 +488,99 @@
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["objects"]
+      }
+    },
+    "attach": {
+      "title": "Set parts on a surface",
+      "description": "Sets an object on the surface of another, once or as often as you like, each turned with the surface there: bolts all round a panel, guards on the corners of a box, rivets along an edge, feet under it, a latch over the gap, screws in a ring on a flange. Nothing has to be reckoned: say on what, which side, and a pattern or places. All of them stay one object, so a change of it is one of all. create and add do the same to a new object that says onto: make and set everything in one call. guide parts has the ready parts and every word of it.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "objects": {
+            "type": "array",
+            "description": "What is set there, by name: one, which goes to every place, or several, one to a place in their order",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "onto": {
+            "type": "string",
+            "description": "What it is set on, by name: an object, or a group with all in it",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "side": {
+            "type": "string",
+            "description": "Which side of that, or several such as \"left right\": front when left out",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "faces": {
+            "description": "Instead of side: these faces of it, as mesh chooses them, such as { \"tag\": \"panel\" }. A pattern follows their outline, round or askew"
+          },
+          "at": {
+            "type": "array",
+            "description": "Where: a list of places, each [right, up] in metres from the middle of that side, or [x, y, z] in the scene, near the surface"
+          },
+          "pattern": {
+            "description": "Instead of at: corners, edges (all round, one in each corner too), row, column, ring or grid",
+            "enum": ["corners", "edges", "row", "column", "ring", "grid"]
+          },
+          "inset": {
+            "type": "number",
+            "description": "How far a pattern stays from the edges of that side, in metres"
+          },
+          "count": {
+            "description": "How many: in a row or a ring, along each edge, or [across, up]"
+          },
+          "spacing": {
+            "type": "number",
+            "description": "Instead of count: about how many metres from one to the next"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Of a ring"
+          },
+          "align": {
+            "type": "string",
+            "description": "Where a row, a column or a ring lies on that side, such as \"top\"; for corners and edges, which of them, such as \"top bottom\"",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "outward": {
+            "type": "boolean",
+            "description": "true turns each so that its top looks out of the middle of that side"
+          },
+          "turn": {
+            "description": "Turned as it stands there: degrees about the way that it looks, or [x, y, z] of them"
+          },
+          "gap": {
+            "type": "number",
+            "description": "Metres that it stands off the surface; less than 0 sinks it in"
+          },
+          "foot": {
+            "description": "Which side of it lies on the surface. Left out: the back of a ready part and of what is flat, the bottom of what stands",
+            "enum": ["back", "bottom"]
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves out the picture of what came of it"
+          }
+        },
+        "required": ["objects", "onto"]
       }
     },
     "group": {
@@ -719,7 +931,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; a sheet, which is several views side by side in a studio with a frame and captions, as professionals show a model; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -732,7 +944,7 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "as": { "description": "glb when left out", "enum": ["glb", "stl", "png", "gif"] },
+          "as": { "description": "glb when left out; sheet is a .png of several views", "enum": ["glb", "stl", "png", "sheet", "gif"] },
           "for": { "description": "Textures as pictures for this program, with its names, channels and way of bumps, and a .glb whose bodies have the places they go by, all into textures/ in the model’s folder; the answer says how to use them there", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "objects": {
             "type": "array",
@@ -750,6 +962,16 @@
             "maxLength": 300
           },
           "view": { "type": "string", "description": "For a .png or a .gif: the side, as look takes it; corner when left out", "minLength": 1, "maxLength": 100 },
+          "views": {
+            "type": "array",
+            "description": "For a sheet: corner, front and right when left out. Each is a side as look takes it, the name of a camera, or one of its own: { turn, lift } in degrees, and for a part from near { at: [x, y, z], wide: metres, blur: 0 to 1, caption }",
+            "items": { "type": ["string", "object"] },
+            "minItems": 1,
+            "maxItems": 9
+          },
+          "title": { "type": "string", "description": "For a sheet: what stands on it; the title of the model when left out", "maxLength": 80 },
+          "light": { "description": "For a sheet: another light than the model has. Left out: its own, or the dark studio where it says none", "enum": ["studio", "dark", "soft", "day", "sunset", "night"] },
+          "frame": { "type": "boolean", "description": "For a sheet: false leaves out the frame and all words" },
           "clip": {
             "type": "string",
             "description": "For a .gif: the movement. Left out: the first there is, or once round a model that has none",
@@ -758,8 +980,8 @@
           },
           "round": { "type": "boolean", "description": "For a .gif: once round the model, in place of a movement" },
           "clear": { "type": "boolean", "description": "For a .png or a .gif: nothing behind the model. One that moves is then a .png too, since a .gif has hard edges" },
-          "width": { "type": "integer", "description": "For a .png or a .gif: pixels; a .gif has 480 when left out, and at most 1000", "minimum": 64, "maximum": 4096 },
-          "height": { "type": "integer", "description": "For a .png or a .gif: pixels", "minimum": 64, "maximum": 4096 }
+          "width": { "type": "integer", "description": "For a picture: pixels, 1600 when left out; a sheet has 1920, a .gif 480 and at most 1000", "minimum": 64, "maximum": 4096 },
+          "height": { "type": "integer", "description": "For a picture: pixels", "minimum": 64, "maximum": 4096 }
         }
       }
     },
@@ -888,11 +1110,11 @@
               "type": "object",
               "properties": {
                 "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "stamp", "grab", "snake", "twist", "grow"] },
-                "at": { "type": "array", "description": "The place, [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "at": { "type": ["array", "string"], "description": "The place, [x, y, z], or on a person its name, such as \"left brow\" (guide people lists them)", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "path": {
                   "type": "array",
-                  "description": "Or the places it goes through",
-                  "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                  "description": "Or the places it goes through, each as at",
+                  "items": { "type": ["array", "string"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                   "minItems": 1,
                   "maxItems": 2000
                 },
@@ -997,8 +1219,8 @@
               "properties": {
                 "x": { "type": "number", "description": "Dots from the left of the picture", "minimum": 0, "maximum": 20000 },
                 "y": { "type": "number", "description": "Dots from its top", "minimum": 0, "maximum": 20000 },
-                "at": { "type": "array", "description": "A place [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-                "from": { "type": "array", "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "at": { "type": ["array", "string"], "description": "A place [x, y, z], or on a person its name", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "from": { "type": ["array", "string"], "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "way": { "description": "Where it goes: up, down, left, right, front, back, or [x, y, z]" },
                 "select": { "description": "A choice, as mesh takes it: see guide mesh" },
                 "as": { "description": "With select: what of it is told of. Of edges also the places that their lines go through: a path for a tube, a stroke or a seam along a rim", "enum": ["faces", "edges", "points"] },
@@ -1017,7 +1239,7 @@
             "properties": {
               "turn": { "type": "number", "minimum": -360, "maximum": 360 },
               "lift": { "type": "number", "minimum": -90, "maximum": 90 },
-              "at": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "at": { "type": ["array", "string"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
               "wide": { "type": "number", "minimum": 1e-05, "maximum": 100000 },
               "fov": { "type": "number", "minimum": 1, "maximum": 150 },
               "size": { "type": "array", "description": "The dots of the picture, [across, down]", "items": { "type": "integer", "minimum": 1, "maximum": 20000 }, "minItems": 2, "maxItems": 2 }
@@ -1236,7 +1458,7 @@
           "does": { "description": "paint when left out", "enum": ["paint", "erase", "clone", "smudge", "blur", "sharpen"] },
           "strokes": {
             "type": "array",
-            "description": "One after the other, each [[x, y, z], …], or { \"points\": …, \"radius\", \"soft\", \"strength\", \"tip\" } for one of its own",
+            "description": "One after the other, each [[x, y, z], …] (on a person a place can be a name, such as \"left cheek\"), or { \"points\": …, \"radius\", \"soft\", \"strength\", \"tip\" } for one of its own",
             "items": { "type": ["array", "object"] },
             "minItems": 1,
             "maxItems": 200
@@ -1258,7 +1480,7 @@
           "glow": { "type": "string", "description": "A colour that it shines in", "minLength": 1, "maxLength": 40 },
           "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
           "blend": { "type": "string", "description": "How it mixes with what is beneath, as guide textures has it", "minLength": 1, "maxLength": 20 },
-          "from": { "type": "array", "description": "Of clone: the place that is taken", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "from": { "type": ["array", "string"], "description": "Of clone: the place that is taken", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "turn": { "type": "number", "description": "Of clone: how far that is turned, in degrees", "minimum": -360, "maximum": 360 },
           "length": { "type": "number", "description": "Of smudge: how far it is drawn along, in metres", "minimum": 0.00001 },
           "width": { "type": "number", "description": "Of blur and sharpen: how wide, in metres", "minimum": 0.00001 },
@@ -1277,8 +1499,8 @@
       }
     },
     "shelf": {
-      "title": "Use the shelf of smart materials",
-      "description": "Smart materials, smart masks, brush tips and stencils that any model can use: ready ones, those of the project, and the user's own for all projects (mine). Smart is that they fit any body, since their masks find its edges and hollows, and that they have a few named parameters, which the user turns with sliders. do list says what there is (kind or find narrows it down), look shows one, with other values by turn. save keeps one: make and tune it on a body first (texture, mask), then save a material by material, a group of layers or its mask by object or material and layer, or write it down as thing; parameters name what one can turn: { \"Wear\": { \"about\": \"how far the paint is gone\", \"sets\": { \"at\": \"Paint/mask/1/from\", \"low\": 0.8, \"high\": 0.1 } }, \"Paint\": { \"sets\": \"Paint/color\" } }. A target is the name of a layer and a field of it, or the number of a mask and its field; low and high are what 0 and 1 stand for. put gives a material to objects, or lays it over another one as a group. turn turns the parameters of a material or a group that a model has, free lets it go its own way. rename and remove are for those of the project and mine. When the user asks for a smart material or mask, it is done when it is saved here, with a line about it and two to five parameters. Read guide smart first.",
+      "title": "Use the shelf of smart materials and parts",
+      "description": "Smart materials, smart masks, brush tips, stencils and parts that any model can use: ready ones, those of the project, and the user's own for all projects (mine). Smart is that they fit any body, since their masks find its edges and hollows, and that they have a few named parameters, which the user turns with sliders. do list says what there is (kind or find narrows it down), look shows one, with other values by turn. save keeps one: make and tune it on a body first (texture, mask), then save a material by material, a group of layers or its mask by object or material and layer, or write it down as thing; parameters name what one can turn: { \"Wear\": { \"about\": \"how far the paint is gone\", \"sets\": { \"at\": \"Paint/mask/1/from\", \"low\": 0.8, \"high\": 0.1 } }, \"Paint\": { \"sets\": \"Paint/color\" } }. A target is the name of a layer and a field of it, or the number of a mask and its field; low and high are what 0 and 1 stand for. put gives a material to objects, or lays it over another one as a group. turn turns the parameters of a material or a group that a model has, free lets it go its own way. rename and remove are for those of the project and mine. A part is an object or a group with its materials, such as a latch of your own: save it by object once it is good, and put brings it into any model, with onto on the surface of something. When the user asks for a smart material or mask, it is done when it is saved here, with a line about it and two to five parameters. Read guide smart first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -1286,7 +1508,7 @@
         "type": "object",
         "properties": {
           "do": { "description": "list when left out", "enum": ["list", "look", "save", "put", "turn", "free", "rename", "remove"] },
-          "kind": { "description": "What it is", "enum": ["material", "mask", "tip", "stencil"] },
+          "kind": { "description": "What it is", "enum": ["material", "mask", "tip", "stencil", "part"] },
           "name": { "type": "string", "description": "Which one of the shelf, or what a new one is called", "minLength": 1, "maxLength": 60 },
           "find": { "type": "string", "description": "Of list: words to look for in names, tags and what is said of them", "minLength": 1, "maxLength": 100 },
           "model": {
@@ -1296,7 +1518,7 @@
             "maxLength": 200
           },
           "material": { "type": "string", "description": "A material of the scene: what is saved, laid over, turned or let go", "minLength": 1, "maxLength": 60 },
-          "object": { "type": "string", "description": "Or a body, for the layers of its paint", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "Or a body, for the layers of its paint. To save a part: the object, or the group", "minLength": 1, "maxLength": 200 },
           "layer": { "type": ["integer", "string"], "description": "One layer or group of these: its number, a path such as \"3.1\", or its name" },
           "objects": {
             "type": "array",
@@ -1306,6 +1528,7 @@
             "maxItems": 200
           },
           "thing": { "type": ["object", "array"], "description": "Of save: the thing itself, when no model has it: the fields of a material, a mask or a list of them, a tip, a pattern", "items": { "type": "object" } },
+          "onto": { "type": ["string", "object"], "description": "Of put, for a part: what it is set on, as attach takes it: a name, or { \"object\", \"side\", \"pattern\", \"inset\", … }" },
           "parameters": { "type": "object", "description": "Of save: what one can turn, by names: { \"Wear\": { \"about\", \"sets\": \"Layer/field\" or { \"at\", \"low\", \"high\" } or a list of these } }" },
           "turn": { "type": "object", "description": "Values of parameters: a number from 0 to 1 where it has low and high, else what the field takes: { \"Wear\": 0.7, \"Paint\": \"#24405c\" }" },
           "about": { "type": "string", "description": "A line that says what it is", "maxLength": 200 },
@@ -1369,8 +1592,9 @@
           "object": { "type": "string", "description": "The high-poly body, by its name, or a group of bodies that become one", "minLength": 1, "maxLength": 200 },
           "triangles": { "type": "integer", "description": "How many triangles the light one has at most, which is its budget too; 5000, or as many as it had, when left out", "minimum": 20, "maximum": 1000000 },
           "name": { "type": "string", "description": "What the light one is called; \"Helmet high\" gives Helmet, and others their name with light behind it, when left out. Of one that is there: which light version to renew", "minLength": 1, "maxLength": 60 },
-          "how": { "description": "How its faces come about: fewer keeps the edges of the sculpt (machines, weapons), soft leaves out of the form what is finer than its faces (skin, stone, cloth), even is a mesh of four-cornered faces of one size. The better of the first two when left out", "enum": ["fewer", "soft", "even"] },
-          "loose": { "type": "number", "description": "With how fewer or soft, in metres: parts of the sculpt that hang on nothing and are no longer than this stay out of the form as a whole, and are in the bumps, such as bolts and rivets. When left out as long as one of its faces, or longer where it takes that to come down to so few triangles; 0 has all of them in the form", "minimum": 0 },
+          "how": { "description": "How its faces come about: parts builds it anew out of the same parts, each with few faces (all that is made of parts), fewer takes faces of the sculpt away and keeps its edges (one piece with a hard form), soft leaves out of the form what is finer than its faces (skin, stone, cloth), even is a mesh of four-cornered faces of one size. The best of the first three when left out", "enum": ["parts", "fewer", "soft", "even"] },
+          "loose": { "type": "number", "description": "With how parts, fewer or soft, in metres: parts of the sculpt that hang on nothing and are no longer than this stay out of the form as a whole, and are in the bumps, such as bolts and rivets. When left out as long as one of its faces, or longer where it takes that to come down to so few triangles; 0 has all of them in the form", "minimum": 0 },
+          "inside": { "type": "boolean", "description": "true keeps the faces that nobody sees from outside, as the walls of a room that one walks into; left out, they go, and the others get their triangles and their room on the picture" },
           "flow": { "type": "object", "description": "In place of how: the faces run along lines, for what bends; the fields of the modifier flow, such as { \"mirror\": \"x\", \"lines\": [{ \"round\": [0.03, 1.6, 0.1], \"radius\": 0.02 }] }. It comes out with about so many triangles" },
           "places": { "description": "How the places and lengths of flow and loose are told: scene, when left out, or body, in the sculpt's own place", "enum": ["scene", "body"] },
           "bake": { "type": "boolean", "description": "false makes only the body, to work on it before bake" },

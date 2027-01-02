@@ -4,6 +4,7 @@
 // the i-th place of a bit of the ground. PLACED are those that have a place on one body, for its paint.
 import { cells, CELL, clouds, ridges, step } from './noise.js'
 import { RAD, distance, sub, unit } from '../geo/vec.js'
+import { Paths } from './wide.js'
 import { FORMULA, spotted } from './formula.js'
 import { LAYERS } from './patterns.js'
 import { STROKES, laid, mirrored } from './strokes.js'
@@ -23,6 +24,39 @@ export const MASKS = {
     usual: { from: 0.25, to: 0.6, ragged: 0.5 },
     needs: 'bends',
     make: (_, { bend }) => (i, { n }) => Math.max(0, bend[n[i]]),
+  },
+  wear: {
+    label: 'Worn off',
+    about: 'where paint, varnish or a skin has come off: in flakes with hard, torn borders, along edges in some stretches and not in others, seldom on open faces. With invert it is where the paint still is',
+    fields: {
+      amount: part(0.4, 'how much has come off: 0 nothing, 1 nearly all'),
+      width: width('how far it reaches from an edge that sticks out, and a quarter of that from one that lies lower; when left out a thirtieth of the body, and less on what is narrow, as a strap'),
+      size: scale(0.012, 'how large a flake is'),
+      patchy: part(0.6, '0 wears all edges alike, 1 some stretches of them badly and others not at all'),
+      open: part(0.3, 'how much of it is on open faces, away from the edges'),
+      seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number wears other places' },
+    },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'turns',
+    make: wornOff,
+  },
+  layer: {
+    label: 'Another layer',
+    about: 'where a layer further down is, by its name, or along its border: the lip of chipped paint, rust in a chip, a stain around it, what runs down from it. grow goes beyond its border, band takes only a strip along that, down lets it run',
+    fields: {
+      name: { kind: 'text', of: null, most: 60, needed: true, layer: true, about: 'the layer, by its name' },
+      grow: { kind: 'offset', of: 0, about: 'so many metres beyond its border, below 0 within it' },
+      band: width('only a strip of that width along the border, from where grow is outwards'),
+      fade: { kind: 'length', of: 0, about: 'over how many metres it fades out' },
+      torn: { kind: 'length', of: 0, about: 'how far its border is moved about by chance' },
+      down: width('only what runs down from it, so far at the most'),
+      thin: { kind: 'length', of: 0.004, some: true, about: 'of what runs down: how wide one run is' },
+      amount: part(0.5, 'of what runs down: how many runs there are'),
+      seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives other runs and another torn border' },
+    },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'anchor',
+    make: besides,
   },
   hollows: {
     label: 'Hollows',
@@ -100,7 +134,7 @@ export const MASKS = {
     fields: { name: { kind: 'text', of: null, most: 60, needed: true, about: 'the name' } },
     usual: { from: 0, to: 1, ragged: 0 },
     needs: 'body',
-    make: ({ name }, { ground }) => ground.chosen({ tag: name }),
+    make: ({ name, lent }, { ground }) => (lent && !ground.hasTag(name) ? () => 0 : ground.chosen({ tag: name })),
   },
 }
 
@@ -235,6 +269,78 @@ export const MASK = {
 MASKS.group = several(MASKS, MASK)
 PLACED.group = several(PLACED, MASK)
 for (const table of [MASKS, PLACED]) for (const [kind, one] of Object.entries(table)) one.kind = kind
+
+// wornOff is where paint has come off. How near to an edge a place is counts, and clouds of three sizes: long ones, for the
+// stretches, those as large as a few flakes, and fine ones, with small cells among them that come off as a whole, as flakes
+// do. What is far from the border by the large ones alone is not asked for the fine ones.
+function wornOff({ amount, size, patchy, open, seed }, { turns, px }) {
+  if (!amount) return () => 0
+  // From how much on it has come off: between what hardly any place has, and what nearly all have.
+  const least = 1.32 - 1.5 * amount ** 0.8
+  const hard = Math.min(0.05, Math.max(0.008, (0.1 * px) / size))
+  const octaves = Math.max(1, Math.min(4, Math.floor(Math.log2(Math.max(1, (size * 0.7) / (px * 1.6)))) + 1))
+  const flakes = size * 0.34 > px * 1.5
+  const by = px * 0.25
+  const fine = (x, y, z) => {
+    const s = size * 0.7
+    const a = clouds(x / s, y / s, z / s, octaves, seed + 2)
+    if (!flakes) return a * 0.17
+    const c = size * 0.34
+    cells(x / c + a * 0.5, y / c, z / c - a * 0.5, seed + 3)
+    return a * 0.13 + (CELL[2] - 0.5) * 0.2
+  }
+  return (i, { n, at, looks }) => {
+    const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]
+    // What sticks out of the whole body wears broadly, also where it is rounded off. An edge that has a fold beside it, as that
+    // of a recess or of a rib, hardly turns when it is seen from so far: it wears in a narrow line, and not everywhere.
+    const e = Math.min(1, Math.max(0, turns[0][n[i]] * 0.92, turns[1][n[i]] * 0.64))
+    const long = size * 12
+    const some = size * 3
+    const a = clouds(x / long, y / long, z / long, 2, seed)
+    const b = clouds(x / some, y / some, z / some, 3, seed + 1)
+    // On an edge the stretches count, on open faces only what both clouds have a lot of.
+    // An edge wears before all else, so that without more it would be bare from end to end: where the long clouds are thin, it is whole.
+    const whole = e * Math.max(0, patchy * 2 - 1) * (1 - 0.9 * amount) * 1.2 * step(0.1, -0.15, a)
+    const c = e * 1.15 + a * (0.25 + 0.6 * patchy) + b * 0.42 - (1 - e) * (0.42 - 0.6 * open) - whole
+    if (c < least - 0.24) return 0
+    if (c > least + 0.24) return 1
+    // Four places within the spot, so that its border is no stair.
+    const [lx, ly, lz] = [looks[i * 3], looks[i * 3 + 1], looks[i * 3 + 2]]
+    const [ux, uy, uz] = Math.abs(ly) < 0.9 ? [lz, 0, -lx] : [0, -lz, ly]
+    const k = by / (Math.hypot(ux, uy, uz) || 1)
+    const [px1, py1, pz1] = [ux * k, uy * k, uz * k]
+    const [px2, py2, pz2] = [ly * pz1 - lz * py1, lz * px1 - lx * pz1, lx * py1 - ly * px1]
+    let sum = 0
+    for (let q = 0; q < 4; q++) {
+      const [s, t] = [q & 1 ? 1 : -1, q & 2 ? 1 : -1]
+      sum += step(least - hard, least + hard, c + fine(x + px1 * s + px2 * t, y + py1 * s + py2 * t, z + pz1 * s + pz2 * t))
+    }
+    return sum / 4
+  }
+}
+
+// besides is where another layer is that lies further down, or what is along its border (anchor.js). One that is not there
+// is nowhere.
+function besides({ grow, band, fade, torn, down, thin, amount, seed }, { anchor, spots, px }) {
+  if (!anchor) return () => 0
+  const paths = () => spots.keep('paths', () => new Paths(spots))
+  let [list, made] = [null, -1]
+  const asked = (work) => {
+    if (made !== anchor.made) [list, made] = [work(), anchor.made]
+    return list
+  }
+  if (down) return (i, { n }) => asked(() => anchor.runs({ down, thin, amount, seed }, paths()))[n[i]]
+  if (!grow && !band && !fade && !torn) return (i, { n }) => anchor.cover[n[i]]
+  const reach = Math.abs(grow) + (band ?? 0) + fade + torn
+  const half = px * 0.6
+  const wide = torn * 3 // it swings far out in some places
+  const fine = torn * 0.7 // and is ragged everywhere, as what breaks is
+  return (i, { n, at }) => {
+    let d = asked(() => anchor.far(reach, paths()))[n[i]] - grow
+    if (torn && Math.abs(d) < torn * 1.5 + fade + half + (band ?? 0)) d += (clouds(at[i * 3] / wide, at[i * 3 + 1] / wide, at[i * 3 + 2] / wide, 4, seed + 11) + clouds(at[i * 3] / fine, at[i * 3 + 1] / fine, at[i * 3 + 2] / fine, 2, seed + 12) * 0.55) * torn
+    return band ? step(-half, half, d) * (1 - step(band - half, band + half + fade, d)) : 1 - step(-half, half + fade, d)
+  }
+}
 
 // brushed is how strongly a brush was at a place: it does not go through a body to its other side.
 function brushed({ points, radius, soft, dash, mirror }, { ground, px }) {

@@ -1,6 +1,9 @@
 // smarts.js: smart materials and masks that Model brings, each made to fit any body: what is worn, dirty or overgrown goes by the
 // edges and hollows of whatever it is on, and a few parameters turn what one wants another way. What follows a colour that
 // somebody turns is lighter or darker by adjust, and has none of its own. The skill skills/materials tells how such are made.
+// Those that look used are in worn.js.
+import { LIVING } from './living.js'
+import { WORN } from './worn.js'
 
 // STICKER is a mask of one sticker in each square of a grid, turned, moved and sized by chance: round, or with corners. inner
 // is how large it is: what is printed on one leaves a rim of paper. Every other print has stripes inside a border.
@@ -18,6 +21,8 @@ const ink = (name, color, n) => ({ kind: 'fill', name, color, roughness: 0.5, me
 const INKS = ['Blue', 'Yellow', 'Black']
 
 export const MATERIALS = {
+  ...WORN,
+  ...LIVING,
   'verdigris brass': {
     about: 'old brass, tarnished, with green in the hollows and a shine where hands polish it',
     tags: ['metal', 'brass', 'copper', 'old', 'green'],

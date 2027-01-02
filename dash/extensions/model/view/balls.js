@@ -3,6 +3,7 @@
 import { filled } from '../doc/fields.js'
 import { filesIn } from '../doc/looks.js'
 import { EMPTY } from '../doc/scene.js'
+import { PARTS } from '../geo/parts.js'
 import { SHAPES } from '../geo/shapes.js'
 import { Builder } from '../geo/build.js'
 import { Coats } from '../paint/coats.js'
@@ -29,7 +30,8 @@ export class Balls {
     this.unpainted = [] // those whose texture is still to be made: { scene, go }
     this.painting = 0 // how many of these are being made
     this.showed = 0 // when what was there was shown last
-    this.builder = new Builder()
+    const { join, load, make } = stage.studio.builder // a part of somebody's own may be joined, or changed by hand
+    this.builder = new Builder({ join, load, make })
     const { studio } = stage
     this.coats = new Coats(this.builder, { bytesOf: (path) => studio.library.bytes(path), make: (...of) => studio.hands.make(...of) })
   }
@@ -50,6 +52,12 @@ export class Balls {
 
   // shape is the picture of a shape as it is when it is new.
   shape = (kind, more = {}) => this.want(`shape ${kind} ${JSON.stringify(more)} ${this.stage.painter?.colours.back}`, () => ({ objects: [{ name: 'It', shape: kind, ...more }], materials: {} }), { clay: true })
+
+  // part is a part of the shelf, or a ready one.
+  part = ({ id, name, part, one }) => {
+    if (part) return this.shape('part', { part, pieces: PARTS[part].wears })
+    return this.want(`part ${id} ${JSON.stringify(one.thing)}`, () => ({ objects: [{ ...one.thing.object, name: `Part ${name}` }], materials: one.thing.materials }), { late: true })
+  }
 
   // mask is where a mask lets a layer show, light on dark, on a small body with edges, a hollow and a top.
   mask = (thing) => this.want(`mask ${JSON.stringify(thing)}`, () => ({ objects: [{ name: `Mask ${JSON.stringify(thing)}`, ...STEP, material: 'it' }], materials: { it: { color: '#23272c', roughness: 0.8, size: 256, layers: [...(JSON.stringify(thing).includes('"relief"') ? [BUMPS] : []), { kind: 'fill', color: '#f4f1ea', mask: thing }].map((layer) => readLayer(layer)) } } }), { late: true })
@@ -89,7 +97,9 @@ export class Balls {
           continue
         }
         const { scene, go } = this.unpainted.shift()
-        await this.coats.ready({ ...EMPTY, ...scene() })
+        const all = { ...EMPTY, ...scene() }
+        await this.builder.ready(all)
+        await this.coats.ready(all)
         go()
       }
     } finally {
@@ -114,12 +124,14 @@ export class Balls {
   make({ key, scene, clay, front }) {
     const { painter, studio } = this.stage
     const world = new World(this.builder, { patch: painter.patch, picture: (...of) => studio.pictures.texture(...of) })
+    painter.quick = painter.soft
     try {
       world.show({ ...EMPTY, ...scene(), world: { ground: 'none', background: 'clear' } }, { mode: clay ? 'clay' : 'material' })
       const eye = new Eye()
       eye.state = fitting({ ...eye.state, ...(front ? { turn: 0, lift: 0 } : { turn: 32, lift: clay ? 24 : 12 }), fov: 24 }, world.pointsOf(), 1, front ? 0 : 0.08)
       this.known.get(key).src = painter.picture(world, eye, { width: SIZE, height: SIZE, samples: painter.soft ? 4 : 16, clear: true }).toDataURL()
     } finally {
+      painter.quick = false
       world.dispose()
       this.coats.begin() // it need not stay
     }

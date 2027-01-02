@@ -5,13 +5,14 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { FALLOFFS, BRUSHES, KEEPERS } from '../geo/brush.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
+import { FONTS } from '../paint/type.js'
 import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
 import { openFlow } from './flow-start.js'
 import { facesOf, madeOf, setFaces, short } from './about-flow.js'
 import { signFor } from './menu.js'
 import { PARTS } from './meshing.js'
-import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
+import { DRAWS, GOES_THROUGH, READY_LABELS, SCOPES, TOOLS, WORKS } from './paint-tools.js'
 import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { nameOfStencil, nameOfTip, tipOf } from './tips.js'
 import { wayCommand } from './way-commands.js'
@@ -21,6 +22,7 @@ const cap = (words) => words[0].toUpperCase() + words.slice(1)
 // What is done to a mesh most, and the rest of it: a narrow strip has that behind one key.
 const FIRST = ['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'slide', 'relax', 'bridge', 'fill']
 const RARE = ['merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name']
+const PRESSED = ['decal', 'label'] // these have colours of their own
 const WIDE = [4, 400] // px that a brush reaches, from its middle
 
 export class Tray {
@@ -289,10 +291,11 @@ export class Tray {
       ...Object.fromEntries(Object.keys(WORKS).map((tool) => [tool, brush])),
       fill: () => html`${choice({ label: 'What to fill', value: own.scope, options: Object.entries(SCOPES).filter(([scope]) => scope !== 'picked' || chosen?.name === held.name).map(([value, title]) => ({ value, title: value === 'picked' ? `Picked in Mesh (${chosen.many})` : title })), set: (scope) => set({ scope }) })}${this.stencil()}`,
       decal: () => html`${choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file, options: (studio.images ?? []).slice(0, 400).map((value) => ({ value, title: value })), set: (file) => set({ file }) })}${wide}`,
-      text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${wide}${this.stencil()}`,
+      text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${choice({ label: 'Its letters', value: own.font, options: Object.keys(FONTS).map((value) => ({ value, title: cap(value) })), set: (font) => set({ font }) })}${wide}${this.stencil()}`,
+      label: () => html`${choice({ label: 'What the label begins as', value: own.label, options: Object.entries(READY_LABELS).map(([value, { title }]) => ({ value, title })), set: (label) => set({ label }) })}${wide}`,
     }
-    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-erase', ...Object.keys(WORKS).filter((tool) => tool in PAINTS).map((tool) => `paint-${tool}`), 'paint-fill', 'paint-decal', 'paint-text'].map((id) => act(id))}</div>
-      ${own.tool === 'decal' || own.tool === 'erase' || own.tool in WORKS ? nothing : masks ? html`<p class="strip-of"><fd-icon name="brush-mask" size="14"></fd-icon><span>Its mask</span></p>` : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
+    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-erase', ...Object.keys(WORKS).filter((tool) => tool in PAINTS).map((tool) => `paint-${tool}`), 'paint-fill', 'paint-decal', 'paint-text', 'paint-label'].map((id) => act(id))}</div>
+      ${PRESSED.includes(own.tool) || own.tool === 'erase' || own.tool in WORKS ? nothing : masks ? html`<p class="strip-of"><fd-icon name="brush-mask" size="14"></fd-icon><span>Its mask</span></p>` : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
       <div class="fd-tools amounts" role="group" aria-label="How it works">${parts[own.tool]()}${this.more('More about the paint')}</div>`
   }
 
@@ -347,11 +350,11 @@ export class Tray {
     const { own, set } = this
     const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, placeholder: 'as beneath', min: 0, max: 1, step: 0.05, digits: 3, set: (n) => set({ [name]: n }), ...more }), about)
     return html`<h3>${TOOLS[own.tool]}</h3>
-      <p>${{ brush: 'Drag over the body or its flat texture. Strokes of one look are one layer; Shift draws a straight line from the last one.', erase: 'Takes strokes out of the layer that is picked; of any other layer it leaves less, by a mask.', smudge: 'Drag to pull all that lies beneath along with the brush, as a finger does wet paint.', blur: 'Drag where all that lies beneath shall be softer.', sharpen: 'Drag where all that lies beneath shall be crisper.', clone: 'Press where to take it from first; then drag where it shall be as well.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.' }[own.tool]}</p>
+      <p>${{ brush: 'Drag over the body or its flat texture. Strokes of one look are one layer; Shift draws a straight line from the last one.', erase: 'Takes strokes out of the layer that is picked; of any other layer it leaves less, by a mask.', smudge: 'Drag to pull all that lies beneath along with the brush, as a finger does wet paint.', blur: 'Drag where all that lies beneath shall be softer.', sharpen: 'Drag where all that lies beneath shall be crisper.', clone: 'Press where to take it from first; then drag where it shall be as well.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.', label: 'Press where the middle of the label shall be. It is twice the radius wide. What stands on it is then written in its layer.' }[own.tool]}</p>
       ${own.tool === 'fill' ? nothing : row('Radius', this.wide(true), 'How far it reaches from its middle')}
       ${DRAWS.includes(own.tool) ? this.tipMore() : nothing}
       ${row('Covers', html`<div class="part"><fd-slider label="How much it covers" min="0.01" max="1" step="0.01" .value=${live(own.opacity)} @input=${({ detail }) => set({ opacity: detail.value })} @change=${({ detail }) => set({ opacity: detail.value })}></fd-slider>${number({ tip: 'How much it covers', value: own.opacity, min: 0.01, max: 1, step: 0.05, digits: 2, set: (n) => n && set({ opacity: n }) })}</div>`, 'How much of what is beneath it hides')}
-      ${own.tool === 'decal' || own.tool === 'erase' || own.tool in WORKS || this.studio.texturing.masks ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
+      ${PRESSED.includes(own.tool) || own.tool === 'erase' || own.tool in WORKS || this.studio.texturing.masks ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
       ${own.tool === 'fill' ? nothing : row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}`
   }
 

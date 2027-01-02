@@ -116,9 +116,9 @@ export function lightName(scene, name) {
 }
 
 // withLight is a scene in which a high-poly object has a light version: { scene, name, isNew }. One of that name that is its
-// light version already is changed where something is said, and is what it was else. want is { name, triangles, how, loose, flow },
-// any of them: how many triangles it has at most, the way it is made and which parts stay out of its form (geo/ops/light.js), or
-// the fields of the change `flow`, which makes it then.
+// light version already is changed where something is said, and is what it was else. want is { name, triangles, how, loose, inside,
+// flow }, any of them: how many triangles it has at most, the way it is made, which parts stay out of its form and whether what nobody
+// sees from outside stays (geo/ops/light.js), or the fields of the change `flow`, which makes it then.
 export function withLight(scene, high, want = {}) {
   const { object, path } = need(scene, high)
   if (!holds(object) && !['shape', 'file'].includes(kindOf(object))) throw new Cannot(`${high} is a ${kindOf(object)}: light takes a body, or a group of them`)
@@ -158,10 +158,10 @@ function begun(object, path, want) {
 
 // anew is what one that is there says otherwise.
 function anew({ name, modifiers, looksOf = [], budget = null }, high, want) {
-  const { triangles, how, flow, loose } = want
+  const { triangles, how, flow, loose, inside } = want
   if (!looksOf.includes(high) && formOf({ modifiers }) !== high) throw new Cannot(`${name} is another object, and no light version of ${high}: say another name`)
   const at = takenIn(modifiers)
-  if (at < 0 && (triangles || how || flow || loose !== undefined)) throw new Cannot(`${name} has its form by itself, and not from ${high}: change it there with mesh, or say another name for a new one`)
+  if (at < 0 && (triangles || how || flow || loose !== undefined || inside !== undefined)) throw new Cannot(`${name} has its form by itself, and not from ${high}: change it there with mesh, or say another name for a new one`)
   return {
     ...(at < 0 ? {} : { modifiers: modifiers.with(at, formOver(high, want, modifiers[at])) }),
     looksOf: [...new Set([...looksOf, high])],
@@ -171,14 +171,14 @@ function anew({ name, modifiers, looksOf = [], budget = null }, high, want) {
 
 // formOver is the change that gives a light body the form of a high one. was is the one that did it so far: lines that
 // somebody drew stay unless another way is asked for, and so does the way that came out best.
-function formOver(high, { triangles, how, flow, loose }, was = null) {
+function formOver(high, { triangles, how, flow, loose, inside }, was = null) {
   const faces = triangles ? { faces: Math.round(triangles / 2) } : {}
   if (flow) return { ...(was?.kind === 'flow' ? was : { kind: 'flow', over: high }), ...faces, ...flow }
-  if (was && was.kind !== 'lighter' && !how && loose === undefined) return { ...was, ...faces }
+  if (was && was.kind !== 'lighter' && !how && loose === undefined && inside === undefined) return { ...was, ...faces }
   const kept = was?.kind === 'lighter' ? was : { kind: 'lighter', over: high, ...(was?.faces ? { triangles: was.faces * 2 } : { triangles: LEAST }) }
-  if (!triangles && !how && loose === undefined) return kept
+  if (!triangles && !how && loose === undefined && inside === undefined) return kept
   const { how: _, ...rest } = kept // for another number another way may be the better one
-  return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}), ...(loose === undefined ? {} : { loose }) }
+  return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}), ...(loose === undefined ? {} : { loose }), ...(inside === undefined ? {} : { inside }) }
 }
 
 // sculptedIn are the forms of an object and of what counts in it: { its name: { value, owners } }, owners being who has one of that name.
@@ -305,6 +305,9 @@ const WORN = ['material', 'paint'] // and what is no part of its form
 const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat'] // but for what lies in another, whose form that is
 const MOVES = ['forms', 'skin', 'origin'] // and what moves its points, and lays none of its faces anywhere else on a picture
 const LAYS = ['unwrap', 'lighter'] // the changes that lay a body on its pictures, by the form that it has until then
+// WAYS counts for such a change in how many ways Model has laid bodies by it so far, where that is more than one. Whoever has it lay the
+// same words in other places adds one: what was baked before is told of then, and is plain instead of scrambled.
+const WAYS = { lighter: 2 }
 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
@@ -356,7 +359,9 @@ const laidOf = (scene, name) => once(scene, `laid ${name}`, () => {
   const { object } = find(scene, name)
   const { modifiers = [] } = object
   const last = modifiers.findLastIndex(({ kind }) => LAYS.includes(kind))
-  return last < 0 ? undefined : short(folderless(told(scene, { ...object, modifiers: modifiers.slice(0, last + 1) }, { form: true, still: true })))
+  if (last < 0) return undefined
+  const way = WAYS[modifiers[last].kind] ? `way ${WAYS[modifiers[last].kind]}\n` : ''
+  return short(way + folderless(told(scene, { ...object, modifiers: modifiers.slice(0, last + 1) }, { form: true, still: true })))
 })
 
 // isOff says of an object whether what was baked on it lies on other places than it has now: another sculpt has laid all of it anew.
@@ -402,8 +407,9 @@ export function notedOn(scene, name, from, { size, occlusion, reach, files = [] 
 
 // bakedState is how a light body stands to its sculpts: null when all is as it was baked, or { none } when nothing was, or
 // { changed, own, files, off }: the names of the sculpts that are others since, whether the body itself is, by what was done to it, the
-// files that hold something else, and whether its pictures do not fit it any more. sign(path) is a sign for what is in one, and
-// undefined or null where nobody knows.
+// files that hold something else, and whether its pictures do not fit it any more. Where off is all that there is, nobody changed
+// anything: an earlier Model laid it in another way (WAYS). sign(path) is a sign for what is in one, and undefined or null where nobody
+// knows.
 export function bakedState(scene, { object, of }, sign = () => null) {
   const { baked, name } = object
   if (!baked?.of) return { none: true }
@@ -412,5 +418,6 @@ export function bakedState(scene, { object, of }, sign = () => null) {
   const changed = of.filter((one, i) => was.get(one) !== now.of[i])
   const own = !changed.length && baked.form !== undefined && baked.form !== now.form
   const files = usedOf(scene, name, of, baked.files).filter((one) => ![one.sign, undefined, null].includes(sign(one.path))).map(({ path }) => path)
-  return changed.length || own || files.length ? { changed, own, files, off: isOff(scene, object) } : null
+  const off = isOff(scene, object)
+  return changed.length || own || files.length || off ? { changed, own, files, off } : null
 }

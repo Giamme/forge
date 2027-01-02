@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { check } from '../../../extensions/model/doc/check.js'
 import { filled } from '../../../extensions/model/doc/fields.js'
 import { readChanges, readScene } from '../../../extensions/model/doc/scene.js'
 import { areaVector, finish, heldIn, pointOf, subdivide, together } from '../../../extensions/model/geo/body.js'
@@ -827,6 +828,34 @@ describe('the tool mesh', () => {
 })
 
 // Three things as an AI makes them, from one plain body each, through the tool alone.
+describe('a body of which one change cannot be made', () => {
+  const box = (...modifiers) => ({ name: 'Box', shape: 'box', size: [1, 1, 1], modifiers })
+  const wide = { kind: 'extrude', select: { facing: 'up' }, by: 0.5 }
+  const none = { kind: 'extrude', select: { faces: [999] }, by: 0.2 }
+  const late = { kind: 'inset', select: { facing: 'up' }, by: 0.1 }
+  const of = async (...modifiers) => {
+    const scene = sceneOf([box(...modifiers)])
+    return { scene, made: (await built(scene)).of(scene.objects[0], scene) }
+  }
+
+  it('is there as it was before that one, without what comes after it, and says what is wrong', async () => {
+    const { scene, made } = await of(wide, none, late)
+    const { made: good } = await of(wide)
+    expect(made.error).toContain('Box')
+    expect(Array.from(made.mesh.positions)).toEqual(Array.from(good.mesh.positions))
+    expect(made.box.max[1]).toBeCloseTo(1, 6)
+    const found = check(scene, await built(scene)).filter(({ kind }) => kind === 'broken')
+    expect(found).toHaveLength(1)
+    expect(found[0].say).toContain('It is there as it was before that change, without what comes after it')
+  })
+
+  it('is whole again once that one can be made', async () => {
+    const { made } = await of(wide, { ...none, select: { facing: 'up' } }, late)
+    expect(made.error).toBeUndefined()
+    expect(made.box.max[1]).toBeCloseTo(1.2, 6)
+  })
+})
+
 describe('models made with the tool', () => {
   it('a hand with four fingers and a thumb, from one box', async () => {
     const { mesh, body } = desk([{ name: 'Hand', shape: 'box', size: [0.08, 0.1, 0.03], origin: 'bottom', position: [0, 0.03, 0], material: 'skin' }])

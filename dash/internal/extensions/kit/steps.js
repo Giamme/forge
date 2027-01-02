@@ -12,7 +12,8 @@ import { diff, merge, patch } from './patch.js'
 
 const PLACE = { key: 'steps', scope: 'project' }
 const LATE = 400 // ms after which a file's new name is noted, if a page heard of it before its step was
-const KEPT = 600_000 // characters of steps kept
+const KEPT = 600_000 // bytes of steps kept
+const ONE = 900_000 // bytes of the newest step: the store takes no more than 1 MB at once
 const AT_ONCE = 6 // files read at once
 const AGAIN = 5000 // ms until what a file did not get is tried again
 export const CLASH = 'Somebody else changed the same place meanwhile: what they wrote stays'
@@ -23,8 +24,10 @@ const within = (path, folder) => path === folder || path.startsWith(`${folder}/`
 // moved is a path once a file, or the folder that it lies in, has another name.
 const moved = (path, from, to) => (within(path, from) ? to + path.slice(from.length) : path)
 
+const sizeOf = (step) => new TextEncoder().encode(JSON.stringify(step)).length
+
 // A step is {id, title, by, join, when, undone, files}. What a file of it went through is one of
-//   {path, hunks}         its text changed
+//   {path, hunks}         its text changed; with much by more than can be kept, and hunks is empty then
 //   {path, made, trash}   it came (made) or went, a folder with all that is in it; trash is where it is while it is not
 //                         there, by the name the app gave
 //   {path, from}          it has another name, a file or a folder
@@ -155,7 +158,8 @@ const stepsIn = (value) => (Array.isArray(value?.list) ? value.list.filter((step
 class Stuck extends Error {}
 
 // turned is what a text says with a step's change of it taken back, or done again. text is null where there is no file.
-function turned({ hunks }, path, text, back) {
+function turned({ hunks, much }, path, text, back) {
+  if (much) throw new Stuck(`it changed more of ${path} than the app keeps of a step`)
   const to = text === null ? null : patch(text, hunks, back)
   if (to === null) throw new Stuck(text === null ? `${path} is not there any more` : `${path} was changed since at the same place`)
   return to
@@ -174,6 +178,10 @@ async function fits(own, files, back) {
   for (let i = 0; i < paths.length; i += AT_ONCE) await Promise.all(paths.slice(i, i + AT_ONCE).map(async (path) => texts.set(path, await own.read(path))))
   for (const [i, name] of names.entries()) if (name) texts.set(name, turned(files[i], name, texts.get(name), back))
 }
+
+// lighter is a step that changed more text than the store takes, with no more of that than where it was: it stands among the
+// others, and says why it cannot be taken back once somebody asks for that.
+const lighter = (step) => ({ ...step, files: step.files.map((file) => (file.hunks ? { ...file, hunks: [], much: true } : file)) })
 
 // touches lets through the steps that have to do with a file, or with a folder and what is in it.
 export const touches = (path) => (step) => step.files.some((file) => within(file.path, path) || (file.from && within(file.from, path)))
@@ -255,8 +263,11 @@ export class Steps {
     await this.bridge.store.update(PLACE, (value) => {
       this.list = stepsIn(value)
       work()
-      let from = this.list.length
-      for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(this.list[from - 1]).length
+      const last = this.list.at(-1)
+      if (last && sizeOf(last) > ONE) this.list = [...this.list.slice(0, -1), lighter(last)]
+      // The newest stays whatever it takes, and of those before it as many as there is room for.
+      let from = this.list.length - 1
+      for (let size = from >= 0 ? sizeOf(this.list[from]) : 0; from > 0; from--) if ((size += sizeOf(this.list[from - 1])) > KEPT) break
       if (from > 0) this.list = this.list.slice(from)
       list = this.list
       return { list }

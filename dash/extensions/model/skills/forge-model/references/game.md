@@ -10,11 +10,16 @@ again, and the game has it.
 | It is | Then |
 |---|---|
 | seen from near, with dents, folds, scales, bolts, letters | the whole way below |
-| plain, or meant to look low-poly: a tree of cones, a toy | build it light at once (`references/build.md`), no sculpt, no bake |
-| far away, or smaller than a hand | build it light, and give it a material |
+| a machine, a case, a tool, a piece of furniture of many parts | build it fine (`references/build.md`), put all in one group, and `light` the group |
+| meant to look low-poly: a tree of cones, a toy | build it light at once, no sculpt, no bake |
+| only ever far away | build it light, and give it a material |
 | for a printer or a film | the sculpt itself: `export` with `high: true` |
 
 ## The way
+
+**The fine one comes first, and it is never too fine.** How good the game's version looks is settled there: a bake shows what the fine body
+has and nothing else. A plain box with a texture, "to save triangles", bakes to a plain box. Finish it as `references/build.md` has
+it, through three rounds of `review`, and only then make it light.
 
 1. **The rough form**, of balls, boxes and tubes (`references/build.md` and `references/form.md`), in real metres. Look at its outline from
    three sides: whatever comes later, that stays.
@@ -38,8 +43,9 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 | What | Triangles | Its pictures |
 |---|---|---|
 | a small thing: cup, book, stone, bottle | 100 to 800 | 256 to 512 |
-| a prop one walks up to: crate, chair, lamp, barrel | 500 to 3,000 | 512 to 1024 |
-| a large one, or with much in its outline: engine, statue | 3,000 to 10,000 | 2048 |
+| a prop one walks up to: chair, lamp, barrel, tool box | 2,000 to 8,000 | 1024 to 2048 |
+| a large one, or with much in its outline: engine, statue, chest with guards and latches | 5,000 to 15,000 | 2048 |
+| a thing that is shown by itself, and looked at from near | 20,000 to 60,000 | 2048 for each group of its parts, 4096 where it has words |
 | a weapon or tool in one's own hands | 5,000 to 20,000 | 2048 |
 | the same in the hands of others | 1,500 to 5,000 | 1024 |
 | a vehicle | 15,000 to 50,000 | 2048, one for each part |
@@ -48,9 +54,11 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 - **On a phone**: a prop 100 to 1,000, a weapon 1,500 to 5,000, a figure 3,000 to 10,000, and all that is in view 100,000 to
   300,000. Pictures of 512 to 1024.
-- **The outline decides.** Where it is right in `mode: "silhouette"`, more triangles are not seen. A box needs few, a wheel, a
-  hand and a face need many.
-- **Pixels go by size**: 500 to a metre for what is seen from a few steps, 1000 to 2000 for what is held in the hand.
+- **The outline decides.** Where it is right in `mode: "silhouette"`, more triangles are not seen. A flat side needs few, a wheel, a
+  guard that stands out, a hand and a face need many.
+- **A wheel that shows corners has too few.** Look at the largest round part from near: where its outline is a row of straight pieces, give `light`
+  twice as many triangles, or make that part a group with a light version of its own.
+- **Pixels go by size**: 1,000 to a metre for what one walks by, 2,000 for what one stops at, 4,000 for what is held in the hand or has words to read.
 - `budget` on the light body has `check` say when it has more. `light` writes it down.
 - **For far away**: `light` again with another `name` and a quarter of the triangles. Hide those that are not to be exported.
 
@@ -68,8 +76,22 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 
 ## The light version
 
-- **`how`**: left out, two ways are tried and the nearer one is taken. `fewer` keeps edges: machines, weapons. `soft` leaves out
-  what is finer than its faces first: skin, stone, cloth. Its faces are even then, and its picture is of few pieces.
+- **`how`**: left out, the best of three is taken. `parts` builds the same parts once more with few faces: edges stay straight,
+  bolts round, and what a brush did is on the picture. It is for all that you built of shapes, so leave those shapes and their
+  changes in the file instead of turning them into a mesh. `fewer` takes faces of the sculpt away and keeps its edges: what
+  came from a file. `soft` leaves out what is finer than its faces first: skin, stone, cloth.
+- **What nobody sees from outside is left out**, such as the inside of a closed crate. Should it be opened or walked into, say
+  `inside: true`.
+- **One thing that opens is several**: a lid, a door, a drawer, each a group with a light version of its own, or nothing moves.
+- **Of many parts, early and part by part**: make the light version of one group as soon as that group looks right, look at it, and go on
+  with the next. What goes wrong in one is then seen where it is, and a later change makes only one anew.
+- **Glass** comes out solid. Keep a pane out of the group: a body of few faces that stays as it is, beside the light one.
+- **Small print needs dots**: the answer says which words cannot be read. Say `size: 4096`, or give what bears them (a screen, a
+  name plate) a group and a light version of its own.
+- **Somebody has them already**: a `person` keeps its rows of faces round eyes, mouth and joints in its light version, with all that was
+  sculpted on it, and its face in one piece of the picture. So do not `remesh` it, and leave out `flow`. `eyes` and `teeth` stay objects of
+  their own, with `detail: 0`, or 1 where one looks at them from near. A head is good at 8,000 to 12,000 triangles, a figure at 25,000. A
+  head that is shown by itself wants `size: 4096` and 20,000 to 30,000 triangles: folds and lids are seen in its outline.
 - **What bends** (faces, shoulders, knees) needs rings of faces round its eyes, mouth and joints. The tool `flow` draws them:
   `light` with `flow: { "mirror": "x", "lines": [{ "round": [0.03, 1.6, 0.1], "radius": 0.02 }] }` makes the light body of
   four-cornered faces along those lines. An eye with open lids wants a closed path along their rim, as in the head below. `lay`
@@ -79,10 +101,8 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
 - **Faces one by one** begin with a mesh that has nothing in it: `{ "shape": "mesh", "points": [], "faces": [], "looksOf": ["Head high"] }`,
   then `mesh` with `lay`. Of a piece that is the same on both sides say both: `lay` has no mirror.
-- **By hand is right for plain things.** A crate is a box and one op of `mesh`, 44 triangles in all:
-  `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`. The field `bevel` of a box makes it round in many
-  steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Crate high"]`, then
-  `bake`. It has to stand in the same place, and be about as large.
+- **By hand** it is another body in the same place and about as large, such as a box with one op of `mesh`,
+  `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`: say `change` with `looksOf: ["Board high"]`, then `bake`.
 - **Its pieces on the picture** are cut where it bends sharply. To say so yourself: `unwrap` with `seams`, such as
   `{ "faces": [12, 13, 14], "outline": true }` for one piece; `any` takes several. Best are seams along edges and where nobody looks.
 - **An open one**, a cap, a leaf, a shell without a floor, shows its back too: `doubleSided: false` on its material where
@@ -136,7 +156,7 @@ bumps. `Vents` is what is cut out.
    { "kind": "extrude", "select": { "ring": [0.2, 0.193, 0.08] }, "by": -0.004, "swell": true },
    { "kind": "boolean", "with": "Vents" },
    { "kind": "bevel", "select": { "sharp": 35 }, "width": 0.0012, "steps": 3 } ] } },
- { "texture": { "material": "Battery paint", "base": "worn painted metal", "objects": ["Shell"], "change": [{ "at": 2, "set": { "color": "#b8862b" } }] } },
+ { "texture": { "material": "Battery paint", "base": "worn painted metal", "objects": ["Shell"], "turn": { "Paint": "#b8862b" } } },
  { "light": { "object": "Battery high", "triangles": 300, "size": 1024 } },
  { "export": { "for": "unity", "objects": ["Battery"] } }]
 ```
@@ -152,7 +172,7 @@ sculpt, and one skin with it in the game, as it is small there. A face that is s
      { "name": "Lids", "shape": "sphere", "radius": 0.019, "position": [0.036, 0.121, 0.068], "mirror": "x" },
      { "name": "Thighs", "shape": "sphere", "radius": 0.04, "scale": [0.8, 0.95, 1.35], "position": [0.082, 0.045, -0.05], "mirror": "x" },
      { "name": "Feet", "shape": "sphere", "radius": 0.021, "scale": [1, 0.5, 1.9], "position": [0.105, 0.013, 0], "mirror": "x" },
-     { "name": "Arms", "shape": "tube", "points": [[0.055, 0.06, 0.045], [0.083, 0.035, 0.06], [0.08, 0.012, 0.085], [0.078, 0.011, 0.103]], "radius": [0.018, 0.014, 0.012, 0.008], "mirror": "x" } ],
+     { "name": "Arms", "shape": "tube", "points": [[0.055, 0.06, 0.045], [0.083, 0.035, 0.06], [0.08, 0.0145, 0.085], [0.078, 0.0115, 0.103]], "radius": [0.018, 0.014, 0.012, 0.008], "mirror": "x" } ],
      "modifiers": [{ "kind": "remesh", "edge": 0.0016, "sharp": false }, { "kind": "smooth", "size": 0.006 }] },
     { "name": "Eyes", "shape": "sphere", "radius": 0.0145, "position": [0.041, 0.1235, 0.0755], "mirror": "x", "material": "Eye" } ] } ] } },
  { "sculpt": { "object": "Skin", "mirror": "x", "strokes": [

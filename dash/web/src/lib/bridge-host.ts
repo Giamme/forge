@@ -154,6 +154,7 @@ export class BridgeHost {
   private readonly asked = new Map<string, Asked>() // the app's requests the frame has not answered yet
   private next = 0
   private closed = false
+  private died = false // the browser closed its page, or it is stuck (pulse.ts)
   private problems = 0 // script errors told, ten per page at most
   private left: { told: (how: Left) => void; methods: PageMethods } | undefined
 
@@ -201,6 +202,16 @@ export class BridgeHost {
     })
   }
 
+  // waited says whether somebody waits for an answer of the page.
+  get waited(): boolean {
+    return this.asked.size > 0
+  }
+
+  // dies has those who wait for its answer told, once a new page is in its place, that this one did not just go away.
+  dies() {
+    this.died = true
+  }
+
   // leave tells the page that nobody sees it any more. What it asked for and follows ends, but for what it writes. told
   // hears from its kit how far that is, and methods are what it may call for besides.
   leave(told: (how: Left) => void, methods: PageMethods = {}) {
@@ -242,7 +253,8 @@ export class BridgeHost {
     if (this.closed) return
     this.closed = true
     hosts.delete(this)
-    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away while it was at this. What was asked for may be done all the same: look before you ask again'))
+    const why = this.died ? 'the page stopped while it was at this: the memory ran out, or it was stuck. It is open again now. Ask for less at a time' : 'the page went away while it was at this'
+    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', `${why}. What was asked for may be done all the same: look before you ask again`))
     for (const { controller } of this.calls.values()) controller.abort()
     this.calls.clear()
     this.forget()

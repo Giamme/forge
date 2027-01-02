@@ -13,6 +13,7 @@ import { HAIR, Volume } from './volume.js'
 const MOST = LARGEST * 2 // faces of a body that are looked at: one of a file may be all of triangles
 const CLOSE = 60_000 // triangles of one that is set against itself, each against each. A larger one is asked along some lines:
 const LINES = 120 // about so many go through it side by side
+const APART = 0.06 // of a body's size: what is nearer to one another than that is one place
 const BITS = 0.004 // of the whole surface: a piece with less than that is a bit that came off
 const WARPED = 6 // times as wide one way as the other: a picture that is stretched so much looks wrong whatever it shows
 const RASTER = 160 // cells a side, for what lies twice on a picture
@@ -183,9 +184,9 @@ function waysOf({ points, faces }, net, areas, size) {
   return { none, turned, inward: volume < 0 }
 }
 
-// crossingOf is a place where the surface of a body runs through itself, { at, count }, or null: one piece of it, as two
+// crossingOf is where the surface of a body runs through itself, { at, count, places }, or null: one piece of it, as two
 // that stand in one another are how many a thing is built. count is of pairs of triangles, 200 at the most; of a large body
-// it is of lines that tell of it.
+// it is of lines that tell of it. places are apart from one another, the one where there is most of it first, which is at.
 export function crossingOf(made) {
   return once(made, 'crossing', () => {
     const surface = surfaceOf(made)
@@ -196,16 +197,27 @@ export function crossingOf(made) {
       return made.open || (turned && !turned.all) ? null : doubledIn(body, surface, piece, turned ? -1 : 1)
     }
     const { skin } = surface
-    let [count, at] = [0, null]
+    const found = []
     skin.crossings(Array.from(skin.order, (t) => corners[t]), sizeOf(body) * 1e-4, (i, j, place) => {
       const [f, g] = [faceOf[skin.order[i]], faceOf[skin.order[j]]]
       if (piece[f] !== piece[g] || f === g) return true
-      count++
-      at ??= place
-      return count < 200
+      found.push(place)
+      return found.length < 200
     })
-    return count > 1 ? { count, at } : null
+    return found.length > 1 ? { count: found.length, ...placesOf(found, sizeOf(body)) } : null
   })
+}
+
+// placesOf puts together what was found near one another: { at, places }, six at the most.
+function placesOf(found, size) {
+  const groups = []
+  for (const at of found) {
+    const near = groups.find((one) => Math.hypot(...at.map((n, k) => n - one.at[k])) < size * APART)
+    if (near) near.many++
+    else if (groups.length < 200) groups.push({ at, many: 1 })
+  }
+  const places = groups.sort((a, b) => b.many - a.many).slice(0, 6).map((one) => one.at)
+  return { at: places[0], places }
 }
 
 // doubledIn finds where a closed body runs through itself by lines that go through all of it: past its surface each of its
@@ -216,7 +228,7 @@ function doubledIn({ points }, { corners, faceOf }, piece, inside) {
   const index = new Uint32Array(corners.length * 3)
   for (let t = 0; t < corners.length; t++) for (let j = 0; j < 3; j++) index[t * 3 + j] = corners[t][j]
   const volume = new Volume(points, index, sizeOf({ points }) / LINES, 1, HAIR)
-  let [count, at] = [0, null]
+  const found = []
   volume.lines.forEach(({ start, places, triangles, ways }, axis) => {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
     const deep = new Map()
@@ -228,16 +240,15 @@ function doubledIn({ points }, { corners, faceOf }, piece, inside) {
         deep.set(own, now)
         // Where it goes in and out in one place it only touches itself, or the line runs along it.
         if (now === 0 || now === inside || n + 1 === start[line + 1] || places[n + 1] - places[n] < volume.step[axis] * 0.05) continue
-        count++
-        if (at) continue
-        at = [0, 0, 0]
+        const at = [0, 0, 0]
         at[axis] = places[n]
         at[u] = volume.at(u, line % volume.across[u])
         at[v] = volume.at(v, Math.floor(line / volume.across[u]))
+        found.push(at)
       }
     }
   })
-  return count > 1 ? { count, at } : null
+  return found.length > 1 ? { count: found.length, ...placesOf(found, sizeOf({ points })) } : null
 }
 
 // stretchedOf are the long thin triangles of a body: { share, at }: how much of its surface they are, and where the longest

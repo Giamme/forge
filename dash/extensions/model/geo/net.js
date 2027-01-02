@@ -4,7 +4,10 @@ import { areaVector, pointOf } from './body.js'
 import { Links } from './links.js'
 import { unit } from './vec.js'
 
-const nets = new WeakMap()
+let nets = new WeakMap()
+
+// letGo forgets all nets: that of a large body takes more room than the body, and is soon made again.
+export const letGo = () => void (nets = new WeakMap())
 
 // netOf gives { edges, edge, at, faces, near, looks, middles }:
 //   edges      [{ a, b, faces: [f, …] }]: a is the lower number of the two points; many says how many there are

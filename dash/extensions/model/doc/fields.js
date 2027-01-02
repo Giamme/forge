@@ -25,6 +25,18 @@ const list = (value, least, what) => {
 
 const lengths = (value, count, what) => list(value, count, what).slice(0, count).map((n) => round(within(number(n, what), 0, FAR, what), 5))
 
+// named finds a name among some, also where it is written a little differently; where there is none it says which are near.
+export function named(said, names) {
+  const plain = (one) => String(one).toLowerCase().replace(/[^a-z]+/g, ' ').replace(/\bthe\b /g, '').replace(/\beyebrow\b/g, 'brow').trim()
+  const own = plain(said)
+  const sorted = (one) => one.split(' ').sort().join(' ')
+  const found = names.find((one) => plain(one) === own) ?? names.find((one) => sorted(plain(one)) === sorted(own)) // "corner of the left eye" too
+  if (found) return found
+  const words = new Set(own.split(' ').map((one) => one.slice(0, 4)))
+  const near = names.map((one) => [one, plain(one).split(' ').filter((word) => words.has(word.slice(0, 4))).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1])
+  throw new Error(`one of ${names.length} names, and ${said} is none of them: ${near.length ? `near to it are ${near.slice(0, 8).map(([one]) => one).join(', ')}` : `they are ${names.slice(0, 40).join(', ')}${names.length > 40 ? ', …' : ''}`}`)
+}
+
 const isNone = (value) => Array.isArray(value) && !value.length
 const places = (value, count, least, most, what) => {
   const out = list(value, least, what)
@@ -60,6 +72,30 @@ const KINDS = {
     const out = lengths(Array.isArray(value) ? value : [value, value], 2, what)
     if (out.some((n) => n < 1e-6)) throw new Error(what)
     return out
+  },
+  // span is how large something is of which one says only as much as one wants to: its width, its height, its depth.
+  span: (value, { most = 3 }) => {
+    const what = `a length in metres above 0 for its width, or ${most > 2 ? 'two or three' : 'two'} such as [0.06, 0.1]: its width, ${most > 2 ? 'height and depth' : 'and its height'}`
+    if (!Array.isArray(value)) return KINDS.length(value, { some: true })
+    const out = lengths(value, Math.min(value.length, most), what)
+    if (!out.length || out.some((n) => n < 1e-6)) throw new Error(what)
+    return out
+  },
+  // pieces are parts of a body by what they are called, each with the name of its material.
+  pieces: (value) => {
+    const what = 'an object such as { "grip": "rubber" }: what a piece of it is called, and its material'
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(what)
+    const all = Object.entries(value).filter(([, one]) => one !== null)
+    if (all.some(([name, one]) => !name.trim() || typeof one !== 'string' || !one.trim())) throw new Error(what)
+    return all.length ? Object.fromEntries(all.map(([name, one]) => [name.trim(), one.trim()])) : null
+  },
+  // mix is how much there is of some things, by their names: { name: a number }.
+  mix: (value, { from, min, max }) => {
+    const names = Array.isArray(from) ? from : Object.keys(from)
+    const what = `an object such as { "${names[0]}": ${max > 1 ? '.5' : max} }: names, and for each a number from ${min} to ${max}`
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(what)
+    const all = Object.entries(value).filter(([, n]) => n !== null).map(([said, n]) => [named(said, names), round(within(number(n, what), min, max, what), 4)])
+    return all.some(([, n]) => n) || all.length ? Object.fromEntries(all) : null
   },
   lengths: (value) => {
     if (!Array.isArray(value)) return KINDS.length(value, {})
@@ -104,6 +140,15 @@ const KINDS = {
     return value
   },
   profile: (value) => places(value, 2, 2, 400, 'two points or more, each [out from the middle, up], such as [[0.3, 0], [0.4, 0.5]]').map(([out, up]) => [Math.max(out, 0), up]),
+  // section is an outline by its name, or one as a path says it.
+  section: (value, { from }) => {
+    if (typeof value === 'string' && from.includes(value.trim())) return value.trim()
+    try {
+      return KINDS.path(value)
+    } catch (error) {
+      throw new Error(`${from.join(', ')}, or an outline of your own: ${error.message}`, { cause: error })
+    }
+  },
   // none says that a list with nothing in it means something too, as a mesh that is still to be laid.
   points: (value, { least = 2, none = false }) => (none && isNone(value) ? [] : places(value, 3, least, 20_000, `${least} points or more, each [x, y, z]${none ? ', or none at all' : ''}`)),
   // paths are several lines of places, `many` of them.
@@ -127,6 +172,35 @@ const KINDS = {
   point: (value) => {
     const what = 'three numbers, such as [0, 1.5, 0]'
     return list(value, 3, what).slice(0, 3).map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
+  },
+  // seats are where several stand: each a place, or a place and a turn in degrees.
+  seats: (value) => {
+    const what = 'a list of places, each [x, y, z], or [x, y, z, 0, 90, 0] with a turn in degrees'
+    const out = list(value, 1, what)
+    if (out.length > 500) throw new Error('500 places at most')
+    return out.map((one) => {
+      if (!Array.isArray(one) || (one.length !== 3 && one.length !== 6)) throw new Error(what)
+      const seat = one.map((n, k) => round(k < 3 ? within(number(n, what), -FAR, FAR, what) : number(n, what), k < 3 ? 5 : 3))
+      return seat.slice(3).some((n) => n) ? seat : seat.slice(0, 3)
+    })
+  },
+  // spots are places on something, one or several: each in the scene, or from the middle of a side.
+  spots: (value) => {
+    const what = 'a place, or a list of them, each [x, y, z] in the scene, [right, up] from the middle of that side, or on a person a name such as "left brow"'
+    const all = typeof value === 'string' || (Array.isArray(value) && typeof value[0] === 'number') ? [value] : list(value, 1, what)
+    if (all.length > 500) throw new Error('500 places at most')
+    return all.map((one) => {
+      if (typeof one === 'string' && one.trim()) return one.trim()
+      if (!Array.isArray(one) || (one.length !== 2 && one.length !== 3)) throw new Error(what)
+      return one.map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
+    })
+  },
+  // counts is how many there are, or how many across and how many up.
+  counts: (value) => {
+    const what = 'a whole number from 1 to 200, or two such as [6, 3]: how many across, and how many up'
+    const all = [value].flat()
+    if (all.length !== 1 && all.length !== 2) throw new Error(what)
+    return all.map((n) => within(Math.round(number(n, what)), 1, 200, what))
   },
   // One with single takes a number alone as well: a turn of what lies flat.
   turn: (value, { single = false }) => {
@@ -165,12 +239,14 @@ const KINDS = {
   // fields is an object with fields of its own, list a list of such objects: item is what each may say. With short a text alone
   // is that field of it.
   fields: (value, { fields, short }) => readStrictly(fields, short && typeof value === 'string' ? { [short]: value } : value),
-  list: (value, { item, least = 1, most = 1000 }) => {
+  list: (value, { item, each, least = 1, most = 1000 }) => {
     const out = list(value, least, `a list of ${least} or more, each { ${Object.keys(item).join(', ')} }`)
     if (out.length > most) throw new Error(`a list of ${most} at most`)
     return out.map((one, i) => {
       try {
-        return readStrictly(item, one)
+        const own = readStrictly(item, one)
+        each?.(own)
+        return own
       } catch (error) {
         throw new Error(`a list, whose ${i + 1}. has a fault: ${error.message}`, { cause: error })
       }
@@ -216,6 +292,21 @@ const KINDS = {
     })
     if (all.length > most) throw new Error(`${most} names at most`)
     return all.length ? Object.fromEntries(all) : null
+  },
+  // entries are things that somebody lists by their names, each with the names of what it became: of a plan (plan.js).
+  entries: (value, { most = 120 }) => {
+    const what = 'a list of names, or an object by names that says what each became, such as { "Hex bolts": ["Guard bolts"], "Gasket": [] }'
+    const all = Array.isArray(value) ? value.map((name) => [name, []]) : value !== null && typeof value === 'object' ? Object.entries(value) : null
+    if (!all || all.some(([name]) => typeof name !== 'string')) throw new Error(what)
+    const out = all.map(([name, by]) => {
+      const own = name.replace(/\s+/g, ' ').trim().slice(0, 120)
+      if (!own) throw new Error('names with at least one letter')
+      const became = (typeof by === 'string' ? [by] : Array.isArray(by) ? by : []).map((one) => String(one).trim()).filter(Boolean)
+      if (became.length > 60) throw new Error(`${own}: 60 names at most`)
+      return [own, [...new Set(became)]]
+    })
+    if (out.length > most) throw new Error(`${most} entries at most`)
+    return out.length ? Object.fromEntries(out) : null
   },
   // targets are the fields that a parameter turns (paint/smart.js): "Rust/opacity", or { at, low, high } for one that goes from
   // one number to another while the parameter goes from 0 to 1; or a list of them.
@@ -296,6 +387,38 @@ export function readStrictly(fields, value) {
   })
   for (const [name, field] of Object.entries(fields)) if (field.needed && out[name] === undefined) throw new Error(`${name}, which has to be said: ${field.about}`)
   return out
+}
+
+// Other words that people and AIs have for a field. What is not among them is taken for the field that it is nearly spelt as.
+const MEANT = {
+  at: 'position', pos: 'position', location: 'position', place: 'position', translate: 'position', translation: 'position', offset: 'position',
+  rot: 'rotation', rotate: 'rotation', angle: 'rotation', orientation: 'rotation', turn: 'rotation', metal: 'metalness', metallic: 'metalness', rough: 'roughness',
+  colour: 'color', albedo: 'color', basecolor: 'color', diffuse: 'color', tint: 'color', emission: 'emissive', glow: 'emissive', look: 'material', materials: 'material',
+  dimensions: 'size', width: 'size', depth: 'size', length: 'height', diameter: 'radius', r: 'radius', thickness: 'width', path: 'points', profile: 'points', outline: 'points',
+  copies: 'repeat', array: 'repeat', ops: 'modifiers', changes: 'modifiers', env: 'light', environment: 'light', sky: 'light', floor: 'ground', backdrop: 'background',
+} // prettier-ignore
+
+// far is how many letters have to change to make one word of another.
+function far(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let k = 1; k <= b.length; k++) next.push(Math.min(row[k] + 1, next[k - 1] + 1, row[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[b.length]
+}
+
+// hasNo says of a thing that it has none of some fields, and what they may be called: has are those that it has of its own, also all
+// others that it may say.
+export function hasNo(what, strange, has, also = []) {
+  const all = [...has, ...also]
+  const words = strange.map((key) => {
+    const low = String(key).toLowerCase()
+    const own = [MEANT[low], all.find((one) => one.toLowerCase() === low), ...(low.length > 3 ? all.filter((one) => far(low, one.toLowerCase()) <= 2) : [])].find((one) => one && one !== key && all.includes(one))
+    return own ? `${key} (that is ${own} here)` : key
+  })
+  return `${what} has no ${words.join(', ')}: it has ${has.join(', ') || 'only its place'}`
 }
 
 // filled is every field with what it is, said or not.

@@ -35,6 +35,9 @@ const [GONE, THERE] = [0.2, 0.45] // of its area is left where a form is none of
 const [THIN, THICK] = [0.5, 0.7] // of that looks one way where a part is too thin for a form of this size, as at the rim of a plate, and where
 // it is not, as at the edge of a box
 const BIT = 0.02 // of a part that goes by another size is as good as nothing
+const TRACE = 1e-3 // of it is not worth to be looked at
+const WITHIN = 2.5 // sizes about a place from which something of it is still felt there
+const NEARLY = 0.6 // of all points is a part that is not worth to be taken alone
 const ABOUT = 6 // rounds in which the area is told about a place, on the last level
 
 export function largeOf(state, size, list = null) {
@@ -46,15 +49,19 @@ export function largeOf(state, size, list = null) {
 function thicker(state, size, at, levels) {
   let { left, looks } = aboutOf(state, at, levels) // left is how much of a point goes by the finer sizes
   for (let n = 1; n <= HALVES && left; n++) {
-    const finer = smoothed(state, size / 2 ** n)
-    const about = aboutOf(state, finer.at, finer.levels)
-    for (let i = 0; i < state.count; i++) {
-      for (let k = i * 3; k < i * 3 + 3; k++) {
-        at[k] += (finer.at[k] - at[k]) * left[i]
-        looks[k] += (about.looks[k] - looks[k]) * left[i]
+    // What is thin is mostly a small part, and the finer form is found for that alone, with what lies about it.
+    const list = partOf(state, left, (size / 2 ** n) * WITHIN)
+    const finer = smoothed(state, size / 2 ** n, list)
+    const about = aboutOf(state, finer.at, finer.levels, list)
+    const more = about.left && new Float64Array(state.count)
+    for (let l = 0; l < (list?.length ?? state.count); l++) {
+      const i = list ? list[l] : l
+      if (more) more[i] = about.left[l] * left[i]
+      for (let k = 0; k < 3; k++) {
+        at[i * 3 + k] += (finer.at[l * 3 + k] - at[i * 3 + k]) * left[i]
+        looks[i * 3 + k] += (about.looks[l * 3 + k] - looks[i * 3 + k]) * left[i]
       }
     }
-    const more = about.left?.map((one, i) => one * left[i])
     left = more?.some((one) => one > BIT) ? more : null
   }
   for (let o = 0; o < looks.length; o += 3) {
@@ -64,11 +71,37 @@ function thicker(state, size, at, levels) {
   return looks
 }
 
-// aboutOf says two things of a form. looks is where it looks at each point: told by all that lies about that, or a fold in it would have
+// partOf has the points that something is left of, and all that lie so far about them, along the surface: null where that is nearly all.
+function partOf(state, left, far) {
+  const { count, corners, head, next, ground } = state
+  const off = new Float64Array(count).fill(Infinity)
+  const line = []
+  for (let i = 0; i < count; i++) if (left[i] > TRACE) line.push(i), (off[i] = 0)
+  const go = (i, j) => {
+    const long = off[i] + Math.sqrt(between2(ground, i, j))
+    if (long >= Math.min(far, off[j])) return
+    off[j] = long
+    line.push(j)
+  }
+  for (let n = 0; n < line.length; n++) {
+    for (let c = head[line[n]]; c >= 0; c = next[c]) {
+      go(line[n], corners[state.after(c)])
+      go(line[n], corners[state.before(c)])
+    }
+  }
+  const list = []
+  for (let i = 0; i < count; i++) if (off[i] < Infinity) list.push(i)
+  return list.length > count * NEARLY ? null : list
+}
+
+// aboutOf says two things of a form, or of those of its points in list. looks is where it looks at each point: told by all that lies about that, or a fold in it would have
 // what rides there stand on its head. left is how much of each point is on a part that the form has lost, or that is too thin for it,
 // 0 to 1: null where that is nothing anywhere.
-function aboutOf(state, at, levels) {
-  const { count, faces, first, sides, corners, ground } = state
+function aboutOf(state, at, levels, list = null) {
+  const { faces, first, sides, corners, ground } = state
+  const count = list?.length ?? state.count
+  const slot = list ? slots(state) : null
+  if (list) for (let l = 0; l < count; l++) slot[list[l]] = l
   // Its area as it was and as it is now, and the three ways that it looks, as far as it is large, on each level.
   let all = [0, 0, 0, 0, 0].map(() => new Float64Array(count))
   const [old, own, x1, y1, z1] = all
@@ -82,14 +115,17 @@ function aboutOf(state, at, levels) {
   for (let f = 0; f < faces; f++) {
     const o = first[f]
     for (let n = 1; n < sides[f] - 1; n++) {
-      const [a, b, c] = [corners[o], corners[o + n], corners[o + n + 1]]
+      let [a, b, c] = [corners[o], corners[o + n], corners[o + n + 1]]
+      if (list && (slot[a] < 0 || slot[b] < 0 || slot[c] < 0)) continue
       const was = areaOf(ground, a, b, c)
+      if (list) [a, b, c] = [slot[a], slot[b], slot[c]]
       const now = areaOf(at, a, b, c)
       add(a, was, now)
       add(b, was, now)
       add(c, was, now)
     }
   }
+  if (list) for (let l = 0; l < count; l++) slot[list[l]] = -1
   const ways = []
   for (const { owner, count: many } of levels) {
     if (owner) all = all.map((list) => summed(list, owner, many))

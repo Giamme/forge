@@ -220,7 +220,8 @@ function looksIn(net, edges) {
   return out
 }
 
-// edgesOf are the edges of a body as its faces were made, as linesOf takes them. faced has those show alone that look at the eye.
+// edgesOf are the edges of a body as its faces were made, as linesOf takes them. faced has those show alone that look at the eye. Open ones
+// stand out, but not on a light version: that leaves out faces that nobody sees.
 export function edgesOf(made, places = null, { faced = false } = {}) {
   const net = netOf(bodyIn(made))
   const rims = net.edges.filter(({ faces }) => faces.length === 1)
@@ -228,7 +229,7 @@ export function edgesOf(made, places = null, { faced = false } = {}) {
   const looks = (edges) => (faced ? { looks: looksIn(net, edges) } : {})
   return [
     { list: linesIn(made, inner, places), ...looks(inner), colour: INKS.edge, alpha: 0.82, wide: 1.25 },
-    { list: linesIn(made, rims, places), ...looks(rims), colour: INKS.rim, wide: 3.5 },
+    { list: linesIn(made, rims, places), ...looks(rims), ...(bodyIn(made).told?.some(({ kind }) => kind === 'lighter') ? { colour: INKS.edge, alpha: 0.82, wide: 1.25 } : { colour: INKS.rim, wide: 3.5 }) },
   ] // prettier-ignore
 }
 

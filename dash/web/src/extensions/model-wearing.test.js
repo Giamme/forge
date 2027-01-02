@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { find } from '../../../extensions/model/doc/scene.js'
 import { bodyAlone } from '../../../extensions/model/geo/build.js'
-import { inverse, moved } from '../../../extensions/model/geo/vec.js'
+import { cross, inverse, length, moved, sub } from '../../../extensions/model/geo/vec.js'
 import { Ground } from '../../../extensions/model/paint/ground.js'
 import { worn } from '../../../extensions/model/paint/wearing.js'
 import { built, sceneOf } from './model-kit.js'
@@ -14,8 +14,9 @@ const PLATE = { name: 'Plate', shape: 'box', size: [0.4, 0.02, 0.4], modifiers: 
 const look = (color) => ({ color, roughness: 0.5, metalness: 0, glow: [0, 0, 0], opacity: 1 })
 
 // baked has `light` wear some bodies, those called Red… in red and all others in grey: { red, half, missed, unseen }: red is how
-// many square metres of the body came out red, a spot that is half so by half. apart names some of the others.
-async function baked(body, others, { size = 512, reach = null, apart = [] } = {}) {
+// many square metres of the body came out red, a spot that is half so by half. apart names some of the others. With over what lies that
+// high up is red, and its is how large that is.
+async function baked(body, others, { size = 512, reach = null, apart = [], over = null } = {}) {
   const light = { ...body, name: 'Light' }
   const scene = sceneOf([{ name: 'High', children: others }, light])
   const builder = await built(scene)
@@ -30,6 +31,18 @@ async function baked(body, others, { size = 512, reach = null, apart = [] } = {}
     }
     return { name: object.name, positions: points, normals: ways, uvs, index, from, open, runs, looks: runs.map(() => look(object.name.startsWith('Red') ? RED : GREY)) }
   })
+  let its = 0
+  if (over !== null) for (const one of sources) {
+    const [high, low] = [[], []]
+    for (let i = 0; i < one.index.length; i += 3) {
+      const three = Array.from(one.index.subarray(i, i + 3))
+      const [a, b, c] = three.map((n) => Array.from(one.positions.subarray(n * 3, n * 3 + 3)))
+      const isHigh = [a, b, c].every(([, y]) => y > over)
+      if (isHigh) its += length(cross(sub(b, a), sub(c, a))) / 2
+      ;(isHigh ? high : low).push(...three)
+    }
+    Object.assign(one, { index: Uint32Array.from([...high, ...low]), runs: [{ start: 0, count: high.length }, { start: high.length, count: low.length }], looks: [look(RED), look(GREY)] })
+  } // prettier-ignore
   const boxes = apart.map((name) => [Math.min, Math.max].flatMap((of) => [0, 1, 2].map((k) => of(...sources.find((one) => one.name === name).positions.filter((_, i) => i % 3 === k)))))
   const { maps, missed, unseen, fresh } = worn({ mesh: made.mesh, shift: made.shift, size, sources, reach, occlusion: 0, apart: boxes })
   if (fresh) throw new Error('its places will not do')
@@ -38,7 +51,7 @@ async function baked(body, others, { size = 512, reach = null, apart = [] } = {}
   const lit = (n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
   const part = Array.from(spots.cell, (c, n) => (maps.colour && !spots.isBeyond(n) ? (lit(maps.colour[c * 4] / 255) - lit(0.2)) / (1 - lit(0.2)) : 0))
   const spot = spots.px ** 2
-  return { missed, unseen, red: part.reduce((sum, n) => sum + n, 0) * spot, half: part.filter((n) => n > 0.1 && n < 0.9).length }
+  return { missed, unseen, its, red: part.reduce((sum, n) => sum + n, 0) * spot, half: part.filter((n) => n > 0.1 && n < 0.9).length }
 }
 const bolt = (more = {}) => ({ name: 'Red bolt', shape: 'cylinder', radius: 0.02, height: 0.02, sides: 6, position: [0.05, 0.018, 0.03], ...more })
 const HEXAGON = (3 * Math.sqrt(3)) / 2 * 0.02 ** 2
@@ -71,6 +84,16 @@ describe('what stands out of a body', () => {
     const its = 0.2 * 0.4 + 2 * 0.1 * 0.4 + 2 * 0.2 * 0.1
     expect(red / its).toBeGreaterThan(0.97)
     expect(red / its).toBeLessThan(1.03)
+  })
+
+  it('nor the other side of a fold of the same piece, however near it lies', async () => {
+    // A sheet that is bent back over itself, with a millimetre of air within.
+    const fold = { name: 'Fold', shape: 'extrude', path: 'M-0.2 -0.01H0.2V0.031H0V0.011H0.19V0.01H-0.2Z', depth: 0.4, bevel: 0 }
+    const { red, its, missed } = await baked({ ...fold, modifiers: [{ kind: 'unwrap' }] }, [fold], { over: 0.0105 })
+    expect(its).toBeGreaterThan(0.15)
+    expect(red / its).toBeGreaterThan(0.98)
+    expect(red / its).toBeLessThan(1.02)
+    expect(missed).toBeLessThan(0.001)
   })
 
   it('by the reach that is said: the first that a ray meets from there', async () => {

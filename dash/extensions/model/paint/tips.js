@@ -15,9 +15,13 @@ const FORMS = {
   square: { apart: 0.07, follow: true, at: (x, y, { edge }) => edge(Math.max(Math.abs(x), Math.abs(y))) },
   // A pen with a broad nib: held at one angle it draws thick and thin.
   flat: { apart: 0.06, at: (x, y, { edge }) => edge(Math.max(Math.abs(x), Math.abs(y) * 5)) },
-  bristle: { apart: 0.05, follow: true, at: (x, y, { edge, far, seed }) => {
+  // Its hairs are never finer than the texture can show: those would be blocks and bars, as of a barcode.
+  bristle: { apart: 0.05, follow: true, at: (x, y, { edge, far, seed, fine }) => {
     const v = edge(Math.sqrt(x * x + y * y * 30))
-    return v > 0 ? v * step(-0.18, 0.12, soft(x * 9, far * 0.16, 0.5, seed) + 0.35 * soft(x * 23, far * 0.3, 7.5, seed)) : 0
+    if (v <= 0) return 0
+    const [wide, thin] = [Math.min(9, 0.3 / fine), Math.min(23, 0.3 / fine)]
+    const ends = Math.max(0.15, wide * fine)
+    return v * step(-0.03 - ends, ends - 0.03, soft(x * wide, far * 0.16, 0.5, seed) + 0.35 * (thin / 23) * soft(x * thin, far * 0.3, 7.5, seed))
   } },
   // The grain is the body's, as that of paper is.
   chalk: { apart: 0.14, at: (x, y, { edge, radius, seed }, place) => {
@@ -123,7 +127,7 @@ export class Prints {
     const reach = radius * (tip.file || tip.form === 'square' ? 1.415 : 1)
     const inner = Math.max(0, 1 - Math.max(stroke.soft, this.fine / radius))
     return {
-      at: place, look, radius, one, seed, far: this.far / stroke.radius,
+      at: place, look, radius, one, seed, far: this.far / stroke.radius, fine: this.fine / radius,
       across: across.map((n, k) => n * cos + up[k] * sin), up: up.map((n, k) => n * cos - across[k] * sin),
       strength: 1 - tip.vary * 0.5 * by(4), edge: (r) => (r >= 1 ? 0 : 1 - step(inner, 1, r)),
       box: [0, 1, 2].flatMap((k) => [place[k] - reach, place[k] + reach]),

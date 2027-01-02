@@ -1,5 +1,7 @@
-// letters.js: words as a picture, in letters of our own: lines with round ends, as a plotter or a stencil has them. They
-// need no font, so that a text on a body looks the same on every computer.
+// letters.js: words as a picture, in one of the faces (type.js) or in letters of our own: lines with round ends, as a plotter
+// has them. Neither needs a font of the computer, so that a text on a body looks the same everywhere.
+import { Print } from './fill.js'
+import { LINE as LINES, lacking, typeset } from './type.js'
 
 // Each letter is its width and its lines, in a field from 0 at the foot of a capital to 6 at its top, with 4 for the top of
 // a small one and -2 for what hangs down. A line is a row of places; a curve goes from a place to the next by "c" with
@@ -35,7 +37,9 @@ const MARKS = { '\u0301': ['-.4 0 .6 1.1'], '\u0300': ['.4 0 -.6 1.1'], '\u0302'
 
 const HIGH = 6 // of a capital
 const LINE = 9.6 // from one line to the next
-const PIXELS = 96 // that a capital is tall
+const PIXELS = 96 // that a capital is tall, when nobody says
+const WIDEST = 6000 // pixels that a picture is wide or tall at most
+const WHITE = [255, 255, 255]
 
 // linesOf reads the lines of a letter as rows of short straight ones.
 function linesOf(text) {
@@ -63,13 +67,41 @@ function linesOf(text) {
 
 const kept = new Map()
 
-// letteredBy gives a text as a picture { width, height, data, em }: white, and as solid as it is written; em is how many of
-// its pixels a capital is tall.
-export function letteredBy({ text, weight = 0.4, align = 'center' }) {
-  const key = JSON.stringify([text, weight, align])
+// without are the letters of a text that a font has not, nor any that could stand in for it.
+export const without = (text, font = 'block') => (font === 'round' ? [...new Set(text.normalize('NFD'))].filter((letter) => !/\s/.test(letter) && !MARKS[letter] && !L[letter] && !L[letter.toUpperCase()]) : lacking(text, font))
+
+// letteredBy gives a text as a picture { width, height, data, em, inner }: white, and as solid as it is written. em is how many
+// of its pixels a capital is tall: as many as are asked for, as long as the picture is not too large.
+export function letteredBy({ text, font = 'block', weight = 0.4, spacing = 0, align = 'center' }, asked = PIXELS) {
+  const key = JSON.stringify([text, font, weight, spacing, align, asked])
   if (kept.has(key)) return kept.get(key)
+  const out = font === 'round' ? plotted({ text, weight, spacing, align }, asked) : printed({ text, font, weight, spacing, align }, asked)
+  if (kept.size > 40) kept.clear()
+  kept.set(key, out)
+  return out
+}
+
+const fitting = (em, wide, high) => Math.min(em, WIDEST / wide, WIDEST / high)
+
+// printed sets a text in one of the faces.
+function printed(words, asked) {
+  const { loops, width: wide, rows } = typeset({ ...words, near: 0.1 / asked })
+  const tall = 1 + (rows - 1) * LINES
+  // The letters stand in its middle, with room about them for what reaches out of their row.
+  const [out, over] = [0, 1].map((k) => {
+    const most = [wide, tall][k]
+    return loops.reduce((far, loop) => loop.reduce((n, p) => Math.max(n, -p[k], p[k] - most), far), 0) + 0.06
+  })
+  const em = fitting(asked, wide + out * 2, tall + over * 2)
+  const [width, height] = [Math.ceil((wide + out * 2) * em), Math.ceil((tall + over * 2) * em)]
+  const { data } = new Print(width, height).fill(loops.map((loop) => loop.map(([x, y]) => [(x + out) * em, (y + over) * em])), WHITE)
+  return { width, height, data, em, inner: [(wide * em) / width, (tall * em) / height] }
+}
+
+// plotted draws a text in our own letters.
+function plotted({ text, weight, spacing, align }, asked) {
   const thick = 0.35 + weight * 1.35 // how wide a line is
-  const gap = 1.1 + thick
+  const gap = 1.1 + thick + spacing * HIGH
   const rows = text.replaceAll('\\n', '\n').split('\n').map((row) => {
     const lines = []
     let x = 0
@@ -92,7 +124,7 @@ export function letteredBy({ text, weight = 0.4, align = 'center' }) {
   })
   const wide = Math.max(...rows.map(({ width }) => width), 0.1)
   const edge = thick / 2 + 0.3
-  const k = PIXELS / HIGH
+  const k = fitting(asked, (wide + edge * 2) / HIGH, (HIGH + 4.2 + LINE * (rows.length - 1) + edge * 2) / HIGH) / HIGH
   const [width, height] = [Math.ceil((wide + edge * 2) * k), Math.ceil((HIGH + 4.2 + LINE * (rows.length - 1) + edge * 2) * k)]
   const data = new Uint8Array(width * height * 4)
   for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 255
@@ -107,10 +139,7 @@ export function letteredBy({ text, weight = 0.4, align = 'center' }) {
     }
   })
   // inner is how much of the picture the letters take up: the rest is room for accents, and a margin.
-  const out = { width, height, data, em: PIXELS, inner: [((wide + thick) * k) / width, ((HIGH + thick + LINE * (rows.length - 1)) * k) / height] }
-  if (kept.size > 40) kept.clear()
-  kept.set(key, out)
-  return out
+  return { width, height, data, em: k * HIGH, inner: [((wide + thick) * k) / width, ((HIGH + thick + LINE * (rows.length - 1)) * k) / height] }
 }
 
 // drawn draws a line with round ends, y going up while the rows of the picture go down.

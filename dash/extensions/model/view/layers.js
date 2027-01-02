@@ -5,10 +5,11 @@ import { READY } from '../doc/looks.js'
 import { LAYER, PAINTED, PAINTS } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { TEXTURED } from '../paint/ready.js'
+import { belowOf } from '../paint/stack.js'
 import { folder, lines, saysChoice } from './wide-fields.js'
 
 const FIRST = ['color', 'color2', 'opacity', 'roughness', 'metalness', 'height']
-const PLACED = { stroke: 'brush', decal: 'decal', text: 'text' } // these are put on by hand
+const PLACED = { stroke: 'brush', decal: 'decal', text: 'text', label: 'label' } // these are put on by hand
 const KEPT = ['name', 'hidden', 'from', 'parameters', 'strokes', 'layers', 'points'] // these have a place of their own in the page
 const HANDS = ['points', 'strokes', 'layers', 'from', 'parameters', 'name']
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
@@ -22,12 +23,12 @@ export function layerSays(layer) {
 
 // fieldsOfLayer are the controls of all that a layer says: first what is told most. own is whether it is paint on one body, and
 // put(next, live) writes another in its place. With masks they are among them; without names fields that stand elsewhere.
-export function fieldsOfLayer(layer, { own, of, disabled, studio, put, masks = false, without = [] }) {
+export function fieldsOfLayer(layer, { own, of, disabled, studio, put, masks = false, without = [], layers }) {
   const { fields } = PAINTS[layer.kind]
   const all = { ...fields, ...(own ? PAINTED : LAYER) }
   for (const key of [...(PAINTS[layer.kind].without ?? []), ...without]) delete all[key]
   const change = (next, now) => put({ kind: layer.kind, ...next }, now)
-  const about = { of, disabled, studio, keep: ['kind', ...KEPT.filter((key) => layer[key] !== undefined)] }
+  const about = { of, disabled, studio, layers, keep: ['kind', ...KEPT.filter((key) => layer[key] !== undefined)] }
   const has = (keys) => keys.filter((key) => all[key])
   const rest = Object.keys(LAYER).filter((key) => !FIRST.includes(key) && key !== 'mask' && !(key in fields))
   return html`${lines(all, layer, change, { ...about, only: [...has(FIRST), ...Object.keys(fields).filter((key) => !HANDS.includes(key))] })}
@@ -76,7 +77,7 @@ export class Layers {
         : html`${i < list.length - 1 ? html`<button type="button" class="fd-tool" aria-label=${`${label}: higher`} data-tip="Higher" @click=${move(1)}><fd-icon name="chevron-up" size="14"></fd-icon></button>` : nothing}${i ? html`<button type="button" class="fd-tool" aria-label=${`${label}: lower`} data-tip="Lower" @click=${move(-1)}><fd-icon name="chevron-down" size="14"></fd-icon></button>` : nothing}<button type="button" class="fd-tool" aria-pressed=${hidden} aria-label=${`Hide ${label.toLowerCase()}`} data-tip=${hidden ? 'Show it' : 'Hide it'} @click=${hide}><fd-icon name=${hidden ? 'eye-off' : 'eye'} size="14"></fd-icon></button><button type="button" class="fd-tool" aria-label=${`Take ${label.toLowerCase()} away`} data-tip="Take it away" @click=${() => put(list.toSpliced(i, 1), `Without ${label.toLowerCase()}`)}><fd-icon name="x" size="14"></fd-icon></button>`}</div>
       ${!open
         ? nothing
-        : fieldsOfLayer(layer, { own, of: id, disabled: readOnly, studio, masks: true, put: (next, now) => put(list.with(i, next), label, now) })}
+        : fieldsOfLayer(layer, { own, of: id, disabled: readOnly, studio, masks: true, layers: belowOf(list, [i]).map((row) => row.layer.name).filter(Boolean), put: (next, now) => put(list.with(i, next), label, now) })}
     </div>`
   }
 
@@ -102,6 +103,6 @@ export class Layers {
 // pictureFor has somebody choose one of the project's pictures, and gives add the layer that shows it.
 export async function pictureFor(studio, add) {
   await studio.findImages()
-  if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
+  if (!studio.images.length) throw new Error('There is no .png, .jpg, .webp or .svg in the project: drop one on the page first')
   return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => studio.attempt(() => add([{ kind: 'picture', file }], 'A picture')) })))
 }

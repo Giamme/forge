@@ -20,6 +20,7 @@ import { Coats, Sheet } from '../../../extensions/model/paint/coats.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { pngOf, readPicture } from '../../../extensions/model/paint/png.js'
 import { TEXTURED } from '../../../extensions/model/paint/ready.js'
+import { rowsOf } from '../../../extensions/model/paint/stack.js'
 import { MeshStandardMaterial } from '../../../extensions/model/vendor/three.js'
 import { Painter } from '../../../extensions/model/view/painter.js'
 import { built, sceneOf } from './model-kit.js'
@@ -443,7 +444,7 @@ describe('the objects of a scene', () => {
     expect(coats.coversOf(scene.objects[0]).paint[0]).toBeCloseTo(0.1, 2)
   })
 
-  it('all ready materials read, and those with a texture show each of their layers somewhere or are made for edges', async () => {
+  it('all ready materials read', () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))
       expect(problems, name).toEqual([])
@@ -453,13 +454,26 @@ describe('the objects of a scene', () => {
     const names = Object.keys(TEXTURED.looks)
     expect(Object.values(TEXTURED.groups).flat().sort()).toEqual(names.toSorted())
     expect(READY.oak.layers).toBeUndefined() // one that was there before looks as it did
-    const { coats, scene } = await coated(names.map((name, i) => ({ name: `It ${i}`, shape: 'box', size: [0.5, 0.5, 0.5], bevel: 0.02, position: [i, 0, 0], material: name, })), { materials: Object.fromEntries(names.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
-    expect([...coats.wrongs]).toEqual([])
-    names.forEach((name, i) => {
-      const { [name]: covers } = coats.coversOf(scene.objects[i]).materials
-      const bare = covers.flatMap((n, k) => (n > 0 ? [] : [[TEXTURED.looks[name].layers[k].mask].flat().map((one) => one?.by)]))
-      expect(bare.every((by) => by[0].includes('hollows')), name).toBe(true) // a box has none
-    })
+  })
+
+  // In four parts, as all at once take a minute where the machine is slow.
+  it.each([0, 1, 2, 3])('ready materials with a texture show each of their layers somewhere or are made for edges (part %i)', async (part) => {
+    const names = Object.keys(TEXTURED.looks).filter((name, i) => i % 4 === part)
+    // bareOn says which layers of some materials show nowhere on a box so wide.
+    const bareOn = async (some, wide) => {
+      // Skin goes by the places of a head.
+      const shape = (name) => (JSON.stringify(TEXTURED.looks[name]).includes('"by":"mark"') ? { shape: 'person', detail: 2, age: 75, moles: 20 } : { shape: 'box', size: [wide, wide, wide], bevel: wide / 25 })
+      const { coats, scene } = await coated(some.map((name, i) => ({ name: `It ${i}`, ...shape(name), position: [i, 0, 0], material: name })), { materials: Object.fromEntries(some.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
+      expect([...coats.wrongs]).toEqual([])
+      return new Map(some.map((name, i) => {
+        const rows = rowsOf(TEXTURED.looks[name].layers, { up: true })
+        return [name, coats.coversOf(scene.objects[i]).materials[name].flatMap((n, k) => (n > 0 ? [] : [`${rows[k].said} ${rows[k].layer.name ?? ''} by ${[rows[k].layer.mask].flat()[0]?.by}`]))]
+      }))
+    }
+    const large = await bareOn(names, 0.5)
+    // What is too fine for a texture so small on a large box shows on a small one. A box has no hollows.
+    const small = await bareOn(names.filter((name) => large.get(name).length), 0.2)
+    for (const [name, bare] of small) expect(bare.filter((one) => large.get(name).includes(one) && !one.endsWith('by hollows')), name).toEqual([])
   }, 60_000)
 })
 

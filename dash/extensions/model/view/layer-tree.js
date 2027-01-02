@@ -150,13 +150,13 @@ export class LayerTree {
   menuToAdd() {
     const { studio, works } = this
     const kinds = (list) => list.map(([kind, { label }]) => ({ title: label ?? cap(kind), run: () => studio.attempt(() => this.add(kind, label ?? cap(kind))) }))
-    const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text']]
-    const patterns = Object.entries(PAINTS).filter(([kind, { filter }]) => !filter && !['stroke', 'strokes', 'decal', 'text', 'group'].includes(kind))
+    const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text'], ['label', 'label']]
+    const patterns = Object.entries(PAINTS).filter(([kind, { filter }]) => !filter && !['stroke', 'strokes', 'decal', 'text', 'label', 'group'].includes(kind))
     // What changes all that lies beneath; clone and smudge are for a hand alone.
     const filters = Object.entries(PAINTS).filter(([, { filter, fields }]) => filter && !fields.strokes?.needed)
     return [
       { title: 'Paint by hand', icon: signFor('paintbrush'), run: () => studio.attempt(() => (works.pick([]), studio.ways.change({ tool: 'brush' }))) },
-      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor(tool === 'text' ? 'type' : 'image'), run: () => studio.ways.change({ tool }) })),
+      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor({ text: 'type', label: 'tag' }[tool] ?? 'image'), run: () => studio.ways.change({ tool }) })),
       { title: 'A group', icon: signFor('folder'), run: () => studio.attempt(() => works.add([{ kind: 'group', layers: [] }], 'An empty group')) },
       null,
       { title: 'A pattern', items: kinds(patterns) },
@@ -177,6 +177,7 @@ export class LayerTree {
     const { studio, works } = this
     const { one } = works
     const table = one.look === null ? PLACED : MASKS
+    const below = works.below(one)
     const add = (mask, title) => () => studio.attempt(() => works.addMask(one, mask, title))
     const byHand = (full) => () => studio.attempt(() => this.byHand(full))
     return [
@@ -184,6 +185,7 @@ export class LayerTree {
       { title: 'Rub out by hand: all of it shows', icon: signFor('eraser'), run: byHand(true) },
       null,
       ...Object.entries(table).filter(([by, { fields }]) => !['strokes', 'stroke', 'group'].includes(by) && (by === 'pattern' || by === 'formula' || !Object.values(fields).some((field) => field.needed))).map(([by, { label, fields }]) => ({ title: `By ${label.toLowerCase()}`, run: add({ by, ...needs(fields) }, `Mask by ${label.toLowerCase()}`) })),
+      ...(below.length ? [{ title: 'By another layer', items: below.slice(0, 40).map((other) => ({ title: other.title, run: () => studio.attempt(() => works.goBy(one, other)) })) }] : []),
       null,
       { title: 'Ask for a mask…', icon: 'sparkles', run: () => studio.ask(`Make a mask for the layer ${titleOf(works.layer)}: `) },
     ]
@@ -264,7 +266,7 @@ export class LayerTree {
     const set = (next, now) => studio.attempt(() => works.mask(place, listOf(next), `Mask of ${titleOf(layer)}`, now))
     return html`${own.map((mask, i) => this.turns(mask, null, (thing, title, now) => works.mask(place, own.with(i, thing), title, now), mask.name ?? 'Mask'))}
       ${own.length || byHand ? nothing : html`<p class="fd-caption">All of it shows. Rub some of it out, or add a mask: by hand, or by a rule such as edges.</p>`}
-      ${own.length ? control(field, { name: 'mask', value: own, disabled: readOnly, of: `${works.held.name}\n${works.idOf(place)}`, studio, set, adds: () => this.menuToMask() }) : nothing}
+      ${own.length ? control(field, { name: 'mask', value: own, disabled: readOnly, of: `${works.held.name}\n${works.idOf(place)}`, studio, set, adds: () => this.menuToMask(), layers: works.below(place).map(({ name }) => name).filter(Boolean) }) : nothing}
       ${byHand ? html`<p class="fd-caption with-key">${byHand.strokes.length} stroke${byHand.strokes.length === 1 ? '' : 's'} by hand, on this body alone <button type="button" class="fd-key" data-size="small" data-variant="ghost" ?disabled=${readOnly} @click=${() => studio.attempt(() => works.paintMasks(place, () => null, `Without the painted mask of ${titleOf(layer)}`))}>Take it away</button></p>` : nothing}
       ${readOnly || own.length ? nothing : html`<button type="button" class="fd-key add-line" data-size="small" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, this.menuToMask())}><fd-icon name="plus" size="13"></fd-icon>Add a mask</button>`}`
   }

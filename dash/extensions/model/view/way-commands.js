@@ -276,6 +276,7 @@ export const WAY_COMMANDS = [
   { id: 'paint-fill', ways: ['paint'], title: 'Fill a part', icon: 'paint-bucket', keys: 'Shift F', check: (s) => own(s).tool === 'fill', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'fill' }) },
   { id: 'paint-decal', ways: ['paint'], title: 'Press a picture on', icon: 'image', keys: 'Shift P', check: (s) => own(s).tool === 'decal', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'decal' }) },
   { id: 'paint-text', ways: ['paint'], title: 'Press words on', icon: 'type', keys: 'T', check: (s) => own(s).tool === 'text', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'text' }) },
+  { id: 'paint-label', ways: ['paint'], title: 'Press a label on', icon: 'tag', keys: 'Shift L', check: (s) => own(s).tool === 'label', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'label' }) },
   { id: 'layer-drop', ways: ['paint'], title: 'Take the layer away', icon: 'trash', keys: 'Delete', also: 'Backspace', when: layered, run: (s) => s.texturing.drop() },
   { id: 'layer-copy', ways: ['paint'], title: 'Copy the layer', icon: 'copy', keys: 'Ctrl D', when: layered, run: (s) => s.texturing.duplicate() },
   { id: 'layer-group', ways: ['paint'], title: 'Put the layers into a group', icon: 'folder-plus', keys: 'Ctrl G', when: layered, run: (s) => s.texturing.group() },

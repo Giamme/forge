@@ -9,6 +9,7 @@ import * as files from './files.js'
 import { openFilming } from './filming.js'
 import { openHanding } from './handing.js'
 import { game } from './pairing.js'
+import { openShowing } from './showing.js'
 import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
 import { WAY_COMMANDS } from './way-commands.js'
@@ -89,7 +90,7 @@ export function objectMenu(studio, { ask, rename, paste }) {
     ...there(studio, ['unpack', 'separate']),
     ...under('For a game', 'feather', pairMenu(studio)),
     ...(studio.readOnly ? [] : [...under('Line up', 'ruler', linesMenu(studio)), ...under('Have it move', 'play', motionsMenu(studio))]),
-    ...there(studio, ['ground', 'pivot', 'pivot-foot']),
+    ...there(studio, ['set', 'set-many', 'ground', 'pivot', 'pivot-foot']),
     null,
     entry(studio, 'fit-picked', `Fill the view with ${one ? 'it' : 'them'}`),
     ...there(studio, ['alike']),
@@ -149,6 +150,7 @@ export const exportMenu = (studio) => [
   null,
   { title: 'Picture of the view', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio)) },
   { title: 'Picture, see-through behind', icon: 'file-image', disabled: blind(studio), run: run(studio, () => files.savePicture(studio, { clear: true })) },
+  { title: 'Sheet of several views…', icon: 'layout-grid', disabled: blind(studio) || !bodied(studio.scene), run: () => openShowing(studio) },
   { title: 'Picture that moves', icon: 'film', disabled: blind(studio) || !bodied(studio.scene), run: () => openFilming(studio) },
   null,
   { title: 'Copy it as JSON', icon: 'code', run: run(studio, () => studio.bridge.ui.copy({ text: studio.doc.text })) },
