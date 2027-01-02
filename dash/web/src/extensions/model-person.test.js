@@ -255,6 +255,15 @@ describe('eyes and teeth', () => {
     expect(long.at(-1) / long[0]).toBeGreaterThan(1.5)
   })
 
+  it('teeth and gums know where one comes out of the other, so that what settles there is painted there alone', async () => {
+    await human()
+    const { points, marks: { roots }, faces, tags } = SHAPES.teeth.make({ ...filled(SHAPES.teeth.fields, { detail: 1, missing: 0, tongue: true }), person: all() }) // prettier-ignore
+    expect(roots.length).toBe(points.length / 3)
+    const of = (tag) => [...new Set(faces.filter((_, i) => tags[i][0] === tag).flat())].map((n) => roots[n])
+    for (const tag of ['teeth', 'gums']) expect([Math.min(...of(tag)), Math.max(...of(tag)) > 0.9], tag).toEqual([0, true])
+    expect(Math.max(...of('tongue'))).toBe(0)
+  })
+
   it('the check says what does nothing for them, and where teeth stick out of a face', async () => {
     const said = async (more) => {
       const scene = sceneOf([{ ...ANN, face: { 'mouth open': 1 } }, { name: 'Teeth', shape: 'teeth', of: 'Ann', detail: 0, ...more }])

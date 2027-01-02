@@ -31,7 +31,7 @@ describe('texture', () => {
     const { call, scene, steps } = desk()
     const said = await call('texture', { material: 'worn painted metal', set: { size: 256 }, objects: ['Crate'] })
     expect(said).toContain('Material worn painted metal: color #a7a9ab, metalness 1')
-    expect(said).toMatch(/ {2}6\. "Paint", fill: .*on \d+ %/)
+    expect(said).toMatch(/ {2}7\. "Paint", fill: .*on \d+ %/)
     expect(scene().objects[0].material).toBe('worn painted metal')
     expect(scene().materials['worn painted metal']).toMatchObject({ size: 256, metalness: 1 })
     expect((await steps()).map((one) => one.title)).toEqual(['Texture worn painted metal on Crate'])
