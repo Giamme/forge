@@ -63,8 +63,9 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
     const vein = Math.max(1 - Math.abs(noise(bent.map((n) => n * 4.2), seed)) * 14, (1 - Math.abs(noise(bent.map((n) => n * 9 + 5), seed + 1)) * 12) * 0.6, 0)
     let own = mix(pale, mix(pale, red, 0.3), far * (0.4 + veins * 0.6))
     own = mix(own, red, clamp(vein * (0.25 + far * 0.9) * veins * 1.4, 0, 0.85)).map((n) => n * (1 - 0.35 * far))
-    // The dark of the iris shows through round it.
-    return mix(own, [0.1, 0.08, 0.07], (1 - soft((way - edge) / 0.11)) * 0.7)
+    // The dark of the iris shows through round it, further here and less there: no eye has a line around its iris.
+    const dim = 0.17 + 0.07 * noise([Math.cos(a) * 3, Math.sin(a) * 3, 7], seed + 6)
+    return mix(own, [0.1, 0.08, 0.07], (1 - soft((way - edge * 0.97) / dim)) * 0.86)
   }
   const back = Math.round(round / 4)
   let last = null
@@ -110,7 +111,7 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
   }
   for (let i = 0; i <= fine; i++) {
     const t = 1 - i / fine
-    const deep = 0.045 + 0.05 * soft((1 - t) * 1.4)
+    const deep = 0.012 + 0.033 * soft((1 - t) / 0.16) + 0.05 * soft((1 - t) * 1.4) // from the white it goes down gently, and no wall catches light there
     const now = ring((a) => {
       const r = hole(a) + (wide * 0.998 - hole(a)) * t
       return [Math.cos(a) * r, Math.sin(a) * r, rim - (i ? deep + 0.012 * fibre(a, t) * (t < 0.9 ? 1 : 0) : 0.012)]
@@ -143,14 +144,14 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
 }
 
 // shaded has an eye lie in the shadow of its lids, and be redder where it goes in under them. ways are where its points lie, of its radius.
-const SHADE = { upper: [0.34, 0.74], lower: [0.13, 0.42], side: [0.2, 0.6] } // how far it reaches, in radians, and how dark it is there
+const SHADE = { upper: [0.34, 0.74], lower: [0.13, 0.42], side: [0.3, 0.72] } // how far it reaches, in radians, and how dark it is there
 const PINK = linear('#a85a4c')
 function shaded(colours, ways, tags, opening) {
   return colours.map((colour, i) => {
     const { within, above } = opening.of(ways[i])
     const of = SHADE[above > 0 ? 'upper' : 'lower']
     const [far, dark] = of.map((n, k) => SHADE.side[k] + (n - SHADE.side[k]) * Math.abs(above))
-    const own = tags[i] === 'white' ? mix(colour, PINK, 0.42 * (1 - soft(within / 0.16)) * (1 - 0.5 * Math.abs(above))) : colour
+    const own = tags[i] === 'white' ? mix(colour, PINK, 0.4 * (1 - soft(within / 0.12)) * (1 - 0.5 * Math.abs(above))) : colour
     return own.map((n) => n * (1 - dark * (1 - soft(within / far))))
   })
 }
@@ -164,7 +165,7 @@ function rimsOf(opening, colour, { detail, seed, clear, wide: iris }, look) {
     const a = (j / round) * TAU
     const [end, above] = [opening.end(a), Math.sin(a)]
     const corner = soft((opening.inward(a) - 0.9) / 0.1)
-    const wide = 0.045 + 0.025 * Math.max(-above, 0) + 0.075 * corner
+    const wide = 0.045 + 0.025 * Math.max(-above, 0) + 0.045 * corner
     const bright = (1 - 0.5 * Math.max(above, 0)) * (0.9 + 0.35 * noise([Math.cos(a) * 6, Math.sin(a) * 6, 2], seed + 21))
     for (let n = 0; n <= rows; n++) {
       const t = n / rows
@@ -172,7 +173,9 @@ function rimsOf(opening, colour, { detail, seed, clear, wide: iris }, look) {
       const over = clear ? bulgeOf(Math.acos(Math.min(d[0] * look[0] + d[1] * look[1] + d[2] * look[2], 1)), Math.asin(iris)) - 0.995 : 0
       const r = 0.996 + Math.max(over, 0) + (0.035 + 0.04 * corner) * Math.sin(t * Math.PI * 0.62) ** 0.8
       out.points.push(...d.map((x) => x * r))
-      out.colours.push(...own.map((c, k) => Math.min(c * bright * (1 + 0.25 * corner * (k ? -1 : 1)), 1)))
+      // It is darker where it lies on the eye and where it goes in under the lid, and in the corner, which lies in the shade of both lids.
+      const deep = (0.45 + 0.55 * Math.sin(Math.min(t * 1.15, 1) * Math.PI) ** 0.7) * (1 - 0.4 * corner) * (1 + 0.3 * corner * noise([d[0] * 30, d[1] * 30, d[2] * 30], seed + 22))
+      out.colours.push(...own.map((c, k) => Math.min(c * bright * deep * (1 + 0.25 * corner * (k ? -1 : 1)), 1)))
     }
   }
   for (let j = 0; j < round; j++) for (let n = 0; n < rows; n++) {

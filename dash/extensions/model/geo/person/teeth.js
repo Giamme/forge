@@ -45,9 +45,12 @@ function archOf(points, above) {
   }
 }
 
+// ROOTS is the mark of where a tooth comes out of its gum, on both of them.
+export const ROOTS = 'roots'
+
 // teethOf are the teeth, gums and tongue of a person: said has upper, lower and tongue, the points of the free body's own.
 export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, detail }, said, tongue) {
-  const out = { points: [], faces: [], uvs: null, crease: 60, tags: [], marks: {}, colours: [] }
+  const out = { points: [], faces: [], uvs: null, crease: 60, tags: [], marks: { [ROOTS]: [] }, colours: [] }
   const front = Math.max(...[said.upper, said.lower].map((row) => { let most = -Infinity; for (let i = 2; i < row.length; i += 3) most = Math.max(most, row[i]); return most })) // prettier-ignore
   let wide = 0
   for (let i = 0; i < said.upper.length; i += 3) wide = Math.max(wide, Math.abs(said.upper[i]))
@@ -55,9 +58,11 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
   const lit = (x, z) => 1 - 0.8 * soft((front - z + Math.abs(x) * 0.25) / (wide * 1.5))
   const chance = (n) => { const x = Math.sin(n * 91.7 + seed * 53.3) * 43758.5453; return x - Math.floor(x) } // prettier-ignore
   const [rows, round] = [[5, 8], [7, 14], [10, 22], [14, 32]][detail] // prettier-ignore
-  const add = (points, faces, tag, shade = null) => {
+  // roots is how near a place is to where a tooth comes out of its gum, on both of them.
+  const add = (points, faces, tag, shade = null, roots = null) => {
     const from = out.points.length / 3
     for (const n of points) out.points.push(n)
+    for (let i = 0; i < points.length / 3; i++) out.marks[ROOTS].push(roots ? roots[i] : 0)
     for (let i = 0; i < points.length; i += 3) {
       const light = lit(points[i], points[i + 2]) * (shade ? shade[i / 3] : 1)
       // What is dark in there is redder, as what comes back does so from flesh.
@@ -94,7 +99,7 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
         const [c, s] = [Math.cos(turn), Math.sin(turn)]
         const a = [axis[0] * c - axis[1] * s, axis[0] * s + axis[1] * c]
         const b = [-a[1], a[0]] // out of the mouth
-        const [points, faces, shade] = [[], [], []]
+        const [points, faces, shade, roots] = [[], [], [], []]
         for (let i = 0; i <= rows; i++) {
           // t goes from in the gum, 0, to the edge, 1.
           const t = i / rows
@@ -105,6 +110,7 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
           const thick = flat + (fang * 0.92 - flat) * sharp
           for (let j = 0; j < round; j++) {
             shade.push(0.4 + 0.6 * soft((t - 0.14) / 0.3))
+            roots.push(1 - soft((t - 0.2) / 0.45))
             const r = (j / round) * Math.PI * 2
             // Rather a rounded box than a ring.
             const [cr, sr] = [Math.cos(r), Math.sin(r)]
@@ -125,7 +131,7 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
         const last = points.slice(rows * round * 3)
         points.push(...[0, 1, 2].map((k) => { let all = 0; for (let j = k; j < last.length; j += 3) all += last[j]; return all / round + (k === 1 ? down * tusk * 0.02 : 0) })) // prettier-ignore
         for (let j = 0; j < round; j++) faces.push([rows * round + j, rows * round + ((j + 1) % round), top])
-        add(points, turnedRight(points, faces), 'teeth', [...shade, 1])
+        add(points, turnedRight(points, faces), 'teeth', [...shade, 1], [...roots, 0])
       })
     }
     gums(arch, table, scale, above, high, { add, detail, seed })
@@ -149,7 +155,7 @@ function turnedRight(points, faces) {
 // gums are a soft band along a row, which goes up between the teeth.
 function gums(arch, table, scale, above, high, { add, detail, seed }) {
   const [many, round] = [[40, 8], [90, 12], [180, 18], [260, 24]][detail] // prettier-ignore
-  const [points, faces, shade] = [[], [], []]
+  const [points, faces, shade, roots] = [[], [], [], []]
   const ends = []
   let far = 0
   for (const [wide] of table) ends.push((far += wide * scale))
@@ -169,6 +175,7 @@ function gums(arch, table, scale, above, high, { add, detail, seed }) {
       const o = Math.cos(r) * (4.7 + 0.75 * (1 - swell) * (1 - up)) * scale * bumpy
       const u = Math.sin(r) * (3.6 * scale) - soft(up / 0.9) * high * (0.3 * swell ** 1.5 - 0.05)
       shade.push((1 - 0.72 * soft((Math.sin(r) + 0.25) / 1.1)) * (Math.cos(r) < 0 ? 0.55 : 1) * (1 - 0.3 * swell * (1 - up)))
+      roots.push(soft((up - 0.35) / 0.55) * (1 - 0.6 * swell))
       points.push(x + out[0] * o, arch.gum + lift - down * (u + 3.1 * scale), z + out[1] * o)
     }
   }
@@ -177,5 +184,5 @@ function gums(arch, table, scale, above, high, { add, detail, seed }) {
     faces.push([i * round + j, i * round + k, (i + 1) * round + k, (i + 1) * round + j])
   }
   faces.push(Array.from({ length: round }, (_, j) => round - 1 - j), Array.from({ length: round }, (_, j) => many * round + j))
-  add(points, turnedRight(points, faces), 'gums', shade)
+  add(points, turnedRight(points, faces), 'gums', shade, roots)
 }

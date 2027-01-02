@@ -37,7 +37,7 @@ texture  { "material": "Green paint", "base": "worn painted steel", "set": { "si
 - **Paint is darker and greyer than one thinks.** Army green is `#4d5236`, machine yellow `#c99a2e`, a red fire door `#8f2a22`, white enamel
   `#dcd8cc`, black `#1c1d1f`. Light and chips make them lively; a bright colour looks like a toy.
 - **Skin lives by what is under it.** Red shows where it is thin: ears, nose, lids, lips, knuckles; Blood is its colour and Ruddy how much. It is never one
-  colour and never evenly dull. Light goes into it, so put one behind an ear or beside the nose, and look from near with the light `dark`.
+  colour and never evenly dull. Give `Skin` the colour that it has in full light, `#8f9657` for a green one: a dark colour with a shine on it is rubber. Light goes into it, so put one behind an ear or beside the nose, and look from near with the light `dark`.
 - **One accent**, on what matters: a red handle, a yellow band, an orange lever, a lamp that is on.
 - `size` is for the largest body that has the material; the small ones get as many pixels to a metre by themselves. Say 2048 on the one or two materials of the
   main bodies and nothing on the rest: each that has it takes the page much room and time. 1,000 to a metre are enough for what

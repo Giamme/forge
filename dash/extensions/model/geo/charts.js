@@ -13,6 +13,8 @@ const MANY = 120 // pieces from which on a body is taken for a rough one, whose 
 const LITTLE = 0.004 // of all of it: a piece that is smaller goes along with its neighbour
 const TIGHT = 1.06 // how much a piece of two may be stretched, in the mean, for them to be one
 const DEVELOPS = 0.004 // how far the ways that faces look may be from one plane where something is rolled up
+const SMALL = 0.3 // of how long all of it is: bodies that are shorter get more dots than large ones
+const CLOSER = 2 // times as many dots to a metre, at the most
 export const EMPTY = 0.2 // of the square: what covers less of it is long and thin, and may be laid in strips
 const STRIPS = [1.25, 1, 0.75, 0.55] // how long a strip may be that is tried, against the side of a square that would hold all
 const GAINS = 1.15 // times as much of the square has to be covered for a piece to be cut for it
@@ -597,7 +599,8 @@ function laidTo(pairs) {
 // that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js). closer()
 // gives places at which small pieces lie in the gaps of large ones as well. wholly has a piece between seams stay one that is too round to lie
 // flat with its angles kept, such as a face: it is stretched where it has to be (unfold.js). starts gives where
-// the points of such a piece lie to begin with, or null. several says that bodies which do not hang together are looked at each by itself.
+// the points of such a piece lie to begin with, or null. several says that bodies which do not hang together are looked at each by itself, and
+// that small ones of them lie larger than they are against the others (nearer).
 export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0, wholly = false, starts = null, several = false } = {}) {
   const shell = new Shell(points, tris, group)
   Object.assign(shell, { wholly, starts })
@@ -608,6 +611,7 @@ export function layFlat(points, tris, { group = null, cone = 60, seams = null, m
   mark(shell, lists)
   let pieces = lists.flatMap((list) => laid(shell, list, cone))
   if (!seams) pieces = joined(shell, pieces)
+  if (several) nearer(shell, pieces)
   const uvs = together(pieces, shell.count, margin)
   let out = { uvs, pieces: pieces.length, full: fullOf(uvs), cut: false, crossed: [] }
   let parts = pieces
@@ -616,10 +620,39 @@ export function layFlat(points, tris, { group = null, cone = 60, seams = null, m
   return { ...out, closer: () => together(parts, shell.count, margin, nested) }
 }
 
-// apart gives the pieces of each body by itself, where several that do not hang together are one: a machine of many plain parts is not rough.
-function apart(shell, lists) {
+// bodiesIn says of each triangle of which body it is, by a number: of those that hang together.
+function bodiesIn(shell) {
   const body = new Int32Array(shell.count)
   connected(shell, Array.from(body, (_, t) => t), new Uint8Array(shell.hard.length)).forEach((list, n) => list.forEach((t) => (body[t] = n)))
+  return body
+}
+
+// nearer has the pieces of a small body lie up to CLOSER times as large on the picture as they are: a knob, a lamp or a screw of a machine is
+// looked at from nearer than its walls, and would be a few dots else. It costs the walls little, as such bodies are small.
+function nearer(shell, pieces) {
+  const body = bodiesIn(shell)
+  const boxes = new Map() // a body -> its box
+  const all = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+  for (let t = 0; t < shell.count; t++) {
+    const box = boxes.get(body[t]) ?? boxes.set(body[t], [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]).get(body[t])
+    for (let h = t * 3; h < t * 3 + 3; h++) {
+      for (let k = 0; k < 3; k++) {
+        const n = shell.points[shell.tris[h] * 3 + k]
+        for (const one of [box, all]) [one[k], one[k + 3]] = [Math.min(one[k], n), Math.max(one[k + 3], n)]
+      }
+    }
+  }
+  const long = (box) => Math.max(...[0, 1, 2].map((k) => box[k + 3] - box[k]))
+  const whole = long(all)
+  for (const piece of pieces) {
+    const times = Math.min(CLOSER, Math.sqrt((SMALL * whole) / (long(boxes.get(body[piece.list[0]])) || whole)))
+    if (times > 1) piece.uv = piece.uv.map((n) => n * times)
+  }
+}
+
+// apart gives the pieces of each body by itself, where several that do not hang together are one: a machine of many plain parts is not rough.
+function apart(shell, lists) {
+  const body = bodiesIn(shell)
   const out = new Map()
   for (const list of lists) out.has(body[list[0]]) ? out.get(body[list[0]]).push(list) : out.set(body[list[0]], [list]) // prettier-ignore
   return [...out.values()]

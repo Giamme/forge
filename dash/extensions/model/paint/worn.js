@@ -44,10 +44,12 @@ const RUST = { about: 'how much of the bare metal has rusted', sets: [{ at: 'Rus
 // bare is steel as it comes to light under paint: one piece of metal, scuffed this way and that. What is uneven about it is its
 // shine rather than its colour, or it looks like stone.
 const bare = () => [
-  noise('Bare steel', { scale: 0.045, detail: 4, contrast: 0.2, color: '#b4b6b7', color2: '#828486', roughness: 0.34, roughness2: 0.54, metalness: 0.8 }),
-  noise('Steel stains', { scale: 0.011, detail: 6, contrast: 0.45, color: '#ffffff', color2: '#2c2c2c', blend: 'overlay', opacity: 0.38, roughness: 0.3, roughness2: 0.62, seed: 15 }),
-  noise('Steel grain', { scale: 0.0014, stretch: [7, 1, 1], detail: 3, contrast: 0.2, color: '#ffffff', color2: '#3c3c3c', blend: 'overlay', opacity: 0.16, roughness: 0.3, roughness2: 0.55 }),
+  noise('Bare steel', { scale: 0.045, detail: 4, contrast: 0.2, color: '#ced0d1', color2: '#9a9c9e', roughness: 0.32, roughness2: 0.5, metalness: 0.68 }),
+  noise('Steel stains', { scale: 0.0065, detail: 6, contrast: 0.5, color: '#ffffff', color2: '#242424', blend: 'overlay', opacity: 0.42, roughness: 0.3, roughness2: 0.62, seed: 15 }),
+  noise('Steel grain', { scale: 0.0011, stretch: [5, 1, 1], detail: 3, contrast: 0.3, color: '#ffffff', color2: '#3c3c3c', blend: 'overlay', opacity: 0.12, roughness: 0.3, roughness2: 0.55 }),
   { kind: 'scratches', name: 'Scuffs', scale: 0.022, amount: 0.7, width: 0.0005, vary: 0.7, patchy: 0.4, color: '#d9dbdc', roughness: 0.24, height: -0.00005, opacity: 0.6, seed: 9 },
+  // Where the paint went first, the steel was rubbed on ever since.
+  fill('Polished', { color: '#eef0f1', roughness: 0.2, metalness: 0.75, opacity: 0.8, mask: [{ by: 'edges', from: 0.35, to: 0.95, ragged: 0.55 }, { by: 'noise', scale: 0.02, detail: 5, from: 0.3, to: 0.6, seed: 23 }] }),
 ]
 const dents = (amount, more = {}) => ({ kind: 'dents', name: 'Dents', scale: 0.17, amount, width: 0.02, vary: 0.65, height: -0.0042, ...more })
 const DENTS = { about: 'how many blows it has taken', sets: { at: 'Dents/amount', low: 0, high: 0.8 } }
@@ -88,9 +90,9 @@ export const WORN = {
     }, layers: [
       ...bare(),
       dents(0.35),
-      fill('Paint', { color: '#434e3c', roughness: 0.56, metalness: 0, height: 0.0003, mask: [{ by: 'wear', amount: 0.4, patchy: 0.95, size: 0.016, invert: true }, { by: 'noise', scale: 0.045, detail: 7, from: 0.27, to: 0.285, seed: 5 }, by('Dents', { grow: 0.003, torn: 0.009, how: 'less' })] }),
+      fill('Paint', { color: '#434e3c', roughness: 0.56, metalness: 0, height: 0.0003, mask: [{ by: 'wear', amount: 0.4, patchy: 0.95, size: 0.01, invert: true }, { by: 'noise', scale: 0.032, detail: 7, from: 0.25, to: 0.262, seed: 5 }, by('Dents', { grow: 0.003, torn: 0.009, how: 'less' })] }),
       // Along the border of a chip the primer still holds here and there.
-      noise('Primer', { scale: 0.01, detail: 4, contrast: 0.2, color: '#8a8175', color2: '#665a4e', roughness: 0.8, metalness: 0, height: 0.00014, mask: [by('Paint', { band: 0.0034, torn: 0.0034 }), { by: 'noise', scale: 0.03, detail: 5, from: 0.4, to: 0.44, seed: 19 }] }),
+      noise('Primer', { scale: 0.01, detail: 4, contrast: 0.2, color: '#8a8175', color2: '#665a4e', roughness: 0.8, metalness: 0, height: 0.00014, mask: [by('Paint', { band: 0.0034, torn: 0.0034 }), { by: 'noise', scale: 0.016, detail: 6, from: 0.47, to: 0.5, seed: 19 }] }),
       grained('Orange peel', { opacity: 0.08, roughness: 0.47, roughness2: 0.63, mask: by('Paint') }),
       uneven('Faded', { scale: 0.5, mask: by('Paint') }),
       { kind: 'adjust', name: 'Thin paint', only: ['color'], lightness: 0.3, saturation: 0.7, mask: [by('Paint', { grow: -0.0024, band: 0.0026, torn: 0.0032 }), { by: 'noise', scale: 0.022, detail: 5, from: 0.42, to: 0.6 }] },
@@ -194,7 +196,10 @@ export const WORN = {
       { kind: 'dents', name: 'Nicks', scale: 0.06, amount: 0.25, width: 0.004, height: -0.0005, deep: 0 },
       grime(0.6, { from: 0.16, color: '#5d5544', color2: '#3b3528' }),
       { kind: 'adjust', name: 'Whitened', only: ['color'], lightness: 0.24, saturation: 0.7, opacity: 0.4, mask: rubbed(0.15, 0.9, 0.6) },
-      { kind: 'adjust', name: 'Scuffs', only: ['color'], lightness: 0.2, saturation: 0.6, mask: [{ by: 'wear', amount: 0.36, size: 0.0035, open: 0.2, patchy: 0.9 }] },
+      // Plastic does not chip: what sticks out of it is rubbed pale, here more and there less, and never with a border.
+      { kind: 'adjust', name: 'Scuffs', only: ['color'], lightness: 0.26, saturation: 0.6, mask: [
+        { by: 'wear', amount: 0.36, size: 0.003, open: 0.2, patchy: 0.9 }, { by: 'noise', scale: 0.006, detail: 6, from: 0.44, to: 0.6, seed: 21 }, { by: 'noise', scale: 0.0016, detail: 3, from: 0.28, to: 0.6, seed: 22 },
+      ] },
       fill('Dull scuffs', { roughness: 0.82, mask: by('Scuffs') }),
       ...scratched('#8b8d8f', { amount: 0.6, width: 0.0004, roughness: 0.6, height: -0.00005 }),
       dust(0.25),

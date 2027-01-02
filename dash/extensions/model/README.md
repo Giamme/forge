@@ -134,7 +134,7 @@ asks what is open, go by the one where you pressed something last.
 details, materials and marks. It stands beside the objects, and you may change it. Model says what of it is still missing. Then the
 Modeller looks again, as a strict eye would: from afar, in clay, from near and under a low lamp. This is what two agents made out of
 one sentence each, "a sci-fi medical supply crate for my game" and "a goblin's head". Afterwards we changed the
-struck places in the crate's paint by hand, and brought the materials of both up to what Model has now:
+struck places in the crate's paint by hand, and brought the materials of both up to what Model has now, with a lighter skin for the goblin:
 
 <p align="center">
   <img src="../../docs/media/ext-model-crate.webp" width="436" alt="A white medical crate with dark guards at its corners, two latches, a lit screen, a keypad and lettering. Its paint is chipped along the edges and at two places that were struck.">
