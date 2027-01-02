@@ -23,6 +23,7 @@ import { Inspector } from './view/inspector.js'
 import { comesBack, openMenuOf } from './view/keyboard.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
+import { workLine } from './view/pairing.js'
 import { ShelfPane } from './view/shelf-pane.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
@@ -154,7 +155,7 @@ const fresh = pressOnce(async (id) => {
 let landed = null // where in the view something was let go of last
 const into = async (list, spot) => {
   const { hand, way } = studio.ways
-  if (way !== 'paint' || !landed || !/\.(png|jpe?g|webp)$/i.test(list[0]?.path ?? '')) return files.bring(studio, list, spot)
+  if (!['paint', 'sculpt'].includes(way) || !landed || !/\.(png|jpe?g|webp)$/i.test(list[0]?.path ?? '')) return files.bring(studio, list, spot)
   const at = landed
   const file = await files.pictureFor(studio, list)
   return hand === studio.ways.hand ? hand.land(at, file) : undefined
@@ -187,8 +188,8 @@ function choose(take, folder = false, spot) {
 
 // ---- drawing it
 
-// While somebody paints, the pane of materials has all that a texture is made with.
-const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: studio.ways.way === 'paint' ? 'Shelf' : 'Materials' }]
+// While somebody paints or sculpts, the pane of materials has all that the brush can take.
+const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: ['paint', 'sculpt'].includes(studio.ways.way) ? 'Shelf' : 'Materials' }]
 // A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
 const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
 // Whoever paints wants the shelf beside them, whatever pane they had before; each keeps its own.
@@ -197,6 +198,11 @@ const turn = (pane) => {
   if (studio.ways.way === 'paint') return studio.ways.change({ pane }), studio.draw()
   studio.pane = pane
   return studio.draw()
+}
+// shows is that for whoever asks from elsewhere in the page: where the pane is away it comes.
+studio.shows = (pane) => {
+  sides.find((one) => one.getAttribute('for') === 'left').open = true
+  turn(pane)
 }
 
 function tabs() {
@@ -236,7 +242,7 @@ function draw(part) {
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
   plays.look()
-  render([files.readyLine(studio), files.folderLine(studio), theirs.line()], $('told'))
+  render([workLine(studio), files.readyLine(studio), files.oldLine(studio), files.folderLine(studio), theirs.line()], $('told'))
   return tell()
 }
 
@@ -401,12 +407,14 @@ document.addEventListener('cut', clipped(async () => {
 document.addEventListener('paste', clipped((data) => (studio.readOnly ? undefined : data.files.length ? takeIn(listed(data.files), inModel() ? into : alone) : files.paste(studio, data.getData('text/plain')))))
 
 const carries = (event) => event.dataTransfer?.types.includes('Files')
-// lands is where files come down that are carried over the view: { at }, or null. A ring shows it.
+// presses says whether what is carried is a picture for the hand that paints or sculpts: that comes onto the body.
+const presses = ({ dataTransfer: { items } }) => ['paint', 'sculpt'].includes(studio.ways.way) && items.length > 0 && [...items].every(({ type }) => type.startsWith('image/'))
+// lands is where files come down that are carried over the view: { at }, or null. A ring shows it, where they come to stand on something.
 function lands(event) {
   const over = event.type !== 'dragleave' && studio.doc && !studio.doc.problem && !studio.readOnly && stage.el.contains(event.target)
   const { x, y } = stage.hands.place(event)
   const spot = over ? pointed(stage, x, y) : null
-  const shown = event.type === 'drop' ? null : spot
+  const shown = event.type === 'drop' || presses(event) ? null : spot
   if (shown || stage.over.lands) stage.over.land(shown)
   return spot
 }
@@ -503,6 +511,7 @@ forge.on('files.changed', ({ folder, paths = [] }) => {
   const all = folder === '.' ? paths : paths.map((path) => `${folder}/${path}`)
   studio.attempt(() => studio.reload(all))
   if (studio.loaded) studio.attempt(() => studio.stock.heard(all))
+  if (studio.loaded) studio.attempt(() => studio.heard(all))
 })
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy

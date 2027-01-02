@@ -4,9 +4,14 @@
 // context.others has the bodies that it names. One that takes long says `heavy`, and is done beside the page (make.js);
 // one of many small steps may say steps(change), a list of changes that come to the same, so that one more step is not
 // all of them again.
+import { LARGEST } from './limits.js'
 import { CREASE, areaVector, pointOf, refine, slice, subdivide } from './body.js'
 import { DEFORM } from './ops/deform.js'
 import { EDITS } from './ops/edit.js'
+import { FLOW } from './ops/flow.js'
+import { LAY } from './ops/lay.js'
+import { LIGHTER } from './ops/light.js'
+import { LIKE } from './ops/like.js'
 import { MARKS } from './ops/marks.js'
 import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
@@ -15,7 +20,7 @@ import { noise } from './pattern.js'
 import { AFRESH, AROUND, FRESH, NEW, pointsOf, wayOf } from './select.js'
 import { brokenIn, tidied } from './tidy.js'
 import { heard } from './told.js'
-import { RAD, boxOf, boxSize, unit } from './vec.js'
+import { RAD, boxOf, boxSize, distance, unit } from './vec.js'
 
 export { noise }
 
@@ -32,6 +37,7 @@ export const CHANGES = {
     label: 'Bend',
     about: 'bends it like a stem, from its lower end on',
     fields: { angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'how far its end is turned' }, along, to: { kind: 'choice', of: 'x', from: AXES, about: 'the axis it leans to' }, ...range, select },
+    means: (change) => (change.to === change.along ? { ...change, to: AXES[(AXES.indexOf(change.along) + 1) % 3] } : change), // along itself is no lean: the next one is meant
     make: bend,
   },
   twist: {
@@ -47,7 +53,7 @@ export const CHANGES = {
     make: taper,
   },
   subdivide: {
-    label: 'Smooth',
+    label: 'Soften',
     about: 'cuts each face in smaller ones and rounds it off: a rough cage becomes a soft form',
     fields: { times: { kind: 'count', of: 2, min: 1, max: 4, about: 'how often' } },
     make: soften,
@@ -65,9 +71,13 @@ export const CHANGES = {
   },
   ...DEFORM,
   ...EDITS,
+  ...LAY,
   ...MARKS,
   ...SCULPT,
   ...REMESH,
+  ...FLOW,
+  ...LIGHTER,
+  ...LIKE,
   ...UNWRAP,
 }
 for (const [kind, change] of Object.entries(CHANGES)) Object.assign(change, { kind, group: change.group ?? 'whole' })
@@ -81,7 +91,12 @@ export const GROUPS = {
   unwrap: 'A place for pictures and paint',
 }
 
-export const LARGEST = 250_000 // faces
+export { LARGEST }
+
+// namedBy are the objects that a change names, each { name, own, key }, key being what context.others has it under. own says
+// that it is meant as it is by itself, and not where it stands against the body that is changed.
+export const namedBy = (change) =>
+  Object.entries(CHANGES[change.kind].fields).flatMap(([field, { kind, refers, own = false }]) => (kind === 'object' || refers === 'object' ? [change[field] ?? []].flat().map((name) => ({ name, own, key: own ? `${name} by itself` : name })) : []))
 
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)
@@ -112,8 +127,7 @@ function cutAs(of, change, context) {
   throw new Error(`it would leave ${wrong} there, where the surface lies on itself or is all but flat: move the place a little, or let relax or remesh make the surface plain first`)
 }
 
-// step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, and those beside them that are
-// AFRESH the ones "around" them, until another makes some.
+// step does one change.
 export function step(of, change, context = {}) {
   let out
   try {
@@ -123,15 +137,27 @@ export function step(of, change, context = {}) {
     throw new Error(`${change.kind}: ${error.message}`, { cause: error })
   }
   if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
+  const renewed = asNew(out)
+  if (renewed !== out) out.told.at(-1).fresh = true
+  return renewed
+}
+
+// asNew has the faces that a change made and tagged as FRESH be the "new" ones from then on, and those beside them that are AFRESH
+// the ones "around" them, until another makes some.
+export function asNew(out) {
   if (!out.tags?.some((tags) => tags?.includes(FRESH) || tags?.includes(AFRESH))) return out
+  const known = new Map() // many faces share a list, and still do afterwards
   const now = (tags) => {
     if (!tags) return tags
+    if (!known.has(tags)) known.set(tags, after(tags))
+    return known.get(tags)
+  }
+  const after = (tags) => {
     const rest = tags.filter((one) => ![NEW, FRESH, AROUND, AFRESH].includes(one))
     if (tags.includes(FRESH)) rest.push(NEW)
     if (tags.includes(AFRESH)) rest.push(AROUND)
     return rest.length ? rest : null
   }
-  out.told.at(-1).fresh = true
   return { ...out, tags: out.tags.map(now) }
 }
 
@@ -159,19 +185,19 @@ function spanOf(of, axis, { from, until }) {
   return { low: low + (high - low) * from, high: low + (high - low) * until }
 }
 
-// sliced cuts a body where it has to bend, and at both ends of that. A form only moves points: it bends where it can.
+// sliced cuts a body where it has to bend, and at both ends of that. A form only moves points: it bends where it can, and so
+// does a body that has as many faces as it may, when those are small enough to bend.
 function sliced(of, axis, { low, high }, { from, until }, count, form) {
   if (form) return of
-  return slice(of, axis, [...(from > 0 ? [low] : []), ...steps(low, high, count), ...(until < 1 ? [high] : [])])
+  const out = slice(of, axis, [...(from > 0 ? [low] : []), ...steps(low, high, count), ...(until < 1 ? [high] : [])])
+  return out.faces.length > LARGEST && isFine(of, (high - low) / count) ? of : out
 }
 
 const part = (n) => Math.min(1, Math.max(0, n))
 
 function bend(of, change, { form = false } = {}) {
-  const { angle, along, to } = change
-  const a = AXES.indexOf(along)
-  // Leaning along itself is no lean: the next axis is meant.
-  const t = to === along ? (a + 1) % 3 : AXES.indexOf(to)
+  const { angle, along, to } = CHANGES.bend.means(change)
+  const [a, t] = [AXES.indexOf(along), AXES.indexOf(to)]
   const span = spanOf(of, a, change)
   const { low, high } = span
   const long = high - low
@@ -228,10 +254,20 @@ function soften(of, { times }) {
   return { ...out, crease: of.crease === 0 ? 0 : 180 }
 }
 
+// isFine says whether no edge of a body is longer than that.
+const isFine = ({ points, faces }, most) => faces.every((face) => face.every((a, i) => distance(pointOf(points, a), pointOf(points, face[(i + 1) % face.length])) <= most))
+
+// refined is a body with no edge longer than that, of triangles: only one of so many faces that it cannot be of triangles
+// stays as it is, where it is fine enough.
+function refined(of, most) {
+  const many = of.faces.reduce((sum, face) => sum + face.length - 2, 0)
+  return many > LARGEST && isFine(of, most) ? of : refine(of, most)
+}
+
 function roughen(of, { amount, size, seed, select: chosen }, { form = false } = {}) {
   const box = boxOf(of.points)
   const large = Math.max(...box.max.map((n, k) => n - box.min[k]))
-  const fine = form ? of : refine(of, Math.max(size / 4, large / 60))
+  const fine = form ? of : refined(of, Math.max(size / 4, large / 60))
   const much = chosen && pointsOf(fine, chosen)
   if (much && !much.some((n) => n > 0)) throw new Error(`select finds none of its ${much.length} points`)
   const count = fine.points.length / 3

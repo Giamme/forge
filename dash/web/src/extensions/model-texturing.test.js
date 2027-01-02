@@ -287,6 +287,19 @@ describe('what is taken off the shelf', () => {
     expect(own().material).toBe('bare concrete')
   })
 
+  it('comes into the model once, however often somebody takes it', async () => {
+    const { studio } = await textured()
+    const stock = new Stock(studio)
+    const planks = find(stock, 'materials', 'old planks')
+    for (const name of ['Plate', 'Twin', 'Plate']) stock.onBody(planks, name)
+    expect(studio.doc.scene.objects.map(({ material }) => material)).toEqual(['old planks', 'old planks'])
+    expect(Object.keys(studio.doc.scene.materials)).toEqual(['steel', 'old planks'])
+    // One that somebody has changed in the model is theirs, and the other comes beside it.
+    studio.edit('Darker', (scene) => ({ ...scene, materials: { ...scene.materials, 'old planks': { ...scene.materials['old planks'], roughness: 0.5 } } }))
+    stock.onBody(planks, 'Twin')
+    expect(studio.doc.scene.objects.map(({ material }) => material)).toEqual(['old planks', 'old planks 2'])
+  })
+
   it('masks the layer that it is let go of on, and says what to do where none is picked', async () => {
     const { studio, paint, pick } = await textured([FILL])
     const stock = new Stock(studio)

@@ -3,6 +3,7 @@
 // says why.
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
+import { namedBy } from '../geo/change.js'
 import { SHAPES } from '../geo/shapes.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
@@ -54,7 +55,7 @@ export function update(scene, name, change) {
 
 // ordered has the fields of an object in the order in which they are written.
 const ORDER = ['name', 'about', 'shape', 'light', 'camera', 'join', 'bone']
-const AFTER = ['origin', 'modifiers', 'forms', 'skin', 'paint', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked']
+const AFTER = ['origin', 'modifiers', 'forms', 'skin', 'paint', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'high', 'looksOf', 'budget', 'baked', 'hidden', 'locked']
 export function ordered(object) {
   const own = Object.keys(fieldsOf(object))
   const out = {}
@@ -168,8 +169,19 @@ export function remove(scene, names) {
     if (!find(out, name)) continue // it went with its group
     const gone = new Set()
     walk({ objects: [object] }, (one) => void gone.add(one.name))
-    out = forget(update(out, name, () => null), gone)
+    out = unpaired(forget(update(out, name, () => null), gone), gone)
   }
+  return out
+}
+
+// unpaired has no light body say that it is the light version of an object that is gone. What was baked of it stays on it.
+export function unpaired(scene, gone) {
+  let out = scene
+  walk(scene, ({ name, looksOf, baked }) => {
+    if (!looksOf?.some((one) => gone.has(one))) return
+    const left = looksOf.map((one, i) => [one, baked?.of?.[i]]).filter(([one]) => !gone.has(one))
+    out = update(out, name, ({ looksOf: _, baked: __, ...rest }) => ordered({ ...rest, ...(left.length ? { looksOf: left.map(([one]) => one), ...(baked ? { baked: { ...baked, ...(baked.of ? { of: left.map(([, sign]) => sign) } : {}) } } : {}) } : {}) }))
+  })
   return out
 }
 
@@ -248,6 +260,15 @@ export function shift(scene, name, by) {
   return update(seat.scene, name, () => seat.object)
 }
 
+// madeOf are the names of the objects that one is made of, or that something in it is: what their changes name.
+function madeOf(scene, name) {
+  const out = new Set()
+  walk({ objects: [find(scene, name).object] }, (one) => {
+    for (const { name: other } of [...(one.modifiers ?? []), ...Object.values(one.forms ?? {}).flatMap(({ modifiers = [] }) => modifiers)].flatMap(namedBy)) out.add(other)
+  })
+  return out
+}
+
 // move takes objects to another group, or to another place in theirs, and leaves them where they stand in the scene.
 export function move(scene, names, { into = null, at, before, after } = {}) {
   const list = outermost(scene, names)
@@ -257,7 +278,12 @@ export function move(scene, names, { into = null, at, before, after } = {}) {
     into = path[path.length - 1]?.name ?? null
   }
   const target = into ? need(scene, into) : null
-  for (const name of list) if (into === name || target?.path.some((one) => one.name === name)) throw new Cannot(`${name} cannot lie in itself`)
+  for (const name of list) {
+    if (into === name || target?.path.some((one) => one.name === name)) throw new Cannot(`${name} cannot lie in itself`)
+    // Nor in what it is made of, which would be made of it then.
+    const over = target && [...target.path, target.object].find((one) => madeOf(scene, name).has(one.name))
+    if (over) throw new Cannot(`${name} is made of ${over.name}, so it cannot lie in it`)
+  }
   const to = target ? product(placeOf(target.path), localOf(target.object)) : null
   const back = to ? inverse(to) : null
   if (to && !back) throw new Cannot(`${into} has no size in one direction, so nothing can be put in it`)
@@ -311,18 +337,50 @@ const fail = (message) => {
   throw new Cannot(message)
 }
 
-// ungroup takes a group away and leaves what was in it where it stands.
+// unite has a group be a join, or a join another one: fields are what is said of it. The material of a group is for what has none by
+// itself, and that of a join for all of it, whatever its parts have: so where these have others, the group's goes to those without one,
+// and the join leaves each part its own.
+export function unite(scene, name, fields) {
+  const { object } = need(scene, name)
+  const { material } = object
+  const isMixed = !object.join && fields.join === 'union' && !fields.material && material && ownLooks(object.children).some((one) => one !== material)
+  return change(isMixed ? update(scene, name, ({ material: _, ...one }) => ordered({ ...one, children: lent(one.children, material) })) : scene, name, fields)
+}
+
+// ownLooks are the materials that some objects and what lies in them have by themselves, and lent are the objects with one for those
+// without.
+export const ownLooks = (objects) => [...new Set(objects.flatMap((one) => [one.material, ...ownLooks(one.children ?? [])]))].filter(Boolean)
+const lent = (objects, material) =>
+  objects.map((one) => {
+    if (one.material || !isBodily(one)) return one
+    return ownLooks(one.children ?? []).length ? { ...one, children: lent(one.children, material) } : ordered({ ...one, material })
+  })
+
+// ungroup takes a group away and leaves what was in it where it stands. What the group said of all of it each says by itself then, and
+// what looked like the group looks like these.
 export function ungroup(scene, name) {
   const { object, path } = need(scene, name)
   if (!object.children?.length) throw new Cannot(`${name} has nothing in it`)
   if (!holds(object)) throw new Cannot(`${name} is ${whatIs(object)}: only a group can be taken apart`)
   const names = object.children.map((one) => one.name)
-  const over = object.material
+  const { material, high, hidden } = object
   let out = scene
-  if (over) for (const one of object.children) if (!one.material) out = update(out, one.name, (o) => ordered({ ...o, material: over }))
+  for (const one of object.children) {
+    const said = { ...(material && !one.material ? { material } : {}), ...(high && isBodily(one) ? { high } : {}), ...(hidden ? { hidden } : {}) }
+    if (Object.keys(said).length) out = update(out, one.name, (o) => ordered({ ...o, ...said }))
+  }
+  const bodies = object.children.filter(isBodily).map((one) => one.name)
+  walk(scene, ({ name: light, looksOf, baked }) => {
+    if (!looksOf?.includes(name)) return
+    const signs = new Map(looksOf.flatMap((one, i) => (one === name ? bodies : [one]).map((each) => [each, baked?.of?.[i]])))
+    out = update(out, light, (one) => ordered({ ...one, looksOf: [...signs.keys()], ...(baked?.of ? { baked: { ...baked, of: [...signs.values()] } } : {}) }))
+  })
   out = move(out, names, { into: path[path.length - 1]?.name ?? null, after: name })
   return { scene: remove(out, [name]), names }
 }
+
+// isBodily says whether an object is a body, or a group that has one in it.
+const isBodily = (object) => ['shape', 'join', 'file'].includes(kindOf(object)) || Boolean(object.children?.some(isBodily))
 
 // repivot moves the middle of a group, the place it turns about, and leaves what is in it where it stands. to is a
 // place in the scene.
@@ -367,24 +425,19 @@ export function renamed(scene, objects) {
   return { objects: out.map(looks), names }
 }
 
-// duplicate puts a copy of each object beside it, with the way it moves: { scene, names } of the new ones.
+// duplicate puts a copy of each object beside it, with the way it moves: { scene, names } of the new ones. Where one names
+// another that is copied too, as a light body does its sculpt, its copy names the other's.
 export function duplicate(scene, names) {
   const list = outermost(scene, names)
-  let out = scene
-  const fresh = []
-  for (const name of list) {
-    const made = renamed(out, [need(out, name).object])
-    out = insert(out, made.objects, { after: name })
-    fresh.push(made.objects[0].name)
-    const clips = Object.fromEntries(
-      Object.entries(out.clips).map(([key, clip]) => {
-        const more = [...made.names].filter(([from]) => clip.tracks[from]).map(([from, to]) => [to, clip.tracks[from]])
-        return [key, more.length ? { ...clip, tracks: { ...clip.tracks, ...Object.fromEntries(more) } } : clip]
-      }),
-    )
-    out = { ...out, clips }
-  }
-  return { scene: out, names: fresh }
+  const made = renamed(scene, list.map((name) => need(scene, name).object))
+  const next = made.objects.reduce((out, object, i) => insert(out, [object], { after: list[i] }), scene)
+  const clips = Object.fromEntries(
+    Object.entries(next.clips).map(([key, clip]) => {
+      const more = [...made.names].filter(([from]) => clip.tracks[from]).map(([from, to]) => [to, clip.tracks[from]])
+      return [key, more.length ? { ...clip, tracks: { ...clip.tracks, ...Object.fromEntries(more) } } : clip]
+    }),
+  )
+  return { scene: { ...next, clips }, names: made.objects.map(({ name }) => name) }
 }
 
 // separate makes the copies of an object objects of their own, in a group: { scene, name }.
@@ -415,8 +468,7 @@ export function made(scene, value, wanted) {
   if (value === null) return { scene, name: null }
   if (typeof value === 'string') {
     const name = cleanName(value)
-    if (scene.materials[name]) return { scene, name }
-    const same = Object.keys(scene.materials).find((one) => one.toLowerCase() === name.toLowerCase())
+    const same = lookNamed(scene, name)
     if (same) return { scene, name: same }
     const ready = readyFor(name)
     if (ready) return { scene: scene.materials[ready.name] ? scene : withLook(scene, ready.name, ready.look), name: ready.name }
@@ -434,13 +486,16 @@ export function made(scene, value, wanted) {
   }
   if (typeof value !== 'object' || Array.isArray(value)) throw new Cannot('a material is a name, a colour, or a look such as { "color": "#d9a83a", "metalness": 1, "roughness": 0.3 }')
   const { name, base, ...look } = value
-  const from = base ? (scene.materials[base] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from`)) : {}
+  const from = base ? (scene.materials[lookNamed(scene, base)] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from${near(base, [...new Set([...Object.keys(scene.materials), ...Object.keys(READY)])])}`)) : {}
   const strange = Object.keys(look).filter((key) => !(key in MATERIAL))
   if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
   const read = { ...from, ...readLook(look, (_, message) => fail(message)) }
   const label = cleanName(name ?? '') || freshName(new Set(Object.keys(scene.materials)), wanted ? `${wanted} material` : 'Material')
   return { scene: withLook(scene, label, read), name: label }
 }
+
+// lookNamed is the material of a scene that a name means, also with other capitals, or undefined.
+const lookNamed = ({ materials }, name) => (Object.hasOwn(materials, name) ? name : Object.keys(materials).find((one) => one.toLowerCase() === String(name).trim().toLowerCase()))
 
 export const withLook = (scene, name, look) => ({ ...scene, materials: { ...scene.materials, [name]: look } })
 

@@ -4,41 +4,46 @@ import { filled, readStrictly } from '../doc/fields.js'
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
-import { BAKED, TEXTURES, slugOf } from '../doc/library.js'
-import { EMPTY, find, kindOf } from '../doc/scene.js'
-import { saidIn } from '../doc/refs.js'
-import { bodyIn } from '../geo/build.js'
-import { CHANGES } from '../geo/change.js'
+import { BAKED, TEXTURES } from '../doc/library.js'
+import { EMPTY, find, kindOf, walk } from '../doc/scene.js'
+import { aged } from '../doc/check.js'
+import { forGame, highsIn, lightsOut } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
-import { STILL, boxCentre, boxSize, cross, dot, inverse, isNothing, matrixOf, moved, product, round, sub, unit } from '../geo/vec.js'
-import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
+import { boxCentre, boxSize, cross, dot, inverse, isNothing, moved, sub, unit } from '../geo/vec.js'
+import { looksOf } from '../out/glb.js'
+import { apartIn, bakedFrom, wornOf } from '../out/onto.js'
 import { PRESETS, bakedOn, dressedIn, texturesFor } from '../out/textures.js'
 import { Sheet, bodiesOf } from '../paint/coats.js'
-import { PAINT, PAINTED, PAINTS, readPaint } from '../paint/fields.js'
-import { layerFrom } from '../paint/shelf.js'
-import { followed, turned } from '../paint/smart.js'
+import { PAINTED, PAINTS, readPaint } from '../paint/fields.js'
+import { PLACED } from '../paint/masks.js'
+import { layerFrom, maskFrom } from '../paint/shelf.js'
+import { followed, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { LAYERS } from '../paint/patterns.js'
 import { letteredBy } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
-import { SKIN } from '../rig/fields.js'
 import { Eye, START } from '../view/eye.js'
 import { picturesOf } from '../view/pictures.js'
+import { frozenIn } from './frozen.js'
+import { aloneIn, bared, hidSay } from './look.js'
 import { frameOf, intoBody } from './within.js'
-import { clip, count, listed, lookSay, plain, turnsSay } from './words.js'
+import { clip, count, listed, lookSay, plain, point, turnsSay } from './words.js'
 
 const { at, pathOf, put, rowsOf, saidOf } = stack
 
-const STAYS = ['about', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked'] // what a frozen object still says
 const NOTHING = 1e-6 // of a body: a layer that is on less of it shows nowhere
 const PLACED_ONES = new Set(['decal', 'text', 'stroke', 'strokes', 'clone', 'smudge', 'blur', 'sharpen'])
 const sized = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 const percent = (part) => (part >= 0.995 ? 'all of it' : part < 0.001 ? 'less than 0.1 %' : `${Number((part * 100).toPrecision(part < 0.1 ? 1 : 2))} %`)
 
+// maskSay is a mask as it is told: one with parameters by its name and what these are, as somebody may say it too (maskSaid).
+const maskSay = (one) => (one.parameters ? { from: one.name ?? one.from, turn: Object.fromEntries(parametersOf(one).map(({ name, value, wrong }) => [name, wrong ? `broken: ${wrong}` : value])), ...(one.how ? { how: one.how } : {}), ...(one.invert ? { invert: true } : {}) } : one)
+
 // layersSay is a line for each layer, those in groups after their group, with its number, which the tools take: 3, or 3.1 in the
 // group that is the third. covers says how much of a body each is on, in this order.
 export const layersSay = (layers, covers) => rowsOf(layers, { up: true }).map(({ said, depth, layer, group, hidden }, i) => {
-  const { kind, name, layers: own, parameters, ...rest } = layer
+  const { kind, name, layers: own, parameters, ...its } = layer
+  const rest = its.mask ? { ...its, mask: [its.mask].flat().map(maskSay) } : its
   const words = [
     group ? `group of ${own.length}` : kind,
     ...(parameters ? [`turns ${turnsSay(layer)}`] : []),
@@ -119,7 +124,7 @@ export function paintKit({ seen, taken, blind, tell }) {
 
   // tellNear answers a change with its words, and how the body looks from nearer.
   async function tellNear(bench, doc, done, { head, look, maps, name, spot, scene = doc.scene }) {
-    const text = await tell(bench, doc, done, { head, look: false })
+    const text = await tell(bench, doc, done, { head: [head, look && bench.painter && name ? hidSay(bared(scene, [name]).hid) : []].flat(), look: false })
     if (!look) return text
     if (!bench.painter) return `${text}\n${blind(bench)}`
     return seen([text], name ? await near(bench, scene, name, maps, spot) : null)
@@ -139,9 +144,14 @@ export function paintKit({ seen, taken, blind, tell }) {
     }
   }
   const whereNot = ({ mask }) => {
-    const by = [mask ?? []].flat().map((one) => one?.by ?? one)
-    if (by.includes('edges')) return 'its mask by edges finds none that is sharp enough: from 0.1 takes soft ones too, and width says how far from an edge'
-    if (by.includes('hollows')) return 'its mask by hollows finds none: from 0.05 takes shallow ones too'
+    const masks = [mask ?? []].flat()
+    const by = masks.flatMap((one) => (one?.by === 'group' ? one.masks : [one])).map((one) => one?.by ?? one)
+    // One of the shelf is turned by its parameters, and its numbers are not for whoever takes it.
+    const smart = masks.find((one) => one?.by === 'group' && one.parameters)
+    const turns = smart && `turn may take more: ${Object.keys(smart.parameters).join(', ')} of ${smart.name ?? 'that mask'}`
+    if (by.includes('edges')) return `its mask by edges finds none that is sharp enough: ${turns ?? 'from 0.1 takes soft ones too, and width says how far from an edge'}`
+    if (by.includes('hollows')) return `its mask by hollows finds none: ${turns ?? 'from 0.05 takes shallow ones too'}`
+    if (smart) return `what its mask ${smart.name ?? 'from the shelf'} leaves is nothing: ${turns}`
     return by.length ? `what its mask by ${by.join(' and ')} leaves is nothing: look at from, to and invert` : 'opacity is 0, or it is below what the texture can show'
   }
 
@@ -161,7 +171,24 @@ export function paintKit({ seen, taken, blind, tell }) {
     return out.slice(0, 4)
   }
 
-  // wearing are the bodies of a scene that have a material somewhere: [{ name, object, covers, long, size }].
+  // seenWith has all of a scene seen, some bodies too that are hidden in it, and gives the scene in which these show.
+  async function seenWith(bench, scene, names) {
+    const { scene: shows } = bared(scene, names)
+    await bench.seen(shows)
+    return shows
+  }
+
+  // seenIn does so with the bodies on which a material is looked at: those that a call is about, and where none that shows has
+  // it all that do.
+  async function seenIn(bench, scene, look, names = []) {
+    await bench.made(scene)
+    const all = []
+    walk(scene, (object) => (all.push(object.name), !object.join))
+    const wears = (of) => bodiesOf(of, bench.builder).flatMap(({ object, made, over }) => (made?.mesh.index.length && looksOf(of, object, made, over).some((one) => one.name === look) ? [object.name] : []))
+    return seenWith(bench, scene, [...names, ...(wears(scene).length ? [] : wears(bared(scene, all).scene))])
+  }
+
+  // wearing are the bodies of a scene that have a material somewhere: [{ name, object, covers, long, size }]. The scene was seen.
   function wearing(bench, scene, name) {
     const { builder, coats } = bench
     const space = bench.space({ scene })
@@ -179,12 +206,12 @@ export function paintKit({ seen, taken, blind, tell }) {
 
   // ---- a recipe
 
-  // recipe gives the layer that one entry of add stands for: a layer; the name of a kind; the name of a material of the scene or
-  // of the shelf, all of which is one group then; or { "from": such a name, "turn": its parameters, … } with what the group says.
-  function recipe(scene, shelf, one) {
+  // recipe gives the layer that one entry of add stands for: a layer; the name of a kind; the name of a material of the scene, of
+  // the shelf or of the ready ones, all of which is one group then; or { "from": such a name, "turn": its parameters, … } with what
+  // the group says. told hears what of a material no layer can say.
+  function recipe(scene, shelf, one, told = []) {
     const called = typeof one === 'string' ? one : one?.kind === undefined ? one?.from : undefined
-    if (typeof called !== 'string') return one
-    if (typeof one === 'string' && (PAINTS[called] || LAYERS[called]) && called !== 'group') return { kind: called }
+    if (typeof called !== 'string' || (typeof one === 'string' && (PAINTS[called] || LAYERS[called]))) return whole(maskedBy(shelf, typeof one === 'string' ? { kind: called } : one))
     const own = Object.keys(scene.materials).find((name) => name.toLowerCase() === called.trim().toLowerCase())
     const { from: _, turn, ...more } = typeof one === 'string' ? {} : one
     let found
@@ -193,27 +220,63 @@ export function paintKit({ seen, taken, blind, tell }) {
     } catch (error) {
       throw new Error(`${called} is no kind of layer and no material. ${error.message}. Kinds of layers: ${Object.keys(LAYERS).join(', ')}`, { cause: error })
     }
-    return { ...layerFrom(found, turn).layer, ...more }
+    const { layer, lost } = layerFrom(found, turn)
+    if (lost.length) told.push(`Not in the group ${layer.name}, as it is of a whole material: ${lost.join(', ')}.`)
+    return { ...layer, ...maskedBy(shelf, more) }
   }
 
   // given writes the textures of some bodies as another program takes them, with a .glb that has the places they go by, into a
   // folder of the model: the lines that say so. The model stays as it is. names are all bodies when left out.
-  async function given(bench, doc, names, { whom, size, occlusion }) {
-    const { scene, folder, name } = doc
+  // onto is a step that this goes on with, so that one undo takes back both. High-poly bodies stay out unless high says so.
+  async function given(bench, doc, names, { whom, size, occlusion, high = false, onto = null }) {
+    const { folder, name } = doc
+    const all = highsIn(doc.scene)
+    const heavy = high ? [] : (names ?? []).filter((one) => all.has(one))
+    if (heavy.length) throw new Error(`${listed(heavy)} ${heavy.length === 1 ? 'is' : 'are'} high-poly, to bake from and not for the game: light makes the version for it, and export with for and high true takes ${heavy.length === 1 ? 'it' : 'them'} as ${heavy.length === 1 ? 'it is' : 'they are'}`)
+    const { scene, left, back } = forGame(doc.scene, { high })
+    await bench.seen(scene)
     const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
     const { files, use, notes } = await texturesFor(bench.coats, bench.builder, scene, names, { for: whom, size, occlusion, glb: name, title: scene.title, pictures })
-    await bench.seen(scene)
+    await bench.seen(doc.scene)
     const { label } = PRESETS[whom]
     const to = `${folder}/${TEXTURES}/${whom}`
-    await bench.act((on, by) => acts.put(on, files.map((one) => [`${to}/${one.name}`, one.bytes]), by, `Textures of ${name} for ${label}`))
+    const written = files.map((one) => [`${to}/${one.name}`, one.bytes])
+    await bench.act((on, by) => acts.put(on, written, by, `Textures of ${name} for ${label}`, onto))
     bench.tell(`Textures of ${name} for ${label}`, { path: folder })
-    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes]
+    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${one.across ? `${one.across} by ${one.across}, ` : ''}${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back, aged(doc.scene, lightsOut(scene, names), bench.library.sign))]
   }
 
-  return { near, sample, tellNear, finds, whereNot, sizesSay, wearing, must, recipe, given }
+  return { near, sample, tellNear, finds, whereNot, sizesSay, seenWith, seenIn, wearing, must, recipe, given }
 }
 
-export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, wearing, must, recipe, given }) {
+// maskSaid is a mask as somebody says it: by the name of one on the shelf, by a kind alone, or whole. into has a place on a body in
+// the body's own frame.
+export function maskSaid(own, shelf, into = (_, value) => value) {
+  const named = typeof own === 'string' ? own : own.by === undefined ? own.from : null
+  if (named === null) return into(own.by, own)
+  if (typeof named !== 'string') throw new Error('a mask is the name of one on the shelf, or { "by", … }: guide textures has them')
+  if (PLACED[named] && !shelf.list('mask').some((one) => one.name.toLowerCase() === named.toLowerCase())) return { by: named }
+  const { from: _, turn, ...more } = typeof own === 'string' ? {} : own
+  return { ...maskFrom(shelf.find(named, 'mask'), turn), ...more }
+}
+
+// whole fails for a group that has no layers, also one in another: whatever works on a stack counts on them.
+function whole(layer) {
+  if (layer?.kind !== 'group') return layer
+  if (!Array.isArray(layer.layers)) throw new Error('a group has layers, those in it from below up: { "kind": "group", "layers": [{ "kind": "wood" }, …] }')
+  layer.layers.forEach(whole)
+  return layer
+}
+
+// maskedBy is a layer, or what is said of one, whose masks may be named as those of the shelf are, also in the layers of a group.
+function maskedBy(shelf, layer) {
+  if (!layer || typeof layer !== 'object') return layer
+  const isNamed = (one) => typeof one === 'string' || (typeof one?.from === 'string' && one.by === undefined)
+  const { mask, layers } = layer
+  return { ...layer, ...([mask].flat().some(isNamed) ? { mask: [mask].flat().map((one) => (isNamed(one) ? maskSaid(one, shelf) : one)) } : {}), ...(Array.isArray(layers) ? { layers: layers.map((one) => maskedBy(shelf, one)) } : {}) }
+}
+
+export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, seenWith, seenIn, wearing, must, recipe, given }) {
   return {
     texture({ model, material, base, layers: whole, add = [], at: place, change, drop, set = {}, turn, objects = [], maps = false, look = true }, call) {
       return desk.on(call, async (bench) => {
@@ -221,6 +284,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const shelf = await bench.smart()
         const users = known(doc.scene, objects)
         const adds = [add].flat()
+        const lost = []
         let own = null
         const done = await bench.change(doc, users.length ? `Texture ${material} on ${called(users)}` : `Texture ${material}`, async (scene) => {
           own = Object.keys(scene.materials).find((one) => one.toLowerCase() === material.trim().toLowerCase()) ?? null
@@ -232,8 +296,8 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           }
           let fresh = []
           if (whole || adds.length || change || drop) {
-            const some = (list) => list.map((one) => recipe(next, shelf, one))
-            const now = worked(next.materials[own].layers ?? [], { whole: whole && some([whole].flat()), add: some(adds), at: place, change, drop }, own)
+            const some = (list) => list.map((one) => recipe(next, shelf, one, lost))
+            const now = worked(next.materials[own].layers ?? [], { whole: whole && some([whole].flat()), add: some(adds), at: place, change: change?.map((one) => ({ ...one, set: maskedBy(shelf, one.set) })), drop }, own)
             fresh = now.fresh
             // Read first: what goes by the names of layers has to find them as they will be.
             next = edit.relayered(next, own, now.layers.length ? readStrictly({ layers: MATERIAL.layers }, { layers: now.layers }).layers : [], now.names)
@@ -241,8 +305,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if (Object.keys(set).length) next = edit.relook(next, own, set)
           if (turn) next = edit.withLook(next, own, turned(next.materials[own], turn, MATERIAL))
           if (users.length) next = edit.paint(next, users, own)
-          await bench.seen(next)
-          const bodies = wearing(bench, next, own)
+          const bodies = wearing(bench, await seenIn(bench, next, own, users), own)
           must(bench, bodies.map((one) => one.name))
           finds(fresh, next.materials[own].layers ?? [], bodies, whereNot)
           return next
@@ -250,13 +313,13 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         if (!done && !look) return nothing
         const { scene } = doc
         const its = scene.materials[own]
-        await bench.seen(scene)
-        const bodies = wearing(bench, scene, own)
+        const bodies = wearing(bench, await seenIn(bench, scene, own, users), own)
         const covers = rowsOf(its.layers ?? [], { up: true }).map((_, i) => Math.max(0, ...bodies.map((one) => one.covers?.[i] ?? 0)))
         const head = [
           ...(done ? [] : [nothing]),
-          `Material ${lookSay({ ...scene, materials: { ...scene.materials, [own]: Object.fromEntries(Object.entries(its).filter(([key]) => key !== 'layers')) } }, own)}`,
+          `Material ${lookSay(scene, own)}`,
           ...(its.layers?.length ? ['Its layers, from the lowest up:', ...layersSay(its.layers, bodies.length ? covers : null)] : ['It has no layers.']),
+          ...lost,
           ...sizesSay(its, its.layers ?? [], bodies),
           ...(bodies.length ? [] : ['Nothing is made of it yet: objects puts it on some.']),
         ]
@@ -274,6 +337,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const doc = await bench.doc(model)
         const shelf = await bench.smart()
         const [name] = known(doc.scene, [object])
+        const lost = []
         let spot = null
         let off = []
         const done = await bench.change(doc, `Paint ${name}`, async (scene) => {
@@ -282,8 +346,8 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           const before = was?.layers ?? []
           // A place is told in the scene, and kept in the body's own place.
           const into = (kind, value) => (places === 'body' ? value : intoBody({ ...PAINTS[kind]?.fields, ...PAINTED }, value, frame))
-          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one))
-          const others = change?.map((one) => ({ ...one, set: into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {}) }))
+          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one), lost)
+          const others = change?.map((one) => ({ ...one, set: maskedBy(shelf, into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {})) }))
           const { layers, fresh, names } = worked(before, { whole: whole && [whole].flat().map(read), add: [add].flat().map(read), at: place, change: others, drop }, name)
           const all = { ...(size ?? was?.size ? { size: size ?? was.size } : {}), ...(was?.masks ? { masks: was.masks } : {}) }
           const paint = layers.length ? readPaint({ ...all, layers: followed({ layers }, names).layers }) : was?.masks ? all : null
@@ -293,18 +357,17 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           reached(frame, own)
           off = overrun(frame, own)
           spot = spotOf(frame, own.map(([, layer]) => layer))
-          await bench.seen(next)
+          const shows = await seenWith(bench, next, [name])
           must(bench, [name])
-          const { paint: covers } = bench.coats.coversOf(find(next, name).object)
+          const { paint: covers } = bench.coats.coversOf(find(shows, name).object)
           finds(fresh, paint.layers, [{ name, covers }], (layer) => (PLACED_ONES.has(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)))
           return next
         }, { names: () => [name] }) // prettier-ignore
         if (!done && !look) return nothing
         const { scene } = doc
-        await bench.seen(scene)
-        const own = find(scene, name).object
+        const own = find(await seenWith(bench, scene, [name]), name).object
         const { paint: covers } = bench.coats.coversOf(own)
-        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...off]
+        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...lost, ...off]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
       })
     },
@@ -323,58 +386,47 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if ([from, size, occlusion, reach, material].some((one) => one !== undefined)) throw new Error('what form freezes the body as it is: from, size, occlusion, reach and material are for what maps')
           return frozen(bench, doc, name, look)
         }
-        return mapped(bench, doc, name, { from: from === undefined ? [] : known(doc.scene, [from].flat()), size, occlusion, reach, material, look })
+        // A light version is baked from its sculpts, in the way it was last time where nothing else is said.
+        const { object: light } = find(doc.scene, name)
+        const { looksOf: its = [], baked } = light
+        const own = from === undefined ? its.filter((one) => one !== name && find(doc.scene, one)) : known(doc.scene, [from].flat())
+        const was = own.length && baked ? { ...baked, material: wornOf(doc.scene, light, doc.folder) } : {}
+        return mapped(bench, doc, name, { from: own, size: size ?? was.size, occlusion: occlusion ?? was.occlusion, reach: reach ?? was.reach, material: material ?? was.material, look })
       })
     },
   }
 
   // ---- baking
 
-  // mapped writes the texture of an object as pictures, and has a plain material use them.
+  // mapped writes the texture of an object as pictures, and has a plain material use them: of its own, or of the bodies in from.
   async function mapped(bench, doc, name, { from, size, occlusion = 0, reach = null, material, look }) {
-    if (from.includes(name)) throw new Error(`${name} cannot be baked from itself: leave out from`)
     const files = []
     const notes = []
     let own = null
     const done = await bench.change(doc, from.length ? `Bake ${called(from)} onto ${name}` : `Bake the texture of ${name}`, async (scene) => {
-      const got = await bakedOn(bench.coats, bench.builder, scene, name, {
-        size,
-        occlusion,
-        ready: async (next) => {
-          await bench.seen(next)
-          must(bench, [name, ...from])
-        },
-        ...(from.length ? { make: (body, next, how) => ontoBody(bench, next, body, from, { ...how, reach }) } : {}),
-      })
-      const { missed, across, look: { baked } } = got
-      if (got.unwrapped) notes.push(`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`)
-      if (missed > 0.9) throw new Error(`${listed(from)} ${from.length === 1 ? 'does' : 'do'} not lie over ${name}: both have to stand in the same place, or reach has to be larger`)
-      if (missed > 0.02) notes.push(`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`)
-      if (got.several) notes.push('Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.')
-      const worn = await dressedIn(got, { material: material?.trim() || `${name} baked`, folder: `${doc.folder}/${TEXTURES}`, occlusion })
-      own = worn.material
-      files.push(...worn.files)
+      const ready = async (next) => {
+        await bench.seen(next)
+        must(bench, [name, ...from])
+      }
+      const how = { size, occlusion, material: material?.trim() || `${name} baked`, folder: `${doc.folder}/${TEXTURES}` }
+      let got
+      if (from.length) got = await bakedFrom({ builder: bench.builder, coats: bench.coats, ready, signed: bench.library.signed }, scene, name, from, { ...how, reach })
+      else {
+        got = await bakedOn(bench.coats, bench.builder, scene, name, { size, occlusion, ready })
+        got = { ...got, ...(await dressedIn(got, how)) }
+      }
+      own = got.material
+      files.push(...got.files)
       if (!files.length) throw new Error(`${name} looks the same everywhere, so there is nothing to put on a picture: texture and paint give it something, and occlusion darkens its hollows`)
-      notes.unshift(`${files.length === 1 ? 'A picture' : `${files.length} pictures`} of ${across} by ${across}: ${files.map(([path, bytes]) => `${path} (${sized(bytes.length)})`).join(', ')}.${baked.rough ? ' That of its surface has occlusion in red, roughness in green and metalness in blue, as games take it.' : ''}`)
-      return worn.scene
+      notes.push(...bakedSay(name, from, got))
+      return got.scene
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing
     await bench.seen(doc.scene)
-    return tellNear(bench, doc, done, { head: [`${name} is made of ${own} now.`, ...notes, ...(from.length ? [`${listed(from)} ${from.length === 1 ? 'is' : 'are'} still there: hide or remove what is not wanted any more.`] : [])], look, name })
-  }
-
-  // ontoBody has a body wear what others look like that stand in the same place in the scene.
-  async function ontoBody(bench, scene, { object, made }, from, how) {
-    const space = bench.space({ scene })
-    const { matrix, size } = frameOf(space, object.name)
-    const back = inverse(matrix)
-    const parts = from.flatMap((one) => space.parts(one)).flatMap(({ object: one, matrix: at, made: its, material }) => {
-      if (!its?.mesh.index.length) return []
-      const worn = bench.coats.of(one, its, material, scene)
-      return [{ made: worn, matrix: product(back, at), looks: looksOf(scene, one, worn, material) }]
-    })
-    if (!parts.length) throw new Error(`${listed(from)} ${from.length === 1 ? 'has' : 'have'} no body to bake from`)
-    return bench.coats.onto(object, made, parts, { ...how, reach: how.reach === null ? null : how.reach / size })
+    const stays = from.filter((one) => !find(doc.scene, one).object.hidden)
+    const asked = material?.trim()
+    if (asked && asked !== own) notes.unshift(`There is a material ${asked} already, with other pictures, so this one has a name of its own: two bodies are made of one only where they have one picture between them.`)
+    return tellNear(bench, doc, done, { head: [`${name} is made of ${own} now.`, ...notes, ...(stays.length ? [`${listed(stays)} ${stays.length === 1 ? 'is' : 'are'} still there: hide or remove what is not wanted any more.`] : [])], look, name })
   }
 
   // frozen writes an object with all that is done to it as a file, and has it stand for that.
@@ -382,62 +434,41 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
     const files = []
     let told = ''
     const done = await bench.change(doc, `Freeze ${name}`, async (scene) => {
-      const { object } = find(scene, name)
-      const made = bench.builder.of(object, scene)
-      if (!made?.mesh.index.length) throw new Error(made?.error ?? `${name} has no body to freeze`)
-      const { shape, modifiers, forms, skin, paint, children } = object
-      if (shape === 'file' && !modifiers) throw new Error(`${name} is a file already, with nothing done to it: there is nothing to freeze`)
-      const lost = namesWithin(children)
-      const held = holding(scene, name, lost)
-      if (held) throw new Error(`${held} needs ${listed(lost)}, which ${lost.length === 1 ? 'is' : 'are'} gone once ${name} is one file: change that first`)
-      const slug = slugOf(name) || 'object'
-      const there = bench.library.now
-      let path = `${doc.folder}/${BAKED}/${slug}.glb`
-      for (let i = 2; there.has(path); i++) path = `${doc.folder}/${BAKED}/${slug}-${i}.glb`
-      const { bytes, dressed } = frozenOf(scene, name, made)
-      files.push([path, bytes])
-      // In the file the body stands where its origin put it: places on it go along.
-      const by = made.shift ?? [0, 0, 0]
-      const frame = { matrix: matrixOf(by, STILL, [1, 1, 1]), size: 1, upright: true, toBody: (p) => p.map((n, k) => round(n + by[k], 6)), wayToBody: (v) => v }
-      const goes = (fields, value) => (by.some((n) => n) ? intoBody(fields, value, frame) : value)
-      const next = edit.update(scene, name, () => edit.ordered({
-        name,
-        shape: 'file',
-        file: path,
-        ...(dressed.length ? { modifiers: dressed.map((material) => ({ kind: 'dress', select: { tag: dressedAs(material) }, material })) } : {}),
-        ...Object.fromEntries(STAYS.filter((key) => object[key] !== undefined).map((key) => [key, object[key]])),
-        ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, one.from ? { ...(one.value === undefined ? {} : { value: one.value }), from: form } : { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
-        ...(skin ? { skin: skin.from ? skin : { ...skin, ...Object.fromEntries(['rigid', 'adjust'].filter((key) => skin[key]).map((key) => [key, skin[key].map((one) => goes(SKIN[key].item, one))])) } } : {}),
-        ...(paint ? { paint: goes(PAINT, paint) } : {}),
-      }))
-      const { marks, tags } = bodyIn(made)
-      const kept = [marks && Object.keys(marks).length ? `the marks ${listed(Object.keys(marks))}` : '', tags?.some((one) => one?.length) ? `the names ${listed([...new Set(tags.flat().filter(Boolean))])}` : ''].filter(Boolean)
-      told = `${name} stands for ${path} now, ${sized(bytes.length)}, with ${count(made.mesh.index.length / 3, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} Its faces are triangles.`
-      return next
+      const got = frozenIn(bench, scene, name, { folder: `${doc.folder}/${BAKED}`, taken: (path) => bench.library.now.has(path) })
+      files.push(got.file)
+      const { path, was: { modifiers, children }, faces, marks, tags, triangles } = got
+      const kept = [marks.length ? `the marks ${listed(marks)}` : '', tags.length ? `the names ${listed(tags)}` : ''].filter(Boolean)
+      told = `${name} stands for ${path} now, ${sized(got.file[1].length)}, with ${count(triangles, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} ${faces.some((face) => face.length === 4) ? 'Its faces of four corners stay so here, all others' : 'Its faces'} are triangles.`
+      return got.scene
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing
-    return tell(bench, doc, done, { head: told, look })
+    return tell(bench, doc, done, { head: told, look, shots: aloneIn(doc.scene, name, null) })
   }
 }
 
 // ---- parts of the above ----------------------------------------------------------------------------------------
 
-const namesWithin = (list = []) => list.flatMap((one) => [one.name, ...namesWithin(one.children)])
+// gameSay tells what of a model is not in what was written for a game, what is though it does not show (doc/pair.js), and what is in it
+// as it was baked and not as it is now (aged in doc/check.js).
+export const gameSay = (left, back, old = []) => [
+  ...(old.length ? [`Look at it again: ${old.map(({ say }) => say).join(' ')} Then export once more: what is written is not up to date.`] : []),
+  ...(left.length ? [`Left out, as ${left.length === 1 ? 'it is' : 'they are'} high-poly: ${listed(left)}. export with high true takes ${left.length === 1 ? 'it' : 'them'} along.`] : []),
+  ...(back.length ? [`${listed(back)} ${back.length === 1 ? 'is' : 'are'} in it though hidden just now, as the light version of what shows.`] : []),
+]
 
-// holding is what of a scene names one of some objects that lie in another: an object's name, or a clip's.
-function holding(scene, name, lost) {
-  if (!lost.length) return null
-  const own = new Set(lost)
-  const look = (list) => {
-    for (const one of list) {
-      if (one.name === name) continue
-      if ([...saidIn(one, 'object'), one.look].some((each) => own.has(each))) return one.name
-      const found = one.children && look(one.children)
-      if (found) return found
-    }
-    return null
-  }
-  return look(scene.objects) ?? Object.entries(scene.clips).find(([, { tracks }]) => Object.keys(tracks).some((one) => own.has(one)))?.[0] ?? null
+// bakedSay tells of the pictures that were made for a body (out/onto.js).
+export function bakedSay(name, from, { files, look: { baked }, across, missed, unseen = [], unwrapped, several, body, stands = {}, lacks = [] }) {
+  const apart = apartIn(body.made)
+  const middles = unseen.slice(0, 4).map((i) => point([0, 1, 2].map((k) => (apart[i][k] + apart[i][3 + k]) / 2)))
+  return [
+    `${files.length === 1 ? 'A picture' : `${files.length} pictures`} of ${across} by ${across}: ${files.map(([path, bytes]) => `${path} (${sized(bytes.length)})`).join(', ')}.${baked.rough ? ' That of its surface has occlusion in red, roughness in green and metalness in blue, as games take it.' : ''}`,
+    ...(unwrapped ? [`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`] : []),
+    ...(Object.keys(stands).length ? [`It was baked as ${listed(from)} ${from.length === 1 ? 'stands' : 'stand'}, with ${listed(Object.entries(stands).map(([form, much]) => `the form ${form} at ${plain(much)}`))}: what opens there is seen into.`] : []),
+    ...(lacks.length ? [`${listed(from)} ${from.length === 1 ? 'stands' : 'stand'} with ${lacks.length === 1 ? 'the form' : 'the forms'} ${listed(lacks)}, which ${name} does not have: what ${lacks.length === 1 ? 'it moves' : 'they move'} lies elsewhere than on ${name}. Set ${lacks.length === 1 ? 'its value' : 'their values'} to 0 and bake again, or give ${name} ${lacks.length === 1 ? 'it' : 'them'} too, as light does.`] : []),
+    ...(missed > 0.02 ? [`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`] : []),
+    ...(unseen.length ? [`${count(unseen.length, 'part')} of ${listed(from)} that ${unseen.length === 1 ? 'is' : 'are'} not in the form of ${name} ${unseen.length === 1 ? 'is' : 'are'} in no picture either, such as at ${listed(middles)} in its own place: what lies inside of something, hangs in the air beside it or is smaller than a dot of the picture does not come onto it.`] : []),
+    ...(several ? ['Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.'] : []),
+  ]
 }
 
 // spotOf is where in the scene some layers of paint have their places, null where none has any: { at, wide }.

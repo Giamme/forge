@@ -10,9 +10,10 @@ import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
 import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
 import { alike, colour, read, readAll, readStrictly } from './fields.js'
+import { HIGH, PAIR } from './high.js'
 import { faultIn } from './json.js'
 import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
-import { named } from './refs.js'
+import { named, saidIn } from './refs.js'
 
 export const VERSION = 1
 export const MOST = { objects: 3000, deep: 32, copies: 500, clips: 40, keys: 2000, changes: 500, forms: 100 }
@@ -96,9 +97,13 @@ export function fieldsOf(object) {
   return { shape: SHAPES[object.shape]?.fields, file: FILE, light: LIGHT, camera: CAMERA, join: JOIN, bone: BONE, group: {} }[kind] ?? {}
 }
 
+// pairOf are the fields for the making of a game asset that an object may have: all for a body, and for a group whether what
+// lies in it is high-poly.
+export const pairOf = (object) => ({ shape: PAIR, file: PAIR, join: PAIR, group: HIGH })[kindOf(object)] ?? {}
+
 // known are all names an object of its kind may say.
 const ALWAYS = ['name', 'about', 'origin', 'mirror', 'repeat', 'modifiers', 'look', 'children', 'shape', 'light', 'camera', 'join', 'forms', 'skin', 'paint']
-export const knownFields = (object) => [...ALWAYS, ...Object.keys(PLACE), ...Object.keys(LOOKS), ...Object.keys(fieldsOf(object))]
+export const knownFields = (object) => [...ALWAYS, ...Object.keys(PLACE), ...Object.keys(LOOKS), ...Object.keys(pairOf(object)), ...Object.keys(fieldsOf(object))]
 
 // ---- reading -------------------------------------------------------------------------------------------------
 
@@ -238,7 +243,7 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
   Object.assign(out, readAll(PLACE, raw, problem))
   readRest(out, raw, problem, strict)
-  Object.assign(out, readAll(LOOKS, raw, problem))
+  Object.assign(out, readAll(LOOKS, raw, problem), readAll(pairOf(out), raw, problem))
   const known = new Set([...knownFields(out), 'children'])
   for (const [key, value] of Object.entries(raw)) if (!known.has(key) && !(key in out) && value !== undefined) out[key] = value
   if (Array.isArray(raw.children) && raw.children.length) {
@@ -431,10 +436,10 @@ export const easeOk = (ease) => (typeof ease === 'string' ? ease in EASES : Arra
 
 // ---- finding -------------------------------------------------------------------------------------------------
 
-// filesOf lists the files that a scene is made of: its 3D files, and the pictures of its materials.
+// filesOf lists the files that a scene is made of: its 3D files, the pictures of its materials, and those that brushes press in.
 export function filesOf(scene) {
   const out = new Set(Object.values(scene.materials).flatMap(filesIn))
-  walk(scene, ({ file, paint }) => void [file, ...layersFiles(paint?.layers)].forEach((one) => out.add(one)))
+  walk(scene, (object) => void [object.file, ...layersFiles(object.paint?.layers), ...saidIn(object, 'picture')].forEach((one) => out.add(one)))
   return [...out].filter((one) => typeof one === 'string')
 }
 
@@ -444,6 +449,13 @@ export function walk(scene, visit) {
     for (const object of list) if (visit(object, parent, depth) !== false && object.children) go(object.children, object, depth + 1)
   }
   go(scene.objects, null, 0)
+}
+
+// countsIn says of each object within one whether it counts for the form of that by itself, as a light mesh takes it: what is hidden does
+// not. A high-poly part does, whichever of the two shows, and its light version never does: so it stays the same when a part gets one.
+export function countsIn(object) {
+  const own = namesOf({ objects: [object] })
+  return (one) => one.name === object.name || (!one.looksOf?.some((name) => own.has(name)) && Boolean(one.high || !one.hidden))
 }
 
 export function namesOf(scene) {

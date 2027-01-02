@@ -165,11 +165,11 @@ const planningVariable = "FORGE_PLANNING_CHAT"
 func (c *extCmd) call(ctx context.Context, name string, pairs []string, how toolCall, stdin io.Reader) int {
 	fields := map[string]any{}
 	if how.fields == "-" {
-		data, err := io.ReadAll(io.LimitReader(stdin, extensions.MaxStdin+1))
+		text, err := piped(stdin)
 		if err != nil {
-			return c.fail(exitRefused, "reading the standard input: %v", err)
+			return c.fail(exitRefused, "%v", err)
 		}
-		if how.fields = strings.TrimSpace(string(data)); how.fields == "" {
+		if how.fields = strings.TrimSpace(text); how.fields == "" {
 			how.fields = "{}"
 		}
 	}
@@ -184,11 +184,11 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 			return usageError(c.stderr, "ext call takes the tool's fields as FIELD=VALUE, not %q", pair)
 		}
 		if value == "-" {
-			data, err := io.ReadAll(io.LimitReader(stdin, extensions.MaxStdin+1))
+			text, err := piped(stdin)
 			if err != nil {
-				return c.fail(exitRefused, "reading the standard input: %v", err)
+				return c.fail(exitRefused, "%v", err)
 			}
-			value = string(data)
+			value = text
 		}
 		fields[field] = value
 	}
@@ -250,6 +250,19 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 		return exitToolFailed
 	}
 	return launcher.ExitOK
+}
+
+// piped is what the standard input holds: as much as the app takes in one call. More is refused here, as
+// what is cut short would read as a mistake of whoever wrote it.
+func piped(stdin io.Reader) (string, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, server.MaxFields+1))
+	if err != nil {
+		return "", fmt.Errorf("reading the standard input: %w", err)
+	}
+	if len(data) > server.MaxFields {
+		return "", fmt.Errorf("the standard input holds more than %d KB, the most that one call takes: send it in parts, or as a file that the tool reads", server.MaxFields>>10)
+	}
+	return string(data), nil
 }
 
 // savedPicture puts a picture a tool answers with in a file, for whoever called from a shell to look at,

@@ -158,7 +158,7 @@
         "label": "the letter or word before it, which drags",
         "icon": "an icon in place of the label",
         "value": "the number",
-        "unit": "the unit shown after it",
+        "unit": "the unit shown after it; where it is one of length (m, cm, mm, in …) others may be typed: 30 cm is 0.3 in a field of metres",
         "min": "the least",
         "max": "the most",
         "step": "one step (default 1)",
@@ -166,6 +166,7 @@
         "placeholder": "shown when there is no value, such as Mixed",
         "words": "words it also takes, such as auto",
         "units": "other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%",
+        "in": "the unit of length that it is in where unit does not show it",
         "clearable": "present when it may be empty (the value is then null)",
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
@@ -440,6 +441,7 @@
   "attributes": {
     "data-tip": "on any element: its tooltip, left out where the element says the same in full. A plain title shows as one too",
     "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G",
-    "data-tip-side": "top, bottom, left or right"
+    "data-tip-side": "top, bottom, left or right",
+    "data-tip-within": "beside data-tip, on a row that names a control: the tip shows over the control in it as well"
   }
 }

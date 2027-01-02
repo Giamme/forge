@@ -25,6 +25,7 @@ const list = (value, least, what) => {
 
 const lengths = (value, count, what) => list(value, count, what).slice(0, count).map((n) => round(within(number(n, what), 0, FAR, what), 5))
 
+const isNone = (value) => Array.isArray(value) && !value.length
 const places = (value, count, least, most, what) => {
   const out = list(value, least, what)
   if (out.length > most) throw new Error(`${out.length} points are too many: ${most} at most`)
@@ -103,13 +104,21 @@ const KINDS = {
     return value
   },
   profile: (value) => places(value, 2, 2, 400, 'two points or more, each [out from the middle, up], such as [[0.3, 0], [0.4, 0.5]]').map(([out, up]) => [Math.max(out, 0), up]),
-  points: (value, { least = 2 }) => places(value, 3, least, 20_000, `${least} points or more, each [x, y, z]`),
+  // none says that a list with nothing in it means something too, as a mesh that is still to be laid.
+  points: (value, { least = 2, none = false }) => (none && isNone(value) ? [] : places(value, 3, least, 20_000, `${least} points or more, each [x, y, z]${none ? ', or none at all' : ''}`)),
+  // paths are several lines of places, `many` of them.
+  paths: (value, { many }) => {
+    const what = `${many} paths, each a list of two places or more, each [x, y, z]`
+    if (!Array.isArray(value) || value.length !== many) throw new Error(what)
+    return value.map((one) => places(one, 3, 2, 20_000, what))
+  },
   path: (value) => {
     if (typeof value === 'string' && value.trim()) return value.trim()
     if (Array.isArray(value)) return places(value, 2, 3, 5000, 'SVG path data such as "M0 0H1V1Z", or three points or more, each [x, y]')
     throw new Error('SVG path data such as "M0 0H1V1Z", or three points or more, each [x, y]')
   },
-  faces: (value) => {
+  faces: (value, { none = false }) => {
+    if (none && isNone(value)) return []
     const what = 'a list of faces, each the numbers of three points or more, such as [[0, 1, 2]]'
     const out = list(value, 1, what)
     if (out.length > 40_000) throw new Error(`${out.length} faces are too many: 40000 at most`)
@@ -119,8 +128,10 @@ const KINDS = {
     const what = 'three numbers, such as [0, 1.5, 0]'
     return list(value, 3, what).slice(0, 3).map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
   },
-  turn: (value) => {
-    const what = 'three angles in degrees, such as [0, 90, 0]'
+  // One with single takes a number alone as well: a turn of what lies flat.
+  turn: (value, { single = false }) => {
+    const what = `${single ? 'an angle in degrees, or ' : ''}three angles in degrees, such as [0, 90, 0]`
+    if (single && !Array.isArray(value)) return round(number(value, what), 3)
     return list(value, 3, what).slice(0, 3).map((n) => round(number(n, what), 3))
   },
   scale: (value) => {

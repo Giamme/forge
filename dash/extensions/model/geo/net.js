@@ -1,16 +1,21 @@
 // net.js: how a body hangs together: its edges, and what lies round each of its points and faces. It is made once for a
 // body and kept as long as that is, as a body never changes.
 import { areaVector, pointOf } from './body.js'
+import { Links } from './links.js'
 import { unit } from './vec.js'
 
 const nets = new WeakMap()
 
 // netOf gives { edges, edge, at, faces, near, looks, middles }:
-//   edges      [{ a, b, faces: [f, …] }]: a is the lower number of the two points
+//   edges      [{ a, b, faces: [f, …] }]: a is the lower number of the two points; many says how many there are
 //   edge(a, b) the number of the edge between two points, or undefined
 //   at(i)      the numbers of the edges at a point
 //   around(i)  the faces at a point
 //   sides(f)   the numbers of a face's edges, the first from its first corner to its second
+//   odd()      the edges that have one face, or more than two
+//   rows       all of that as rows of numbers, for what looks at every face of a large body: the edges of face f are own[c]
+//              from first[f] up to first[f + 1], the faces of edge e all[n] from start[e] up to start[e + 1], and ends has two
+//              points for each edge
 //   looks[f]   where a face looks: a unit vector; middles[f] the middle of its corners
 export function netOf(of) {
   if (!nets.has(of)) nets.set(of, made(of))
@@ -19,46 +24,85 @@ export function netOf(of) {
 
 function made({ points, faces }) {
   const count = points.length / 3
-  const edges = []
-  const known = new Map()
-  const lines = Array.from({ length: count }, () => [])
-  const round = Array.from({ length: count }, () => [])
-  const keyOf = (a, b) => (a < b ? a * count + b : b * count + a)
-  const sides = faces.map((face, f) =>
-    face.map((a, i) => {
-      round[a].push(f)
-      const b = face[(i + 1) % face.length]
-      const key = keyOf(a, b)
-      let e = known.get(key)
-      if (e === undefined) {
-        e = edges.push({ a: Math.min(a, b), b: Math.max(a, b), faces: [] }) - 1
-        known.set(key, e)
-        lines[a].push(e)
-        lines[b].push(e)
-      }
-      edges[e].faces.push(f)
-      return e
-    }),
-  )
-  let looks = null
-  let middles = null
+  // All of it stands in rows of numbers, of which those that somebody asks for are made lists: a body of a million faces has
+  // two million edges.
+  const first = new Uint32Array(faces.length + 1)
+  for (let f = 0; f < faces.length; f++) first[f + 1] = first[f] + faces[f].length
+  const links = new Links(count, first[faces.length] / 2 + 8)
+  const own = new Uint32Array(first[faces.length]) // the edge from each corner to the next
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f]
+    for (let i = 0, c = first[f]; i < face.length; i++, c++) own[c] = links.of(face[i], face[i + 1 === face.length ? 0 : i + 1])
+  }
+  const { ends, many } = links
+  const { start, all, of: beside } = rowsOf(many, (add) => {
+    for (let f = 0; f < faces.length; f++) for (let c = first[f]; c < first[f + 1]; c++) add(own[c], f)
+  })
+  const edge = (e) => ({ a: ends[e * 2], b: ends[e * 2 + 1], faces: beside(e) })
+  const [lines, round] = [
+    later(() => rowsOf(count, (add) => {
+      for (let e = 0; e < many * 2; e++) add(ends[e], e >> 1)
+    })),
+    later(() => rowsOf(count, (add) => {
+      for (let f = 0; f < faces.length; f++) for (const i of faces[f]) add(i, f)
+    })),
+  ] // prettier-ignore
+  const edges = later(() => Array.from({ length: many }, (_, e) => edge(e)))
+  const looks = later(() => faces.map((face) => unit(areaVector(points, face), [0, 0, 0])))
+  const middles = later(() => faces.map((face) => {
+    const sum = [0, 0, 0]
+    for (const i of face) for (let k = 0; k < 3; k++) sum[k] += points[i * 3 + k] / face.length
+    return sum
+  })) // prettier-ignore
   return {
-    edges,
-    edge: (a, b) => known.get(keyOf(a, b)),
-    at: (i) => lines[i],
-    around: (i) => round[i],
-    sides: (f) => sides[f],
+    many,
+    rows: { ends, first, own, start, all },
+    // odd are the edges with one face, or with more than two.
+    odd: () => {
+      const out = []
+      for (let e = 0; e < many; e++) if (start[e + 1] - start[e] !== 2) out.push(edge(e))
+      return out
+    },
+    get edges() {
+      return edges()
+    },
+    edge: (a, b) => {
+      const e = a >= 0 && a < count && b >= 0 && b < count ? links.find(a, b) : -1
+      return e < 0 ? undefined : e
+    },
+    at: (i) => lines().of(i),
+    around: (i) => round().of(i),
+    sides: (f) => Array.from(own.subarray(first[f], first[f + 1])),
     get looks() {
-      return (looks ??= faces.map((face) => unit(areaVector(points, face), [0, 0, 0])))
+      return looks()
     },
     get middles() {
-      return (middles ??= faces.map((face) => {
-        const sum = [0, 0, 0]
-        for (const i of face) for (let k = 0; k < 3; k++) sum[k] += points[i * 3 + k] / face.length
-        return sum
-      }))
+      return middles()
     },
   }
+}
+
+// later is something that is made when somebody asks for it first, and kept.
+function later(work) {
+  let made
+  return () => (made ??= work())
+}
+
+// rowsOf puts numbers in so many lists: each calls add(list, number) for all of them, and does so twice. The answer has
+// them in one row, all, with where each list begins in it, and of(i) is one of them by itself.
+function rowsOf(count, each) {
+  const start = new Uint32Array(count + 1)
+  each((i) => start[i + 1]++)
+  for (let i = 0; i < count; i++) start[i + 1] += start[i]
+  const all = new Uint32Array(start[count])
+  const next = start.slice()
+  each((i, n) => (all[next[i]++] = n))
+  const of = (i) => {
+    const out = []
+    for (let n = start[i]; n < start[i + 1]; n++) out.push(all[n])
+    return out
+  }
+  return { start, all, of }
 }
 
 // other is the end of an edge that is not i.

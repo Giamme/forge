@@ -12,7 +12,7 @@
 // save, remove and rename are steps that undo takes back: in the project's own list, or in mine.
 import { one as textOf } from '../doc/format.js'
 import { readStrictly } from '../doc/fields.js'
-import { MATERIAL } from '../doc/looks.js'
+import { MATERIAL, readyFor } from '../doc/looks.js'
 import { SHELF, slugOf } from '../doc/library.js'
 import { FOLDER } from '../doc/steps.js'
 import { Steps } from '../~kit/steps.js'
@@ -157,17 +157,21 @@ export class SmartShelf {
     return kind ? all.filter((one) => one.kind === kind) : all
   }
 
-  // find is the one that somebody means, by its id or its name; of two of one name the project's own.
+  // find is the one that somebody means, by its id or its name; of two of one name the project's own. A material may also be one
+  // of the ready ones without layers (doc/looks.js), which no list has: there is nothing to turn about them.
   find(said, kind = null) {
     const text = String(said).trim().toLowerCase()
     const all = this.list(kind)
     const found = all.find(({ id }) => id === text) ?? all.find(({ name }) => name.toLowerCase() === text) ?? all.find(({ id }) => id.slice(id.lastIndexOf('/') + 1) === slugOf(text))
     if (found?.wrong) throw new Error(`${found.name} on the shelf cannot be used: ${found.wrong}`)
     if (found) return found
+    const ready = kind === null || kind === 'material' ? readyFor(text) : null
+    if (ready) return all.find(({ name }) => name === ready.name) ?? entryOf('material', 'ready', { name: ready.name, about: '', tags: [], thing: ready.look })
     const words = text.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2)
     const near = all.filter(({ name, tags, about }) => words.some((word) => `${name} ${tags.join(' ')} ${about}`.toLowerCase().includes(word)))
-    const listed = (near.length ? near : all).slice(0, 24).map((one) => one.name).join(', ')
-    throw new Error(`The shelf has no ${kind ?? 'thing'} called ${said}${listed ? `. ${near.length ? 'Near to that' : 'It has'}: ${listed}` : ''}`)
+    const some = near.length ? near : all
+    const listed = some.slice(0, 24).map((one) => one.name).join(', ')
+    throw new Error(`The shelf has no ${kind ?? 'thing'} called ${said}${listed ? `. ${near.length ? 'Near to that' : 'It has'}: ${listed}${some.length > 24 ? ` and ${some.length - 24} more` : ''}` : ''}`)
   }
 
   // save puts a thing there: { name, about, tags, thing }, as readThing takes it. One of that name in the same place is only

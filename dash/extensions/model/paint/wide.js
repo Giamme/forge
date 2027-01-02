@@ -2,9 +2,8 @@
 // smudge, blur and sharpen. All other layers know only the spot that they are asked about; these have to see the whole
 // body as it is beneath them. So a texture with one of them is laid in stages (Work in brush.js): all that is under it
 // everywhere, then this, then the rest. They go over the cuts of the square, since they go by places on the body.
-import { RAD, cross, unit } from '../geo/vec.js'
+import { RAD, cross, tangent, unit } from '../geo/vec.js'
 import { Hand, STROKES, filledStroke, laid, mirrored } from './strokes.js'
-import { tangent } from './tips.js'
 
 const LEAST = 0.004
 const RING = 8 // places around a spot that it is evened out with

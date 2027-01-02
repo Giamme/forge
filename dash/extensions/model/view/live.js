@@ -9,11 +9,15 @@
 //   live.flush()                              hands what has changed to the card, once a picture. It answers whether the
 //                                             geometry itself is another one, as the old one had no more room
 //   live.form                                 the geometry
-import { heldIn, triangles } from '../geo/body.js'
+//   live.plain = places                       draws the points where these have them, as the form without its fine detail does; null
+//                                             where they are. follow says for which points that is looked at anew
+import { heldIn, triangles, turnAt } from '../geo/body.js'
 import { finish } from '../geo/brush.js'
+import { Places } from '../geo/links.js'
 import { fade } from '../geo/select.js'
 import { RAD, boxOf } from '../geo/vec.js'
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from '../vendor/three.js'
+import { Dress } from './dress.js'
 
 const CREASE = 40
 const ROUND = 80 // degrees: what a brush leaves is smooth below that (geo/brush.js)
@@ -29,16 +33,22 @@ function linked(made, state) {
   const at = shift?.some((n) => n) ? positions.map((n, i) => n - shift[i % 3]) : positions
   const { min, max } = boxOf(at)
   const step = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1e-6) * 1e-6
-  const keyOf = (list, i) => `${Math.round(list[i * 3] / step)},${Math.round(list[i * 3 + 1] / step)},${Math.round(list[i * 3 + 2] / step)}`
-  const known = new Map()
-  for (let i = 0; i < state.count; i++) known.set(keyOf(state.points, i), i)
-  const from = Uint32Array.from({ length: positions.length / 3 }, (_, i) => known.get(keyOf(at, i)) ?? 0)
-  // A triangle that weld leaves out, as two of its corners are one, is of no face.
+  const places = new Places(state.count)
+  const known = new Int32Array(state.count) // a place -> the point that lies there
+  const placeOf = (list, i, key) => places[key](Math.round(list[i * 3] / step), Math.round(list[i * 3 + 1] / step), Math.round(list[i * 3 + 2] / step))
+  for (let i = 0; i < state.count; i++) known[placeOf(state.points, i, 'of')] = i
+  const from = new Uint32Array(positions.length / 3)
+  for (let i = 0; i < from.length; i++) from[i] = known[Math.max(0, placeOf(at, i, 'find'))]
+  // A triangle that weld leaves out, as two of its corners are one, is of no face. All others are of one after the other: a
+  // face of four corners, as a frozen body has them, takes two.
   const faces = new Int32Array(index.length / 3)
-  let face = 0
-  for (let t = 0; t < faces.length; t++) {
+  for (let t = 0, face = 0, left = state.sides[0] - 2; t < faces.length; t++) {
     const [a, b, c] = [from[index[t * 3]], from[index[t * 3 + 1]], from[index[t * 3 + 2]]]
-    faces[t] = a === b || b === c || a === c ? -1 : face++
+    if (left === state.sides[face] - 2 && (a === b || b === c || a === c)) faces[t] = -1
+    else {
+      faces[t] = face
+      if (--left === 0) left = state.sides[++face] - 2
+    }
   }
   return { ...mesh, from, faces }
 }
@@ -55,7 +65,6 @@ export class Live {
     const mesh = linked(made, state)
     this.state = state
     this.shift = made.shift ?? [0, 0, 0]
-    this.dressed = Boolean(made.worn) // its places on a picture are not those that the body has
     this.count = mesh.positions.length / 3 // corners
     this.wide = { position: 3, normal: 3, uv: 2, color: 3 } // how many numbers each of them has in a list
     this.lists = { position: mesh.positions.slice(), normal: mesh.normals.slice(), uv: mesh.uvs.slice(), ...(mesh.colours ? { color: mesh.colours.slice() } : {}) }
@@ -78,8 +87,11 @@ export class Live {
         for (let c = first[f], end = c + sides[f]; c < end; c++) if (corners[c] === p) this.at[c] = mesh.index[i]
       }
     }
+    // Its places on a texture are not those that the body has: who is to say where a new corner lies is the mesh that it was.
+    this.dress = made.worn ? new Dress(state, mesh, this.starts, this.many) : null
     if (this.runs.length > 1) this.sortRuns(mesh.faces)
     this.held = state.cut ? null : heldIn(state.of)
+    this.plain = null
     this.now = 0
     this.seen = new Int32Array(state.faces) // of a face, when it was last asked where it looks,
     this.looks = new Float64Array(state.faces * 4) // and that: a unit vector, and twice its area
@@ -89,6 +101,7 @@ export class Live {
     this.cut = new Set() // and pieces of the triangles
     this.larger = false
     this.strewn = false // whether there are triangles that do not lie in their run
+    this.least = 0
     this.box = made.box ? { min: made.box.min.slice(), max: made.box.max.slice() } : boxOf(mesh.positions)
     this.mesh = made.mesh
     this.make()
@@ -103,12 +116,17 @@ export class Live {
     })
   }
 
+  // places are where the points are drawn.
+  get places() {
+    return this.plain ?? this.state.points
+  }
+
   // make gives it a geometry of its own, with all that it has now.
   make() {
     const form = new BufferGeometry()
     for (const [name, list] of Object.entries(this.lists)) form.setAttribute(name, new BufferAttribute(list, this.wide[name]))
     form.setIndex(new BufferAttribute(this.index, 1))
-    form.userData.mesh = this.mesh
+    Object.assign(form.userData, { mesh: this.mesh, live: this })
     if (this.runs.length > 1) this.runs.forEach(({ start, count }, r) => form.addGroup(start, count, r))
     else form.setDrawRange(0, this.used)
     this.form?.dispose()
@@ -117,6 +135,9 @@ export class Live {
     this.larger = false
     this.bound()
   }
+
+  // owns says whether a geometry is that of here, or was before it had no more room.
+  owns = (form) => form.userData.live === this
 
   // masked has it say of each corner how much of the mask its point has: values has them by points, or is null for none.
   masked(values) {
@@ -130,8 +151,7 @@ export class Live {
 
   // mask puts more of it about a place, or takes some away, fading out from six tenths of the radius on.
   mask([x, y, z], radius, less) {
-    const { marks, from, lists, state } = this
-    const { points } = state
+    const { marks, from, lists, places: points } = this
     const near = radius * radius
     for (let i = 0; i < this.count; i++) {
       const p = from[i] * 3
@@ -224,6 +244,7 @@ export class Live {
         around.push(f)
       }
     }
+    this.least = Math.cos(Math.min(180, this.crease) * RAD) - 1e-9 // the cosine of the turn from which on an edge is one
     for (const i of list) if (!state.gone[i]) this.place(i)
     for (const f of around) this.write(f)
   }
@@ -234,7 +255,7 @@ export class Live {
     if (this.seen[f] === this.now) return o
     this.seen[f] = this.now
     const { state, looks } = this
-    const [x, y, z] = state.areaOf(f, state.points)
+    const [x, y, z] = state.areaOf(f, this.places)
     const size = Math.sqrt(x * x + y * y + z * z)
     const by = size > 0 ? 1 / size : 0
     looks[o] = x * by
@@ -247,40 +268,52 @@ export class Live {
   // place puts the corners at a point where that is now. Those whose faces hang together smoothly there have one normal, and
   // are one corner where their places on a picture are the same too.
   place(i) {
-    const { state, looks, held, shift } = this
-    const { corners, owner, next, head, points } = state
+    const { state, looks, held, shift, places: points, dress } = this
+    const { corners, owner, next, head, first, sides } = state
     let many = 0
     for (let c = head[i]; c >= 0; c = next[c]) {
+      const f = owner[c]
+      const from = first[f]
+      const end = from + sides[f]
       RING[many] = c
       GROUP[many] = many
+      AFTER[many] = corners[c + 1 === end ? from : c + 1]
+      BEFORE[many] = corners[c === from ? end - 1 : c - 1]
+      LOOK[many] = this.look(f)
       many++
     }
-    const least = Math.cos(Math.min(180, this.crease) * RAD) - 1e-9
+    const { least } = this
     if (least < 1 - 1e-9) {
       for (let a = 0; a < many; a++) {
-        const c = RING[a]
-        const to = corners[state.after(c)]
+        const to = AFTER[a]
         for (let b = 0; b < many; b++) {
           if (a === b) continue
-          const d = RING[b]
           // The other face at the edge from here to that point; one that is turned over goes along it the same way.
-          if (corners[state.before(d)] !== to && (b < a || corners[state.after(d)] !== to)) continue
-          const [p, q] = [this.look(owner[c]), this.look(owner[d])]
+          if (BEFORE[b] !== to && (b < a || AFTER[b] !== to)) continue
+          const p = LOOK[a]
+          const q = LOOK[b]
           if (looks[p] * looks[q] + looks[p + 1] * looks[q + 1] + looks[p + 2] * looks[q + 2] < least || held?.(i, to) >= 0.5) continue
-          const [one, other] = [GROUP[a], GROUP[b]]
+          const one = GROUP[a]
+          const other = GROUP[b]
           if (one !== other) for (let n = 0; n < many; n++) if (GROUP[n] === other) GROUP[n] = one
         }
       }
     }
-    const [x, y, z] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
+    const x = points[i * 3]
+    const y = points[i * 3 + 1]
+    const z = points[i * 3 + 2]
     for (let a = 0; a < many; a++) NORMAL[a * 3] = NORMAL[a * 3 + 1] = NORMAL[a * 3 + 2] = 0
     for (let a = 0; a < many; a++) {
-      const c = RING[a]
-      const [p, q] = [corners[state.after(c)] * 3, corners[state.before(c)] * 3]
-      const [ux, uy, uz] = [points[p] - x, points[p + 1] - y, points[p + 2] - z]
-      const [vx, vy, vz] = [points[q] - x, points[q + 1] - y, points[q + 2] - z]
+      const p = AFTER[a] * 3
+      const q = BEFORE[a] * 3
+      const ux = points[p] - x
+      const uy = points[p + 1] - y
+      const uz = points[p + 2] - z
+      const vx = points[q] - x
+      const vy = points[q + 1] - y
+      const vz = points[q + 2] - z
       const long = Math.sqrt((ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz))
-      const o = this.look(owner[c])
+      const o = LOOK[a]
       const wide = Math.acos(long > 0 ? Math.min(1, Math.max(-1, (ux * vx + uy * vy + uz * vz) / long)) : 0) * looks[o + 3]
       const g = GROUP[a] * 3
       NORMAL[g] += looks[o] * wide
@@ -292,10 +325,15 @@ export class Live {
       const c = RING[a]
       const own = this.at[c]
       const { uv } = this.lists
-      let [u, v] = [0, 0]
-      if (state.uvs && !this.dressed) [u, v] = [Math.fround(state.uvs[c * 2]), Math.fround(state.uvs[c * 2 + 1])]
-      else if (own >= 0) [u, v] = [uv[own * 2], uv[own * 2 + 1]]
-      else if (chosen) [u, v] = [uv[PICK[0] * 2], uv[PICK[0] * 2 + 1]]
+      let u = 0
+      let v = 0
+      if (state.uvs && !dress) {
+        u = Math.fround(state.uvs[c * 2])
+        v = Math.fround(state.uvs[c * 2 + 1])
+      } else if (own >= 0) {
+        u = uv[own * 2]
+        v = uv[own * 2 + 1]
+      } else if (dress) ({ u, v } = dress.lay(c, i))
       let found = -1
       let taken = false
       for (let n = 0; n < chosen; n++) {
@@ -313,13 +351,11 @@ export class Live {
     for (let n = 0; n < chosen; n++) {
       const k = PICK[n] * 3
       const g = GROUP[OF[n]] * 3
-      let [nx, ny, nz] = [NORMAL[g], NORMAL[g + 1], NORMAL[g + 2]]
-      const size = Math.sqrt(nx * nx + ny * ny + nz * nz)
-      if (size > 1e-12) [nx, ny, nz] = [nx / size, ny / size, nz / size]
-      else {
-        const o = this.look(owner[RING[OF[n]]])
-        ;[nx, ny, nz] = [looks[o], looks[o + 1], looks[o + 2]]
-      }
+      const size = Math.sqrt(NORMAL[g] * NORMAL[g] + NORMAL[g + 1] * NORMAL[g + 1] + NORMAL[g + 2] * NORMAL[g + 2])
+      const o = LOOK[OF[n]]
+      const nx = size > 1e-12 ? NORMAL[g] / size : looks[o]
+      const ny = size > 1e-12 ? NORMAL[g + 1] / size : looks[o + 1]
+      const nz = size > 1e-12 ? NORMAL[g + 2] / size : looks[o + 2]
       position[k] = x + shift[0]
       position[k + 1] = y + shift[1]
       position[k + 2] = z + shift[2]
@@ -385,7 +421,8 @@ export class Live {
     const { state } = this
     const n = state.sides[f]
     if (n < 3 || !(this.looks[this.look(f) + 3] >= 1e-14)) return
-    const { corners, first, points } = state
+    const { corners, first } = state
+    const points = this.places
     const o = first[f]
     let order = THREE
     if (n === 4) order = this.across(o) ? FIRST : SECOND
@@ -415,19 +452,15 @@ export class Live {
 
   // across says whether a face of four corners is cut from its first to its third, as triangles (geo/body.js) has it.
   across(o) {
-    const { corners, points: p } = this.state
+    const { corners } = this.state
+    const p = this.places
     const [a, b, c, d] = [corners[o] * 3, corners[o + 1] * 3, corners[o + 2] * 3, corners[o + 3] * 3]
     // Where the face looks: the half of what its two ways across span.
     const [ex, ey, ez] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
     const [fx, fy, fz] = [p[d] - p[b], p[d + 1] - p[b + 1], p[d + 2] - p[b + 2]]
     const [ux, uy, uz] = [ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx]
-    const turns = (i, j, k) => {
-      const [x, y, z] = [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]]
-      const [r, s, t] = [p[k] - p[i], p[k + 1] - p[i + 1], p[k + 2] - p[i + 2]]
-      return (y * t - z * s) * ux + (z * r - x * t) * uy + (x * s - y * r) * uz
-    }
-    const one = Math.min(turns(a, b, c), turns(a, c, d))
-    const two = Math.min(turns(b, c, d), turns(b, d, a))
+    const one = Math.min(turnAt(p, a, b, c, ux, uy, uz), turnAt(p, a, c, d, ux, uy, uz))
+    const two = Math.min(turnAt(p, b, c, d, ux, uy, uz), turnAt(p, b, d, a, ux, uy, uz))
     if (one > 0 && two > 0) return Math.sqrt(ex * ex + ey * ey + ez * ez) <= Math.sqrt(fx * fx + fy * fy + fz * fz) * 1.0001
     return one >= two
   }
@@ -438,15 +471,16 @@ export class Live {
   done(stroke) {
     const { state } = this
     const changed = (state.changed = [])
-    state.settle = () => {
-      delete state.settle
+    let was = null // the faces with the numbers that they have here, where they get others
+    state.closing = () => {
       state.changed = null
-      this.follow({ points: this.round(stroke.list), faces: changed.length ? [...new Set(changed)] : null })
-      const { sides, first, faces, cut } = state
-      state.settle()
-      if (cut) this.renumber(sides, first, faces)
+      this.follow({ points: this.round(stroke.stirred), faces: changed.length ? [...new Set(changed)] : null })
+      const { sides, first, faces, loose } = state
+      if (loose) was = { sides, first, faces }
     }
-    return finish(stroke)
+    const done = finish(stroke)
+    if (was) this.renumber(was.sides, was.first, was.faces)
+    return done
   }
 
   // round gives points with all that share a face with one of them: those look another way too.
@@ -525,11 +559,15 @@ export class Live {
 
   dispose() {
     this.form.dispose()
+    this.dress?.off()
   }
 }
 
 // What one point has at the most is some dozens; one with more is not whole.
 const RING = new Int32Array(4096)
+const AFTER = new Int32Array(4096)
+const BEFORE = new Int32Array(4096)
+const LOOK = new Int32Array(4096)
 const GROUP = new Int32Array(4096)
 const PICK = new Int32Array(4096)
 const OF = new Int32Array(4096)

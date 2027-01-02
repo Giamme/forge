@@ -12,7 +12,7 @@
 import { MATERIAL } from '../doc/looks.js'
 import * as edit from '../doc/edit.js'
 import { slugOf } from '../doc/library.js'
-import { find, kindOf } from '../doc/scene.js'
+import { filesOf, find, kindOf, walk } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
 import { bodiesOf, textured } from '../paint/coats.js'
 import { sizeFor } from '../paint/fields.js'
@@ -94,8 +94,10 @@ export const PRESETS = {
 const BESIDE = ['clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'transmission', 'thickness', 'ior', 'iridescence', 'anisotropy', 'side']
 
 // bakedOn makes one set of pictures of all that an object looks like, on places that its body brings: { scene, maps, look,
-// bright, body, across, unwrapped, several }. A body without such places gets an unwrap as its last change: scene has that
-// then. ready(scene) has all of it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks.
+// bright, body, across, wide, unwrapped, several }: across is how many dots wide they are, and wide how many they would be if
+// `most` allowed it. A body without such places gets an unwrap as its last change: scene has that then. ready(scene) has all of
+// it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks. occlusion is how dark hollows become, or
+// null where that is for whoever has not darkened them yet: dark is what came of it.
 export async function bakedOn(coats, builder, scene, name, { size, most = Infinity, occlusion = 0, ready, make }) {
   let next = scene
   for (let i = 0; ; i++) {
@@ -103,31 +105,47 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
     const body = bodiesOf(next, builder).find((one) => one.object.name === name)
     if (!body?.made?.mesh.index.length) throw new Error(body?.made?.error ?? `${name} cannot be seen: it is hidden, or lies in a join`)
     const { object, made, over } = body
-    const across = sizeFor(size ?? Math.min(most, object.paint?.size ?? 1024))
-    const got = make ? await make(body, next, { size: across, occlusion }) : await coats.bake(object, made, over, next, { size: across, occlusion })
+    // Where nobody says how wide they are as wide as its paint says and as what was baked onto it.
+    const own = Math.max(object.paint?.size ?? 0, object.baked?.size ?? 0)
+    const wide = size ?? (own || Math.max(1024, await coats.widest(object, made, over, next)))
+    const across = sizeFor(size ?? Math.min(most, wide))
+    const dark = occlusion ?? (coats.isShaded(object, made, over, next) ? 0 : 1)
+    const got = make ? await make(body, next, { size: across, occlusion: dark }) : (!dark && (await coats.asItIs(object, made, over, next, across))) || (await coats.bake(object, made, over, next, { size: across, occlusion: dark }))
     if (!got.fresh) {
       const first = got.runs ? got.runs[0] : { look: {}, coat: { under: {} } }
       const several = Boolean(got.runs) && new Set(got.runs.map(({ look }) => JSON.stringify(['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].map((key) => look[key] ?? 0)))).size > 1
-      return { ...got, scene: next, body, across, unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
+      return { ...got, scene: next, body, dark, across, wide: sizeFor(wide), unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
     }
-    if (i) throw new Error(`${name} cannot be laid flat, so no picture fits on it: remesh it first`)
-    // Its faces lie over one another on a picture: it gets places of its own.
-    next = edit.change(next, name, { modifiers: [...(object.modifiers ?? []), { kind: 'unwrap' }] })
+    const last = object.modifiers?.at(-1)
+    const isLaid = i > 0 && last.kind === 'unwrap'
+    if (isLaid && (last.strips || !got.strips)) throw new Error(`the faces of ${name} lie over one another however it is laid flat, so no picture fits on it: check says what is wrong with its mesh, and remesh makes it a new one`)
+    // Its faces lie over one another on a picture, or leave most of it empty: it gets places of its own.
+    const laid = { kind: 'unwrap', ...(got.strips ? { strips: true } : {}) }
+    next = edit.change(next, name, { modifiers: isLaid ? object.modifiers.with(-1, laid) : [...(object.modifiers ?? []), laid] })
   }
 }
 
 // MAPS are the pictures of such a set as Model's own materials take them: a sheet, the field for it, and what its file is called.
 export const MAPS = [['colour', 'map', 'colour'], ['normal', 'normalMap', 'bumps'], ['rough', 'roughnessMap', 'surface'], ['glow', 'emissiveMap', 'glow']]
 
+// dressOf is the material that some changes leave all of a body in, as after it was baked before, or undefined.
+export function dressOf(modifiers = []) {
+  const last = modifiers.findLast((one) => saidIn({ modifiers: [one] }, 'material').size > 0)
+  return last?.kind === 'dress' && (last.select === 'all' || last.select?.all) ? last.material : undefined
+}
+
 // dressedIn has an object made of one plain material alone, which takes what was baked: { scene, material, files }, files being
-// [path, bytes], in folder.
-export async function dressedIn({ scene, body: { object, made }, look: { baked, clear, ...rest }, bright, name = object.name }, { material, folder, occlusion }) {
+// [path, bytes], in folder. It is called what `wanted` says, or gets a number where another body wears one of that name: what is baked
+// for one body is laid out for that one alone. No picture that something else of the scene names is written over either.
+export async function dressedIn({ scene, body: { object, made }, look: { baked, clear, ...rest }, bright, name = object.name }, { material: wanted, folder, occlusion }) {
+  const material = isWornBeside(scene, wanted, name) ? freeName(scene, wanted) : wanted
+  const slug = slugFor(scene, material, slugOf(name) || 'object', folder)
   const files = []
   const its = { ...rest }
   if (clear && !its.cutout) its.cutout = 0.5
   for (const [slot, field, word] of MAPS) {
     if (!baked[slot]) continue
-    its[field] = `${folder}/${slugOf(name) || 'object'}-${word}.png`
+    its[field] = `${folder}/${slug}-${word}.png`
     await baked[slot].pack()
     files.push([its[field], baked[slot].bytes])
   }
@@ -138,16 +156,46 @@ export async function dressedIn({ scene, body: { object, made }, look: { baked, 
   if (made.mesh.colours) its.colours = false // they are in the picture
   const plainly = Object.fromEntries(Object.entries(its).filter(([key, value]) => key in MATERIAL && value !== MATERIAL[key].of))
   const next = edit.made(scene, { name: material, ...plainly }).scene
-  const several = object.shape === undefined || object.shape === 'file' || saidIn({ ...object, material: undefined }, 'material').size > 0
-  const dress = several ? { modifiers: [...(find(next, name).object.modifiers ?? []), { kind: 'dress', select: 'all', material }] } : { material }
+  const several = object.shape === undefined || object.shape === 'file' || made.mesh.runs.some((run) => run.material) || saidIn({ ...object, material: undefined }, 'material').size > 0
+  const { modifiers = [] } = find(next, name).object
+  const dress = several ? { modifiers: dressedAll(scene, modifiers, material, folder) } : { material }
   return { scene: edit.change(next, name, { paint: null, ...dress }), material, files }
 }
 
-// texturesFor makes the pictures of some bodies of a scene for a program, and the model as a .glb whose bodies have the
-// places that the pictures go by: { files: [{ name, bytes, about, object }], use, notes }. The scene stays as it is. names are
+// dressedAll are changes that leave all of a body in a material. One that did so for what was baked before does it for this one.
+function dressedAll(scene, modifiers, material, folder) {
+  const last = dressOf(modifiers)
+  if (last === material) return modifiers
+  const dress = { kind: 'dress', select: 'all', material }
+  return isBaked(scene, last, folder) ? modifiers.with(modifiers.findLastIndex((one) => one.material === last), dress) : [...modifiers, dress]
+}
+
+// isBaked says whether a material has pictures that lie in a folder of the model.
+export const isBaked = (scene, material, folder) => Object.values(scene.materials[material] ?? {}).some((one) => typeof one === 'string' && one.startsWith(`${folder}/`))
+
+// isWornBeside says whether another object than the one of that name wears a material, on itself or on some of its faces.
+export function isWornBeside(scene, material, name) {
+  let is = false
+  walk(scene, (object) => void (is ||= object.name !== name && saidIn(object, 'material').has(material)))
+  return is
+}
+
+// slugFor is what the pictures of a material are called in front, so that none of them is one that something else in the scene names.
+function slugFor(scene, material, slug, folder) {
+  const { [material]: _, ...materials } = scene.materials
+  const others = new Set(filesOf({ ...scene, materials }))
+  const isTaken = (one) => MAPS.some(([, , word]) => others.has(`${folder}/${one}-${word}.png`))
+  let free = slug
+  for (let i = 2; isTaken(free); i++) free = `${slug}-${i}`
+  return free
+}
+
+// texturesFor makes the pictures of some bodies of a scene for a program, and those bodies as a .glb where they have the
+// places that the pictures go by: { files: [{ name, bytes, across, about, object }], use, notes }. The scene stays as it is. names are
 // all bodies when left out. for is one of PRESETS; size is how wide the pictures are; pictures are those that the scene's own
-// materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it.
-export async function texturesFor(coats, builder, scene, names, { for: whom, size, occlusion = 1, glb = null, title, pictures = new Map() }) {
+// materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it. What was
+// baked onto a body goes out as it is: its hollows are dark already, and get no darker where nobody says so.
+export async function texturesFor(coats, builder, scene, names, { for: whom, size, occlusion = null, glb = null, title, pictures = new Map() }) {
   const preset = PRESETS[whom]
   if (!preset) throw new Error(`there is no preset ${whom}: it is for ${Object.keys(PRESETS).join(', ')}`)
   const ready = async (one) => {
@@ -166,31 +214,37 @@ export async function texturesFor(coats, builder, scene, names, { for: whom, siz
   const its = new Map(pictures)
   let next = scene
   for (const name of own) {
+    const { object, path } = find(scene, name) ?? {}
+    if ([object, ...(path ?? [])].some((one) => one?.hidden)) throw new Error(`${name} is hidden in the model, and nothing hidden goes into a file: show it first, with hidden false`)
     if (!all.includes(name)) throw new Error(`${name} has no body of its own to make pictures of: ${all.length ? `there are ${all.slice(0, 12).join(', ')}` : 'there is none'}`)
     const done = await bakedOn(coats, builder, next, name, { size, most: preset.most, occlusion, ready })
-    const { maps, look, bright, across } = done
+    const { maps, look, bright, across, wide } = done
+    if (wide > across) notes.push(`${name} has pictures of ${wide} by ${wide} in the model, and of ${across} here, as ${preset.label} is told to have none that are wider: size ${wide} has them whole.`)
     for (const slot of ['colour', 'normal', 'surface', 'glow']) {
       const { name: called, of, about } = preset[slot]
-      const bytes = await pictured(maps, slot, of, across)
-      if (!bytes) continue
+      const picture = await pictured(maps, slot, of, across)
+      if (!picture) continue
       // Two bodies may be called alike but for what no file name has.
       let file = called(name)
       for (let i = 2; taken.has(file); i++) file = called(`${name} ${i}`)
       taken.add(file)
-      files.push({ name: `${file}.png`, bytes, about, object: name })
+      files.push({ name: `${file}.png`, ...picture, about, object: name })
     }
     const beside = BESIDE.filter((key) => look[key] !== undefined && look[key] !== MATERIAL[key]?.of).map((key) => `${key} ${look[key]}`)
     if (bright !== undefined && bright !== 1 && (maps.glow || look.emissive)) beside.push(`its glow ${Number(bright.toFixed(2))} times as bright`)
     if (beside.length) notes.push(`${name}: what no picture has is for the material itself: ${beside.join(', ')}.`)
     if (done.several) notes.push(`${name} is made of materials that shine in several ways: what no picture has is that of the first.`)
-    const worn = await dressedIn(done, { material: freeName(done.scene, `${name} ${preset.label}`), folder: `of ${name}`, occlusion })
+    const worn = await dressedIn(done, { material: freeName(done.scene, `${name} ${preset.label}`), folder: `of ${name}`, occlusion: done.dark })
     for (const [path, data] of worn.files) its.set(path, { bytes: data, mime: 'image/png' })
     next = worn.scene
   }
   if (glb !== null) {
     await builder.ready(next)
     await coats.packed(next)
-    files.push({ name: `${glb}.glb`, bytes: glbOf(next, builder, { title, pictures: its }), about: 'the model, whose bodies have the places that the pictures go by', object: null })
+    // Those of some bodies are called after them, so that the next ones do not take their place.
+    const some = all.some((name) => !own.includes(name)) ? own : null
+    const called = some && [glb, ...some.slice(0, 3).map((name) => slugOf(name) || 'object'), ...(some.length > 3 ? [`and-${some.length - 3}-more`] : [])].join('-')
+    files.push({ name: `${called ?? glb}.glb`, bytes: glbOf(next, builder, { title, pictures: its, ...(some ? { bodies: some } : {}) }), about: some ? `${some.length === 1 ? some[0] : `these ${some.length} bodies`} alone, with the places that the pictures go by` : 'the model, whose bodies have the places that the pictures go by', object: null })
   }
   return { files, use: preset.use, notes }
 }
@@ -201,7 +255,7 @@ function freeName(scene, name) {
   return free
 }
 
-// pictured is one of the pictures as a .png, null where there is nothing to put on it: no bumps, or no glow. One that is the
+// pictured is one of the pictures as a .png with how many dots wide it is, null where there is nothing to put on it: no bumps, or no glow. One that is the
 // same everywhere is small.
 async function pictured(maps, slot, of, size) {
   const { plain, colour: c, normal: n, rough: s, glow: e } = maps
@@ -217,5 +271,5 @@ async function pictured(maps, slot, of, size) {
     for (let k = 0; k < keys.length; k++) spot[keys[k]] = own ? own[i + k] : Math.round((same[k] ?? 1) * 255)
     data.set(of(spot), i)
   }
-  return pngOf(data, across)
+  return { bytes: await pngOf(data, across), across }
 }

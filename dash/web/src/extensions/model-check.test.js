@@ -95,6 +95,14 @@ describe('the check', () => {
     expect(await says([box('Case', [0, 0.5, 0], [1, 1, 1], { material: 'glass' }), ball('Heart', [0, 0.5, 0], 0.1), box('Label', [0, 0.5, 0.451], [0.4, 0.4, 0.1])], { materials: { glass: { transmission: 1 } } })).toEqual([])
   })
 
+  it('says of a light version that is seen with its sculpt that one of them has to hide, and not to move', async () => {
+    const parts = { name: 'Frame high', children: [box('Post', [0, 0.5, 0], [0.2, 1, 0.2], { bevel: 0.01 })] }
+    const light = box('Frame', [0, 0.5, 0], [0.2, 1, 0.2], { looksOf: ['Frame high'], material: 'Paper' })
+    const only = async (more) => (await says([{ ...parts, ...more }, light], { materials: { Paper: { color: '#ffffff' } } })).filter(({ kind }) => kind === 'flicker')
+    expect((await only({})).map(({ say }) => say)).toEqual(['Frame is the light version of Post, and both are seen, each in the place of the other: hide Post.'])
+    expect(await only({ hidden: true })).toEqual([])
+  })
+
   it('finds what stands in the ground or over it, and a size that nobody means', async () => {
     expect((await says([box('Crate', [0, 0, 0])])).map((one) => one.say)).toEqual(['Crate reaches into the ground, down to -0.5 m. The ground is at 0.'])
     expect((await says([box('Crate', [0, 0.7, 0])])).map((one) => one.say)).toEqual(['All of it hangs 0.2 m over the ground.'])

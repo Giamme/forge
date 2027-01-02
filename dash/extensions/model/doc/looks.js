@@ -1,6 +1,7 @@
 // looks.js: what things are made of. A material has the fields of three.js and glTF, and is kept in the scene by its
 // name; READY has common ones to begin with, which a scene takes in when an object asks for one. A material may have a
 // texture of layers besides (paint/fields.js), and pictures of the project on it.
+import { readStrictly } from './fields.js'
 import { LAYER, layered, needsOf } from '../paint/fields.js'
 import { SMART } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
@@ -42,7 +43,7 @@ export const MATERIAL = {
   offset: { kind: 'pair', of: [0, 0], min: -1000, max: 1000, about: 'how far they are moved, as a part of the picture' },
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'how far they are turned' },
   cutout: { kind: 'part', of: 0, about: 'what is less solid than this is not there, with a clean edge: leaves, grilles, lace' },
-  doubleSided: { kind: 'flag', of: false, about: 'shows its back as well: leaves, paper, cloth' },
+  doubleSided: { kind: 'flag', of: null, about: 'whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one' },
   colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
   clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
   sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },
@@ -68,7 +69,7 @@ export const layersFiles = (layers) => (Array.isArray(layers) ? needsOf(layers).
 const metal = (color, roughness) => ({ color, metalness: 1, roughness })
 const matt = (color, roughness = 0.75) => ({ color, roughness })
 
-export const READY = {
+const written = {
   // Everyday
   'white plastic': { color: '#eeeeec', roughness: 0.35 },
   'black plastic': { color: '#1c1d1f', roughness: 0.4 },
@@ -121,16 +122,19 @@ export const READY = {
   screen: { color: '#0e1116', roughness: 0.12, clearcoat: 1 },
   ...TEXTURED.looks,
 }
+// They are as a scene has them once it was read, also where nobody read it since: there one mask is a list as well.
+export const READY = Object.fromEntries(Object.entries(written).map(([name, look]) => [name, readStrictly(MATERIAL, look)]))
 
-export const GROUPS = {
+// EVEN are those of one colour all over, and GROUPS these and the ones that have a texture.
+export const EVEN = {
   Everyday: ['white plastic', 'black plastic', 'red plastic', 'blue plastic', 'yellow plastic', 'green plastic', 'rubber', 'clay', 'ceramic', 'porcelain', 'car paint'],
   Metal: ['steel', 'chrome', 'aluminium', 'iron', 'brass', 'gold', 'copper', 'bronze', 'black metal'],
   'Wood and stone': ['oak', 'walnut', 'pine', 'bark', 'stone', 'marble', 'concrete', 'brick'],
   Soft: ['cloth', 'leather', 'paper', 'skin'],
   Outdoors: ['leaf', 'grass', 'earth', 'sand', 'snow', 'water'],
   'Clear and bright': ['glass', 'frosted glass', 'warm light', 'cold light', 'neon', 'screen'],
-  ...TEXTURED.groups,
 }
+export const GROUPS = { ...EVEN, ...TEXTURED.groups }
 
 // readyFor is the ready material a name means, also with other capitals: { name, look }, or null.
 export function readyFor(name) {

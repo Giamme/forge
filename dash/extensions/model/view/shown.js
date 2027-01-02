@@ -4,7 +4,7 @@
 // wants them, and faces that are lit up.
 import { bodyIn } from '../geo/build.js'
 import { netOf } from '../geo/net.js'
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DoubleSide, Mesh, MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, SRGBColorSpace, ShaderMaterial, SrcAlphaFactor, Vector2 } from '../vendor/three.js'
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, SRGBColorSpace, ShaderMaterial, SrcAlphaFactor, Vector2 } from '../vendor/three.js'
 
 // ink takes a colour as a screen has it to light, since what is drawn is turned the other way at the end.
 const INK = 'vec3 ink( vec3 c ) { return pow( max( c, vec3( 0.0 ) ), vec3( 2.2 ) ); }\n'
@@ -98,8 +98,14 @@ attribute vec4 tint;
 attribute float wide;
 uniform vec2 size;
 uniform float fades;
+uniform float caps;
+uniform float near;
 varying vec4 vTint;
 varying vec2 vRound;
+#ifdef LOOKS
+attribute vec3 look;
+varying float vFaces;
+#endif
 void main() {
   mat4 all = projectionMatrix * modelViewMatrix;
   vec4 a = all * vec4( position, 1.0 );
@@ -113,30 +119,51 @@ void main() {
   way = far > 1e-4 ? way / far : vec2( 1.0, 0.0 );
   float half_ = max( wide, 1.0 ) * 0.5;
   // A line is as much longer as it is wide: corners close, and one of no length is a dot.
-  vec2 off = ( vec2( - way.y, way.x ) * end.x - way * end.y ) * half_;
+  vec2 off = ( vec2( - way.y, way.x ) * end.x - way * end.y * ( far > 1e-4 ? caps : 1.0 ) ) * half_;
   a.xy += off / size * 2.0 * a.w;
   a.z -= 0.00004 * a.w;
-  vTint = vec4( tint.rgb, tint.a * min( wide, 1.0 ) * ( far > 1e-4 ? mix( 1.0, smoothstep( 1.0, 7.0, far ), fades ) : 1.0 ) );
+  // One that is to be seen through what lies before it is as deep as a place nearer to the eye.
+  if ( near > 0.0 ) {
+    vec4 before = modelViewMatrix * vec4( position, 1.0 );
+    before.xyz += projectionMatrix[ 2 ][ 3 ] < 0.0 ? - normalize( before.xyz ) * near : vec3( 0.0, 0.0, near );
+    vec4 there = projectionMatrix * before;
+    a.z = there.z / there.w * a.w;
+  }
+  vTint = vec4( tint.rgb, tint.a * min( wide, 1.0 ) * ( far > 1e-4 && fades > 0.0 ? smoothstep( 1.0, 7.0, far * fades ) : 1.0 ) );
+#ifdef LOOKS
+  vec3 eye = projectionMatrix[ 2 ][ 3 ] < 0.0 ? - normalize( ( modelViewMatrix * vec4( position, 1.0 ) ).xyz ) : vec3( 0.0, 0.0, 1.0 );
+  vFaces = dot( normalMatrix * look, eye ) / max( length( normalMatrix * look ), 1e-9 );
+#endif
   vRound = far > 1e-4 ? vec2( 0.0 ) : vec2( end.x, end.y );
   gl_Position = a;
 }`
+// What lies on a surface that looks away is hidden by it, also where its walls are thin: only beside the outline it still shows.
 const LINED = `varying vec4 vTint;
 varying vec2 vRound;
+#ifdef LOOKS
+varying float vFaces;
+#endif
 void main() {
+#ifdef LOOKS
+  if ( vFaces < - 0.12 ) discard;
+#endif
   if ( dot( vRound, vRound ) > 1.0 ) discard;
   gl_FragColor = vTint;
 }`
 
 const four = (colour, alpha) => [...new Color(colour).toArray(), alpha]
 
-// linesOf draws lines of so many dots wide: groups are [{ list, colour, alpha, wide }], six numbers a line. One that ends
+// linesOf draws lines of so many dots wide: groups are [{ list, looks, colour, alpha, wide }], six numbers a line. One that ends
 // where it begins is a dot. fades says that short ones are drawn weaker: a fine mesh seen from afar is no black spot then.
-export function linesOf(groups, { fades = false } = {}) {
+// near has them seen through what lies up to so many metres before them, and looks, where the surface looks at both ends of
+// each, leaves out what of that is on the side that looks away. pieces is how many of them follow one another as one line.
+export function linesOf(groups, { fades = false, near = 0, pieces = 1 } = {}) {
   const count = groups.reduce((sum, { list }) => sum + list.length / 6, 0)
   const [position, other, end, tint, wide] = [new Float32Array(count * 12), new Float32Array(count * 12), new Float32Array(count * 8), new Float32Array(count * 16), new Float32Array(count * 4)]
   const index = new Uint32Array(count * 6)
+  const look = groups.some((one) => one.looks) ? new Float32Array(count * 12) : null
   let n = 0
-  for (const { list, colour, alpha = 1, wide: w = 1 } of groups) {
+  for (const { list, looks = null, colour, alpha = 1, wide: w = 1 } of groups) {
     const ink = four(colour, alpha)
     for (let i = 0; i < list.length; i += 6, n++) {
       for (let k = 0; k < 4; k++) {
@@ -144,6 +171,8 @@ export function linesOf(groups, { fades = false } = {}) {
         for (let j = 0; j < 3; j++) {
           position[(n * 4 + k) * 3 + j] = list[here + j]
           other[(n * 4 + k) * 3 + j] = list[there + j]
+          if (looks) look[(n * 4 + k) * 3 + j] = looks[here + j]
+          else if (look) look[(n * 4 + k) * 3 + j] = 0
         }
         end.set([k % 2 ? 1 : -1, k < 2 ? 1 : -1], (n * 4 + k) * 2)
         tint.set(ink, (n * 4 + k) * 4)
@@ -153,16 +182,16 @@ export function linesOf(groups, { fades = false } = {}) {
     }
   }
   const form = new BufferGeometry()
-  for (const [name, list, size] of [['position', position, 3], ['other', other, 3], ['end', end, 2], ['tint', tint, 4], ['wide', wide, 1]]) form.setAttribute(name, new BufferAttribute(list, size))
+  for (const [name, list, size] of [['position', position, 3], ['other', other, 3], ['end', end, 2], ['tint', tint, 4], ['wide', wide, 1], ...(look ? [['look', look, 3]] : [])]) form.setAttribute(name, new BufferAttribute(list, size))
   form.setIndex(new BufferAttribute(index, 1))
-  const look = new ShaderMaterial({ vertexShader: LINE, fragmentShader: LINED, uniforms: { size: { value: new Vector2(1, 1) }, fades: { value: fades ? 1 : 0 } }, side: DoubleSide, ...OVER })
-  const lines = new Mesh(form, look)
+  const drawn = new ShaderMaterial({ defines: look ? { LOOKS: '' } : {}, vertexShader: LINE, fragmentShader: LINED, uniforms: { size: { value: new Vector2(1, 1) }, fades: { value: fades ? pieces : 0 }, caps: { value: pieces > 1 ? 0.3 : 1 }, near: { value: near } }, side: DoubleSide, ...OVER })
+  const lines = new Mesh(form, drawn)
   lines.onBeforeRender = (renderer) => {
     const target = renderer.getRenderTarget()
-    if (target) look.uniforms.size.value.set(target.width, target.height)
-    else renderer.getDrawingBufferSize(look.uniforms.size.value)
+    if (target) drawn.uniforms.size.value.set(target.width, target.height)
+    else renderer.getDrawingBufferSize(drawn.uniforms.size.value)
   }
-  return over(lines, { groups, fades })
+  return over(lines, { groups, fades, near })
 }
 
 // Colours of the lines of a mesh: of the usual ones, of open rims, and of the seams of a picture.
@@ -182,13 +211,24 @@ const linesIn = (made, edges, places) => {
   return out
 }
 
-// edgesOf are the edges of a body as its faces were made, as linesOf takes them.
-export function edgesOf(made, places = null) {
-  const { edges } = netOf(bodyIn(made))
-  const rims = edges.filter(({ faces }) => faces.length === 1)
+// looksIn is where the faces beside each edge look, for both its ends.
+function looksIn(net, edges) {
+  const out = new Float32Array(edges.length * 6)
+  edges.forEach(({ faces }, i) => {
+    for (const f of faces) for (let k = 0; k < 6; k++) out[i * 6 + k] += net.looks[f][k % 3]
+  })
+  return out
+}
+
+// edgesOf are the edges of a body as its faces were made, as linesOf takes them. faced has those show alone that look at the eye.
+export function edgesOf(made, places = null, { faced = false } = {}) {
+  const net = netOf(bodyIn(made))
+  const rims = net.edges.filter(({ faces }) => faces.length === 1)
+  const inner = net.edges.filter(({ faces }) => faces.length > 1)
+  const looks = (edges) => (faced ? { looks: looksIn(net, edges) } : {})
   return [
-    { list: linesIn(made, edges.filter(({ faces }) => faces.length > 1), places), colour: INKS.edge, alpha: 0.82, wide: 1.25 },
-    { list: linesIn(made, rims, places), colour: INKS.rim, wide: 3.5 },
+    { list: linesIn(made, inner, places), ...looks(inner), colour: INKS.edge, alpha: 0.82, wide: 1.25 },
+    { list: linesIn(made, rims, places), ...looks(rims), colour: INKS.rim, wide: 3.5 },
   ] // prettier-ignore
 }
 
@@ -212,14 +252,24 @@ function over(mesh, more) {
   return mesh
 }
 
-// litOf lights faces up: places are nine numbers a triangle, strong how much each of its corners.
-export function litOf(places, strong, colour) {
+// litOf lights faces up: places are nine numbers a triangle, strong how much each of its corners. near has them seen through
+// what lies up to so many metres before them, as linesOf has it, and those that look away are left out then.
+export function litOf(places, strong, colour, near = 0) {
   const form = new BufferGeometry()
   form.setAttribute('position', new BufferAttribute(Float32Array.from(places), 3))
   const ink = four(colour, 1)
   form.setAttribute('color', new BufferAttribute(Float32Array.from(strong.flatMap((n) => [ink[0], ink[1], ink[2], n * 0.78])), 4))
   form.setIndex(new BufferAttribute(Uint32Array.from({ length: strong.length }, (_, i) => i), 1))
-  return over(new Mesh(form, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...OVER })), {})
+  const look = new MeshBasicMaterial({ vertexColors: true, side: near ? FrontSide : DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...OVER })
+  if (near) look.onBeforeCompile = (program) => {
+    program.uniforms.near = { value: near }
+    program.vertexShader = program.vertexShader.replace('void main() {', 'uniform float near;\nvoid main() {').replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 before = mvPosition;
+  before.xyz += projectionMatrix[ 2 ][ 3 ] < 0.0 ? - normalize( before.xyz ) * near : vec3( 0.0, 0.0, near );
+  vec4 there = projectionMatrix * before;
+  gl_Position.z = there.z / there.w * gl_Position.w;`)
+  }
+  return over(new Mesh(form, look), {})
 }
 
 // veilOf darkens a body where its corners have something of a mask: `mask` is a number from 0 to 1 for each.

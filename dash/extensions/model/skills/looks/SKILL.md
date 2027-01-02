@@ -54,9 +54,9 @@ all.
   that it was stroked on: a belly, a stripe.
 - `select` with a `tag` that `mesh` gave colours just those faces: spikes, the rims of lids, the inside of a cut.
 
-**Light enough for a game.** Paint a fine body, make a copy with few faces, and `bake` the looks of the one onto the other:
-its bumps, edges and letters are pictures then. The drum below has 1,500 triangles for 9,500, and only its outline tells.
-Bake again after a change of either.
+**Light enough for a game.** Paint a fine body, and have `light` make a version of it with few faces: its bumps, edges and
+letters are pictures then. The drum below has 1,500 triangles for 9,500, and only its outline tells. `bake` it again after a
+change of the fine one. Skill `model-game` has the whole way, from the sculpt to the engine.
 
 ## Light
 
@@ -110,8 +110,8 @@ Each is a list of calls: the tool, and what it takes. All tested.
    { "kind": "text", "text": "NORD", "at": [0, 0.05, 0.025], "facing": "front", "size": 0.018, "weight": 0.7, "color": "#e8d9b8" } ] } }]
 ```
 
-**A worn drum with lettering, baked onto 1,500 triangles.** `change` gives the ready texture another colour. The fine drum goes
-at the end; hide it instead while you still work on it.
+**A worn drum with lettering, baked onto 1,500 triangles.** `change` gives the ready texture another colour. The fine drum
+stays in the model, hidden, and out of the game.
 ```json
 [{ "add": { "objects": [
    { "name": "Drum", "join": "union", "position": [0, 0, 0], "children": [
@@ -122,10 +122,5 @@ at the end; hide it instead while you still work on it.
  { "texture": { "material": "Barrel paint", "base": "worn painted metal", "objects": ["Drum"], "change": [{ "at": 2, "set": { "color": "#2f5d50" } }, { "at": 4, "set": { "opacity": 0.6 } }] } },
  { "paint": { "object": "Drum", "size": 2048, "layers": [
    { "kind": "text", "text": "OIL 07", "at": [0, 0.43, 0.29], "facing": "front", "size": 0.1, "weight": 0.8, "color": "#efe7d6", "metalness": 0, "mask": { "by": "noise", "scale": 0.05, "from": 0.3, "to": 0.38 } } ] } },
- { "copy": { "objects": ["Drum"] } },
- { "rename": { "from": "Drum 2", "to": "Drum light" } },
- { "paint": { "object": "Drum light", "layers": [] } },
- { "mesh": { "object": "Drum light", "ops": [{ "kind": "fewer", "to": 1500 }] } },
- { "bake": { "object": "Drum light", "from": ["Drum"], "size": 2048, "occlusion": 0.6 } },
- { "remove": { "objects": ["Drum"] } }]
+ { "light": { "object": "Drum", "triangles": 1500, "size": 2048 } }]
 ```

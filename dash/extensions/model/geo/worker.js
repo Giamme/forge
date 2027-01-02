@@ -1,7 +1,11 @@
-// worker.js: joins bodies, and makes those that take long, in a thread of its own, so that the page stays quick. It is
-// told { id, tree, colours } or { id, order } and answers { id, mesh }, { id, made } or { id, wrong }.
+// worker.js: joins bodies, makes those that take long, and says how far a light mesh lies from its sculpt, in a thread of its
+// own, so that the page stays quick. It is told { id, tree, colours }, { id, order } or { id, light, parts, mirror } and answers
+// { id, mesh }, { id, made } or { id, wrong }.
 import Module from '../vendor/manifold.js'
+import { unpack } from './body.js'
+import { measured } from './flow/measure.js'
 import { joined } from './join.js'
+import { denseIn } from './lay.js'
 import { Maker, buffersOf } from './make.js'
 
 const ready = Module().then((kit) => {
@@ -11,8 +15,9 @@ const ready = Module().then((kit) => {
 
 const maker = new Maker()
 
-addEventListener('message', async ({ data: { id, tree, colours, order } }) => {
+addEventListener('message', async ({ data: { id, tree, colours, order, light, parts, mirror } }) => {
   try {
+    if (light) return postMessage({ id, made: measured(unpack(light), denseIn(parts), mirror) })
     if (order) {
       const made = maker.make(order, await ready)
       return postMessage({ id, made }, buffersOf(made))

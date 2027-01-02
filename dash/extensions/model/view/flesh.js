@@ -4,6 +4,7 @@ import { bodyIn, linesFor } from '../geo/build.js'
 import { clamp, cross, length, mix, mul, sub, unit } from '../geo/vec.js'
 import { bent, holdOf, pointsAs, spanOf } from '../rig/bend.js'
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, Skeleton, SkinnedMesh, Vector3 } from '../vendor/three.js'
+import { meets } from './met.js'
 
 // held gives a geometry what a copy of a body holds on to, and what its forms do to it.
 export function held(form, made, copy) {
@@ -24,7 +25,7 @@ export function held(form, made, copy) {
 
 // Flesh is a mesh that may bend: bend(warp) gives it the form that rig/bend.js says.
 export function flesh(form, made, copy, materials) {
-  if (!made.skin && !made.forms) return new Mesh(form, materials)
+  if (!made.skin && !made.forms) return Object.assign(new Mesh(form, materials), { raycast: meets })
   const mesh = made.skin ? new SkinnedMesh(form, materials) : new Mesh(form, materials)
   if (made.skin) {
     // The matrices take a corner to where it is in the body's own place: there is nothing else for three.js to take off.

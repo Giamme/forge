@@ -485,6 +485,7 @@ function tube(p) {
 
 function mesh({ points, faces, smooth }) {
   const count = points.length
+  if (count && !faces.length) throw new Error(`it has ${count} points and no face: say which of them a face goes round, or no points either`)
   for (const face of faces) {
     const wrong = face.find((i) => i < 0 || i >= count)
     if (wrong !== undefined) throw new Error(`one of its faces names point ${wrong}, and it has points 0 to ${count - 1}`)
@@ -605,8 +606,8 @@ export const SHAPES = {
     label: 'Mesh',
     about: 'any form, from points and faces; the subdivide modifier makes a smooth one of a rough cage',
     fields: {
-      points: { kind: 'points', of: [[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 0, -0.5], [-0.5, 0, -0.5], [0, 0.8, 0]], least: 3, about: 'its points, each [x, y, z]' }, // prettier-ignore
-      faces: { kind: 'faces', of: [[3, 2, 1, 0], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], about: 'its faces, each the numbers of three or more points, counter-clockwise seen from outside; the first point is 0' }, // prettier-ignore
+      points: { kind: 'points', of: [[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 0, -0.5], [-0.5, 0, -0.5], [0, 0.8, 0]], least: 3, none: true, about: 'its points, each [x, y, z]; [] together with faces [] is a mesh with nothing in it yet, for faces that lay puts down one by one' }, // prettier-ignore
+      faces: { kind: 'faces', of: [[3, 2, 1, 0], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], none: true, about: 'its faces, each the numbers of three or more points, counter-clockwise seen from outside; the first point is 0' }, // prettier-ignore
       smooth: { kind: 'flag', of: false, about: 'shades it as one smooth surface' },
     },
     make: mesh,

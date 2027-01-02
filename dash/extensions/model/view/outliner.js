@@ -84,7 +84,7 @@ export class Outliner {
       title: name,
       depth,
       icon: signOf(object),
-      note: [copies > 1 ? `×${copies}` : '', join ? JOINS[join].label.toLowerCase() : '', moves ? 'moves' : ''].filter(Boolean).join(' '),
+      note: [copies > 1 ? `×${copies}` : '', join ? JOINS[join].label.toLowerCase() : '', object.high ? 'high-poly' : object.looksOf ? 'light version' : '', moves ? 'moves' : ''].filter(Boolean).join(' '),
       open: children?.length ? studio.open_.has(name) : undefined,
       takes: !object.light && !object.camera,
       dim: hidden,

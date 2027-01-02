@@ -12,6 +12,8 @@ const kindOf = (name) => (TOKENS.test(name) ? 'tokens' : name.toLowerCase().spli
 // addressed is a path as an address says it, which is how the app gives a file's href.
 const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 
+const LARGEST = 2 << 20 // bytes that files.read reads at the most (FileMax in files.go)
+
 // updating is what the kit's update does with a read and a write of a bridge.
 export const updating = (read, write) => async (place, change) => {
   for (;;) {
@@ -86,6 +88,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
         log.push(`read ${path}`)
         const file = disk.get(root(folder) + path)
         if (!file) throw gone(path)
+        if (size(file) > LARGEST) throw Object.assign(new Error(`${path} is ${size(file) >> 10} KB: files.read reads 2 MB at most`), { kind: 'too_large' })
         return { path, ...file, version: versionOf(file.text ?? file.data), ...(base64 && file.data && { data: Buffer.from(file.data).toString('base64') }) }
       },
       write: async ({ folder, path, text, data, version }) => {
@@ -181,5 +184,11 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
     const file = disk.get(path)
     return file ? (file.text ?? new TextDecoder().decode(file.data)) : null
   }
-  return { bridge, put, emit, log, trash, told, opened, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
+  // served is what a frame gets for a file at its address, however large it is.
+  const served = (path) => {
+    const file = disk.get(path)
+    if (!file) throw gone(path)
+    return file.text ?? file.data
+  }
+  return { bridge, put, emit, log, trash, told, opened, text, served, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
 }

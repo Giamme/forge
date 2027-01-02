@@ -3,14 +3,19 @@
 // and Heckbert). Open rims, the borders of materials and tags, the seams of the uvs and sharp edges keep their lines.
 import { CREASE, cut } from './body.js'
 import { Work } from './fit.js'
+import { piecesOf } from './pieces.js'
 import { Surface } from './surface.js'
 import { RAD } from './vec.js'
 
 const FIRM = 20 // how much more it counts that a line keeps its place than a face
+const THIN = 0.02 // of its longest side: narrower no triangle becomes that was not so before
 const [FREE, LINE, CORNER] = [0, 1, 2]
 
-// fewer gives a body with as many triangles as `to` says, or about as many when no more can go.
-export function fewer(body, to) {
+// fewer gives a body with as many triangles as `to` says, or about as many when no more can go. With clean each of its pieces
+// keeps a form of its own: no edge goes that would move the piece by more than that part of how thick it is, so that a bolt
+// among larger things stays one or keeps the body from coming down to so few. thin is how narrow a triangle may become against
+// its longest side.
+export function fewer(body, to, { clean = 0, thin = THIN } = {}) {
   const of = cut(body)
   if (of.faces.length <= to) return body
   const on = new Surface(of)
@@ -18,6 +23,13 @@ export function fewer(body, to) {
   const { corners, points } = on
   const sharp = Math.cos(Math.min(100, Math.max(30, of.crease ?? CREASE)) * RAD)
   const sums = new Float64Array(on.count * 10)
+  // How far a point may go at the most, squared, and how much all counts that says where it belongs.
+  const most = clean ? goesIn(of, on.count, clean) : null
+  const mass = new Float64Array(on.count)
+  const add = (i, n, d, much) => {
+    addPlane(sums, i, n, d, much)
+    mass[i] += much
+  }
   const turn = new Float64Array(on.faces * 3)
   for (let f = 0; f < on.faces; f++) {
     const v = on.areaOf(f, points)
@@ -27,7 +39,7 @@ export function fewer(body, to) {
     turn.set(n, f * 3)
     const i = corners[f * 3] * 3
     const d = -(n[0] * points[i] + n[1] * points[i + 1] + n[2] * points[i + 2])
-    for (let k = 0; k < 3; k++) addPlane(sums, corners[f * 3 + k], n, d, size / 6)
+    for (let k = 0; k < 3; k++) add(corners[f * 3 + k], n, d, size / 6)
   }
   // What each point is: free, on a line that keeps its place, or where such lines meet or end.
   const kind = new Uint8Array(on.count)
@@ -51,7 +63,7 @@ export function fewer(body, to) {
       const f = on.owner[one] * 3
       const n = [way[1] * turn[f + 2] - way[2] * turn[f + 1], way[2] * turn[f] - way[0] * turn[f + 2], way[0] * turn[f + 1] - way[1] * turn[f]].map((v) => v / long)
       const off = -(n[0] * points[a * 3] + n[1] * points[a * 3 + 1] + n[2] * points[a * 3 + 2])
-      for (const i of [a, b]) addPlane(sums, i, n, off, long * long * FIRM)
+      for (const i of [a, b]) add(i, n, off, long * long * FIRM)
     }
   }
   for (let i = 0; i < on.count; i++) kind[i] = lines[i] === 0 ? FREE : lines[i] === 2 ? LINE : CORNER
@@ -83,6 +95,7 @@ export function fewer(body, to) {
     }
     if (ka >= kb) look(p[a * 3], p[a * 3 + 1], p[a * 3 + 2])
     if (kb >= ka) look(p[b * 3], p[b * 3 + 1], p[b * 3 + 2])
+    if (most && best > most[a] * (mass[a] + mass[b])) return Infinity
     // Where all is flat the shortest edge goes first, so that the triangles stay even.
     return Math.max(best, 0) + far * plain * 1e-6
   }
@@ -102,19 +115,27 @@ export function fewer(body, to) {
     if (c < 0 && d < 0) continue
     if (kind[a] && kind[b] && !(c < 0 || d < 0 || work.border(c, d) || steep(on, c, d, sharp))) continue
     cost(a, b)
-    if (!free(on, a, b, c, d, place)) continue
+    if (!free(on, a, b, c, d, place, thin)) continue
     const p = on.points
     const way = [0, 1, 2].map((k) => p[b * 3 + k] - p[a * 3 + k])
     const t = Math.min(1, Math.max(0, way.reduce((all, n, k) => all + n * (place[k] - p[a * 3 + k]), 0) / (way.reduce((all, n) => all + n * n, 0) || 1)))
     work.draw(a, b, t, touched)
     on.points.set(place, b * 3)
     for (let k = 0; k < 10; k++) sums[b * 10 + k] += sums[a * 10 + k]
+    mass[b] += mass[a]
     kind[b] = Math.max(kind[a], kind[b])
     age[b]++
     for (const i of work.around(b)) offer(b, i)
   }
   on.settle()
   return on.body()
+}
+
+// goesIn is for each point of a body the square of how far it may go, by the piece that it is of.
+function goesIn(of, count, clean) {
+  const out = new Float64Array(count)
+  for (const { faces, thick } of piecesOf(of)) for (const f of faces) for (const i of of.faces[f]) out[i] = (thick * clean) ** 2
+  return out
 }
 
 function addPlane(sums, i, [a, b, c], d, much) {
@@ -157,7 +178,7 @@ function steep(on, c, d, limit) {
 }
 
 // free says whether an edge may become a point there: the body stays whole, and none of its faces turns over or thin.
-function free(on, a, b, c, d, [x, y, z]) {
+function free(on, a, b, c, d, [x, y, z], thin) {
   const { corners, owner, next, head, stamp, points: p } = on
   const mark = (on.now += 2)
   for (let e = head[a]; e >= 0; e = next[e]) for (const n of [on.after(e), on.before(e)]) stamp[corners[n]] = mark
@@ -181,7 +202,7 @@ function free(on, a, b, c, d, [x, y, z]) {
       const size = Math.hypot(nx, ny, nz)
       const long = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2)
       // A thin one may stay as thin as it was.
-      if ((size < long * 0.02 && size < thinOf(p, corners[e], i, j) * long) || was[0] * nx + was[1] * ny + was[2] * nz < 0.3 * size * Math.hypot(...was)) return false
+      if ((size < long * thin && size < thinOf(p, corners[e], i, j) * long) || was[0] * nx + was[1] * ny + was[2] * nz < 0.3 * size * Math.hypot(...was)) return false
     }
   }
   return true

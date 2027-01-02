@@ -6,7 +6,7 @@ import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
-import { finish as meshOf, pointOf, subdivide, volumeOf } from '../../../extensions/model/geo/body.js'
+import { finish as meshOf, pointOf, subdivide, unpack, volumeOf } from '../../../extensions/model/geo/body.js'
 import { BRUSHES, HOLDS, begin, bodyOf, cancel, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
 import { drape } from '../../../extensions/model/geo/cloth.js'
@@ -22,6 +22,7 @@ import { partsOf } from '../../../extensions/model/geo/draft.js'
 import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
+import { letter, picture } from './model-picture-kit.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
@@ -31,10 +32,12 @@ const slab = (edge = 0.01) => done(make('box', { size: [1, 0.2, 1] }), 'finer', 
 const beside = (name, of, matrix = SAME) => ({ others: { [name]: [{ mesh: meshOf(of), matrix }] } })
 const bytes = (of) => JSON.stringify([of.points, of.faces, of.uvs, of.crease])
 
+const pictures = { 'letter.png': await picture(letter, { size: 64 }) }
+
 // strokes does some and gives the body.
 function stroked(of, ...list) {
   const state = begin(of)
-  for (const said of list) stroke(state, said)
+  for (const said of list) stroke(state, said, { pictures })
   return bodyOf(state)
 }
 
@@ -55,7 +58,7 @@ function lone({ points }, axis = 0) {
   return many
 }
 
-const FAR = { grab: { by: [0.05, 0.12, 0.08] }, twist: { angle: 60 } }
+const FAR = { grab: { by: [0.05, 0.12, 0.08] }, twist: { angle: 60 }, stamp: { file: 'letter.png' } }
 const onBall = (brush, more = {}) => ({ brush, ...(HOLDS.includes(brush) ? { at: [0.25, 0.3, 0.31] } : brush === 'snake' ? { path: [[0.25, 0.3, 0.31], [0.45, 0.5, 0.5], [0.5, 0.75, 0.5]] } : { path: [[0.1, 0.3, 0.39], [0.3, 0.3, 0.27], [0.4, 0.1, 0.28]] }), radius: brush === 'snake' ? 0.08 : 0.15, ...FAR[brush], ...more }) // prettier-ignore
 
 describe('brushes', () => {
@@ -131,7 +134,7 @@ describe('brushes', () => {
     // What is flat beyond the brush stays flat, and what is round gets no flat sides.
     expect((volume(out) - 1) / ((0.06 * Math.PI * 0.04) / 3)).toBeCloseTo(1, 2)
     for (let i = 0; i < out.points.length; i += 3) if (Math.hypot(out.points[i], out.points[i + 2]) > 0.201) expect(Math.max(...out.points.slice(i, i + 3).map(Math.abs))).toBeCloseTo(0.5, 9)
-    const round = stroked(make('sphere', { radius: 0.5 }), { brush: 'draw', at: [0, 0, 0.5], radius: 0.2, height: 1e-9, detail: 0.02 })
+    const round = stroked(make('sphere', { radius: 0.5 }), { brush: 'draw', at: [0, 0, 0.5], radius: 0.2, height: 1e-5, detail: 0.02 })
     for (let i = 0; i < round.points.length; i += 3) expect(Math.hypot(...round.points.slice(i, i + 3))).toBeCloseTo(0.5, 3)
   })
 
@@ -142,6 +145,39 @@ describe('brushes', () => {
     const under = ({ points }) => points.filter((n, i) => i % 3 === 1 && n > 0.35).length
     expect(under(out)).toBeLessThan(under(of) / 4)
     expect(lone(stroked(of, { brush: 'smooth', at: [0.1, 0.5, 0], radius: 0.3, detail: 0.08, mirror: ['x'] }))).toBe(0)
+  })
+
+  it('need no more faces on the long ones of a rounded edge than on a mesh that is even', () => {
+    const round = done(make('box', { size: [1, 0.58, 0.64] }), 'bevel', { select: { sharp: 30 }, width: 0.03, steps: 10 })
+    for (const at of [[0, 0.2, 0.32], [0, 0.29, 0.29]]) {
+      const state = begin(round)
+      const was = state.whole
+      stroke(state, { brush: 'draw', at, radius: 0.1, height: 0.006, detail: 0.002 })
+      // So many triangles with such sides lie under it.
+      expect((state.whole - was) / ((Math.PI * 0.1 ** 2) / (0.433 * 0.002 ** 2))).toBeLessThan(1.8)
+      sound(bodyOf(state))
+    }
+  })
+
+  it('leave no face without an area on a body that another one cut, and nor do finer and displace', async () => {
+    const cuts = [[[0.306, 0.262, 0.461], [0.241, 0.236, 0.21], [39.634, 24.173, 47.149]], [[0.497, 0.274, 0.329], [0.387, 0.149, 0.041], [85.016, 12.363, 29.825]], [[0.245, 0.393, 0.397], [0.23, 0.123, 0.153], [22.881, 2.542, 31.76]]] // prettier-ignore
+    const ways = [{ kind: 'finer', edge: 0.06 }, { kind: 'displace', pattern: 'soft', height: 0.004, size: 0.2, detail: 0.05 }, { kind: 'sculpt', strokes: [{ brush: 'draw', at: [0, 0.25, 0], radius: 0.3, height: 0.02, detail: 0.03 }] }]
+    for (const [size, position, rotation] of cuts) {
+      for (const way of ways) {
+        const scene = sceneOf([{ name: 'It', shape: 'box', size: [0.6, 0.5, 0.6], modifiers: [{ kind: 'boolean', with: 'Cut' }, way] }, { name: 'Cut', shape: 'box', size, position, rotation, bevel: 0.03, hidden: true }])
+        const made = (await built(scene)).of(scene.objects[0], scene)
+        sound(unpack(made.packed))
+      }
+    }
+  })
+
+  it('leave each edge its two faces where two faces meet along more than one side, as a cut leaves them', () => {
+    // A roof with a point in the middle of its ridge that only its two slopes have: each of them is cut best from one end of the ridge to the other.
+    const points = [-0.5, 1, 0, 0, 1.7, 0, 0.5, 1, 0, 0.5, 0, 1, -0.5, 0, 1, 0.5, 0, -1, -0.5, 0, -1]
+    const roof = { points, faces: [[4, 3, 2, 1, 0], [5, 6, 0, 1, 2], [3, 5, 2], [6, 4, 0], [4, 6, 5, 3]], uvs: null, crease: 40 } // prettier-ignore
+    sound(roof)
+    for (const select of [undefined, { near: [0, 1.7, 0] }]) sound(done(roof, 'finer', { edge: 0.3, ...(select && { select }) }))
+    sound(stroked(roof, { brush: 'draw', at: [0, 1.5, 0.1], radius: 0.4, height: 0.05, detail: 0.2 }))
   })
 
   it('stay off what a mask leaves out', () => {
@@ -233,14 +269,14 @@ describe('a brush in the hand', () => {
     const of = ball(0.05)
     const [state, again] = [begin(of), begin(of)]
     for (const more of [{ mirror: ['x'] }, { detail: 0.03 }]) {
-      const live = start(state, { brush, radius: 0.12, ...(brush === 'pattern' ? { size: 0.07 } : {}), ...more })
+      const live = start(state, { brush, radius: 0.12, ...(brush === 'pattern' ? { size: 0.07 } : {}), ...(brush === 'stamp' ? FAR.stamp : {}), ...more }, { pictures })
       if (HOLDS.includes(brush)) {
         dab(live, { at: way[8], ...(brush === 'grab' ? { by: [0, 0, 0.01] } : {}) })
         for (const part of [0.3, 0.8, 0.5]) dab(live, brush === 'grab' ? { by: [0, part * 0.1, part * 0.1] } : brush === 'twist' ? { angle: part * 80 } : { strength: part })
       } else for (const [i, place] of way.entries()) dab(live, i % 3 ? place : { at: place, radius: 0.1 })
       const { stroke: said, moved } = finish(live)
       expect(moved.far).toBeGreaterThan(0)
-      stroke(again, JSON.parse(JSON.stringify(said)))
+      stroke(again, JSON.parse(JSON.stringify(said)), { pictures })
     }
     expect(bytes(bodyOf(again))).toBe(bytes(bodyOf(state)))
     sound(bodyOf(state))
@@ -251,7 +287,7 @@ describe('a brush in the hand', () => {
     const live = start(state, { brush: 'pattern', radius: 0.12 })
     dab(live, { at: way[0], radius: 0.06 })
     const { stroke: said } = finish(live)
-    expect(said).toEqual({ brush: 'pattern', at: way[0].map((n) => Math.round(n * 1e5) / 1e5), radius: 0.06, size: 0.03, detail: 0.006 })
+    expect(said).toEqual({ brush: 'pattern', at: way[0].map((n) => Math.round(n * 1e5) / 1e5), radius: 0.06, size: 0.03 })
     expect(bytes(stroked(ball(0.05), said))).toBe(bytes(bodyOf(state)))
   })
 
@@ -615,9 +651,24 @@ describe('the tool sculpt', () => {
 
   it('says of a fold that is deeper than half its radius that it comes out ragged', async () => {
     const { sculpt } = desk({ name: 'Ball', shape: 'icosphere', radius: 0.1, steps: 5 })
-    const fold = (height) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius: 0.02, height }] })
+    const fold = (height, radius = 0.02) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius, height }] })
     expect(await fold(0.006)).not.toContain('ragged')
-    expect(await fold(0.013)).toContain('Stroke 2, crease, is deeper than half its radius: a fold that steep comes out ragged')
+    // It is the second of them, and the first of that call.
+    expect(await fold(0.013)).toContain('Stroke 2 (number 1 of these), crease, is deeper than half its radius: a fold that steep comes out ragged')
+    expect(await fold(0.006, [0.011, 0.02])).not.toContain('ragged') // where it is thin it is not so deep
+  })
+
+  it('has a stroke run out in height too where it gets thinner, but a plate, which is as high all along', () => {
+    const sheet = slab()
+    const ends = (stroke) => {
+      const { points } = stroked(sheet, { path: [[-0.3, 0.1, 0], [0.3, 0.1, 0]], height: 0.03, ...stroke })
+      const near = (x) => Array.from({ length: points.length / 3 }, (_, i) => i).filter((i) => Math.abs(points[i * 3] - x) < 0.01)
+      return [-0.3, 0.3].map((x) => Math.max(...near(x).map((i) => points[i * 3 + 1])) - 0.1)
+    }
+    const [thin, wide] = ends({ brush: 'draw', radius: [0.05, 0.1] })
+    expect(wide).toBeCloseTo(0.03, 2)
+    expect(thin / wide).toBeCloseTo(0.5, 1)
+    for (const stroke of [{ brush: 'draw', radius: 0.08 }, { brush: 'layer', radius: [0.05, 0.1] }]) for (const high of ends(stroke)) expect(high, stroke.brush).toBeCloseTo(0.03, 3)
   })
 
   it('makes a head of three balls with forty strokes: closed, the same on both sides, with a nose, ears and sockets', async () => {
@@ -746,6 +797,15 @@ describe('the tool sculpt', () => {
     expect(objectOf().modifiers).toHaveLength(1)
     expect((await body()).points).toEqual(before.points)
     await expect(sculpt({ object: 'Ball', form: 'smile', strokes: [{ brush: 'draw', at: [0, 0, 0.5], radius: 0.2, detail: 0.01 }] })).rejects.toThrow('A form only moves')
+  })
+
+  it('says of a stroke whose mirror finds nothing that it was done on its own side alone', async () => {
+    const aside = { ...BALL, modifiers: [...BALL.modifiers, { kind: 'bend', angle: 150, along: 'x', to: 'y' }] } // its right half lies over the left one
+    const { sculpt } = desk(aside)
+    const draw = (x, z, more) => ({ brush: 'draw', at: [x, 0, z], radius: 0.1, mirror: ['x'], ...more })
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.46, 0.19)] })).toContain('Stroke 1, draw, finds nothing of Ball in its mirror, and was done without that')
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.46, 0.19, { mirror: ['x', 'z'] })] })).toContain('Stroke 2 (number 1 of these), draw, finds nothing of Ball on 2 sides of its mirror')
+    expect(await sculpt({ object: 'Ball', strokes: [draw(-0.05, 0.5)] })).not.toContain('finds nothing')
   })
 
   it('says what it cannot sculpt', async () => {

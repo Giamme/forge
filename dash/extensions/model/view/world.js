@@ -3,9 +3,10 @@
 // shares its mesh.
 import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, glowOf, isBright } from '../doc/looks.js'
+import { lightsIn } from '../doc/pair.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
-import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
-import { NOTHING, RAD, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, moved, product, turnOf } from '../geo/vec.js'
+import { copiesOf, linesFor, localOf, placeOf, placed, tight, turnToward } from '../geo/build.js'
+import { NOTHING, RAD, SAME, STILL, boxAfter, boxCentre, boxJoin, boxSize, distance, isNothing, matrixOf, moved, product, round, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
 import { isAspect } from '../paint/coats.js'
@@ -13,6 +14,7 @@ import { Bends, holdOf } from '../rig/bend.js'
 import { solved } from '../rig/solve.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
 import { bend, bonesForm, boxBy, drop, flesh, held, linesBy, placesOn, weightsOn, wornBy } from './flesh.js'
+import { meets } from './met.js'
 import { checkerOf, edgesOf, freed, linesOf, seamsOf } from './shown.js'
 
 export const MODES = {
@@ -48,7 +50,10 @@ export const SINGLES = {
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
 const BONE = { plain: '#e8b64c', picked: '#ff6a3d' }
+const BESIDE = 0.1 // of the size of a sculpt: a light body that stands further from it stands beside it
+const THROUGH = 0.015 // of it: how deep in it the edges of the light body are seen
 const isBody = (one) => one.isMesh && !one.userData.over // and not what is drawn over one
+const NEARLY = 0.999 // of the way to a place: what lies there itself is not in front of it
 
 // mapsOf are the pictures of a material as three.js names them: those of a texture that was made for it, or its own.
 function mapsOf({ repeat, offset, turn, ...l }, baked) {
@@ -59,6 +64,9 @@ function mapsOf({ repeat, offset, turn, ...l }, baked) {
 }
 
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
+
+// isWorn says whether a picture of some kind shows what the bodies are made of: one of their form alone does not.
+export const isWorn = ({ mode = 'material', map = null, weights = null }) => Boolean(map || mode === 'material' || mode === 'flat') && !weights
 
 export class World {
   // patch(material) lets the painter change how a material is drawn; picture(map, how) gives a texture, or null until
@@ -80,7 +88,8 @@ export class World {
     this.posed = null
     this.lamps = [] // the scene's own lights
     this.drawn = new Set() // the lines over the bodies, each of which is one body's alone
-    this.holds = null // the body that a hand is at work on: { name, made }, made being what it stays until that is done (held.js)
+    this.over = new Map() // the light bodies of which only the edges show, over their sculpts (overIn)
+    this.holds = null // the body that a hand is at work on: { name, made, isClay }, made being what it stays until that is done (held.js)
   }
 
   // shown is how a surface is drawn where that is not as light makes it (shown.js), or undefined.
@@ -88,9 +97,8 @@ export class World {
     return this.map ? `map ${this.map}` : MODES[this.mode].shown
   }
 
-  // wears says whether the bodies show what they are made of.
   get wears() {
-    return Boolean(this.map || this.mode === 'material' || this.mode === 'flat') && !this.weights
+    return isWorn(this)
   }
 
   // ---- in line with a scene ----------------------------------------------------------------------------------
@@ -98,13 +106,16 @@ export class World {
   // weights shows who holds a skin: "all", or the name of one bone, of which it shows how much. map is one of SINGLES, which
   // shows then whatever the mode is.
   show(scene, { mode = this.mode, map = null, seen = null, weights = null } = {}) {
-    const anew = mode !== this.mode || map !== this.map || seen !== this.seen || weights !== (this.weights ?? null) || (this.scene && this.scene.materials !== scene.materials)
+    let anew = mode !== this.mode || map !== this.map || seen !== this.seen || weights !== (this.weights ?? null) || (this.scene && this.scene.materials !== scene.materials)
     this.scene = scene
     this.mode = mode
     this.map = map
     this.seen = seen
     this.weights = weights
     this.used = { forms: new Set(), looks: new Set() }
+    const over = overIn(scene, this.builder, seen)
+    if (String([...over]) !== String([...this.over])) anew = true
+    this.over = over
     this.nodes.clear()
     this.lamps = []
     this.sync(this.root, scene.objects, null, anew, false)
@@ -130,6 +141,7 @@ export class World {
       next.set(object.name, record)
       const material = object.material ?? over
       const made = this.madeOf(object, material)
+      const isClay = this.holds?.name === object.name && Boolean(this.holds.isClay)
       copies.forEach(({ pre, post }, i) => {
         const node = record.copies[i]
         if (node.pre.parent !== holder) holder.add(node.pre)
@@ -139,13 +151,13 @@ export class World {
           this.place(node.own, object)
           if (record.kind === 'light') this.light(node, object)
         }
-        if (made && (record.made !== made || record.material !== material || anew)) this.fill(node, object, made, material)
+        if (made && (record.made !== made || record.material !== material || record.isClay !== isClay || anew)) this.fill(node, object, made, material, isClay)
         if (made?.mesh.index.length) this.mark(node)
         if (object.children && !object.join) this.sync(node.post, object.children, material, anew, cut)
         if (record.kind === 'light') this.lamps.push(node.light)
         this.nodes.set(object.name, [...(this.nodes.get(object.name) ?? []), node])
       })
-      Object.assign(record, { object, made, material })
+      Object.assign(record, { object, made, material, isClay })
     }
     for (const gone of known.values()) this.end(holder, gone)
     holder.userData.own = next
@@ -198,14 +210,14 @@ export class World {
     for (const material of [node.mesh?.material].flat()) this.used.looks.add(material)
   }
 
-  // fill gives a node the mesh of its object with its materials.
-  fill(node, object, made, over) {
+  // fill gives a node the mesh of its object with its materials, or in clay.
+  fill(node, object, made, over, isClay = false) {
     if (node.mesh) node.post.remove(node.mesh)
     this.bare(node.mesh)
     drop(node.mesh)
     node.mesh = null
     if (!made.mesh.index.length) return
-    const real = this.wears
+    const real = this.wears && !isClay
     const looks = real ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
     const coloured = this.weights ? Boolean(made.skin) : Boolean(made.mesh.colours) && real
     const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
@@ -214,7 +226,10 @@ export class World {
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
     if (this.mode === 'lines' && !this.map) mesh.add(this.lines(made))
-    if (['mesh', 'uv'].includes(this.mode) && !this.map) mesh.add(this.edges(made))
+    if (this.over.has(object.name)) {
+      Object.assign(mesh, { material: this.unseen ??= new MeshBasicMaterial({ visible: false }), castShadow: false, raycast: () => {} })
+      mesh.add(this.edges(made, this.over.get(object.name)))
+    } else if (['mesh', 'uv'].includes(this.mode) && !this.map) mesh.add(this.edges(made))
     node.mesh = mesh
     node.post.add(mesh)
   }
@@ -247,10 +262,11 @@ export class World {
   }
 
   // edges are the lines between a body's faces as they were made: a face of four corners has four. In the mode for
-  // pictures they are only those where the picture on it is cut.
-  edges(made) {
-    const seams = this.mode === 'uv'
-    const lines = linesOf(seams ? (made.seams ??= seamsOf(made)) : (made.edged ??= edgesOf(made)), { fades: !seams })
+  // pictures they are only those where the picture on it is cut. near has all of them
+  // seen through what lies up to so many metres before them.
+  edges(made, near = 0) {
+    const seams = this.mode === 'uv' && !near
+    const lines = linesOf(seams ? (made.seams ??= seamsOf(made)) : near ? (made.over ??= edgesOf(made, null, { faced: true })) : (made.edged ??= edgesOf(made)), { fades: !seams, near })
     this.drawn.add(lines)
     return lines
   }
@@ -292,7 +308,7 @@ export class World {
       anisotropyRotation: l.anisotropyRotation * RAD,
       normalScale: new Vector2(l.normalScale, l.normalScale),
       alphaTest: this.map ? 0 : l.cutout, // a hole is seen as what it says
-      side: open || l.doubleSided || this.isWire || shown === 'normals' ? DoubleSide : FrontSide,
+      side: (l.doubleSided ?? open) || this.isWire || shown === 'normals' ? DoubleSide : FrontSide,
       vertexColors: coloured,
       wireframe: this.isWire,
     })
@@ -425,7 +441,8 @@ export class World {
   follow(mesh, object) {
     for (const lines of mesh.children.filter((one) => one.userData.over?.groups && this.drawn.has(one))) {
       const made = this.builder.of(object, this.scene)
-      const next = linesOf((this.mode === 'uv' ? seamsOf : edgesOf)(made, placesOn(mesh, made)), lines.userData.over)
+      const isOver = this.over.has(object.name)
+      const next = linesOf((this.mode === 'uv' && !isOver ? seamsOf : edgesOf)(made, placesOn(mesh, made), { faced: isOver }), lines.userData.over)
       lines.geometry.dispose()
       Object.assign(lines, { geometry: next.geometry })
       lines.userData.over = next.userData.over
@@ -537,16 +554,18 @@ export class World {
 
   // ---- asking ------------------------------------------------------------------------------------------------
 
-  // boxOf is the box around objects with all in them, as they stand now.
+  // boxOf is the box around objects with all in them, as they stand now. Of all there is, which every picture asks for, it may be
+  // a little wider than that where something is turned.
   boxOf(names) {
     let box = NOTHING
-    const add = (three) =>
+    const around = ({ matrixWorld: { elements } }, own) => boxAfter(elements, own)
+    const close = (one, own) => tight(one.matrixWorld.elements, { box: own, mesh: one.flesh?.warp ? wornBy(one).mesh : { positions: one.geometry.attributes.position.array } })
+    const add = (three, of) =>
       three.traverseVisible((one) => {
-        if (!one.isMesh || !one.geometry.userData.mesh) return
-        box = boxJoin(box, boxAfter(one.matrixWorld.elements, boxBy(one)))
+        if (one.isMesh && one.geometry.userData.mesh) box = boxJoin(box, of(one, boxBy(one)))
       })
-    if (!names) add(this.root)
-    else for (const name of names) for (const { own } of this.nodes.get(name) ?? []) add(own)
+    if (!names) add(this.root, around)
+    else for (const name of names) for (const { own } of this.nodes.get(name) ?? []) add(own, close)
     return box
   }
 
@@ -605,6 +624,20 @@ export class World {
     return null
   }
 
+  // covers says of places of the scene which other object than `name` lies in front of each as a camera sees it, or null where none does.
+  // What light goes through hides nothing.
+  covers(camera, name, places) {
+    const others = []
+    this.root.traverseVisible((one) => void (isBody(one) && ![undefined, name].includes(one.userData.name) && ![one.material].flat().every(({ transparent }) => transparent) && others.push(one)))
+    const ray = (this.front ??= new Raycaster())
+    return places.map((place) => {
+      if (!others.length) return null
+      ray.setFromCamera(new Vector3(...place).project(camera), camera)
+      ray.far = ray.ray.origin.distanceTo(new Vector3(...place)) * NEARLY
+      return ray.intersectObjects(others, false)[0]?.object.userData.name ?? null
+    })
+  }
+
   // under is how high the first object is that lies straight below a place, of all or of some, or null.
   under([x, y, z], names = null) {
     this.down ??= new Raycaster()
@@ -618,6 +651,7 @@ export class World {
     this.ray.setFromCamera(new Vector2(x, y), camera)
     const parts = this.partsOf(join).map(({ name, made, matrix }) => {
       const mesh = new Mesh(this.form(made), new MeshBasicMaterial())
+      mesh.raycast = meets
       mesh.matrixWorld.fromArray(matrix)
       mesh.userData = { name }
       return mesh
@@ -627,8 +661,18 @@ export class World {
   }
 
   isLocked(name) {
+    return this.around(name).some((one) => one.locked)
+  }
+
+  // isHidden says whether the picture leaves an object out: for itself, or with a group that it is in.
+  isHidden(name) {
+    return this.around(name).some((one) => one.hidden || (this.seen && !this.seen(one)))
+  }
+
+  // around is an object and the groups that it is in.
+  around(name) {
     const found = find(this.scene, name)
-    return !!found && [found.object, ...found.path].some((one) => one.locked)
+    return found ? [found.object, ...found.path] : []
   }
 
   count() {
@@ -667,9 +711,36 @@ export class World {
     this.drawn.clear()
     this.lineLook?.dispose()
     this.ghostLook?.dispose()
+    this.unseen?.dispose()
     this.forms.clear()
     this.looks.clear()
   }
+}
+
+// overIn are the light bodies of a scene that stand where a sculpt of theirs does, when both show, as one would hide the other:
+// by their names, how far through the sculpt their edges are seen, in metres.
+function overIn(scene, builder, seen) {
+  const pairs = lightsIn(scene)
+  const out = new Map()
+  if (!pairs.length) return out
+  const shows = ({ object, path }) => [...path, object].every((one) => !one.hidden && (!seen || seen(one)))
+  // As nearly as the boxes of the meshes say it: this is asked at each move of a hand.
+  const boxOf = ({ object, path }) => placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene).filter(({ made }) => made && !isNothing(made.box)).reduce((box, { matrix, made }) => boxJoin(box, boxAfter(product(placeOf(path), matrix), made.box)), NOTHING)
+  for (const { object, of } of pairs) {
+    const own = find(scene, object.name)
+    if (!shows(own)) continue
+    const highs = of.map((name) => find(scene, name)).filter(shows)
+    if (!highs.length) continue
+    const box = boxOf(own)
+    const all = highs.map(boxOf).reduce(boxJoin, NOTHING)
+    if (isNothing(box) || isNothing(all)) continue
+    const long = Math.max(...boxSize(all))
+    // One of which only a part is there, as a band about an eye, has its middle elsewhere: it lies within the sculpt.
+    const spots = [own, ...highs].map(({ object: one, path }) => product(placeOf(path), localOf(one)).slice(12, 15))
+    const isPart = spots.slice(1).some((spot) => distance(spot, spots[0]) < long * BESIDE) && [0, 1, 2].every((k) => box.min[k] > all.min[k] - long * BESIDE && box.max[k] < all.max[k] + long * BESIDE)
+    if (isPart || distance(boxCentre(box), boxCentre(all)) < long * BESIDE) out.set(object.name, round(long * THROUGH, 6))
+  }
+  return out
 }
 
 function setMatrix(three, matrix) {

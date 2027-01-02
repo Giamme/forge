@@ -1,6 +1,6 @@
 # Giving a body its form
 
-Shapes put together (skill `model-build`) are enough for most things. This is for one body that is worked on: `mesh` cuts,
+Shapes put together (`references/build.md`) are enough for most things. This is for one body that is worked on: `mesh` cuts,
 pulls and bevels its faces, `sculpt` strokes its surface, `paint` colours it. Every change stays in the body's list, and can
 be told other numbers later.
 
@@ -27,7 +27,9 @@ be told other numbers later.
    the large does not get better by detail.
 4. **What bends the surface much comes before the second `remesh`** (lids joined on, a nose), what is to stay crisp after it:
    mouth, toes, horns, spikes, and cuts last of all. A remesh rounds a crease, and tears the edge of a cut.
-5. **`fewer` at the very end**, `part` 0.35 to 0.4: it does not show, and the model is quick again.
+5. **Fine detail last**: stamps and patterns, when the form is right. If the form has to change after all, say `keep` with
+   the stroke (below), and the skin stays on top as it is.
+6. **`fewer` at the very end**, `part` 0.35 to 0.4: it does not show, and the model is quick again.
 
 ## Strokes that work
 
@@ -48,9 +50,39 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
   quarter of its radius: only that place gets finer. `sculpt` does it by itself when little is missing, and says so.
 - `crease` goes in above 0, and `draw` out: only a crease has its height the other way round.
 - `mirror: "x"` on the call does both sides. Leave it out once for a scar or a crooked smile.
-- A `radius` that is a list gets thin at the ends: a stroke of one width looks like a worm.
+- A `radius` that is a list has a stroke run out at its ends, in width and in height: one of a single width looks like a worm.
 - **Mend, do not pile up.** `change: [{ "at": 3, "set": { "height": 0.004 } }]` gives a stroke of the last change other
   numbers, `drop: [5]` takes one out, and all others are done anew. `mesh` does the same for older changes, with `stroke`.
+
+## Fine detail, and the form beneath it
+
+- **`keep` is what a stroke leaves alone.** `keep: 0.02` on the call: the strokes shape the form, and all that is smaller than
+  2 cm rides on top, as high as it was and turned with the form. Without it a `grab` leaves it slanted, and `smooth`, `flatten` and
+  `pinch` wipe it out. Where the form is drawn out its detail is too, with `keep` as without: a `grab` further than its radius makes
+  long bolts of round ones, so move a machine's panel before its bolts are on it.
+- Take `keep` some two to four times as wide as the detail, and the brush wider than `keep`. More than about a third of the
+  body leaves no form to work on: the tool says how much it takes.
+- `without: 0.02` alone changes nothing and shows the body as it is, and without that detail. Judge the large forms there.
+- A `grab` along the skin that goes further than about half its radius pushes what lies ahead on before it, so that nothing folds.
+  To carry a whole part far, take a radius as wide as the part.
+- `keep` adds no points, so what is too coarse for the detail stays so. It goes with all brushes but `pattern`, `stamp`, `snake`.
+- **`stamp` presses a picture in**: `file`, a place, a `radius` (half the picture's longer side) and a `height`. For a scar,
+  letters, a bolt, a buckle, a wound. `turn` turns it to the left. It lies on the body as a sticker, round forms and all.
+- **Make a round body round before it gets a stamp**: a finer mesh keeps the flat sides that it has, and they show in the light.
+  `sides: 192` for a bell or a shield, or a `remesh` with `sharp: false` and a `smooth`.
+- With a `path` it is one print after the other: stitches, rivets, a zip. They lie side by side until `spacing` says how
+  many radii they are apart; `follow: false` keeps each upright, `scatter` and `vary` make warts or gravel out of one.
+- A `path` goes straight from place to place, so on a cone or a ball a row of two places sags, and letters with it: give it five
+  or more at one height, or make the whole word one picture.
+- **`pattern` with a `file`** lays the picture again and again under the brush, `size` wide each time: skin, leather, cloth. All
+  over a body it is the change `displace` with `file`.
+- The picture: light goes out, dark stays. On grey ground light goes out and dark goes in. A `.png` of 16 bits, 512 to 1024
+  wide; one of 8 bits is evened out, and a `.jpg` shows its blocks in a high print. It has to be heights: the blue picture
+  of normals is refused, and a photograph gives its light and shadow, not its form.
+- A print makes the mesh fine enough by itself, up to some 20 000 triangles. Press ten bolts in as one `path`, not as ten bodies.
+- On a plain box with a round edge that shines say `remesh` first, some 1 % of its size. Without it polished metal shows a
+  slightly ragged light beside the print, where the round meets the flat side; dull things show nothing of it.
+- Letters read well some 0.05 to 0.1 of their radius high, a scar 0.1. Walls stay straight in higher ones as well.
 
 ## Faces and edges
 
@@ -113,6 +145,28 @@ the last remesh, and the eyes lie behind. Pull the balls of the blockout about, 
    { "kind": "fewer", "part": 0.4 } ] } }]
 ```
 
+**Skin on a face, and the face changed after it.** `textures/scar.png` is a picture of yours: a dark line with light sides on
+grey. The last call moves cheeks and chin, and scar and pores stay what they are.
+```json
+[{ "add": { "materials": { "Skin": { "color": "#b98a6c", "roughness": 0.6 } }, "objects": [
+   { "name": "Face", "join": "union", "blend": 0.025, "material": "Skin", "children": [
+     { "name": "Skull", "shape": "sphere", "radius": 0.075, "scale": [0.9, 1, 1.1], "position": [0, 0.17, 0] },
+     { "name": "Jaw", "shape": "sphere", "radius": 0.05, "scale": [0.95, 0.9, 1], "position": [0, 0.105, 0.03] },
+     { "name": "Neck", "shape": "cylinder", "radius": 0.035, "height": 0.09, "position": [0, 0.045, -0.015] },
+     { "name": "Nose", "shape": "sphere", "radius": 0.013, "scale": [0.9, 1.6, 1.1], "position": [0, 0.145, 0.083] } ],
+     "modifiers": [{ "kind": "remesh", "edge": 0.003, "sharp": false }, { "kind": "smooth", "size": 0.007 }] } ] } },
+ { "sculpt": { "object": "Face", "mirror": "x", "strokes": [
+   { "brush": "draw", "at": [0.028, 0.168, 0.075], "radius": 0.022, "height": -0.008 },
+   { "brush": "draw", "path": [[0.008, 0.185, 0.083], [0.028, 0.192, 0.076], [0.05, 0.182, 0.058]], "radius": [0.012, 0.014, 0.01], "height": 0.005 },
+   { "brush": "crease", "path": [[0, 0.107, 0.079], [0.014, 0.108, 0.075], [0.025, 0.106, 0.066]], "radius": 0.008, "height": 0.003, "detail": 0.0015 } ] } },
+ { "sculpt": { "object": "Face", "strokes": [
+   { "brush": "stamp", "file": "textures/scar.png", "at": [0.042, 0.138, 0.066], "radius": 0.026, "turn": 60, "height": 0.003 },
+   { "brush": "pattern", "pattern": "pores", "path": [[-0.045, 0.21, 0.06], [0, 0.22, 0.075], [0.045, 0.21, 0.06]], "radius": 0.03, "size": 0.005, "height": 0.0006 } ] } },
+ { "sculpt": { "object": "Face", "mirror": "x", "keep": 0.02, "without": 0.02, "strokes": [
+   { "brush": "grab", "at": [0.044, 0.135, 0.066], "radius": 0.04, "by": [0.006, -0.004, 0.006] },
+   { "brush": "grab", "at": [0, 0.085, 0.065], "radius": 0.035, "by": [0, -0.008, 0.012] } ] } }]
+```
+
 **A shell with a rim.** The outside is solid, `Hollow` is all that is not there. The places of the seal are what `probe` said.
 ```json
 [{ "add": { "materials": { "Shell": { "color": "#d8dadc", "roughness": 0.35, "clearcoat": 0.6 }, "Rubber": { "color": "#1d1e20", "roughness": 0.8 }, "Visor": { "color": "#4a2c18", "roughness": 0.1, "metalness": 1 } }, "objects": [
@@ -164,10 +218,11 @@ the last remesh, and the eyes lie behind. Pull the balls of the blockout about, 
 |---|---|
 | lumpy, like clay in a hurry | too many small strokes over no large ones: `drop` them, `smooth` with a wide radius, begin larger |
 | ragged along a fold | the crease is deeper than half its radius, or the mesh too coarse: less height, `detail` |
+| without its pores after a stroke | the stroke had no `keep`: take it `back`, and do it again with that |
 | terraced | `smooth` after the `remesh`, 2 to 3 edges wide |
 | torn at a rim | a remesh wider than the wall: do it before the body is made hollow |
 | slow | `fewer` at the end. When the form is final, `bake` with `what: "form"` freezes it as a mesh; its strokes are gone then |
 | faceted where it is soft | `shade`, or `sharp: false` with the remesh |
 
-A form that bends needs a mesh that is fine at its joints: `guide bones` for its bones, skill `model-motion` for how it moves.
+A form that bends needs a mesh that is fine at its joints: `guide bones` for its bones, `references/motion.md` for how it moves.
 Model it at rest first, limbs a little apart, looking straight ahead.

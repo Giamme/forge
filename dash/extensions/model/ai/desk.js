@@ -6,6 +6,7 @@ import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
 import { write } from '../doc/format.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
+import { highsIn, lightsIn, usedOf } from '../doc/pair.js'
 import { withLook } from '../doc/edit.js'
 import { colour } from '../doc/fields.js'
 import { readyFor } from '../doc/looks.js'
@@ -13,6 +14,7 @@ import { filesOf } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
+import { Heights } from '../geo/picture.js'
 import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
 import { Coats, Hands } from '../paint/coats.js'
@@ -46,10 +48,11 @@ export class Bench {
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
     this.scene = null // the scene that was made ready last
     this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }), () => this.files)
-    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order) })
+    this.heights = new Heights((path) => this.library.bytes(path)) // pictures that brushes press in
+    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order), pictures: this.heights })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.hands = new Hands(() => worker('./paint/worker.js', { name: 'paint' }))
-    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make })
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), hands: this.hands })
     this.smarts = new SmartShelf(null, this.steps) // smart materials, masks, tips and stencils, as smart() has read them
     this.last = new Map() // who -> the model they worked on last
     this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
@@ -60,7 +63,7 @@ export class Bench {
     const { library, steps } = this
     // What the last call had to do with stays at hand as far as this one may have to as well.
     this.builder.begin()
-    this.coats.begin()
+    this.coats.begin({ same: true })
     this.pictures.keep(this.files)
     this.call = call
     this.smarts.bridge = call
@@ -88,7 +91,9 @@ export class Bench {
 
   // forget has files that are others now read anew.
   forget(paths) {
-    if (this.shelf.forget(paths)) this.builder.forget()
+    const others = this.shelf.forget(paths)
+    if (others.length) this.builder.forget(others)
+    this.heights.forget(paths)
     this.pictures.forget(paths)
     this.coats.forget(paths)
   }
@@ -146,19 +151,21 @@ export class Bench {
     if (doc.problem && !broken) throw new Error(brokenSay(doc))
     if (!reads) this.last.set(this.by, model.path)
     await this.made(doc.scene)
+    this.builder.again()
     return doc
   }
 
-  // made waits until all that a scene is made of is there.
-  made(scene) {
+  // made waits until all that a scene is made of is there, and has at hand what is in the files that something was baked of.
+  async made(scene) {
     this.scene = scene
-    return Promise.all([this.builder.ready(scene), this.pictures.ready(scene)])
+    await Promise.all([this.builder.ready(scene), this.pictures.ready(scene)])
+    await this.library.signed(lightsIn(scene).flatMap(({ object: { name, baked }, of }) => usedOf(scene, name, of, baked?.files)).map(({ path }) => path))
   }
 
-  // seen waits for the textures as well, which only a picture and a file need.
-  async seen(scene) {
+  // seen waits for the textures as well, which only a picture and a file need; how says for which (ready in coats.js).
+  async seen(scene, how) {
     await this.made(scene)
-    await this.coats.ready(scene)
+    await this.coats.ready(scene, null, how)
   }
 
   // missing are the pictures and the textures that a scene goes without.
@@ -209,23 +216,24 @@ export class Bench {
 
   space = (doc, pose) => new Space(doc.scene, this.builder, pose)
 
-  // measured is what a line about a whole model says of its size.
+  // measured is what a line about a whole model says of its size. High-poly bodies are not for the game, and counted apart.
   measured(scene) {
     const parts = placed(scene, this.builder)
-    const bodies = parts.filter(({ made }) => made?.mesh.index.length)
-    return { box: new Space(scene, this.builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name)), triangles: bodies.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0) }
+    const highs = highsIn(scene)
+    const count = (high) => parts.reduce((sum, { object, made }) => sum + (made && highs.has(object.name) === high ? made.mesh.index.length / 3 : 0), 0)
+    return { box: new Space(scene, this.builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name)), triangles: count(false), high: count(true) }
   }
 
   // found is what the check says of a scene.
   found(scene) {
-    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.missing(scene)) }
+    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.missing(scene), this.library.sign) }
     return this.checked.found
   }
 
   // ---- changing things
 
   // change makes a change of a model as one step: work gets the scene and gives another. What comes of it is
-  // { names, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
+  // { names, step, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
   // nothing changed. names(scene) says which objects those are. files are those that the scene is made of besides, as
   // [path, bytes]: work may add to them.
   async change(doc, title, work, { names = () => [], clip: moves = null, files = [] } = {}) {
@@ -242,7 +250,7 @@ export class Bench {
     await this.made(doc.scene)
     const about = names(doc.scene)
     this.tell(title, { path: doc.folder, names: about, clip: moves })
-    return { names: about, fresh: fresh(this.found(doc.scene), said) }
+    return { names: about, step, fresh: fresh(this.found(doc.scene), said) }
   }
 
   // act does something to files, by one of doc/acts.js, and takes in what came of it.

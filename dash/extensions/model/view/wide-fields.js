@@ -8,6 +8,8 @@ import { round } from '../geo/vec.js'
 import { SAYS } from '../paint/formula.js'
 import { Outline } from './outline.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
+import { LINES } from './flowing.js'
+import { LAID } from './laying.js'
 
 const MANY = 8 // of a long list that are shown until somebody wants to see the rest
 const NAMED = ['up', 'down', 'front', 'back', 'left', 'right']
@@ -82,7 +84,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
   switch (field.kind) {
     case 'way': {
       const named = typeof value === 'string'
-      return html`<div class="wide-field">${choice({ label, disabled, value: value === null || value === undefined ? '' : named ? value : 'own', options: [...(field.of === null ? [{ value: '', title: 'By itself' }] : []), ...NAMED.map((way) => ({ value: way, title: cap(way) })), { value: 'own', title: 'Another way' }], set: (way) => set(way === '' ? null : way === 'own' ? (named ? [...WAYS[value]] : [0, 1, 0]) : way) })}
+      return html`<div class="wide-field">${choice({ label, disabled, value: value === null || value === undefined ? '' : named ? value : 'own', options: [...(field.of === null ? [{ value: '', title: 'Automatic' }] : []), ...NAMED.map((way) => ({ value: way, title: cap(way) })), { value: 'own', title: 'Another way' }], set: (way) => set(way === '' ? null : way === 'own' ? (named ? [...WAYS[value]] : [0, 1, 0]) : way) })}
         ${Array.isArray(value) ? three({ kind: 'point', name: label, value, step: 0.1, disabled, set }) : nothing}</div>`
     }
     case 'object': {
@@ -117,8 +119,9 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
     case 'list':
       // What a hand has painted is no list to read: how many there are says enough.
       if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
-      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => [i + 1, sortsIn(field.item)?.names[sortOf(sortsIn(field.item), one)]].filter(Boolean).join('. '), set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio, only: onlyOf(field.item, one) }) })
     case 'text':
+      if (field.refers === 'picture') return pictured({ value, set, disabled, label, studio })
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
     case 'profile':
       return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
@@ -136,6 +139,13 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
   }
 }
 
+// pictured is a choice among the pictures of the project. The one that is said stands among them, also where it is not there any more.
+function pictured({ value, set, disabled, label, studio }) {
+  if (studio && !studio.images) studio.findImages().then(() => studio.draw('panes'), () => {})
+  const all = [...new Set([...(value ? [value] : []), ...(studio?.images ?? []).slice(0, 400)])]
+  return choice({ label, disabled, placeholder: 'Choose a picture', value: value ?? '', options: [{ value: '', title: 'None' }, ...all.map((path) => ({ value: path, title: path }))], set: (path) => set(path || null) })
+}
+
 const nullable = (list) => (list.length ? list : null)
 const read = (words) => {
   try {
@@ -146,6 +156,24 @@ const read = (words) => {
 }
 // needs are the fields that have to be said, with something to begin with.
 export const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table, check }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: check ? CLOUDS : 'mask', select: { all: true } }[kind] ?? null]))
+
+// SORTS are the lists in which one of several fields says what each of them is: a line of an edge flow, or a piece that is laid. says
+// has what else each of these can say.
+const SORTS = [
+  { names: LINES, says: { path: ['closed'], ring: ['way'], round: ['radius', 'rings'], sharp: [] } },
+  { names: LAID, says: { quad: [], strip: ['closed', 'width', 'count'], ring: ['radius', 'way', 'width', 'count'], patch: ['along', 'across'] } },
+]
+const sortsIn = (item) => SORTS.find(({ names }) => Object.keys(names).every((key) => item[key]))
+const sortOf = ({ names }, one) => Object.keys(names).find((key) => one[key])
+
+// onlyOf are the fields of one of a list that have to do with it: all of them where it is not said yet what it is.
+function onlyOf(item, one) {
+  const sorts = sortsIn(item)
+  const sort = sorts && sortOf(sorts, one)
+  const others = Object.keys(sorts?.names ?? {}).filter((key) => key !== sort)
+  const says = Object.values(sorts?.says ?? {}).flat()
+  return Object.keys(item).filter((key) => !sort || (!others.includes(key) && (sorts.says[sort].includes(key) || !says.includes(key))))
+}
 
 // items is a list of things with fields: each a line that opens, with a key that takes it away.
 function items(list, { of, disabled, draw, label, add, full = false, fresh, titleOf, set, page }) {
@@ -218,9 +246,10 @@ export function summaryOf(one, { skip = ['kind', 'by', 'select', 'name', 'from']
   return Object.entries(one).filter(([key]) => !skip.includes(key)).map(([key, value]) => say(key, value)).filter(Boolean).slice(0, most).join(', ')
 }
 
-// lines are the controls of all fields of something, each with its name. put(next, live) writes it.
-export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields) }) {
-  const has = filled(fields, one)
+// lines are the controls of all fields of something, each with its name. put(next, live) writes it. means says what comes of it where that
+// is not what a field says, as a bend that leans along itself.
+export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields), means = (has) => has }) {
+  const has = means(filled(fields, one))
   return only.map((key) => {
     const field = fields[key]
     const set = (value, now) => put({ ...Object.fromEntries(keep.map((name) => [name, one[name]])), ...tidy(fields, { ...one, [key]: value ?? field.of }) }, now)

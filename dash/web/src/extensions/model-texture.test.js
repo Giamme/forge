@@ -8,13 +8,14 @@ import { MATERIAL } from '../../../extensions/model/doc/looks.js'
 import { Library } from '../../../extensions/model/doc/library.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
+import { opened } from '../../../extensions/model/in/pack.js'
 import { curveOf } from '../../../extensions/model/paint/adjust.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Coats, Hands } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
-import { readPicture } from '../../../extensions/model/paint/png.js'
+import { pngOf, readPicture } from '../../../extensions/model/paint/png.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '../../../extensions/model/paint/shelf.js'
 import { thinned } from '../../../extensions/model/paint/strokes.js'
@@ -434,6 +435,25 @@ describe('one thing of a texture alone', () => {
     await expect(coats.flat(scene, 'B')).rejects.toThrow('B has no texture of its own: nothing on it has layers')
   })
 
+  it('is a finished picture where the body wears those, as it lies there, of what most of it is made of', async () => {
+    // Its left half is red and its right half blue; the one of bumps looks to the right all over.
+    const halves = await pngOf(Uint8Array.from({ length: 16 * 16 * 4 }, (_, i) => [(i >> 2) % 16 < 8 ? 255 : 0, 0, (i >> 2) % 16 < 8 ? 0 : 255, 255][i % 4]), 16)
+    const bumps = await pngOf(Uint8Array.from({ length: 16 * 16 * 4 }, (_, i) => [200, 128, 230, 255][i % 4]), 16)
+    const looks = { M: { map: 'a.png', normalMap: 'n.png' }, Twice: { map: 'a.png', repeat: [2, 1] }, Round: { map: 'a.png', turn: 180 } }
+    const body = (name, more) => ({ name, shape: 'plane', size: [1, 1], ...more })
+    const worn = sceneOf([body('A', { material: 'M' }), body('Two', { material: 'Twice' }), body('Turned', { material: 'Round' }), { name: 'Parts', join: 'union', children: [{ ...body('Big'), shape: 'box', size: [2, 2, 2], material: 'M' }, { name: 'Bit', shape: 'box', size: [0.1, 0.1, 0.1], position: [1, 0, 0], material: 'Twice' }] }], { materials: looks })
+    const { coats } = await coatsOf(worn, { bytesOf: async (path) => (path === 'a.png' ? halves : bumps) })
+    const across = ({ size, data }) => [0.2, 0.4, 0.6, 0.8].map((u) => (data[(Math.floor(size / 2) * size + Math.floor(u * size)) * 4] > 128 ? 'red' : 'blue'))
+    const own = await coats.flat(worn, 'A')
+    expect([across(own), own.pixels]).toEqual([['red', 'red', 'blue', 'blue'], 16])
+    expect(flatOf(own.made).lines.length).toBeGreaterThan(0)
+    const { data } = await coats.flat(worn, 'A', 'normal')
+    expect([...data.slice(0, 3)].map((n, k) => Math.abs(n - [200, 128, 230][k]) < 6)).toEqual([true, true, true])
+    expect(across(await coats.flat(worn, 'Two'))).toEqual(['red', 'blue', 'red', 'blue'])
+    expect(across(await coats.flat(worn, 'Turned'))).toEqual(['blue', 'blue', 'red', 'red'])
+    expect((await coats.flat(worn, 'Parts')).of).toBe('M')
+  })
+
   it('is a small picture of a layer, or of its mask, also of one that is hidden', async () => {
     const { coats, make } = await coatsOf(scene)
     const count = async (target, is) => {
@@ -820,6 +840,33 @@ describe('pictures for other programs', () => {
     expect(write(out.it)).toBe(write(scene()))
   })
 
+  it('has a .glb of those bodies alone when it is asked for some, with what they lie in and the bones that bend them', async () => {
+    const box = (name, more) => ({ name, shape: 'box', size: [0.2, 0.2, 0.2], ...more })
+    const it = sceneOf([
+      { name: 'Hip', bone: [0, 1, 0], children: [{ name: 'Chest', bone: [0, 1, 0], position: [0, 1, 0] }] },
+      box('Table', { position: [1, 0, 0], children: [box('Cup', { position: [0, 0.2, 0] }), box('Plate', { position: [0.3, 0.2, 0] }), { name: 'Lamp', light: 'point' }] }),
+      box('Coat', { size: [0.3, 2, 0.3], position: [0, 1, 0], skin: { bones: ['Hip', 'Chest'] } }),
+      { name: 'View', camera: true },
+    ], { clips: { nod: { length: 1, tracks: { Chest: { rotation: [[0, [0, 0, 0]], [1, [20, 0, 0]]] }, Plate: { position: [[0, [0, 0, 0]], [1, [0, 1, 0]]] } } } } }) // prettier-ignore
+    const { coats, builder } = await coatsOf(it)
+    const made = async (names) => {
+      const { files } = await texturesFor(coats, builder, it, names, { for: 'godot', size: 256, glb: 'it' })
+      const { name, bytes, about } = files.at(-1)
+      const { nodes, meshes, skins, cameras, extensions, animations } = opened(bytes)
+      return { name, about, nodes: nodes.map((node) => node.name).sort(), meshes: meshes.length, skins: skins?.length ?? 0, seen: Boolean(cameras || extensions), moves: animations?.[0].channels.length ?? 0, table: nodes.find((node) => node.name === 'Table') }
+    }
+    const cup = await made(['Cup'])
+    expect(cup).toMatchObject({ name: 'it-cup.glb', about: 'Cup alone, with the places that the pictures go by', nodes: ['Cup', 'Table'], meshes: 1, skins: 0, seen: false, moves: 0 })
+    expect([cup.table.mesh, cup.table.translation]).toEqual([undefined, [1, 0, 0]])
+    expect(await made(['Coat'])).toMatchObject({ name: 'it-coat.glb', nodes: ['Chest', 'Coat', 'Hip'], meshes: 1, skins: 1, seen: false, moves: 1 })
+    expect(await made(['Cup', 'Table'])).toMatchObject({ name: 'it-cup-table.glb', nodes: ['Cup', 'Table'], meshes: 2 })
+    expect(await made(['Coat', 'Table', 'Cup', 'Plate'])).toMatchObject({ name: 'it.glb', meshes: 4, seen: true, moves: 2 })
+    // One in what is hidden has a body, but none that goes into a file.
+    const hid = sceneOf([{ name: 'Set', hidden: true, children: [box('Knife')] }, box('Fork')])
+    const { coats: its, builder: own } = await coatsOf(hid)
+    await expect(texturesFor(its, own, hid, ['Knife'], { for: 'web', size: 256 })).rejects.toThrow('Knife is hidden in the model, and nothing hidden goes into a file: show it first, with hidden false')
+  })
+
   it('has green of the bumps look the way that each program takes it', async () => {
     const [up, down] = await Promise.all(['unity', 'unreal'].map(async (whom) => (await given(whom, { names: ['Big crate'] })).at('Normal')))
     let most = 0
@@ -880,6 +927,57 @@ describe('a pad and what else has to be made', () => {
     }
     await Promise.all(all)
     expect(done).toEqual(['A', 'B soon', 'C soon', 'B', 'pad', 'C', 'peek'])
+    vi.unstubAllGlobals()
+  })
+
+  it('a thread keeps no more of bodies than it has room for, and gives up what is painted on a large one once no object has it', async () => {
+    const balls = sceneOf([0.3, 0.4, 0.5].map((radius, i) => ({ name: 'ABC'[i], shape: 'sphere', radius, material: 'M' })), { materials: { M: { size: 256, layers: [{ kind: 'dots' }] } } })
+    const builder = await built(balls)
+    for (const [room, kept] of [[1, 1], [1e6, 3]]) {
+      const brush = new Brush({ room })
+      await new Coats(builder, { bytesOf: null, make: async (_, order) => brush.make(order) }).ready(balls)
+      expect(brush.grounds.size).toBe(kept)
+      expect(brush.stand).not.toBeNull()
+      for (const key of [...brush.grounds.keys()]) brush.leave(key.slice(0, key.lastIndexOf(' ')))
+      expect([brush.grounds.size, brush.stand]).toEqual([0, null])
+    }
+
+    vi.stubGlobal('navigator', { hardwareConcurrency: 1 }) // one thread
+    const workers = []
+    const hands = new Hands(() => workers[workers.push({ told: [], postMessage: (one) => workers.at(-1).told.push(one), terminate: vi.fn() }) - 1])
+    const body = (key) => ({ key, mesh: { index: new Uint32Array(300_000), positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), runs: [{ start: 0, count: 300_000 }] } })
+    const scene = sceneOf([{ name: 'Rock', shape: 'box', material: 'M' }], { materials: { M: { size: 1024, layers: [{ kind: 'dots' }] } } })
+    let now
+    const painting = () => new Coats({ of: () => now }, { bytesOf: null, hands })
+    const [coats, other] = [painting(), painting()]
+    const shows = async (key, by = coats) => {
+      if (now?.key !== key) now = body(key)
+      by.of(scene.objects[0], now, 'M', scene)
+      await new Promise((done) => setTimeout(done))
+    }
+    const keys = () => workers.map(({ told, terminate }) => `${told.map(({ order, leave }) => order?.key ?? `no ${leave}`).join()}${terminate.mock.calls.length ? ', ended' : ''}`)
+    await shows('one')
+    await shows('two')
+    expect(keys()).toEqual(['one, ended', 'two'])
+    // Somebody else has it too, and then it is waited for.
+    await shows('two', other)
+    const waited = coats.ready(scene)
+    await shows('three', other)
+    await shows('three')
+    expect(keys()).toEqual(['one, ended', 'two'])
+    for (let i = 0; i < workers.at(-1).told.length; i++) {
+      workers.at(-1).onmessage({ data: { id: workers.at(-1).told[i].id, made: { maps: null } } })
+      await new Promise((done) => setTimeout(done))
+    }
+    await waited
+    expect(keys().at(-1)).toBe('two,three,no two')
+    // A thread that rests goes with the ground that it has.
+    other.clear()
+    await shows('four')
+    expect(keys().at(-2)).toBe('two,three,no two, ended')
+    coats.clear()
+    expect(keys().at(-1)).toBe('four, ended')
+    expect([hands.held.size, coats.held.size]).toEqual([0, 0])
     vi.unstubAllGlobals()
   })
 

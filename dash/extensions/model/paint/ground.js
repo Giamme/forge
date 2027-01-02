@@ -1,7 +1,7 @@
 // ground.js: a body as a texture is painted on it: which place of it each spot of the square is, where that looks, how the
 // body bends there and how much light comes to it. A Ground is made of a mesh once, and has all that is asked of it
 // reckoned when it is asked for, and kept.
-import { Shell, layFlat, twinsOf } from '../geo/charts.js'
+import { EMPTY, Shell, fullOf, layFlat, twinsOf } from '../geo/charts.js'
 import { facesOf, pointsOf } from '../geo/select.js'
 import { boxOf } from '../geo/vec.js'
 import { chance, step } from './noise.js'
@@ -10,6 +10,7 @@ import { Tree } from './tree.js'
 
 const MARGIN = 0.006 // between the pieces of a body that is laid flat for its texture
 const LOOK = 400 // spots across, when it is asked whether the places that a body brings are good for a texture
+const FULLER = 1.25 // times as much of the square has to be covered for good places to be given up for others
 const RAYS = 16 // from each place that is asked how much light comes to it
 const PLACES = 26_000 // that are asked, about: those between them have what lies between theirs
 const RIM = 1.45 // spots that a piece goes on beyond its edge, so that what lies between two spots there is right too
@@ -33,16 +34,24 @@ export class Ground {
   }
 
   // lay finds places for all that gets a texture: those that the body brings, where no two of its faces share one, or new
-  // ones. fresh says that they are new.
+  // ones. fresh says that they are new, and strips that its long pieces are cut across in them. What is long and thin leaves
+  // much of the square empty in any case: its places are good, unless others cover far more of it.
   lay() {
     const { mesh, list } = this
     const all = Float64Array.from({ length: mesh.index.length * 2 }, (_, i) => mesh.uvs[mesh.index[i >> 1] * 2 + (i & 1)])
-    this.fresh = !isGood(this.at, mesh.index, all, list)
-    if (this.fresh) {
+    const isIts = isGood(this.at, mesh.index, all, list)
+    const full = isIts ? fullOf(all, list) : 0
+    this.fresh = !isIts
+    this.strips = false
+    if (full < EMPTY) {
       const places = Float64Array.from(this.at)
       const tris = Uint32Array.from(list.flatMap((t) => [this.tris[t * 3], this.tris[t * 3 + 1], this.tris[t * 3 + 2]]))
-      const { uvs } = layFlat(this.first(places), tris, { margin: MARGIN })
-      list.forEach((t, i) => all.set(uvs.subarray(i * 6, i * 6 + 6), t * 6))
+      const laid = layFlat(this.first(places), tris, { margin: MARGIN, strips: EMPTY })
+      if (laid.full > full * FULLER) {
+        this.fresh = true
+        this.strips = laid.cut
+        list.forEach((t, i) => all.set(laid.uvs.subarray(i * 6, i * 6 + 6), t * 6))
+      }
     }
     this.uvs = all
   }
@@ -214,7 +223,7 @@ function welded({ positions, from }) {
 }
 
 // isGood says whether the places that a body brings will do for a texture: all in the square, no two faces over one another,
-// none without room, and not one part of it much finer than the rest.
+// none without room, and not one part of it much finer than the rest. How much of the square they cover makes no difference.
 export function isGood(points, index, uvs, list) {
   const taken = new Uint8Array(LOOK * LOOK)
   let [twice, once, whole, lost] = [0, 0, 0, 0]
@@ -250,7 +259,7 @@ export function isGood(points, index, uvs, list) {
       }
     }
   }
-  if (!sizes.length || twice > once * 0.004 || lost > whole * 0.004 || once < LOOK * LOOK * 0.2) return false
+  if (!sizes.length || twice > once * 0.004 || lost > whole * 0.004) return false
   sizes.sort((a, b) => a[0] - b[0])
   const at = (part) => {
     let left = whole * part
@@ -477,6 +486,25 @@ export class Spots {
     looks[o] = x * long
     looks[o + 1] = y * long
     looks[o + 2] = z * long
+  }
+
+  // isBeyond says whether a spot lies beyond the edge of its piece.
+  isBeyond = (n) => this.u[n] < 0 || this.v[n] < 0 || this.u[n] + this.v[n] > 1
+
+  // beside is as place, of a place in the square so many parts of a spot to the right of the middle of one and above it.
+  beside(n, dx, dy, places, looks) {
+    const { size, u, v } = this
+    const { uvs } = this.ground
+    const t = this.tri[n] * 6
+    const [x1, y1] = [(uvs[t + 2] - uvs[t]) * size, (uvs[t + 3] - uvs[t + 1]) * size]
+    const [x2, y2] = [(uvs[t + 4] - uvs[t]) * size, (uvs[t + 5] - uvs[t + 1]) * size]
+    const det = x1 * y2 - x2 * y1
+    const [q, r] = [u[n], v[n]]
+    u[n] = q + (dx * y2 - dy * x2) / det
+    v[n] = r + (dy * x1 - dx * y1) / det
+    this.place(n, places, looks)
+    u[n] = q
+    v[n] = r
   }
 
   // tiles are the spots in blocks, to find those near a place.

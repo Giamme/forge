@@ -6,15 +6,25 @@
 // The places of the grid stand half a step from the middle of the body's own place, on both sides alike, so that a body
 // that mirrors itself gets a mesh that does. A line goes through a triangle or past it by a rule that has no gaps between
 // two triangles; how often it has gone in and out by then says whether a place is inside.
+//
+// A mesh of a million faces needs a grid of some hundred million places, nearly all of them far from the skin. So of each row
+// of places only those are written down where it goes in or out (turns): what a mesh is made of costs as much as it has faces.
 import { topOf } from './groups.js'
+import { Links, Places } from './links.js'
 import { ON, onTriangle } from './surface.js'
 import { Tree } from './tree.js'
 
-const LARGEST = 24_000_000 // places of a grid
+const LARGEST = 24_000_000 // places of a grid that is asked for all of them, and lines that go through any grid one way
+// Of a step: lines so near beside a triangle are asked about too. Without that a line that runs along an edge may be of neither of
+// its triangles, by a rounding, and a whole layer of the body is not seen. Whoever asks for it gets it: the meshes of up to
+// 250000 faces (remesh.js) stay as they always were, also the few that got fewer faces than were asked for because of it.
+export const HAIR = 1e-7
+const FEW = 24 // places on a line that are put in order one by one
 
 // closedUp gives triangles whose every hole has a lid: a fan from the middle of its rim. What has no hole stays as it is.
 // lids says how many there are, and gap how large they are together: next to nothing where only a sliver was missing.
 export function closedUp(points, index) {
+  if (isShut(points.length / 3, index)) return { points, index, lids: 0, gap: 0 }
   const count = points.length / 3
   const open = new Map() // an edge, one way less the other -> how often
   for (let i = 0; i < index.length; i += 3) {
@@ -54,10 +64,22 @@ export function closedUp(points, index) {
   return { points: out, index: Uint32Array.from(more), lids, gap }
 }
 
+// isShut says whether each edge is gone along as often one way as the other. One that goes nowhere counts for a hole here.
+function isShut(count, index) {
+  const links = new Links(count, index.length / 2 + 8)
+  const more = new Int32Array(index.length)
+  for (let i = 0; i < index.length; i++) {
+    const [a, b] = [index[i], index[i % 3 === 2 ? i - 2 : i + 1]]
+    if (a === b) return false
+    more[links.of(a, b)] += a < b ? 1 : -1
+  }
+  return more.every((n) => n === 0)
+}
+
 // Volume is a body in a grid whose steps are about `step` long; each axis has its own, so that the body's sides lie in the
 // middle between two places.
 export class Volume {
-  constructor(points, index, step, margin = 1) {
+  constructor(points, index, step, margin = 1, hair = 0) {
     const closed = closedUp(points, index)
     this.points = closed.points
     this.index = closed.index
@@ -75,11 +97,28 @@ export class Volume {
     this.low = low.map((n, k) => Math.floor(n / this.step[k] - 0.5) - margin)
     this.across = high.map((n, k) => Math.ceil(n / this.step[k] - 0.5) + margin - this.low[k] + 1)
     const [nx, ny, nz] = this.across
-    if (nx * ny * nz > LARGEST) throw new Error(`steps of ${Number(step.toPrecision(2))} m make a grid of ${nx} x ${ny} x ${nz}: take longer ones`)
+    this.wanted = step
+    this.hair = hair
+    this.within(Math.max(nx * ny, ny * nz, nz * nx))
     this.strides = [1, nx, nx * ny]
-    this.inside = new Uint8Array(nx * ny * nz)
     this.lines = [0, 1, 2].map((axis) => this.through(axis))
-    this.fill()
+    this.rows = this.turnsIn()
+  }
+
+  // within sees to it that there is room for so much.
+  within(size) {
+    if (size > LARGEST) throw new Error(`steps of ${Number(this.wanted.toPrecision(2))} m make a grid of ${this.across.join(' x ')}: take longer ones`)
+  }
+
+  // inside says of every place whether it is, one after the other: for a grid that is small enough for that.
+  get inside() {
+    if (this.all) return this.all
+    const [nx, ny, nz] = this.across
+    this.within(nx * ny * nz)
+    this.all = new Uint8Array(nx * ny * nz)
+    const { start, turns } = this.rows
+    for (let row = 0; row < ny * nz; row++) for (let n = start[row]; n < start[row + 1]; n += 2) this.all.fill(1, row * nx + turns[n], row * nx + turns[n + 1])
+    return this.all
   }
 
   at = (k, i) => (this.low[k] + i + 0.5) * this.step[k]
@@ -90,7 +129,7 @@ export class Volume {
   // through finds where the lines along an axis go through triangles: of each line, one after the other, the places, which
   // triangle it was, and whether it goes in (1) or out (-1).
   through(axis) {
-    const { points, index, low, across, step } = this
+    const { points, index, low, across, step, hair } = this
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
     const wide = across[u]
     const lines = []
@@ -101,8 +140,8 @@ export class Volume {
       const [av, bv, cv] = [points[a * 3 + v], points[b * 3 + v], points[c * 3 + v]]
       const area = (bu - au) * (cv - av) - (bv - av) * (cu - au)
       if (area === 0) continue
-      const [fromU, toU] = [Math.ceil(Math.min(au, bu, cu) / step[u] - 0.5) - low[u], Math.floor(Math.max(au, bu, cu) / step[u] - 0.5) - low[u]]
-      const [fromV, toV] = [Math.ceil(Math.min(av, bv, cv) / step[v] - 0.5) - low[v], Math.floor(Math.max(av, bv, cv) / step[v] - 0.5) - low[v]]
+      const [fromU, toU] = [Math.ceil(Math.min(au, bu, cu) / step[u] - 0.5 - hair) - low[u], Math.floor(Math.max(au, bu, cu) / step[u] - 0.5 + hair) - low[u]]
+      const [fromV, toV] = [Math.ceil(Math.min(av, bv, cv) / step[v] - 0.5 - hair) - low[v], Math.floor(Math.max(av, bv, cv) / step[v] - 0.5 + hair) - low[v]]
       if (fromU > toU || fromV > toV) continue
       const way = area > 0 ? 1 : -1
       for (let j = fromV; j <= toV; j++) {
@@ -127,50 +166,76 @@ export class Volume {
     const next = start.slice()
     const order = new Int32Array(lines.length)
     lines.forEach((line, i) => (order[next[line]++] = i))
-    for (let line = 0; line + 1 < start.length; line++) if (start[line + 1] - start[line] > 1) order.subarray(start[line], start[line + 1]).sort((a, b) => places[a] - places[b] || ways[b] - ways[a] || a - b)
-    return { start, places: Float64Array.from(order, (i) => places[i]), triangles: Int32Array.from(order, (i) => triangles[i]), ways: Int8Array.from(order, (i) => ways[i]) }
-  }
-
-  // fill says of each place whether it is inside. Lines along x have the say.
-  fill() {
-    const { across, strides, inside } = this
-    const { start, places, ways } = this.lines[0]
-    // What a line of x goes by is y and z: see through.
+    const before = (a, b) => places[a] - places[b] || ways[b] - ways[a] || a - b
     for (let line = 0; line + 1 < start.length; line++) {
-      const [from, end] = [start[line], start[line + 1]]
-      if (from === end) continue
-      const row = (line % across[1]) * strides[1] + Math.floor(line / across[1]) * strides[2]
-      let [deep, n] = [0, from]
-      for (let i = 0; i < across[0]; i++) {
-        const x = this.at(0, i)
-        const near = this.step[0] * 1e-7
-        while (n < end && places[n] < x - near) deep += ways[n++]
-        // A place right in the skin is inside, whichever side of the body that is.
-        let touches = deep !== 0
-        for (let m = n, d = deep; !touches && m < end && places[m] <= x + near; m++) touches = (d += ways[m]) !== 0
-        if (touches) inside[row + i] = 1
+      if (start[line + 1] - start[line] > FEW) order.subarray(start[line], start[line + 1]).sort(before)
+      else for (let n = start[line] + 1; n < start[line + 1]; n++) {
+        const one = order[n]
+        let to = n
+        for (; to > start[line] && before(one, order[to - 1]) < 0; to--) order[to] = order[to - 1]
+        order[to] = one
       }
     }
+    const out = { start, places: new Float64Array(order.length), triangles: new Int32Array(order.length), ways: new Int8Array(order.length) }
+    for (let n = 0; n < order.length; n++) {
+      out.places[n] = places[order[n]]
+      out.triangles[n] = triangles[order[n]]
+      out.ways[n] = ways[order[n]]
+    }
+    return out
   }
 
-  // meets is where the line along an axis goes in or out for good between a place and the next: { at, triangle }.
-  meets(axis, place) {
-    const { across, strides, step } = this
-    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
-    const of = (k) => Math.floor(place / strides[k]) % across[k]
+  // turnsIn gives for each row of places along x where it comes in and where it goes out: { start, turns }. Those of row r
+  // are turns[start[r]] up to start[r + 1], the first place that is inside, the first that is not any more, and so on.
+  turnsIn() {
+    const { across, step } = this
+    // What a line of x goes by is y and z, so that its number is that of the row: see through.
+    const { start: from, places, ways } = this.lines[0]
+    const start = new Int32Array(from.length)
+    const turns = []
+    const near = step[0] * 1e-7
+    for (let row = 0; row + 1 < from.length; row++) {
+      const end = from[row + 1]
+      let [deep, was] = [0, false]
+      let next = 0 // the first place of the row that was not looked at
+      // Between two places where the line goes through the skin nothing changes: only those beside such a one are looked at.
+      for (let n = from[row], m = n; n < end; n++) {
+        const at = Math.floor(places[n] / step[0] - 0.5) - this.low[0]
+        for (let i = Math.max(next, at - 1); i <= at + 2 && i < across[0]; i++) {
+          const x = this.at(0, i)
+          while (m < end && places[m] < x - near) deep += ways[m++]
+          // A place right in the skin is inside, whichever side of the body that is.
+          let touches = deep !== 0
+          for (let k = m, d = deep; !touches && k < end && places[k] <= x + near; k++) touches = (d += ways[k]) !== 0
+          if (touches !== was) turns.push(i)
+          was = touches
+          next = i + 1
+        }
+      }
+      if (was) turns.push(across[0])
+      start[row + 1] = turns.length
+    }
+    return { start, turns: Int32Array.from(turns) }
+  }
+
+  // meets is where the line along an axis goes in or out for good between a place, x, y and z, and the next: in at and triangle.
+  meets(axis, x, y, z) {
+    const { across, step } = this
+    const line = axis === 0 ? z * across[1] + y : axis === 1 ? x * across[2] + z : y * across[0] + x
     const { start, places, triangles, ways } = this.lines[axis]
-    const line = of(v) * across[u] + of(u)
-    const low = this.at(axis, of(axis))
+    const low = this.at(axis, axis === 0 ? x : axis === 1 ? y : z)
     const high = low + step[axis]
     let deep = 0
-    let best = null
+    this.met = (low + high) / 2
+    this.triangle = -1
     for (let n = start[line]; n < start[line + 1] && places[n] <= high + step[axis] * 1e-6; n++) {
       const was = deep
       deep += ways[n]
       if (places[n] < low - step[axis] * 1e-6 || (was === 0) === (deep === 0)) continue
-      best ??= { at: Math.min(high, Math.max(low, places[n])), triangle: triangles[n] }
+      this.met = Math.min(high, Math.max(low, places[n]))
+      this.triangle = triangles[n]
+      return
     }
-    return best ?? { at: (low + high) / 2, triangle: -1 }
   }
 }
 
@@ -189,12 +254,18 @@ function side(a, b, ax, ay, bx, by, x, y) {
 // The twelve edges of a cell: the corner where each begins, and its axis. A corner is a number whose bits are x, y and z.
 const EDGES = [0, 1, 2].flatMap((axis) => [0, 1, 2, 3, 4, 5, 6, 7].filter((corner) => !(corner & (1 << axis))).map((corner) => [corner, axis]))
 const EDGE = new Map(EDGES.map(([corner, axis], n) => [corner * 3 + axis, n]))
-const known = new Map()
+const known = []
+
+// Round an edge along each axis lie four cells: which edge of each it is, going round.
+const ROUND = [0, 1, 2].map((axis) => {
+  const [u, v] = [1 << ((axis + 1) % 3), 1 << ((axis + 2) % 3)]
+  return [u | v, v, 0, u].map((corner) => EDGE.get(corner * 3 + axis))
+})
 
 // sheetsOf says for a cell, whose corners inside are the bits of a number, which of its edges the skin goes through in one
 // sheet: a number for each edge, or -1.
 function sheetsOf(bits) {
-  if (known.has(bits)) return known.get(bits)
+  if (known[bits]) return known[bits]
   const has = (corner) => (bits >> corner) & 1
   const out = EDGES.map(([corner, axis], n) => (has(corner) !== has(corner | (1 << axis)) ? n : -1))
   for (let axis = 0; axis < 3; axis++) {
@@ -205,117 +276,311 @@ function sheetsOf(bits) {
     }
   }
   const roots = [...new Set(out.map((n, i) => (n < 0 ? -1 : topOf(out, i))))].filter((n) => n >= 0)
-  const sheets = out.map((n, i) => (n < 0 ? -1 : roots.indexOf(topOf(out, i))))
-  known.set(bits, sheets)
-  return sheets
+  known[bits] = out.map((n, i) => (n < 0 ? -1 : roots.indexOf(topOf(out, i))))
+  return known[bits]
+}
+
+// isIn says whether a place of a row is inside.
+function isIn({ start, turns }, row, x) {
+  let n = start[row]
+  const end = start[row + 1]
+  while (n < end && turns[n] <= x) n++
+  return ((n - start[row]) & 1) === 1
 }
 
 // plain fills what would have two parts of the skin meet in an edge: four places round one square of which two across from
-// one another are inside.
-function plain({ inside, across, strides }) {
-  const [nx, ny, nz] = across
-  let list = null
-  for (let round = 0; round < 64; round++) {
-    const more = new Set()
-    const look = (at, u, v) => {
-      const [a, b, c, d] = [inside[at], inside[at + u], inside[at + v], inside[at + u + v]]
-      if (a === d && b === c && a !== b) for (const one of a ? [at + u, at + v] : [at, at + u + v]) more.add(one)
+// one another are inside. Of those that it fills others may come, so it looks round them again.
+function plain(volume) {
+  let more = crossed(volume)
+  for (let round = 1; more.size; round++) {
+    volume.rows = filled(volume, more)
+    if (round === 64) return
+    more = crossedAt(volume, more)
+  }
+}
+
+// crossed are the places that are missing round such squares, in all of a volume, by row and place in it.
+function crossed({ across: [nx, ny, nz], rows }) {
+  const more = new Set()
+  const miss = (row, x) => more.add(row * nx + x)
+  const has = (row) => rows.start[row + 1] > rows.start[row]
+  for (let z = 0, row = 0; z < nz; z++) {
+    for (let y = 0; y < ny; y++, row++) {
+      const [up, on] = [y + 1 < ny, z + 1 < nz]
+      if (has(row) && up) crossedBeside(rows, row, row + 1, miss)
+      if (has(row) && on) crossedBeside(rows, row, row + ny, miss)
+      if (up && on && ((has(row) && has(row + ny + 1)) || (has(row + 1) && has(row + ny)))) crossedRound(rows, [row, row + 1, row + ny, row + ny + 1], miss)
     }
-    const all = (at, x, y, z) => {
-      if (x + 1 < nx && y + 1 < ny) look(at, strides[0], strides[1])
-      if (y + 1 < ny && z + 1 < nz) look(at, strides[1], strides[2])
-      if (x + 1 < nx && z + 1 < nz) look(at, strides[0], strides[2])
-    }
-    if (!list) {
-      for (let z = 0, at = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, at++) all(at, x, y, z)
-    } else {
-      for (const at of list) all(at, at % nx, Math.floor(at / nx) % ny, Math.floor(at / strides[2]))
-    }
-    if (!more.size) return
-    list = new Set()
-    for (const at of more) {
-      inside[at] = 1
-      for (const back of [0, strides[0], strides[1], strides[2], strides[0] + strides[1], strides[1] + strides[2], strides[0] + strides[2]]) list.add(at - back)
+  }
+  return more
+}
+
+// crossedBeside looks at two rows side by side: where both turn at one place, and not the same way.
+function crossedBeside({ start, turns }, row, next, miss) {
+  let [a, b] = [start[row], start[next]]
+  while (a < start[row + 1] && b < start[next + 1]) {
+    if (turns[a] < turns[b]) a++
+    else if (turns[b] < turns[a]) b++
+    else {
+      const [here, there] = [(a - start[row]) & 1, (b - start[next]) & 1] // whether they are inside before that
+      const x = turns[a]
+      if (here !== there) here ? (miss(row, x), miss(next, x - 1)) : (miss(row, x - 1), miss(next, x))
+      a++
+      b++
     }
   }
 }
 
-// skinned gives the skin of a volume as quads: { points, faces, sharp }. A point stands in the middle of where the lines go
-// through the skin round it. Where the triangles there turn by more than `edge` degrees it stands in their corner, and
-// sharp says so.
-export function skinned(volume, edge = 0) {
-  const { inside, across, strides, step, points: old, index } = volume
+// crossedRound looks at four rows round one line: where the first and the last are inside and the others are not, or the other
+// way round.
+function crossedRound({ start, turns }, four, miss) {
+  const at = four.map((row) => start[row])
+  const isInside = [0, 0, 0, 0]
+  const next = (k) => (at[k] < start[four[k] + 1] ? turns[at[k]] : Infinity) // where a row turns next
+  for (;;) {
+    let x = Math.min(next(0), next(1), next(2), next(3))
+    if (x === Infinity) return
+    for (let k = 0; k < 4; k++) {
+      if (next(k) !== x) continue
+      isInside[k] ^= 1
+      at[k]++
+    }
+    if (isInside[0] !== isInside[3] || isInside[1] !== isInside[2] || isInside[0] === isInside[1]) continue
+    const end = Math.min(next(0), next(1), next(2), next(3))
+    for (; x < end; x++) for (const k of isInside[0] ? [1, 2] : [0, 3]) miss(four[k], x)
+  }
+}
+
+// crossedAt are the same, only round some places.
+function crossedAt({ across: [nx, ny, nz], strides, rows }, list) {
+  const more = new Set()
+  const has = (at) => isIn(rows, Math.floor(at / nx), at % nx)
+  const look = (at, u, v) => {
+    const [a, b, c, d] = [has(at), has(at + u), has(at + v), has(at + u + v)]
+    if (a === d && b === c && a !== b) for (const one of a ? [at + u, at + v] : [at, at + u + v]) more.add(one)
+  }
+  const [sx, sy, sz] = strides
+  const near = new Set()
+  for (const one of list) for (const back of [0, sx, sy, sz, sx + sy, sy + sz, sx + sz]) near.add(one - back)
+  for (const at of near) {
+    const [x, y, z] = [at % nx, Math.floor(at / nx) % ny, Math.floor(at / sz)]
+    if (x + 1 < nx && y + 1 < ny) look(at, sx, sy)
+    if (y + 1 < ny && z + 1 < nz) look(at, sy, sz)
+    if (x + 1 < nx && z + 1 < nz) look(at, sx, sz)
+  }
+  return more
+}
+
+// filled are the rows of a volume with some places more in them.
+function filled({ across: [nx], rows: { start, turns } }, list) {
+  const byRow = new Map()
+  for (const at of list) {
+    const row = Math.floor(at / nx)
+    byRow.has(row) ? byRow.get(row).push(at % nx) : byRow.set(row, [at % nx])
+  }
+  const next = new Int32Array(start.length)
+  const out = []
+  for (let row = 0; row + 1 < start.length; row++) {
+    const more = byRow.get(row)
+    if (!more) for (let n = start[row]; n < start[row + 1]; n++) out.push(turns[n])
+    else {
+      // Where one is filled it turns before it and after it; what turns twice does not turn.
+      const own = new Set(turns.subarray(start[row], start[row + 1]))
+      for (const x of more) for (const at of [x, x + 1]) own.delete(at) || own.add(at)
+      out.push(...[...own].sort((a, b) => a - b))
+    }
+    next[row + 1] = out.length
+  }
+  return { start: next, turns: Int32Array.from(out) }
+}
+
+// Where two rows are not the same: from which place on, up to which, and so on. It goes on from one such stretch to the next.
+class Apart {
+  constructor({ start, turns }) {
+    Object.assign(this, { start, turns })
+  }
+
+  // of begins with two rows; a second one that there is not is empty.
+  of(row, next) {
+    const { start } = this
+    this.a = start[row]
+    this.b = next + 1 < start.length ? start[next] : 0
+    this.ends = [start[row + 1], next + 1 < start.length ? start[next + 1] : 0]
+    this.on()
+  }
+
+  // on has `x` be the next place where they are not the same, and `end` the first after it where they are again.
+  on() {
+    this.x = this.turn()
+    this.end = this.x === Infinity ? Infinity : this.turn()
+  }
+
+  turn() {
+    const { turns, ends } = this
+    for (;;) {
+      const one = this.a < ends[0] ? turns[this.a] : Infinity
+      const two = this.b < ends[1] ? turns[this.b] : Infinity
+      if (one === Infinity && two === Infinity) return Infinity
+      if (one <= two) this.a++
+      if (two <= one) this.b++
+      if (one !== two) return Math.min(one, two)
+    }
+  }
+
+  // step goes one place on.
+  step() {
+    if (++this.x >= this.end) this.on()
+  }
+}
+
+// facesIn is how many faces the skin of a volume will have: one for each two places side by side with the skin between them.
+export function facesIn(volume) {
   plain(volume)
-  const [nx, ny] = across
-  const points = []
-  const many = []
-  const sums = edge > 0 ? [] : null // of each point, what its corner is reckoned from
-  const faces = []
-  const numbers = new Map()
-  const limit = Math.cos((edge * Math.PI) / 180)
-  const cellOf = (at) => {
+  const { across: [, ny], rows } = volume // prettier-ignore
+  const apart = new Apart(rows)
+  let sum = rows.turns.length
+  for (let row = 0; row + 1 < rows.start.length; row++) for (const next of [row + 1, row + ny]) for (apart.of(row, next); apart.x < Infinity; apart.on()) sum += apart.end - apart.x
+  return sum
+}
+
+// Cells are those of a grid that the skin of its volume goes through: each has a point for every sheet of the skin in it, by the
+// numbers that they come in.
+class Cells {
+  constructor({ across, rows }, many) {
+    this.ny = across[1]
+    this.rows = rows
+    this.cells = new Places(many)
+    this.bits = new Uint8Array(many * 2 + 64) // of each cell which of its corners are inside,
+    this.pointsAt = new Int32Array((many * 2 + 64) * 4).fill(-1) // and the points of its sheets
+    this.points = 0
+  }
+
+  // point is that of a cell for the sheet of one of its edges.
+  point(x, y, z, edge) {
+    const { bits, pointsAt } = this
+    const cell = this.cells.of(x, y, z)
+    if (!bits[cell]) bits[cell] = this.corners(x, y, z)
+    const at = cell * 4 + sheetsOf(bits[cell])[edge]
+    if (pointsAt[at] < 0) pointsAt[at] = this.points++
+    return pointsAt[at]
+  }
+
+  corners(x, y, z) {
+    const { rows, ny } = this
     let bits = 0
-    for (let c = 0; c < 8; c++) if (inside[at + (c & 1 ? 1 : 0) + (c & 2 ? strides[1] : 0) + (c & 4 ? strides[2] : 0)]) bits |= 1 << c
-    return sheetsOf(bits)
-  }
-  const place = [0, 0, 0]
-  let normal = null
-  const cells = new Map()
-  const take = (cell, n) => {
-    let sheets = cells.get(cell)
-    if (!sheets) cells.set(cell, (sheets = cellOf(cell)))
-    const key = cell * 8 + sheets[n]
-    let i = numbers.get(key)
-    if (i === undefined) {
-      numbers.set(key, (i = many.length))
-      points.push(0, 0, 0)
-      many.push(0)
-      sums?.push([])
+    for (let c = 0; c < 4; c++) {
+      const own = z * ny + y + (c & 1) + (c & 2 ? ny : 0)
+      if (isIn(rows, own, x)) bits |= 1 << (c * 2)
+      if (isIn(rows, own, x + 1)) bits |= 2 << (c * 2)
     }
-    for (let k = 0; k < 3; k++) points[i * 3 + k] += place[k]
-    many[i]++
-    if (sums && normal) sums[i].push([...place, ...normal])
-    return i
+    return bits
   }
-  for (let at = 0; at < inside.length; at++) {
-    if (!inside[at] && !inside[at + 1] && !inside[at + strides[1]] && !inside[at + strides[2]]) continue
-    for (let axis = 0; axis < 3; axis++) {
-      const next = at + strides[axis]
-      if (inside[at] === inside[next]) continue
-      const { at: far, triangle } = volume.meets(axis, at)
-      place[0] = volume.at(0, at % nx)
-      place[1] = volume.at(1, Math.floor(at / nx) % ny)
-      place[2] = volume.at(2, Math.floor(at / strides[2]))
-      place[axis] = far
-      normal = sums && triangle >= 0 ? normalOf(old, index, triangle) : null
-      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
-      // The four cells round the edge, and where the edge lies in each.
-      const [du, dv] = [strides[u], strides[v]]
-      const [bu, bv] = [1 << u, 1 << v]
-      const face = [take(at - du - dv, EDGE.get((bu | bv) * 3 + axis)), take(at - dv, EDGE.get(bv * 3 + axis)), take(at, EDGE.get(axis)), take(at - du, EDGE.get(bu * 3 + axis))]
-      faces.push(inside[at] ? face : face.reverse())
+}
+
+// skinned gives the skin of a volume as quads: { points, corners, sharp }, corners being four points for each of them. A point
+// stands in the middle of where the lines go through the skin round it. Where the triangles there turn by more than `edge`
+// degrees it stands in their corner, and sharp says so.
+export function skinned(volume, edge = 0) {
+  const many = facesIn(volume)
+  const { across: [, ny], rows, step } = volume // prettier-ignore
+  const { start, turns } = rows
+  const corners = new Int32Array(many * 4)
+  const places = new Float64Array(many * 3) // where the line of each face goes through the skin,
+  const through = new Int32Array(many) // and through which triangle
+  const cells = new Cells(volume, many)
+  let count = 0
+  const [up, on] = [new Apart(rows), new Apart(rows)]
+  for (let row = 0; row + 1 < start.length; row++) {
+    const [y, z] = [row % ny, Math.floor(row / ny)]
+    let along = start[row]
+    const end = start[row + 1]
+    up.of(row, row + 1)
+    on.of(row, row + ny)
+    for (;;) {
+      const x = Math.min(along < end ? turns[along] - 1 : Infinity, up.x, on.x)
+      if (x === Infinity) break
+      const isInside = isIn(rows, row, x)
+      for (let axis = 0; axis < 3; axis++) {
+        if ((axis === 0 ? (along < end ? turns[along] - 1 : -1) : axis === 1 ? up.x : on.x) !== x) continue
+        if (axis === 0) along++
+        else if (axis === 1) up.step()
+        else on.step()
+        volume.meets(axis, x, y, z)
+        places[count * 3] = axis === 0 ? volume.met : volume.at(0, x)
+        places[count * 3 + 1] = axis === 1 ? volume.met : volume.at(1, y)
+        places[count * 3 + 2] = axis === 2 ? volume.met : volume.at(2, z)
+        through[count] = volume.triangle
+        // The four cells round the edge.
+        const [du, dv] = [(axis + 1) % 3, (axis + 2) % 3]
+        for (let k = 0; k < 4; k++) {
+          const [back, down] = [k === 0 || k === 3, k < 2]
+          const own = cells.point(x - (back && du === 0) - (down && dv === 0), y - (back && du === 1) - (down && dv === 1), z - (back && du === 2) - (down && dv === 2), ROUND[axis][k])
+          corners[count * 4 + (isInside ? k : 3 - k)] = own
+        }
+        count++
+      }
     }
   }
-  many.forEach((n, i) => {
-    for (let k = 0; k < 3; k++) points[i * 3 + k] /= n
-  })
-  const sharp = new Uint8Array(many.length)
-  if (sums) sums.forEach((planes, i) => {
-    if (!planes.some((a) => planes.some((b) => a[3] * b[3] + a[4] * b[4] + a[5] * b[5] < limit))) return
-    const to = cornerOf(planes, points.slice(i * 3, i * 3 + 3))
-    if (to.some((n, k) => Math.abs(n - points[i * 3 + k]) > step[k] * 1.5)) return
+  return cornered({ places, through, corners, count: cells.points }, volume, edge, step)
+}
+
+// cornered finds where the points of a skin stand, by where the lines of the faces round them go through it.
+function cornered({ places, through, corners, count }, { points: old, index }, edge, step) {
+  const points = new Float64Array(count * 3)
+  // The faces round each point, one after the other.
+  const start = new Int32Array(count + 1)
+  for (let c = 0; c < corners.length; c++) start[corners[c] + 1]++
+  for (let i = 0; i < count; i++) start[i + 1] += start[i]
+  const around = new Int32Array(corners.length)
+  const next = start.slice()
+  for (let c = 0; c < corners.length; c++) around[next[corners[c]]++] = c >> 2
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) {
+      let sum = 0
+      for (let n = start[i]; n < start[i + 1]; n++) sum += places[around[n] * 3 + k]
+      points[i * 3 + k] = sum / (start[i + 1] - start[i])
+    }
+  }
+  const sharp = new Uint8Array(count)
+  if (!(edge > 0)) return { points, corners, sharp }
+  const limit = Math.cos((edge * Math.PI) / 180)
+  const looks = normalsOf(old, index, through)
+  for (let i = 0; i < count; i++) {
+    let turns = false
+    for (let n = start[i]; n < start[i + 1] && !turns; n++) {
+      const a = around[n]
+      if (through[a] < 0) continue
+      for (let m = n; m < start[i + 1] && !turns; m++) {
+        const b = around[m]
+        turns = through[b] >= 0 && looks[a * 3] * looks[b * 3] + looks[a * 3 + 1] * looks[b * 3 + 1] + looks[a * 3 + 2] * looks[b * 3 + 2] < limit
+      }
+    }
+    if (!turns) continue
+    const planes = []
+    for (let n = start[i]; n < start[i + 1]; n++) if (through[around[n]] >= 0) planes.push([...places.subarray(around[n] * 3, around[n] * 3 + 3), ...looks.subarray(around[n] * 3, around[n] * 3 + 3)])
+    const to = cornerOf(planes, [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]])
+    if (to.some((n, k) => Math.abs(n - points[i * 3 + k]) > step[k] * 1.5)) continue
     sharp[i] = 1
     for (let k = 0; k < 3; k++) points[i * 3 + k] = to[k]
-  })
-  return { points, faces, sharp }
+  }
+  return { points, corners, sharp }
 }
 
-function normalOf(points, index, t) {
-  const [a, b, c] = [index[t * 3] * 3, index[t * 3 + 1] * 3, index[t * 3 + 2] * 3]
-  const [u, v] = [[0, 1, 2].map((k) => points[b + k] - points[a + k]), [0, 1, 2].map((k) => points[c + k] - points[a + k])]
-  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-  const size = Math.hypot(...n) || 1
-  return n.map((one) => one / size)
+// normalsOf are where some triangles look, three numbers each: nothing for -1.
+function normalsOf(p, index, list) {
+  const out = new Float64Array(list.length * 3)
+  for (let n = 0; n < list.length; n++) {
+    if (list[n] < 0) continue
+    const [a, b, c] = [index[list[n] * 3] * 3, index[list[n] * 3 + 1] * 3, index[list[n] * 3 + 2] * 3]
+    const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
+    const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
+    const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+    const size = Math.hypot(x, y, z) || 1
+    out[n * 3] = x / size
+    out[n * 3 + 1] = y / size
+    out[n * 3 + 2] = z / size
+  }
+  return out
 }
 
 // cornerOf is the place that lies on all of some planes as nearly as can be, and near `from` where they leave it open.

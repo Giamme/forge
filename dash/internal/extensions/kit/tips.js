@@ -17,6 +17,8 @@ const HIGH = 64
 
 // A press on one of these does something of its own, which what is around it says nothing about.
 const PRESSED = 'a, button, input, select, textarea, summary, label, [tabindex], [role="option"]'
+// But for a row that names the control in it and says what that is for: its tip is the control's too.
+const ROW = '[data-tip-within]'
 const MENU_IS_OPEN = '[aria-haspopup][aria-expanded="true"]' // and says it all
 
 // watchTips calls show as the tip of something in a window is due, and hide as it goes, until what it returns is called.
@@ -77,7 +79,7 @@ export function watchTips(win, { show, hide, own = () => false }) {
     return text === null ? null : { of: el, text, keys, side }
   }
   // A field in its label is one thing with it: a key that opens a file is a label with an unseen field over it.
-  const isKey = (el) => el.matches(PRESSED) && !path.some(({ control }) => control === el)
+  const isKey = (el) => el.matches(PRESSED) && !path.some(({ control }) => control === el) && !el.closest(ROW)
   const tipsOn = () => {
     const found = []
     for (const el of path) {
@@ -96,12 +98,14 @@ export function watchTips(win, { show, hide, own = () => false }) {
     return text && { ...tip, text }
   }
   const said = () => { // the innermost that has something left
-    for (const tip of tips) {
+    for (const [i, tip] of tips.entries()) {
       const left = more(tip)
-      if (left) return left
+      if (left && !isNamed(left, tips[i + 1])) return left
     }
     return null
   }
+  // The name of a control, where its row has it written beside it and has more to say.
+  const isNamed = ({ text, keys }, row) => !keys && !!row?.text && row.of.matches(ROW) && isRead(row.of, text)
 
   // ---- showing it
 
@@ -116,7 +120,8 @@ export function watchTips(win, { show, hide, own = () => false }) {
   }
   const say = (tip) => {
     const { left, top, width, height } = tip.of.getBoundingClientRect()
-    const [byX, byY] = [!byKeys && width > WIDE, !byKeys && height > HIGH]
+    const aside = tip.side === 'left' || tip.side === 'right' // at that end of it, however far that is
+    const [byX, byY] = [!byKeys && !aside && width > WIDE, !byKeys && height > HIGH]
     if (!shown) goes.observe(doc, { subtree: true, childList: true })
     shown = tip
     show({ ...tip, box: new win.DOMRect(byX ? at.x : left, byY ? at.y - 8 : top, byX ? 0 : width, byY ? 28 : height) })
@@ -168,7 +173,10 @@ export function watchTips(win, { show, hide, own = () => false }) {
   const focused = ({ target }) => {
     if (!target.matches?.(':focus-visible') || own(target)) return
     const el = target.closest('[data-tip]') ?? (wordsOn(target).trim() ? null : target)
-    const tip = el && tipOf(el)
+    const row = target.closest(ROW)
+    const named = el && row && row !== el ? tipOf(row) : null
+    const first = el && tipOf(el)
+    const tip = first && named && isNamed(first, named) ? named : first
     if (!tip?.text) return
     away()
     byKeys = true

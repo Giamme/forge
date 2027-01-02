@@ -17,7 +17,7 @@ of it, says where things stand now, and what is newly wrong. Each call is one st
 take back. Look for tools named `model__…` among your own. With a shell instead:
 
 ```sh
-forge dash ext tools                                  # what there is
+forge dash ext tools                                  # what there is, and the fields that each takes
 forge dash ext call model__guide about=shapes         # a call, its fields as FIELD=VALUE
 forge dash ext call model__create --fields - <<'JSON' # or as JSON
 {"name": "Stool", "objects": [{"name": "Seat", "shape": "cylinder", "radius": 0.17, "height": 0.035, "bevel": 0.012, "position": [0, 0.4325, 0], "material": "oak"}]}
@@ -44,7 +44,7 @@ app: `model__export`, or the person's own hand.
 3. **Name its parts and its real size**, the large parts first, and `model__create` all of it in one call: objects,
    materials, light, and a movement if one was asked for.
 4. **Look, and mend the worst thing**, with `model__change` or `model__place`: two or three rounds are usual.
-   `model__look` shows it from behind, from below, cut open, or at some moments of a movement. With `marks` it puts
+   `model__look` shows it from behind, from the bottom, cut open, or at some moments of a movement. With `marks` it puts
    numbers on places, with `choose` it lights up what a choice means, and `model__probe` tells what is at a dot of the
    picture: point with these, and do not guess where something is. `beside` sets it next to a picture it should be like.
 5. **`model__check` before you say you are done**: what hangs in the air, what flickers, a loop that jumps.
@@ -54,12 +54,14 @@ app: `model__export`, or the person's own hand.
    writes a movement, or the way once round the model, as a picture that moves, for a README or a message. `model__show`
    puts the model before the person.
 
-`model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__texture`, `model__paint` and `model__brush` colour it,
-`model__layers` and `model__mask` arrange that, and `model__bake` puts the looks of a fine body on a light one.
+`model__remove` takes objects, materials or movements out. `model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__texture`, `model__paint` and `model__brush` colour it,
+`model__layers` and `model__mask` arrange that. For a game `model__light` makes a version with few triangles of a sculpted body,
+which wears its bumps and colours, and `model__bake` brings those up to date when the sculpt changes.
 `model__shelf` has smart materials and masks, which fit any body and have sliders, and keeps those that you make.
 `model__export` with `for` writes the textures as Unity, Unreal, Godot, glTF or the web take them.
 
-`references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
+`references/game.md` is the whole way of a game asset, from a high-poly sculpt over the light version into the engine, with budgets
+in triangles: read it when a model is for a game or a phone. `references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
 `references/motion.md` about joints, keys and timing.
 
 ## Hard rules

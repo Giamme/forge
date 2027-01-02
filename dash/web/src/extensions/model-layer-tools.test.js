@@ -18,8 +18,8 @@ const HULL = {
   ],
   parameters: { Wear: { sets: 'Bare/opacity' } },
 }
-function desk({ objects = OBJECTS, materials = { Hull: HULL }, files = {}, shown = null } = {}) {
-  const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects, materials }), ...files })
+function desk({ objects = OBJECTS, materials = { Hull: HULL }, clips, files = {}, shown = null } = {}) {
+  const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects, materials, clips }), ...files })
   serve(lab)
   const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: null, shown })
   const call = (name, input) => tools[name]({ look: false, ...(['models', 'selection'].includes(name) ? {} : { model: 'box' }), ...input }, { ...lab.bridge, by: 'Claude Code' })
@@ -199,6 +199,19 @@ describe('shelf', () => {
     expect(scene().materials.Mine.layers[0]).toMatchObject({ kind: 'group', from: 'Blue hull', mask: [{ by: 'facing' }], parameters: { Wear: {}, Paint: { sets: 'Paint/color' } }, layers: [{ name: 'Base' }, { name: 'Paint', color: '#00ff00' }, { name: 'Wear' }] })
   })
 
+  it('has the ready materials without layers as well, as the page does', async () => {
+    const { call, scene, hull } = desk()
+    expect(await call('shelf', { find: 'gold' })).toBe('Plain materials, of one look all over, with nothing to turn:\n  gold')
+    expect(await call('shelf', { do: 'put', name: 'Gold', objects: ['Post'] })).toContain('Material gold: color #f6cd7c')
+    expect(scene().objects[2].material).toBe('gold')
+    await call('shelf', { do: 'put', name: 'gold', material: 'Hull' })
+    expect(hull().layers[2]).toMatchObject({ kind: 'group', from: 'gold', layers: [{ name: 'Base', metalness: 1 }] })
+    await expect(call('shelf', { do: 'look', name: 'unobtainium' })).rejects.toThrow(/It has: oak wood, .* and \d+ more$/)
+    // A mask that no body shows is given, and said to be seen nowhere.
+    await call('texture', { material: 'Idle', layers: ['wood'] })
+    expect(await call('mask', { material: 'Idle', layer: 1, mask: 'edges' })).toContain('Nothing is made of it yet, so there is nothing to see it on.')
+  })
+
   it('turns the parameters of what a model has, and lets it go', async () => {
     const { call, hull, crate } = desk()
     expect(await call('shelf', { do: 'turn', material: 'Hull', turn: { Wear: 0.25 } })).toContain('Its parameters: Wear 0.25.')
@@ -260,6 +273,21 @@ describe('what the other tools say of textures', () => {
     expect(beside).not.toContain('Red')
   })
 
+  it('probe tells what a posed body wears at a place by where that place is at rest', async () => {
+    const red = { kind: 'strokes', name: 'Red', color: '#ff0000', roughness: 0.3, strokes: [{ points: [[0, 0.1, 0.3]], radius: 0.1, soft: 0 }] }
+    const crate = { ...OBJECTS[0], position: [0, 0.3, 0], paint: { size: 256, layers: [red] }, skin: { bones: ['Lift'] } }
+    const { call } = desk({ objects: [{ name: 'Lift', bone: [0, 0.4, 0] }, crate], clips: { up: { length: 2, tracks: { Lift: { position: [[0, [0, 0, 0]], [1, [0, 0.2, 0]]] } } } } })
+    const at = async (y) => call('probe', { clip: 'up', time: 1, asks: [{ at: [0, y, 0.3] }] })
+    // The paint went up with the box by 0.2: where it was at rest there is none now.
+    const painted = await at(0.6)
+    expect(painted).toContain('it is bent now')
+    expect(painted).toContain('its texture there: colour #ff0000')
+    expect(painted).toContain('of its paint: 1 Red 100 %')
+    const bare = await at(0.4)
+    expect(bare).toContain('its texture there: colour #336699')
+    expect(bare).not.toContain('Red')
+  })
+
   it('show brings a layer, its mask and a map before the user', async () => {
     const shown = vi.fn(async () => true)
     const { call } = desk({ shown })
@@ -275,8 +303,8 @@ describe('what the other tools say of textures', () => {
     const before = JSON.stringify(texts?.()['models/box/scene.json'])
     const said = await call('export', { for: 'unreal', size: 256, objects: ['Crate'] })
     expect(said).toContain('For Unreal, in models/box/textures/unreal/, and box itself stays as it is:')
-    expect(said).toMatch(/- T_Crate_ORM\.png, \d+ KB, of Crate: Ambient Occlusion in red, Roughness in green, Metallic in blue; sRGB off/)
-    expect(await paths()).toEqual(expect.arrayContaining(['models/box/textures/unreal/T_Crate_BaseColor.png', 'models/box/textures/unreal/box.glb']))
+    expect(said).toMatch(/- T_Crate_ORM\.png, 256 by 256, \d+ KB, of Crate: Ambient Occlusion in red, Roughness in green, Metallic in blue; sRGB off/)
+    expect(await paths()).toEqual(expect.arrayContaining(['models/box/textures/unreal/T_Crate_BaseColor.png', 'models/box/textures/unreal/box-crate.glb']))
     expect(await call('models', {})).not.toContain('textures/unreal')
     await call('bake', { object: 'Ball', for: 'godot', size: 256 })
     expect(await paths()).toContain('models/box/textures/godot/ball_orm.png')

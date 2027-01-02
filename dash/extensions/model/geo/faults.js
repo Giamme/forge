@@ -3,12 +3,16 @@
 // kept as long as the mesh is: the check runs after each change, and nearly all bodies are then as they were.
 import { areaVector, pointOf } from './body.js'
 import { bodyIn } from './build.js'
+import { topOf } from './groups.js'
+import { LARGEST } from './limits.js'
 import { netOf } from './net.js'
-import { chainsOf, piecesOf, surfaceOf } from './reach.js'
+import { chainsOf, surfaceOf } from './reach.js'
 import { boxOf, boxSize, cross, distance, dot, mul, sub } from './vec.js'
+import { HAIR, Volume } from './volume.js'
 
-const MOST = 120_000 // faces of a body that are looked at
-const CLOSE = 60_000 // triangles of one that is set against itself
+const MOST = LARGEST * 2 // faces of a body that are looked at: one of a file may be all of triangles
+const CLOSE = 60_000 // triangles of one that is set against itself, each against each. A larger one is asked along some lines:
+const LINES = 120 // about so many go through it side by side
 const BITS = 0.004 // of the whole surface: a piece with less than that is a bit that came off
 const WARPED = 6 // times as wide one way as the other: a picture that is stretched so much looks wrong whatever it shows
 const RASTER = 160 // cells a side, for what lies twice on a picture
@@ -42,28 +46,35 @@ export function faultsOf(made) {
     const out = { rims: [], forks: null, turned: null, none: null, twice: null, bits: null, apart: null, bent: null }
     const middle = (list) => middleOf(points, list)
 
-    const open = net.edges.filter((edge) => edge.faces.length === 1)
+    const odd = net.odd()
+    const open = odd.filter((edge) => edge.faces.length === 1)
     out.rims = chainsOf(open).map((chain) => ({ at: middle(chain.points), edges: chain.closed ? chain.points.length : chain.points.length - 1, long: chain.points.reduce((sum, i, k) => sum + (k || chain.closed ? distance(pointOf(points, i), pointOf(points, chain.points.at(k - 1))) : 0), 0) })).sort((a, b) => b.long - a.long)
-    const forks = net.edges.filter((edge) => edge.faces.length > 2)
+    const forks = odd.filter((edge) => edge.faces.length > 2)
     if (forks.length) out.forks = { count: forks.length, at: middle([forks[0].a, forks[0].b]) }
     if (open.length > 1) out.twice = seamOf(points, open, size)
 
     // An edge that both its faces go along the same way has one of them the wrong way round.
-    const { none, turned, inward } = waysOf(body, net, size)
+    const areas = areasOf(body)
+    const { none, turned, inward } = waysOf(body, net, areas, size)
     if (none.length) out.none = { count: none.length, at: middle(faces[none[0]]) }
     if (turned.length) out.turned = { count: turned.length, at: middle(faces[turned[0]]), all: false }
     else if (inward && !open.length) out.turned = { count: faces.length, at: middle(faces[0]), all: true }
 
-    const pieces = piecesOf(body, faces.map((_, f) => f))
-    if (pieces.length > 1) {
-      const area = (list) => list.reduce((sum, f) => sum + Math.hypot(...areaVector(points, faces[f])) / 2, 0)
-      const sizes = pieces.map(area)
-      const most = Math.max(...sizes)
-      const large = pieces.map((_, i) => i).filter((i) => sizes[i] >= most * BITS).sort((a, b) => sizes[b] - sizes[a])
-      if (large.length > 1) out.apart = { count: large.length, at: middle([...new Set(pieces[large.at(-1)].flatMap((f) => faces[f]))]) }
-      const bits = pieces.filter((_, i) => sizes[i] < most * BITS)
+    const { own, sizes, first } = piecesIn(net, areas)
+    if (sizes.length > 1) {
+      const facesIn = (i) => faces.filter((_, f) => own[f] === i)
+      const most = sizes.reduce((all, one) => Math.max(all, one.area), 0)
+      const large = sizes.map((_, i) => i).filter((i) => sizes[i].area >= most * BITS)
+      if (large.length > 1) {
+        const least = large.reduce((best, i) => (sizes[i].area < sizes[best].area || (sizes[i].area === sizes[best].area && isBehind(sizes, first, i, best)) ? i : best))
+        out.apart = { count: large.length, at: middle([...new Set(facesIn(least).flat())]) }
+      }
+      const bits = sizes.map((_, i) => i).filter((i) => sizes[i].area < most * BITS)
       // A few hundred small pieces are gravel or hair, which somebody meant.
-      if (bits.length && bits.length <= 40) out.bits = { count: bits.length, faces: bits.reduce((sum, one) => sum + one.length, 0), at: middle([...new Set(bits[0].flatMap((f) => faces[f]))]) }
+      if (bits.length && bits.length <= 40) {
+        const told = bits.reduce((best, i) => (isBehind(sizes, first, best, i) ? i : best))
+        out.bits = { count: bits.length, faces: bits.reduce((sum, i) => sum + sizes[i].many, 0), at: middle([...new Set(facesIn(told).flat())]) }
+      }
     }
 
     const bent = faces.flatMap((face, f) => {
@@ -98,50 +109,93 @@ function seamOf(points, open, size) {
   return count > 1 ? { count, at: first } : null
 }
 
+// areasOf is how large each face of a body is.
+function areasOf({ points, faces }) {
+  const out = new Float64Array(faces.length)
+  for (let f = 0; f < faces.length; f++) out[f] = Math.hypot(...areaVector(points, faces[f])) / 2
+  return out
+}
+
+// piecesIn are the parts of a body that hang together by their edges: own[f] is that of a face, first[i] the first face of
+// one, and sizes[i] { many, area }.
+function piecesIn(net, areas) {
+  const { start, all } = net.rows
+  const up = new Int32Array(areas.length)
+  for (let f = 0; f < up.length; f++) up[f] = f
+  for (let e = 0; e + 1 < start.length; e++) for (let n = start[e] + 1; n < start[e + 1]; n++) up[topOf(up, all[n])] = topOf(up, all[start[e]])
+  const number = new Int32Array(up.length).fill(-1)
+  const own = new Int32Array(up.length)
+  const [sizes, first] = [[], []]
+  for (let f = 0; f < up.length; f++) {
+    const top = topOf(up, f)
+    if (number[top] < 0) {
+      number[top] = sizes.push({ many: 0, area: 0 }) - 1
+      first.push(f)
+    }
+    own[f] = number[top]
+    sizes[own[f]].many++
+    sizes[own[f]].area += areas[f]
+  }
+  return { own, sizes, first }
+}
+
+// isBehind says whether a piece comes after another, as the one of more faces comes first.
+const isBehind = (sizes, first, a, b) => sizes[a].many < sizes[b].many || (sizes[a].many === sizes[b].many && first[a] > first[b])
+
 // waysOf goes over each piece from face to face: turned are those that look the other way than most of their piece, and
 // inward says whether the whole of it looks into itself.
-function waysOf({ points, faces }, net, size) {
-  const none = []
+function waysOf({ points, faces }, net, areas, size) {
+  const { ends, first, own, start, all } = net.rows
   const way = new Int8Array(faces.length)
   const turned = []
-  let volume = 0
-  const along = (f, { a, b }) => {
+  // along says whether a face goes along an edge from its lower point to its higher one.
+  const along = (f, e) => {
     const face = faces[f]
-    return face.some((i, k) => i === a && face[(k + 1) % face.length] === b)
+    for (let i = 0; i < face.length; i++) if (own[first[f] + i] === e && face[i] === ends[e * 2]) return true
+    return false
   }
-  faces.forEach((face, f) => {
-    const looks = areaVector(points, face)
-    // Far below what a hand or a rounded number makes: such a face is a line, or a point.
-    if (Math.hypot(...looks) < size * size * 1e-11) none.push(f)
-    volume += dot(pointOf(points, face[0]), looks) / 6
-    if (way[f]) return
+  const piece = new Uint32Array(faces.length)
+  for (let f = 0; f < faces.length; f++) {
+    if (way[f]) continue
     way[f] = 1
-    const piece = [f]
-    for (let i = 0; i < piece.length; i++) {
-      for (const e of net.sides(piece[i])) {
-        const edge = net.edges[e]
-        if (edge.faces.length !== 2) continue
-        const [g] = edge.faces.filter((one) => one !== piece[i])
-        if (g === undefined || way[g]) continue
-        way[g] = along(piece[i], edge) === along(g, edge) ? -way[piece[i]] : way[piece[i]]
-        piece.push(g)
+    piece[0] = f
+    let [many, others] = [1, 0]
+    for (let i = 0; i < many; i++) {
+      const one = piece[i]
+      for (let c = first[one]; c < first[one + 1]; c++) {
+        const e = own[c]
+        if (start[e + 1] - start[e] !== 2) continue
+        const g = all[start[e]] === one ? all[start[e] + 1] : all[start[e]]
+        if (g === one || way[g]) continue
+        way[g] = along(one, e) === along(g, e) ? -way[one] : way[one]
+        if (way[g] < 0) others++
+        piece[many++] = g
       }
     }
-    const other = piece.filter((g) => way[g] < 0)
-    if (other.length) turned.push(...(other.length > piece.length / 2 ? piece.filter((g) => way[g] > 0) : other))
-  })
+    if (!others) continue
+    const wrong = others > many / 2 ? 1 : -1
+    for (let i = 0; i < many; i++) if (way[piece[i]] === wrong) turned.push(piece[i])
+  }
+  // Far below what a hand or a rounded number makes: such a face is a line, or a point.
+  const none = []
+  areas.forEach((n, f) => n * 2 < size * size * 1e-11 && none.push(f))
+  const volume = faces.reduce((sum, face) => sum + dot(pointOf(points, face[0]), areaVector(points, face)) / 6, 0)
   return { none, turned, inward: volume < 0 }
 }
 
 // crossingOf is a place where the surface of a body runs through itself, { at, count }, or null: one piece of it, as two
-// that stand in one another are how many a thing is built. count is of pairs of triangles, 200 at the most.
+// that stand in one another are how many a thing is built. count is of pairs of triangles, 200 at the most; of a large body
+// it is of lines that tell of it.
 export function crossingOf(made) {
-  if (made.mesh.index.length / 3 > CLOSE) return null
   return once(made, 'crossing', () => {
-    const { corners, faceOf, body, skin } = surfaceOf(made)
-    const pieces = piecesOf(body, body.faces.map((_, f) => f))
-    const piece = new Int32Array(body.faces.length)
-    pieces.forEach((list, i) => list.forEach((f) => (piece[f] = i)))
+    const surface = surfaceOf(made)
+    const { corners, faceOf, body } = surface
+    const piece = piecesIn(netOf(body), areasOf(body)).own
+    if (corners.length > CLOSE) {
+      const { turned } = faultsOf(made) ?? {}
+      return made.open || (turned && !turned.all) ? null : doubledIn(body, surface, piece, turned ? -1 : 1)
+    }
+    const { skin } = surface
     let [count, at] = [0, null]
     skin.crossings(Array.from(skin.order, (t) => corners[t]), sizeOf(body) * 1e-4, (i, j, place) => {
       const [f, g] = [faceOf[skin.order[i]], faceOf[skin.order[j]]]
@@ -152,6 +206,38 @@ export function crossingOf(made) {
     })
     return count > 1 ? { count, at } : null
   })
+}
+
+// doubledIn finds where a closed body runs through itself by lines that go through all of it: past its surface each of its
+// pieces is there once and then not any more. Where one is there twice, or less than not at all, two parts of its surface have
+// gone through one another. What is smaller than the lines are apart it does not see. inside is 1, or -1 for a body that is
+// inside out.
+function doubledIn({ points }, { corners, faceOf }, piece, inside) {
+  const index = new Uint32Array(corners.length * 3)
+  for (let t = 0; t < corners.length; t++) for (let j = 0; j < 3; j++) index[t * 3 + j] = corners[t][j]
+  const volume = new Volume(points, index, sizeOf({ points }) / LINES, 1, HAIR)
+  let [count, at] = [0, null]
+  volume.lines.forEach(({ start, places, triangles, ways }, axis) => {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
+    const deep = new Map()
+    for (let line = 0; line + 1 < start.length; line++) {
+      deep.clear()
+      for (let n = start[line]; n < start[line + 1]; n++) {
+        const own = piece[faceOf[triangles[n]]]
+        const now = (deep.get(own) ?? 0) + ways[n]
+        deep.set(own, now)
+        // Where it goes in and out in one place it only touches itself, or the line runs along it.
+        if (now === 0 || now === inside || n + 1 === start[line + 1] || places[n + 1] - places[n] < volume.step[axis] * 0.05) continue
+        count++
+        if (at) continue
+        at = [0, 0, 0]
+        at[axis] = places[n]
+        at[u] = volume.at(u, line % volume.across[u])
+        at[v] = volume.at(v, Math.floor(line / volume.across[u]))
+      }
+    }
+  })
+  return count > 1 ? { count, at } : null
 }
 
 // stretchedOf are the long thin triangles of a body: { share, at }: how much of its surface they are, and where the longest

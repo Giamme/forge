@@ -4,16 +4,17 @@ import { html, nothing } from '../~kit/html.js'
 import { made, paint, relook, removeLook, renameLook, usersOf } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
-import { GROUPS, MATERIAL, PLAIN } from '../doc/looks.js'
+import { EVEN, MATERIAL, PLAIN } from '../doc/looks.js'
 import { find, freshName } from '../doc/scene.js'
 import { elsewhere } from './elsewhere.js'
 import { control, labelOf, row } from './fields.js'
 import { Layers } from './layers.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
-const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'] }
+const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'], 'Back and holes': ['doubleSided', 'cutout'] }
 
 const LAID = ['scale', 'tile', 'occlusion'] // of one that has a texture of layers
+const OFFERED = 30 // materials of the scene that a menu has at the most
 
 export class AboutLook {
   constructor(studio, balls) {
@@ -81,16 +82,18 @@ export class AboutLook {
     return html`<ul class="brought">${looks.slice(0, 24).map(([name, look]) => html`<li>${this.ball(look, 18)}<span>${name}</span></li>`)}</ul>${looks.length > 24 ? html`<p class="quiet">And ${looks.length - 24} more</p>` : nothing}`
   }
 
-  // menu offers the materials of the scene, and the ready ones.
+  // menu offers the materials of the scene, and the plain ones that are ready. A menu of the app has a hundred entries at most, and there are
+  // more of them than that: those with a texture are known by how they look anyway, which the pane of materials shows.
   menu(names, now, brings) {
     const { studio } = this
     const give = (value, title) => () => studio.attempt(() => studio.edit(`${title} on ${studio.called(names)}`, (scene) => paint(scene, names, value)))
     const own = Object.keys(studio.scene.materials)
     return [
       { title: brings ? 'As in the file' : 'None, as its group', checked: !now, run: give(null, 'No material') },
-      ...(own.length ? [null, ...own.slice(0, 40).map((name) => ({ title: name, checked: name === now, run: give(name, name) }))] : []),
+      { title: 'All of them, with pictures', icon: 'layout-grid', run: () => studio.shows('materials') },
+      ...(own.length ? [null, ...own.slice(0, OFFERED).map((name) => ({ title: name, checked: name === now, run: give(name, name) }))] : []),
       null,
-      ...Object.entries(GROUPS).map(([title, list]) => ({ title, items: list.map((name) => ({ title: name, run: give(name, name) })) })),
+      ...Object.entries(EVEN).map(([title, list]) => ({ title, items: list.map((name) => ({ title: name, run: give(name, name) })) })),
     ]
   }
 

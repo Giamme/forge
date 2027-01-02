@@ -4,6 +4,7 @@
 // in the scene.
 import { fieldsFor } from '../doc/fields.js'
 import { find, kindOf, walk, whatIs } from '../doc/scene.js'
+import { localOf } from '../geo/build.js'
 import { WAYS, wayOf } from '../geo/select.js'
 import { STILL, aimed, anglesOf, determinant, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf } from '../geo/vec.js'
 
@@ -31,14 +32,25 @@ export function frameOf(space, name) {
   if (!made || made.error || !made.mesh.index.length) throw new Error(made?.error ?? `${name} has no body of its own: name a shape, a join or a file`)
   const placed = space.parts(name).find((one) => one.object.name === name)?.matrix
   if (!placed) throw new Error(`${name} cannot be seen, so it has no place in the scene`)
-  const matrix = product(placed, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1]))
+  return { made, ...framed(product(placed, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])), name) }
+}
+
+// frameFor is that also for a body in which nothing is made yet, as a light mesh before its first face is laid.
+export function frameFor(space, name) {
+  const { object, path } = find(space.scene, name)
+  const made = hasBody(object) ? space.builder.of(object, space.scene) : null
+  if (!made || made.error || made.mesh.index.length || object.origin) return frameOf(space, name)
+  return { made, ...framed(product(space.base(path), localOf(object)), name) }
+}
+
+// framed is that for a place that is known: also for a body that is not made yet.
+export function framed(matrix, name) {
   const back = inverse(matrix)
   if (!back) throw new Error(`${name} is flat: it has no place of its own`)
   const size = Math.cbrt(Math.abs(determinant(matrix)))
   const columns = [0, 4, 8].map((i) => matrix.slice(i, i + 3))
   const upright = columns.every((one) => one.filter((n) => Math.abs(n) > 1e-6 * size).length === 1)
   return {
-    made,
     matrix,
     back,
     size,
@@ -90,6 +102,8 @@ function taken(field, value, frame) {
       return isPlace(value) ? (field.place ? frame.toBody(value) : frame.wayToBody(value)) : value
     case 'points':
       return each((p) => (isPlace(p) ? frame.toBody(p) : p))
+    case 'paths':
+      return each((path) => (Array.isArray(path) ? path.map((p) => (isPlace(p) ? frame.toBody(p) : p)) : path))
     case 'way':
       return aim(value, frame)
     case 'turn':

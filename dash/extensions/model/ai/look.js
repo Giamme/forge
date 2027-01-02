@@ -2,11 +2,15 @@
 // open, with names, numbers and sizes on them, together on one sheet. It is the page's own painter that takes them. Each
 // picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
 import { poseOf } from '../anim/pose.js'
+import { change } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
+import { hiding } from '../doc/pair.js'
 import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
-import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
+import { Tree } from '../geo/tree.js'
+import { NOTHING, RAD, boxCentre, clamp, dot, inverse, isNothing, moved, sub } from '../geo/vec.js'
+import { bodiesOf } from '../paint/coats.js'
 import { flatOf } from '../paint/flat.js'
 import { Vector3 } from '../vendor/three.js'
 import { START, VIEWS, Eye, fitting, seenBy } from '../view/eye.js'
@@ -15,6 +19,7 @@ import { World } from '../view/world.js'
 import { besideOf } from './beside.js'
 import { named, namesFor, numbered, onto, placesSeen, rayOf, ruled, rulersFor, written } from './notes.js'
 import { Space } from './place.js'
+import { listed } from './words.js'
 
 const GAP = 6 // between two pictures of a sheet
 
@@ -232,13 +237,70 @@ export function shownWith(scene, names) {
   return (object) => keep.has(object)
 }
 
+const HEAVY = 600_000 // triangles of a body that is not asked whether it stands before something
+
+// standsBetween says whether one of some bodies, as they are placed, stands between two places of the scene.
+export function standsBetween(parts) {
+  const trees = new Map()
+  const bodies = parts.flatMap(({ made, matrix }) => {
+    const back = made?.mesh.index.length && made.mesh.index.length / 3 <= HEAVY ? inverse(matrix) : null
+    return back ? [{ mesh: made.mesh, back }] : []
+  })
+  return (from, to) => bodies.some(({ mesh, back }) => {
+    if (!trees.has(mesh)) trees.set(mesh, new Tree(mesh.positions, mesh.index))
+    const [a, b] = [moved(back, from), moved(back, to)]
+    return trees.get(mesh).ray(...a, ...sub(b, a), 1)
+  })
+}
+
+// bared is a scene in which some objects show that are hidden in it, by themselves or by what they lie in: { scene, hid }, hid being
+// their names. A sculpt is hidden once it has a light version, and whoever works on it wants to see it. What lies in a join
+// stays as it is: the join would be another body with it.
+export function bared(scene, names) {
+  const over = new Set()
+  const hid = names.filter((name) => {
+    const found = find(scene, name)
+    if (!found) return false
+    const all = [...found.path, found.object]
+    const join = all.findIndex((one) => one.join)
+    const own = (join < 0 ? all : all.slice(0, join + 1)).filter((one) => one.hidden)
+    for (const one of own) over.add(one.name)
+    return own.length > 0
+  })
+  return { scene: hid.length ? hiding(scene, [...over], false) : scene, hid }
+}
+
+// aloneIn has pictures of an object that is hidden show it by itself, for its light version may stand in the same place. Those of
+// one that shows stay as they are.
+export const aloneIn = (scene, name, shots) => (bared(scene, [name]).hid.length ? (shots ?? [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }, { caption: 'front', view: { turn: 0, lift: 6 } }]).map((shot) => ({ alone: [name], fit: [name], ...shot })) : shots)
+
+// besideRest are pictures of a body with one of its forms wholly there, and the last of them once more with it at rest.
+export function besideRest(scene, name, form, shots) {
+  const { forms } = find(scene, name).object
+  const as = change(scene, name, { forms: { ...forms, [form]: { ...forms[form], value: 1 } } })
+  return [...shots.map((shot) => ({ ...shot, caption: `${shot.caption}, with ${form}`, scene: as })), { ...shots.at(-1), caption: 'the same at rest' }]
+}
+export const restSay = (form) => `The pictures have the form ${form} wholly there, and the last one the body at rest.`
+
+// isSlow says of an object, hidden or not, whether a picture would wait long for its paint (coats.js). What was done to its form is
+// shown in clay then.
+export function isSlow({ builder, coats }, scene, name) {
+  const { scene: shows } = bared(scene, [name])
+  const one = bodiesOf(shows, builder).find(({ object }) => object.name === name)
+  return Boolean(one) && coats.isSlow(one.object, one.made, one.over, shows)
+}
+export const claySay = (name) => `The pictures are in clay, as the paint of ${name} takes long to be made anew on so many faces: look shows it painted.`
+
+// hidSay tells that what pictures show is hidden in the model. how says beside what.
+export const hidSay = (hid, how = 'by itself') => (hid.length ? [`${listed(hid)} ${hid.length === 1 ? 'is' : 'are'} hidden in the model: the pictures show ${hid.length === 1 ? 'it' : 'them'} all the same, ${how}.`] : [])
+
 // ---- from which side
 
 // sidesFor are the shots of the sides an AI asked for: names of views, of cameras, or "user", as the person looks.
 export function sidesFor(scene, views, { user = null } = {}) {
   return views.map((said) => {
     const words = String(said).trim()
-    const key = words.toLowerCase()
+    const key = { below: 'bottom', above: 'top' }[words.toLowerCase()] ?? words.toLowerCase()
     if (VIEWS[key]) return { caption: key, view: { turn: VIEWS[key].turn, lift: VIEWS[key].lift } }
     if (key === 'user') {
       if (!user) throw new Error('The user does not have this model open: say another view.')
@@ -312,10 +374,11 @@ export function squares(list, { room = ROOMS.light, lines = true } = {}) {
 
 // pictureOf is a map as a canvas, with its first row on top and nothing clear in it.
 function pictureOf(data, size) {
-  const image = new ImageData(size, size)
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
+  const paper = canvas.getContext('2d')
+  const image = paper.createImageData(size, size)
   for (let y = 0; y < size; y++) image.data.set(data.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
   for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255
-  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
-  canvas.getContext('2d').putImageData(image, 0, 0)
+  paper.putImageData(image, 0, 0)
   return canvas
 }

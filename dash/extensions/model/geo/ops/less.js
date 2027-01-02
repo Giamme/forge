@@ -2,6 +2,7 @@
 import { closed, pointOf } from '../body.js'
 import { Draft, NEW, fail, partsOf, someEdges, someFaces, somePoints } from '../draft.js'
 import { joinLow, topOf } from '../groups.js'
+import { Places } from '../links.js'
 import { netOf } from '../net.js'
 import { say } from '../told.js'
 import { cross, dot, length, sub } from '../vec.js'
@@ -127,15 +128,16 @@ export const merge = {
     else if (how === 'parts') {
       for (const { a, b } of netOf(of).edges) if (own[a] > 0.5 && own[b] > 0.5) joinLow(up, a, b)
     } else {
-      const cells = new Map()
-      const cell = (i) => pointOf(of.points, i).map((n) => Math.floor(n / within))
+      const cells = new Places(ids.length)
+      const last = [] // of each cell the point that came to it last, and of each point the one before it there
+      const before = new Map()
       for (const i of ids) {
-        const [x, y, z] = cell(i)
         const p = pointOf(of.points, i)
-        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const j of cells.get(`${x + a} ${y + b} ${z + c}`) ?? []) if (length(sub(p, pointOf(of.points, j))) <= within) joinLow(up, i, j)
-        const key = `${x} ${y} ${z}`
-        if (!cells.has(key)) cells.set(key, [])
-        cells.get(key).push(i)
+        const [x, y, z] = p.map((n) => Math.floor(n / within))
+        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (let j = last[cells.find(x + a, y + b, z + c)]; j !== undefined; j = before.get(j)) if (length(sub(p, pointOf(of.points, j))) <= within) joinLow(up, i, j)
+        const cell = cells.of(x, y, z)
+        if (last[cell] !== undefined) before.set(i, last[cell])
+        last[cell] = i
       }
     }
     const groups = new Map()

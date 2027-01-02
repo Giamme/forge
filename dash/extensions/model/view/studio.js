@@ -11,6 +11,7 @@ import { atRest, filesOf, find, trackOf, walk, withRest } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
+import { Heights } from '../geo/picture.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
 import { Coats, Hands } from '../paint/coats.js'
@@ -43,15 +44,17 @@ export class Studio {
     this.wanted = null // { why, went, choose }: what did not come in without the folder that it lies in (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path), () => bridge.worker('./in/worker.js', { name: 'files' }), () => (this.scene ? filesOf(this.scene) : []))
+    this.heights = new Heights((path) => this.library.bytes(path), () => this.draw('panes')) // pictures that brushes press in
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
       make: (name, order) => this.bench.make(name, order),
+      pictures: this.heights,
       changed: (name) => this.built(name),
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
     this.hands = new Hands(() => bridge.worker('./paint/worker.js', { name: 'paint' }))
-    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make, changed: () => this.built(), quick: true })
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), hands: this.hands, changed: () => this.built(), quick: true })
     // How a person likes the page; it is kept.
     this.tool = 'move'
     this.mode = 'material'
@@ -76,6 +79,7 @@ export class Studio {
     this.loaded = false
     this.place = 'wall' // or edit
     this.find = ''
+    this.images = null // the pictures of the project, once something asked for them
     this.marked = new Set() // the paths that are picked on the wall
     this.markings = 0 // how often somebody marked some there
     this.turns = 0 // how many things were begun that mark what comes of them (leading),
@@ -154,10 +158,11 @@ export class Studio {
 
   // forget lets go of what was read of files that are others now, and has the view show what they are.
   forget(paths) {
+    this.library?.forget(paths)
     const bodies = this.shelf.forget(paths)
-    if (bodies) this.builder.forget()
-    const [pictures, coats] = [this.pictures.forget(paths), this.coats.forget(paths)]
-    if (pictures || coats || bodies) this.stage?.update()
+    if (bodies.length) this.builder.forget(bodies)
+    const [pictures, coats, heights] = [this.pictures.forget(paths), this.coats.forget(paths), this.heights.forget(paths)]
+    if (pictures || coats || bodies.length || heights) this.stage?.update()
   }
 
   // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more
@@ -309,6 +314,7 @@ export class Studio {
     if (this.clip && !doc.scene.clips[this.clip]) this.showClip(Object.keys(doc.scene.clips)[0] ?? null)
     if (there.length !== this.picked.length) this.pick(there)
     this.stage?.update()
+    this.builder.again()
   }
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
@@ -445,9 +451,11 @@ export class Studio {
     return saved
   }
 
-  // edit makes what work does to the scene what the open model says; live only shows it, while a hand is on a control.
+  // edit makes what work does to the scene what the open model says; live only shows it, while a hand is on a control. Who has
+  // the next scene already gives it to commit, and has asked ways.hurry before they made it, or attempt.
   edit(title, work, { live = false, ...how } = {}) {
     this.must()
+    this.ways?.hurry()
     if (this.doc.problem) throw new Error('The file does not read: mend it first')
     const next = work(this.doc.scene)
     if (!live) return this.commit(next, title, how)
@@ -498,6 +506,7 @@ export class Studio {
   // attempt runs what a person asked for, and says what went wrong.
   async attempt(work) {
     try {
+      this.ways?.hurry()
       return await work()
     } catch (error) {
       this.fail(error)
@@ -523,6 +532,8 @@ export class Studio {
   async back(undo = true) {
     const { ending } = this.ways?.hand ?? {}
     if (ending) await ending // a stroke that is just being written down is the last thing done
+    if (undo && this.ways?.drops()) return null // what was only begun goes first
+    if (this.ways) this.ways.told = null // what was said of the step that goes
     const { doc, tab } = this
     const lead = this.leading()
     this.gesture?.cancel()
@@ -537,7 +548,7 @@ export class Studio {
 
   get canBack() {
     const { doc, steps, tab } = this
-    return { undo: !!(doc ? doc.undoes : steps?.undoes(tab?.own)), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
+    return { undo: Boolean(this.ways?.hand?.begun) || !!(doc ? doc.undoes : steps?.undoes(tab?.own)), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
   }
 
   // ---- asking
@@ -554,10 +565,20 @@ export class Studio {
     return out
   }
 
-  // findImages reads which pictures the project has, for a material to have one on it.
+  // findImages reads which pictures the project has, for a material to have one on it, or a brush: the last one first, as a
+  // menu has only so many of them.
   async findImages() {
-    const { entries } = await this.library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
-    this.images = entries.filter((one) => !one.dir).map((one) => one.path)
+    const { library } = this
+    const { entries } = await library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
+    if (library === this.library) this.images = entries.filter((one) => !one.dir).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).map((one) => one.path)
+  }
+
+  // heard is told by the app which files of the project are others now: once the pictures were looked up, one that came since is
+  // among them, and one that went is not. None of them named means that it cannot say.
+  async heard(paths) {
+    if (!this.images || (paths.length && !paths.some((path) => /\.(png|jpe?g|webp)$/i.test(path)))) return
+    await this.findImages()
+    this.draw('panes')
   }
 
   isFile = (path) => FILES.includes(path.slice(path.lastIndexOf('.') + 1).toLowerCase())

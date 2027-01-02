@@ -535,6 +535,11 @@ export class Stage {
     return this.world.hit(this.eye.camera, (x / this.width) * 2 - 1, 1 - (y / this.height) * 2, how)
   }
 
+  // covers says of places of the scene which other object than `name` lies in front of each in the view: see World.covers.
+  covers(name, places) {
+    return this.world.covers(this.eye.camera, name, places)
+  }
+
   // sees says whether something of these objects is in the view.
   sees(names) {
     return names.some((name) => {

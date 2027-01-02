@@ -5,6 +5,7 @@ import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
 import { FACES } from '../anim/ready.js'
 import { alike, filled } from '../doc/fields.js'
+import { HIGH, LIGHTENED } from '../doc/high.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { BONE, SKIN } from '../rig/fields.js'
 import { KINDS as SKELETONS, REGIONS } from '../rig/kinds.js'
@@ -32,12 +33,26 @@ const LONG = 90 // characters of a field's value in a line
 
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 export const quoted = (text, most = 60) => `"${clip(String(text).replace(/\s+/g, ' ').trim(), most)}"`
+const UNREAD = 8 // things of a file that could not be read, of which it is told one by one
+
 export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 export const listed = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 // copiesSay tells of the copies of a model's file that are left as they are, '' for none.
 export const copiesSay = (paths) => (paths.length ? `${listed(paths)}, ${paths.length > 1 ? 'copies' : 'a copy'} that somebody made of it, ${paths.length > 1 ? 'stay as they were' : 'stays as it was'}.` : '')
-export const plain = (n) => String(round(n, Math.abs(n) < 0.1 ? 4 : 3))
-export const point = (p) => `[${p.map(plain).join(', ')}]`
+// unreadSay is what could not be read of a model's file, a line for each: the model is there without it, and nothing in the picture says so.
+export function unreadSay({ problems = [] }) {
+  const more = problems.length - UNREAD
+  return [...problems.slice(0, UNREAD).map(({ where, message }) => `Left out of ${where} when the file was read: ${message}`), ...(more > 0 ? [`… and ${more} more that were left out`] : [])]
+}
+
+// plain is a number as it is told, no longer than it has to be. What is smaller than a millimetre keeps two of its digits: a stroke on a
+// body of 4 mm has no radius of 0 m.
+export const plain = (n) => String(Math.abs(n) < 1e-3 && Math.abs(n) > 1e-6 ? Number(n.toPrecision(2)) : round(n, Math.abs(n) < 0.1 ? 4 : 3))
+// point is a place. What a part of it has less than the others have digits is there by chance alone: a place in the middle is not a hair off it.
+export const point = (p) => {
+  const isSmall = p.every((n) => Math.abs(n) < 0.01)
+  return `[${p.map((n) => round(n, isSmall ? 5 : Math.abs(n) < 0.1 ? 4 : 3)).join(', ')}]`
+}
 export const sizeSay = (size) => `${size.map(plain).join(' x ')} m`
 
 // brokenSay is why the file of a model does not read, with the lines round the place where it stops.
@@ -63,6 +78,9 @@ export function lineOf(object, { box, pivot } = {}) {
   words.push(...saidBy(object, PLACE))
   if (object.origin) words.push(`origin ${value(object.origin)}`)
   for (const field of ['modifiers', 'forms', 'skin', 'paint', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
+  if (object.high) words.push('high-poly')
+  if (object.looksOf) words.push(`light version of ${listed(object.looksOf)}`)
+  if (object.budget) words.push(`budget ${object.budget}`)
   if (object.hidden) words.push('hidden')
   if (object.locked) words.push('locked')
   const where = box && !isNothing(box) ? `in the scene ${boxSay(box)}` : ''
@@ -126,13 +144,13 @@ export function broughtSay(scene, looksOf) {
 
 export const worldSay = (world) => `The world: ${Object.entries(filled(WORLD, world)).map(([key, one]) => `${key} ${one}`).join(', ')}`
 
-// headOf is a model in a line. at is { box, triangles }.
-export function headOf(name, scene, { box, triangles } = {}) {
+// headOf is a model in a line. at is { box, triangles, high }: high are those of high-poly bodies, which are not among triangles.
+export function headOf(name, scene, { box, triangles, high } = {}) {
   let objects = 0
   walk(scene, () => void objects++)
   const words = [count(objects, 'object')]
   if (box && !isNothing(box)) words.push(sizeSay(boxSize(box)), `${boxSay(box)}`)
-  if (triangles) words.push(count(triangles, 'triangle'))
+  if (triangles || high) words.push(`${count(triangles, 'triangle')}${high ? `, and ${high} that are high-poly` : ''}`)
   const clips = Object.keys(scene.clips)
   if (clips.length) words.push(`${clips.length === 1 ? 'clip' : 'clips'} ${listed(clips)}`)
   return `${name}${scene.title && slugOf(scene.title) !== name ? ` ${quoted(scene.title)}` : ''}: ${words.join('; ')}`
@@ -147,7 +165,7 @@ const amountSay = ({ amount, unit, axis }) =>
 const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
-  profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
+  profile: '[[out, up], …]', points: '[[x, y, z], …]', paths: '[[[x, y, z], …], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
   offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two', targets: 'a field by its path, or a list',
 } // prettier-ignore
 
@@ -155,7 +173,7 @@ const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields
   if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
   if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
-  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${kind === 'turn' && single ? 'degrees, or [x, y, z] of them' : (RULE[kind] ?? kind)}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
@@ -172,12 +190,16 @@ export const TOPICS = {
     'For every object:',
     ...fieldsSay(PLACE),
     ...fieldsSay(LOOKS),
+    ...fieldsSay(HIGH),
     `  origin (${Object.keys(SIDES).join(' | ')}, two of them such as "bottom left", or three numbers from -1 to 1): the point of its box that its position is about, and that it turns about`,
     '  mirror ("x" | "y" | "z", or a list of them): it is there a second time, mirrored across the middle of its group. Both are one object: a change is of both.',
     '  repeat ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, or a list of them): live copies.',
     ...fieldsSay(REPEAT).map((line) => `  ${line}`),
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
+    'A body with few faces that stands for a high-poly one in a game says so; the tool light writes all of it, and guide game has the whole way:',
+    ...fieldsSay({ looksOf: LIGHTENED.looksOf, budget: LIGHTENED.budget }),
+    `  baked: ${LIGHTENED.baked.about}`,
   ],
   shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
@@ -199,18 +221,32 @@ export const TOPICS = {
     ...changesOf('mesh'),
     'A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:',
     ...Object.entries(CHOICES).map(([name, { takes, about }]) => `  ${name} (${takes}): ${about}`),
-    'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
+    'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. change keeps what you do not say of one, so { "forms": { "smile": { "value": 1 } } } shows it, and null takes one away. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
     ...fieldsSay(FORM),
   ],
   sculpt: () => [
     'Strokes push and pull the surface of a body as fingers do clay. The tool sculpt takes them, and looks at what came of them. The shortest one is { "brush": "draw", "at": [0, 0.2, 0.1], "radius": 0.05 }: its height goes by its radius. One that goes along has a "path" of places.',
     'The brushes:',
     ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.',
+    'keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top of it, as high as it was and turned with it. So a nose can still be moved once the skin is done. Where the form is drawn out its detail is too: the further a grab goes for its radius, the longer a round bolt becomes. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.',
     'The patterns, of the brush pattern and of the modifier displace:',
     ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
-    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
+    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
     'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
     ...changesOf('sculpt'),
+  ],
+  flow: () => [
+    'A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.',
+    'By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:',
+    '  a head that speaks: about each eye a closed path along the rim of its lids, and a second one a little further out. Where the lids are cut open, probe tells that rim: { "object", "select": { "tag": what the cut was named, "outline": true }, "as": "edges" }. Of an eye that is shut, or one with the skin, { "round": the eye, "radius", "rings": 3 }. Then a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck',
+    '  a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it',
+    '  a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet',
+    'Places need only be near the surface: probe says where an eye or a wrist is. Two lines need room for a face between them, or both cannot be followed: fewer lines, or more faces. Of the same on both sides say one, with mirror.',
+    'How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a figure of a crowd 3000 to 8000, a hero 15000 to 60000, of which a third to half is its head and hands (dense). One face is two triangles. Begin with fewer than you think; what is finer than a face goes into the bumps on its picture.',
+    'Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.',
+    'By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there, and with alone it begins a mesh; move, slide and relax with "on": the sculpt have points stay on it. extrude with "what": "edges", an open rim and "on" lets the next row of faces go on from there, which is how one band goes round another with as many faces. Say mirror with a piece of lay, with that extrude and with relax, and the other side is the same to the last bit, with what lies in the middle at 0: lay and pull only one side then. relax may come as often as you like: open rims keep their form, their points only spread along them. A mouth or an eye that is cut out: delete those faces of the light body, and lay others. Say which by where they lie, { "near": [x, y, z], "radius": … } or several of those in any, and not by their numbers: a mesh along lines is made anew with each line and each change of the sculpt, and its numbers are others then. To lay all of it, begin with { "shape": "mesh", "points": [], "faces": [] }. A person does the same in the page, with Draw the edge flow… and Lay faces, and it is the same text: what is there may be theirs, so add to it.',
+    'After it: unwrap, and what the sculpt looks like baked onto it.',
   ],
   bones: () => [
     'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',

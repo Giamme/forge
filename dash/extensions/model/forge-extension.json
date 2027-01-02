@@ -48,7 +48,7 @@
         "Make me a smart material for what I picked: old brass with green in the hollows, and let me turn the green",
         "Make a mask of rain streaks and lay it over this",
         "Make it move: think of something that fits it",
-        "Build a low-poly tree I can use in a game, and export it"
+        "Sculpt a high-poly helmet with dents and scratches, and make the light version of it for my game"
       ]
     }
   ],
@@ -57,7 +57,7 @@
       "title": "Modeller",
       "about": "Builds, lights and animates the project’s 3D models with you",
       "file": "agents/modeller.md",
-      "skills": ["skills/build", "skills/form", "skills/looks", "skills/materials", "skills/motion"]
+      "skills": ["skills/build", "skills/form", "skills/looks", "skills/materials", "skills/motion", "skills/game"]
     }
   },
   "skills": ["skills/forge-model"],
@@ -69,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }
@@ -85,6 +85,7 @@
       "title": "Read a model",
       "description": "A line for each object, what lies in a group under it: its shape and fields, its material, and where it stands in the scene. Or the objects as JSON, as add and create take them; the materials and the light; the movements with their keys; or the whole file.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -109,12 +110,14 @@
     "selection": {
       "title": "Read what the user has before them",
       "description": "The model or the 3D file the user has open, the objects they picked in it with their JSON, the material and the movement they are at, the layer or the mask and the map they have before them in the Texture workspace, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
-      "handler": "page"
+      "handler": "page",
+      "timeout": 300
     },
     "look": {
       "title": "Look at a model",
       "description": "A picture. Left out how: from a corner, the front, the right and the top, on one sheet. Or from sides you name, from any angle, of some objects only, with their names beside them, or of some moments of a movement. Near: at a place, so many metres wide. Cut open (inside), to see walls and hollows. With what a choice means lit up (choose), before mesh or sculpt use it. With numbered places on the surface (marks), whose coordinates the answer has: take those rather than guess any. Beside a picture that it is made after (beside), with how far the outlines are apart, or beside how it was some steps ago (before). The answer says where each picture is on the sheet and from where it was taken; probe tells what is at a dot of it. Judge a model by it, never by its numbers.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -200,6 +203,7 @@
       "title": "Measure objects",
       "description": "How large objects are, where they stand, what they turn about, whether they are closed, what they hold, how much surface and how many faces they have, and how far they are from one another: the gap between their surfaces, or whether they touch.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -226,6 +230,7 @@
       "title": "Check a model",
       "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -425,6 +430,7 @@
       "description": "Puts objects into another group, or out of theirs, or elsewhere in the list. They stay where they stand in the scene.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -484,6 +490,7 @@
       "description": "Takes objects out of a model with all that lies in them and their movements; materials; movements; or, with whole, deletes the model. undo brings it back.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -524,6 +531,7 @@
       "description": "Gives an object, a material, a movement or the model itself another name. All that says the old name says the new one.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -711,7 +719,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -728,12 +736,13 @@
           "for": { "description": "Textures as pictures for this program, with its names, channels and way of bumps, and a .glb whose bodies have the places they go by, all into textures/ in the model’s folder; the answer says how to use them there", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "objects": {
             "type": "array",
-            "description": "With for: these bodies alone; all when left out",
+            "description": "With for: these bodies alone, as pictures and in the .glb; all when left out",
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 200
           },
-          "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as the paint of each body says, or 1024, when left out", "minimum": 256, "maximum": 4096 },
+          "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as wide as they were baked, or as the paint of each body says, or 1024, when left out; for the web at most 1024 then", "minimum": 256, "maximum": 4096 },
+          "high": { "type": "boolean", "description": "Takes the high-poly bodies along, for another modeller or a baker; an .stl then has them in place of their light versions" },
           "file": {
             "type": "string",
             "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder. From then on a .glb of the model is written there",
@@ -756,9 +765,10 @@
     },
     "undo": {
       "title": "Undo your last steps",
-      "description": "Takes back what you did last, in one model or in any. What the user did stays.",
+      "description": "Takes back what you did last, in one model or in any. What the user did stays. An export is a step as well: the file that it wrote goes.",
       "handler": "page",
       "changes": "document",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -771,6 +781,7 @@
       "title": "Show the user something",
       "description": "Brings a model before the user, with some of its objects picked, from a side, or with a movement that plays. With material, layer, mask or map it opens the Texture workspace on that layer, its mask, or one map alone.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -856,7 +867,7 @@
     },
     "sculpt": {
       "title": "Sculpt a body",
-      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is much too coarse for a brush: then it says what would do. Read guide form first: which strokes, how large, in what order.",
+      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it, or a picture of one's own: a scar, letters, bolts, stitches. With keep a stroke shapes the large form and leaves the fine detail as it is on top. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is much too coarse for a brush: then it says what would do. Read guide form first: which strokes, how large, in what order.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -876,7 +887,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "grab", "snake", "twist", "grow"] },
+                "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "stamp", "grab", "snake", "twist", "grow"] },
                 "at": { "type": "array", "description": "The place, [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "path": {
                   "type": "array",
@@ -887,7 +898,10 @@
                 },
                 "radius": { "description": "How far it reaches, in metres, or a list: one for each place of the path" },
                 "strength": { "type": "number", "description": "1 is as much as usual, below 0 it goes the other way", "minimum": -4, "maximum": 4 },
-                "height": { "type": "number", "description": "How far it goes in its middle, in metres, in the place of strength" }
+                "height": { "type": "number", "description": "How far it goes in its middle, in metres, in the place of strength" },
+                "file": { "type": "string", "description": "For stamp, or for pattern in the place of a pattern: a picture of heights, light goes out. Its path in the project (.png, .jpg, .webp; best a .png of 16 bits), or the name of a tip or a stencil on the shelf that is a picture", "minLength": 1, "maxLength": 300 },
+                "turn": { "description": "For stamp and pattern: turns it to the left where it lies, in degrees" },
+                "keep": { "type": "number", "description": "All that is smaller than this, in metres, stays as it is and goes along with the form below", "minimum": 0, "maximum": 1000 }
               },
               "required": ["brush", "radius"]
             },
@@ -895,6 +909,7 @@
             "maxItems": 200
           },
           "detail": { "type": "number", "description": "For all of them: makes the mesh under a brush as fine as this, in metres. A sixth of the radius does well", "minimum": 0, "maximum": 1000 },
+          "keep": { "type": "number", "description": "For all of them that shape a form: what is smaller than this, in metres, rides on top as it is. First the large forms, then keep, then stamps and patterns", "minimum": 0, "maximum": 1000 },
           "mirror": { "description": "For all of them: \"x\" does the same on the other side, across the middle of the body's own place; also y, z, or a list" },
           "change": {
             "type": "array",
@@ -918,7 +933,44 @@
           "remesh": { "description": "true gives the body an even mesh first where it is too coarse for a brush; a number is how long its edges are then, in metres" },
           "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },
           "places": { "description": "Whether places and lengths are told as they are in the scene, or in the body's own place; scene when left out", "enum": ["scene", "body"] },
+          "without": { "type": "number", "description": "Shows the body also without all that is smaller than this, in metres: so its large forms are judged. Alone it changes nothing and only shows both", "minimum": 0, "maximum": 1000 },
           "look": { "type": "boolean", "description": "false leaves out the pictures of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "flow": {
+      "title": "Lay a light mesh over a sculpt",
+      "description": "Gives a sculpt its light mesh, as a game artist does by retopology: a body of its own over the sculpt, of faces with four corners, whose edges run along lines that you draw (rings round a neck, an arm, an eye, a mouth, a path along a fold) and along the form elsewhere. The sculpt stays, hidden. Called again on either of the two it changes that light mesh: other lines, some more or less, another number of faces. The answer says how many faces have four corners, where the points are that do not have four edges, how far the sculpt lies from it at most and where, how each line came out, and shows the mesh. For faces laid by hand, one after the other, the tool mesh has lay. guide flow says which lines a head, a body or a machine needs.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The sculpt, by its name: a body or a group of them; or a light mesh that is there, to change it", "minLength": 1, "maxLength": 200 },
+          "name": { "type": "string", "description": "What the light mesh is called; when left out as the sculpt without high at its end, or with light there", "minLength": 1, "maxLength": 60 },
+          "faces": { "description": "About how many faces, each of them two triangles; 3000 when neither this nor edge is said", "type": "integer", "minimum": 8, "maximum": 250000 },
+          "edge": { "description": "Or how long their edges are, in metres", "type": "number", "minimum": 0, "maximum": 1000 },
+          "mirror": { "description": "\"x\" makes the side where x is above 0, and has the other be the same in a mirror, across the middle of the sculpt's own place; also y, z, or a list; null for none" },
+          "lines": {
+            "description": "All of its lines, each one of { \"path\": [places], \"closed\" }, { \"ring\": place, \"way\" } all the way round, { \"round\": place, \"radius\", \"rings\" } about an eye, { \"sharp\": 40 } its sharp edges. With mirror on one side only. null takes all away",
+            "type": ["array", "null"], "items": { "type": "object" }, "maxItems": 200
+          },
+          "add": { "type": "array", "description": "Lines that come to those that are there", "items": { "type": "object" }, "minItems": 1, "maxItems": 200 },
+          "drop": { "type": "array", "description": "Lines that go, by their numbers from 1", "items": { "type": "integer", "minimum": 1, "maximum": 200 }, "minItems": 1, "maxItems": 200 },
+          "dense": {
+            "description": "Where faces are smaller than elsewhere, each { \"at\": place, \"radius\", \"times\": 2 }: a face, a hand. null takes all away",
+            "type": ["array", "null"], "items": { "type": "object" }, "maxItems": 100
+          },
+          "places": { "description": "Whether places and lengths are told as they are in the scene, or in the light mesh's own place, as its modifiers keep them; scene when left out", "enum": ["scene", "body"] },
+          "look": { "type": "boolean", "description": "false leaves out the pictures of the mesh" }
         },
         "required": ["object"]
       }
@@ -927,6 +979,7 @@
       "title": "Ask what is at a place",
       "description": "Points at a model and says what is there: at a dot of the picture you got last, at a place, where a ray goes, or what a choice means. Of a place: the object, the point of its surface, where that looks, its face with its corners, material, tags and marks, the uv, the nearest edge, how thick the body is there and how it bends, and of its texture the colour, roughness and metalness, and, asked alone, how much of each layer lies there. Of a choice: how many faces, edges and points, their box, middle, area and way, the lines round them, whether they are one piece and touch an open edge. And a line to pass on to mesh or sculpt. Point first, then change. Several questions in one call.",
       "handler": "page",
+      "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
@@ -999,7 +1052,7 @@
           "layers": { "type": "array", "description": "All its layers, from the lowest up, in place of those it has; [] for none", "items": { "type": ["object", "string"] }, "maxItems": 40 },
           "add": {
             "type": "array",
-            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, also of the shelf, \"turn\", \"mask\", \"opacity\" } for all of that one as a group",
+            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, also of the shelf, \"turn\", \"mask\", \"opacity\" } for all of that one as a group. A mask may be the name of one on the shelf",
             "items": { "type": ["object", "string"] },
             "minItems": 1,
             "maxItems": 20
@@ -1266,7 +1319,7 @@
     },
     "bake": {
       "title": "Bake a body",
-      "description": "Writes down as files what was made of steps. what maps: the texture of a body, of its material and its paint, as pictures in the model's folder (colour, bumps, a surface with occlusion, roughness and metalness, glow), and a plain material that uses them; for games, and to go on in a program that paints. With from the pictures are of other bodies that stand in the same place: a fine sculpted one gives its bumps, colours and hollows to a coarse one with few faces. A body whose faces have no room of their own on a picture gets an unwrap. what form: the body with all its changes as one .glb in the model's folder, which the object stands for from then on, with its materials, paint, forms, bones, marks and names of faces; quicker to open where many heavy changes are on it, but they cannot be changed one by one any more. Neither is needed to export: the .glb has all textures anyway.",
+      "description": "Writes down as files what was made of steps. what maps: the texture of a body, of its material and its paint, as pictures in the model's folder (colour, bumps, a surface with occlusion, roughness and metalness, glow), and a plain material that uses them; for games, and to go on in a program that paints. With from the pictures are of other bodies that stand in the same place: a fine sculpted one gives its bumps, colours and hollows to a coarse one with few faces; a light version (looksOf, see the tool light) is baked from its sculpts without it, the way it was last time. A body whose faces have no room of their own on a picture gets an unwrap. what form: the body with all its changes as one .glb in the model's folder, which the object stands for from then on, with its materials, paint, forms, bones, marks and names of faces; quicker to open where many heavy changes are on it, but they cannot be changed one by one any more. Neither is needed to export: the .glb has all textures anyway.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -1284,16 +1337,48 @@
           "for": { "description": "Of maps: write them as this program takes them, with a .glb that goes with them, and leave the model as it is; export does so for many bodies at once", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "from": {
             "type": "array",
-            "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands",
+            "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands, hidden or not; those of its looksOf when left out",
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 20
           },
-          "size": { "type": "integer", "description": "Of maps: how many pixels wide they are, 1024 when left out", "minimum": 256, "maximum": 4096 },
-          "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1", "minimum": 0, "maximum": 1 },
+          "size": { "type": "integer", "description": "Of maps: how many pixels wide they are; 1024, or as last time, when left out", "minimum": 256, "maximum": 4096 },
+          "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1. With for it is 1 when left out, and 0 for a body whose hollows were baked already", "minimum": 0, "maximum": 1 },
           "reach": { "type": "number", "description": "Of maps with from: how far from the body to look for the others, in metres; as far as they are when left out", "minimum": 0 },
           "material": { "type": "string", "description": "Of maps: the name of the new material", "minLength": 1, "maxLength": 60 },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "light": {
+      "title": "Make the light version",
+      "description": "Makes the version for the game of a high-poly body in one call, whatever that is made of: a body with few triangles that has its form from the other one, in the same place, with room for each face on a picture, onto which the bumps, colours and hollows of the high one are baked. The high one is marked as high-poly and hidden: export leaves it out, and the check never finds it too heavy. Called again on the same name it renews it with what you say now, and keeps what was done to it since. The light body follows the form of the high one by itself, and goes along with its forms, a smile for one: the answer says how far, and which are too fine for its faces. bake with no more than its name brings its pictures up to it, and the check says when that is due. For what bends, flow takes lines along which its faces run. change with hidden turns the one or the other on. See guide game for the whole way of a game asset.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The high-poly body, by its name, or a group of bodies that become one", "minLength": 1, "maxLength": 200 },
+          "triangles": { "type": "integer", "description": "How many triangles the light one has at most, which is its budget too; 5000, or as many as it had, when left out", "minimum": 20, "maximum": 1000000 },
+          "name": { "type": "string", "description": "What the light one is called; \"Helmet high\" gives Helmet, and others their name with light behind it, when left out. Of one that is there: which light version to renew", "minLength": 1, "maxLength": 60 },
+          "how": { "description": "How its faces come about: fewer keeps the edges of the sculpt (machines, weapons), soft leaves out of the form what is finer than its faces (skin, stone, cloth), even is a mesh of four-cornered faces of one size. The better of the first two when left out", "enum": ["fewer", "soft", "even"] },
+          "loose": { "type": "number", "description": "With how fewer or soft, in metres: parts of the sculpt that hang on nothing and are no longer than this stay out of the form as a whole, and are in the bumps, such as bolts and rivets. When left out as long as one of its faces, or longer where it takes that to come down to so few triangles; 0 has all of them in the form", "minimum": 0 },
+          "flow": { "type": "object", "description": "In place of how: the faces run along lines, for what bends; the fields of the modifier flow, such as { \"mirror\": \"x\", \"lines\": [{ \"round\": [0.03, 1.6, 0.1], \"radius\": 0.02 }] }. It comes out with about so many triangles" },
+          "places": { "description": "How the places and lengths of flow and loose are told: scene, when left out, or body, in the sculpt's own place", "enum": ["scene", "body"] },
+          "bake": { "type": "boolean", "description": "false makes only the body, to work on it before bake" },
+          "size": { "type": "integer", "description": "How many pixels wide its pictures are; 1024, from 8000 triangles on 2048, when left out", "minimum": 256, "maximum": 4096 },
+          "occlusion": { "type": "number", "description": "How dark hollows are in them, from 0 to 1; 0.6 when left out", "minimum": 0, "maximum": 1 },
+          "reach": { "type": "number", "description": "How far from it to look for the sculpt, in metres; as far as it is when left out. Less where a part takes the bumps of another one close by", "minimum": 0 },
+          "for": { "description": "Writes its pictures and a .glb for this program as well, as export does", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
+          "look": { "type": "boolean", "description": "false leaves out the picture of the sculpt, the light one and its edges over the sculpt" }
         },
         "required": ["object"]
       }

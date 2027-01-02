@@ -242,7 +242,7 @@ export class BridgeHost {
     if (this.closed) return
     this.closed = true
     hosts.delete(this)
-    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
+    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away while it was at this. What was asked for may be done all the same: look before you ask again'))
     for (const { controller } of this.calls.values()) controller.abort()
     this.calls.clear()
     this.forget()

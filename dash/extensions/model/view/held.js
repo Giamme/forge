@@ -5,9 +5,10 @@
 import { filled } from '../doc/fields.js'
 import { MATERIAL } from '../doc/looks.js'
 import { find } from '../doc/scene.js'
-import { begin, cancel } from '../geo/brush.js'
+import { begin, bodyOf, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
-import { step } from '../geo/change.js'
+import { asNew, step } from '../geo/change.js'
+import { formOf } from '../geo/riding.js'
 import { isAspect } from '../paint/coats.js'
 import { STILL, add, aimed, boxOf, boxSize, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
 import { SHEETS } from './flat.js'
@@ -27,12 +28,15 @@ export class Held {
     this.awaited = null // the key of what the drawn mesh shows already, though the numbers here are not there yet
     this.raw = null // what the builder made of it
     this.state = null // the surface (geo/surface.js)
+    this.solid = null // the same as a body, once somebody asks for that (body)
     this.touch = null
     this.coming = null // the next of all that, as far as it is made: { key, raw, steps }
     this.live = null // the drawn mesh, while the builder's is not the one that a hand left
     this.made = null // what that was made of
     this.dirty = false // whether a hand has changed it since
     this.veiled = false // whether it shows where the mask is
+    this.plain = null // of what size all is left out that is smaller, where the view shows the form alone,
+    this.shows = null // and that as it is drawn now
     this.stroke = null // the brush that is down
     this.gone = false
   }
@@ -53,6 +57,13 @@ export class Held {
     return this.measured.long
   }
 
+  // body is what lies in the hand now, with its faces as lists (geo/body.js): the mesh works on that. After a stroke it is made of
+  // the surface that the brush has left, and only when somebody asks: of a million faces it takes a while.
+  get body() {
+    if (this.state) this.solid ??= asNew(bodyOf(this.state))
+    return this.solid
+  }
+
   // now is what the builder says of it: { made, key }. The key is null while nobody can say it.
   now() {
     const { builder, doc } = this.studio
@@ -66,7 +77,10 @@ export class Held {
     if (this.stroke) return true
     if (this.studio.doc.over) return Boolean(this.key) // something is tried out: the builder is at that
     const { made, key } = this.now()
-    if (key && key === this.key) return true
+    if (key && key === this.key) {
+      if (this.awaited) this.recalled()
+      return true
+    }
     if (made.waiting || !made.mesh.index.length) return false
     if (this.coming?.key !== key) {
       const next = { key, raw: made }
@@ -102,16 +116,17 @@ export class Held {
   take() {
     const { key, raw, body, state, touch } = this.coming
     this.bare()
-    Object.assign(this, { key, raw, body, state, touch, coming: null, awaited: null })
+    Object.assign(this, { key, raw, solid: body, state, touch, coming: null, awaited: null })
     if (this.form !== null) this.wear()
     this.veil()
+    this.plainly()
     this.stage.update()
   }
 
   // drop lets go of all that was made of it.
   drop() {
     this.bare()
-    Object.assign(this, { key: null, awaited: null, raw: null, state: null, touch: null, coming: null })
+    Object.assign(this, { key: null, awaited: null, raw: null, state: null, solid: null, touch: null, coming: null })
   }
 
   // bodyOf is the body itself, or as a form has it.
@@ -186,6 +201,7 @@ export class Held {
     this.dirty = false
     // The builder has the body at rest: a form of it is only drawn from here.
     if (this.form !== null) this.live.follow({ points: Array.from({ length: this.state.count }, (_, i) => i), faces: null })
+    this.stage.update() // which takes the mesh from here (before, after), also while a brush is down
     return this.live
   }
 
@@ -228,7 +244,7 @@ export class Held {
     const { live, made } = this
     if (!live) return
     for (const { mesh, copy } of this.stage.world.nodes.get(this.name) ?? []) {
-      if (mesh?.geometry !== live.form) continue
+      if (!mesh || !live.owns(mesh.geometry)) continue
       mesh.geometry = this.stage.world.form(made, copy)
       for (const one of mesh.children.slice()) {
         if (one.userData.veil) mesh.remove(one)
@@ -238,6 +254,7 @@ export class Held {
     live.dispose()
     this.live = null
     this.made = null
+    this.shows = null
   }
 
   // before is told that the view is about to show the scene: it may only take the builder's mesh in place of the one here
@@ -261,12 +278,14 @@ export class Held {
         if (!this.live) return
       }
     }
-    world.holds = { name: this.name, made: this.made }
+    // The form alone is in clay: its texture would lie on it torn, and it would be taken for the model itself, with its rims drawn in.
+    world.holds = { name: this.name, made: this.made, isClay: this.shows !== null }
   }
 
   // exchanges says whether what the builder has can take the place of what is drawn here: with its texture, once that is
   // there. What shows a mask is drawn from here also then.
   exchanges(world, made) {
+    if (this.shows !== null) return false
     const shown = this.shown()
     if (shown !== made && shown.key === made.key && world.mode === 'material' && !this.studio.coats.wrongs.get(this.name)) return false
     return !this.veiled || this.dirty || shown !== this.made
@@ -304,6 +323,31 @@ export class Held {
       if (old) Object.assign(old, { geometry: live.form, visible: true })
       else mesh.add(Object.assign(veilOf(live.form), { userData: { over: {}, veil: true } }))
     }
+  }
+
+  // flush hands to the card what has changed. Where the drawn mesh has no more room for that it is another one, which the copies have at
+  // once: the one before it is gone, and nothing is to be seen of a mesh whose buffers are.
+  flush() {
+    const { live } = this
+    if (!live.flush()) return
+    for (const { mesh } of this.stage.world.nodes.get(this.name) ?? []) {
+      if (!mesh || !live.owns(mesh.geometry)) continue
+      mesh.geometry = live.form
+      for (const one of mesh.children) if (one.userData.veil) one.geometry = live.form
+    }
+  }
+
+  // plainly has the view show the form alone, without what is smaller than a size; null shows all of it again.
+  plainly(size = this.plain) {
+    this.plain = size
+    const { state } = this
+    if (!state || this.stroke || size === this.shows) return
+    const live = this.wear()
+    live.plain = size === null ? null : formOf(state, size).base
+    this.shows = size
+    live.follow({ points: Array.from({ length: state.count }, (_, i) => i), faces: null })
+    this.flush()
+    this.stage.update()
   }
 
   // ---- the mask
@@ -346,6 +390,7 @@ export class Held {
     const live = this.wear()
     this.worked = worked
     this.stroke = stroke
+    if (live.plain && stroke.riding) live.plain = stroke.riding.skin
     const round = live.soften()
     if (round.length) live.follow({ points: round, faces: null })
   }
@@ -356,7 +401,7 @@ export class Held {
     const points = done.length === 1 ? done[0].points : [...new Set(done.flatMap((one) => one.points))]
     const faces = done.some((one) => one.faces) ? [...new Set(done.flatMap((one) => one.faces ?? []))] : null
     this.live.follow({ points, faces })
-    this.live.flush()
+    this.flush()
   }
 
   // end has the brush come up, and answers what came of it, as finish in geo/brush.js.
@@ -364,7 +409,7 @@ export class Held {
     const { stroke } = this
     this.stroke = null
     const done = this.live.done(stroke)
-    this.live.flush()
+    this.flush()
     this.touch.letGo(done.anew)
     return done
   }
@@ -377,24 +422,25 @@ export class Held {
     if (stroke.anew) return this.drop()
     const list = worked ? live.round(stroke.list) : Array.from({ length: state.count }, (_, i) => i)
     cancel(stroke)
+    if (live.plain && stroke.riding) live.plain = stroke.riding.base
     state.worked = worked
     live.follow({ points: list, faces: null })
-    live.flush()
+    this.flush()
     this.touch.letGo(false)
   }
 
-  // moves shows some points elsewhere: to(place, much) says where. unmove puts them back.
+  // moves shows some points elsewhere: to(place, much, i) says where. unmove puts them back.
   moves(ids, to, much) {
     const live = this.wear()
     const { state, body } = this
     this.stroke ??= 'move'
     for (const i of ids) {
-      const at = to([body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]], much[i])
+      const at = to([body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]], much[i], i)
       for (let k = 0; k < 3; k++) state.points[i * 3 + k] = at[k]
     }
     this.round ??= live.round(ids)
     live.follow({ points: this.round, faces: null })
-    live.flush()
+    this.flush()
     this.dirty = true
   }
 
@@ -402,14 +448,24 @@ export class Held {
     this.stroke = null
     this.round = null
     if (!this.state) return
-    this.state.points.set(this.body.points)
+    if (this.solid) this.state.points.set(this.solid.points) // moves has asked for it before it moved any
     this.bare()
+  }
+
+  // recalled is told that what the model was just to have was taken back before the numbers of it were here: it is again as it was
+  // before that, also what is drawn.
+  recalled() {
+    this.awaited = null
+    this.unmove()
+    this.veil()
+    this.plainly()
   }
 
   // kept is told that what came of a stroke is in the model now: from then on the builder says so too.
   kept() {
     this.key = this.now().key
     this.awaited = null
+    this.solid = null
   }
 
   dispose() {

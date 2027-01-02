@@ -4,8 +4,9 @@
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
+import { isBrought, isOff } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
-import { stemOf } from '../doc/library.js'
+import { isBaked, stemOf } from '../doc/library.js'
 import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
 import { RAD, SAME, aimed, anglesOf, determinant, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
@@ -50,9 +51,12 @@ class Pack {
 }
 
 // looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought, and
-// what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js).
+// what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js). Where its pictures
+// were baked for another form than it has now they would lie anywhere on it: it is plain until it is baked again.
 export function looksOf(scene, object, made, material) {
   if (made.worn) return made.worn
+  const off = isOff(scene, object)
+  const fits = (look) => !off || !MAPS.some((key) => typeof look[key] === 'string' && isBaked(look[key]))
   const said = made.looks && object.modifiers ? saidIn(object, 'material') : null
   return made.mesh.runs.map((run) => {
     const brought = made.looks?.[run.material]
@@ -60,7 +64,8 @@ export function looksOf(scene, object, made, material) {
     // What was frozen has the material of its object, whatever that is (frozenOf).
     if (!dressed && brought && !object.material && !brought.own) return { name: run.material, look: brought }
     const name = dressed ? run.material : material
-    return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
+    const look = (name && scene.materials[name]) || PLAIN
+    return { name: look === PLAIN ? null : name, look: fits(look) ? look : PLAIN }
   })
 }
 
@@ -78,8 +83,9 @@ const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1
 
 // glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
 // path of a material's picture, and where the builder has coats they have to be packed; title is what others call the scene, and stamp says of what it was made (stampFor). What
-// is hidden is left out.
-export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
+// is hidden is left out. bodies are the names of those that go into it alone, with the bones that bend them and what they lie in: all
+// there is when it is left out.
+export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp, bodies = null } = {}) {
   const pack = new Pack()
   const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [], skins: [] }
   const used = new Set()
@@ -142,7 +148,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
       ...(shine ? { emissiveTexture: picture(shine, laid, word('glow')) } : {}),
       ...(glow ? { emissiveFactor: linear(emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
       ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
-      ...(open || l.doubleSided ? { doubleSided: true } : {}),
+      ...((l.doubleSided ?? open) ? { doubleSided: true } : {}),
       ...(Object.keys(extensions).length ? { extensions } : {}),
       ...(own ? { extras: { own } } : {}),
     }) - 1 // prettier-ignore
@@ -168,10 +174,12 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     // Places on pictures, and the ways that bumps are told by, are only there for what asks for them.
     const held_ = new Map()
     const once = (key, work) => held_.get(key) ?? (held_.set(key, work()), held_.get(key))
+    // A frozen body keeps the places that it was given: its pictures stay with the scene.
+    const laid = of.held && m.uvs?.some((n) => n)
     const places = ({ look }) => {
       const bumps = look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy
       return {
-        ...(bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
+        ...(laid || bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
         ...(bumps ? { TANGENT: once('ways', () => pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })) } : {}),
       }
     }
@@ -207,6 +215,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
 
   const add = (node) => doc.nodes.push(node) - 1
   const skins = new Skins(scene, builder)
+  const bends = !bodies || bodies.some((name) => find(scene, name)?.object.skin)
   // path is which copy it is of all that it lies in.
   const go = (list, over, matrix, path = []) =>
     list
@@ -221,8 +230,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
           const inner = isStill(post) ? at : product(at, post)
           const children = object.children && !object.join ? go(object.children, own, inner, [...path, [object.name, copy]]) : []
           const holds = {}
-          const bare = builder.of(object, scene)
-          const of = builder.coats?.of(object, bare, own, scene) ?? bare
+          const isIn = !bodies || bodies.includes(object.name)
+          if (!isIn && !children.length && !(object.bone && bends)) return null
+          const bare = isIn ? builder.of(object, scene) : null
+          const of = bare && (builder.coats?.of(object, bare, own, scene) ?? bare)
           if (of?.skin && of.mesh.index.length) {
             skins.body({ object, made: of, copy, path, matrix: matrix16(inner), material: own })
             return null
@@ -230,6 +241,8 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
           if (of) {
             const index = mesh(object, of, own)
             if (index !== undefined) holds.mesh = index
+          } else if (!isIn) {
+            // It is only what they lie in.
           } else if (kind === 'light') {
             // A light of glTF shines along its -z, and ours down: a node within turns it.
             children.push(add({ name: `${object.name} light`, rotation: turnOf([-90, 0, 0]).map((n) => round(n, 7)), extensions: { KHR_lights_punctual: { light: light(object) } } }))
@@ -313,9 +326,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
 }
 
 // frozenOf is the body of an object with all that is done to it, in its own place, as a .glb that the object can stand for
-// from then on: { bytes, dressed }. What its file had to bend it goes along: the bones it holds on to, and those forms. It keeps its marks and the names of its faces. Faces that have a material of the scene
-// for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that
-// of the object. The pictures of all of them stay with the scene.
+// from then on: { bytes, dressed }. What its file had to bend it goes along: the bones it holds on to, and those forms, and also the
+// forms in which it goes along with another body. It keeps its marks and the names of its faces. Faces that have a material of the
+// scene for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that of the
+// object. The pictures of all of them stay with the scene.
 export function frozenOf(scene, name, made) {
   const { object } = find(scene, name)
   const { mesh } = made
@@ -336,8 +350,8 @@ export function frozenOf(scene, name, made) {
       else ranges.push([t, 1])
     }
   }
-  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3, crease }
-  const forms = Object.keys(made.forms ?? {}).filter((form) => object.forms[form].from)
+  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, quads: quadsIn(bodyIn(made), mesh), triangles: mesh.index.length / 3, crease }
+  const forms = Object.keys(made.forms ?? {}).filter((form) => isBrought(object.forms[form]))
   const skin = object.skin?.from === 'file' ? made.skin : null
   const whole = { mesh, open: made.open, key: name, worn, held, ...(skin ? { skin } : {}), ...(forms.length ? { forms: Object.fromEntries(forms.map((form) => [form, made.forms[form]])) } : {}) }
   const body = { name, shape: 'file', ...(skin ? { skin: { from: 'file', bones: skin.bones } } : {}), ...(forms.length ? { forms: Object.fromEntries(forms.map((form) => [form, { value: object.forms[form].value ?? 0 }])) } : {}) }
@@ -348,6 +362,21 @@ export function frozenOf(scene, name, made) {
   })
   return { bytes: glbOf({ materials: scene.materials, clips: {}, objects: [...(bones ?? []), body] }, { of: (one) => (one === body || one.name === name ? whole : null) }), dressed: dressed.map(([material]) => material) }
 }
+
+// quadsIn are the triangles of which each two are one face of four corners: [[from which on, how many], …], as a file has only
+// triangles. With that the body has its faces again when it is read, and not twice as many.
+function quadsIn({ faces }, { faces: own }) {
+  const out = []
+  for (let t = 0; own && t + 1 < own.length; t++) {
+    if (own[t] !== own[t + 1] || faces[own[t]].length !== 4) continue
+    const last = out.at(-1)
+    if (last && last[0] + last[1] === t) last[1] += 2
+    else out.push([t, 2])
+    t++
+  }
+  return out
+}
+
 export const dressedAs = (material) => `made of ${material}`
 
 // restamped is a .glb of ours that says other things of itself, as stamp has them.

@@ -1,7 +1,10 @@
 // The pointer over Model's view. The wheel: a mouse's comes nearer, fingers on a touchpad turn the eye, and a pinch comes
 // nearer too, each with the numbers that browsers really send for it. And Ctrl, which on a Mac is the right button.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { change } from '../../../extensions/model/doc/edit.js'
+import { Gesture } from '../../../extensions/model/view/gesture.js'
 import { Hands } from '../../../extensions/model/view/hands.js'
+import { opened } from './model-hand-kit.js'
 
 let now
 beforeEach(() => (now = 0))
@@ -118,4 +121,45 @@ it('slides the view with Shift, by wheel and by fingers', () => {
   expect(turns(down(100))).toEqual(['further']) // and what follows is no finger because of it
   rest()
   expect(turns(down(2))).toEqual(['turned'])
+})
+
+describe('the handles', () => {
+  const at = (x) => ({ shape: 'box', size: [0.2, 0.2, 0.2], position: [x, 0.3, 0] })
+  const open = async () => {
+    const it_ = await opened([{ name: 'Left', ...at(-0.4) }, { name: 'Right', ...at(0.4) }, { name: 'Group', children: [{ name: 'Inner', ...at(0) }] }])
+    it_.studio.tool = 'move'
+    const hide = async (name, hidden = true) => {
+      it_.studio.edit('Hide', (scene) => change(scene, name, { hidden }))
+      await it_.rest()
+    }
+    const pick = async (...names) => {
+      it_.studio.pick(names)
+      await it_.rest()
+      return it_.stage.over.el.querySelectorAll('[data-handle]').length
+    }
+    return { ...it_, hide, pick }
+  }
+
+  it('are not there for what nobody sees: a body that is hidden, or one in a group that is', async () => {
+    const { hide, pick } = await open()
+    expect(await pick('Left')).toBeGreaterThan(3)
+    await hide('Left')
+    expect(await pick('Left')).toBe(0)
+    await hide('Group')
+    expect(await pick('Inner')).toBe(0)
+    await hide('Left', false)
+    expect(await pick('Left')).toBeGreaterThan(3)
+  })
+
+  it('stand at what is seen of several, and move only that', async () => {
+    const { hide, pick, stage, studio, toasts } = await open()
+    await hide('Left')
+    expect(await pick('Left', 'Right')).toBeGreaterThan(3)
+    expect(stage.over.pivot[0]).toBeCloseTo(0.4, 6)
+    expect(new Gesture(stage, studio, 'move', { x: 400, y: 300 }).names).toEqual(['Right'])
+    await pick('Left')
+    new Hands(stage, studio).grab('move')
+    expect(studio.gesture).toBeFalsy()
+    expect(toasts.at(-1)).toMatch(/^Left is hidden/)
+  })
 })

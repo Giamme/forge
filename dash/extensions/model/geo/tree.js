@@ -3,11 +3,15 @@
 import { ON, onTriangle } from './surface.js'
 
 const LEAF = 4 // triangles in a box that is not divided any more
+const MANY = 2 ** 22 // triangles whose numbers have room beside places of 10 bits each way in one number of 53 bits,
+const MOST = 2 ** 25 // and beside places of 9 bits
 
 export class Tree {
   // points are three numbers each, index three points a triangle.
   constructor(points, index) {
     const many = index.length / 3
+    if (many > MOST) throw new Error(`${many} triangles are too many: there may be ${MOST} at the most`)
+    const [room, cells] = many > MANY ? [MOST, 512] : [MANY, 1024]
     Object.assign(this, { points, index, many })
     this.found = -1 // the triangle that was found last
     this.far = Infinity
@@ -24,12 +28,13 @@ export class Tree {
         if (n > high[k]) high[k] = n
       }
     }
+    this.hair = Math.max(...low.map(Math.abs), ...high.map(Math.abs)) * 1e-9
     // Along a line that fills the room, neighbours on it are neighbours there.
-    const wide = low.map((n, k) => 1023.999 / Math.max(high[k] - n, 1e-30))
+    const wide = low.map((n, k) => (cells - 0.001) / Math.max(high[k] - n, 1e-30))
     const keys = new Float64Array(many)
-    for (let t = 0; t < many; t++) keys[t] = (spread((middle[t * 3] - low[0]) * wide[0]) + spread((middle[t * 3 + 1] - low[1]) * wide[1]) * 2 + spread((middle[t * 3 + 2] - low[2]) * wide[2]) * 4) * 4194304 + t
+    for (let t = 0; t < many; t++) keys[t] = (spread((middle[t * 3] - low[0]) * wide[0]) + spread((middle[t * 3 + 1] - low[1]) * wide[1]) * 2 + spread((middle[t * 3 + 2] - low[2]) * wide[2]) * 4) * room + t
     keys.sort()
-    this.order = Uint32Array.from(keys, (key) => key % 4194304)
+    this.order = Uint32Array.from(keys, (key) => key % room)
     const leaves = Math.max(1, Math.ceil(many / LEAF))
     this.first = 2 ** Math.ceil(Math.log2(leaves))
     this.boxes = new Float64Array(this.first * 2 * 6)
@@ -54,20 +59,33 @@ export class Tree {
     this.fars = new Float64Array(128)
   }
 
+  // apart is how far a box is from a place, squared.
   apart(n, x, y, z) {
     const { boxes } = this
     const o = n * 6
-    const dx = Math.max(boxes[o] - x, 0, x - boxes[o + 3])
-    const dy = Math.max(boxes[o + 1] - y, 0, y - boxes[o + 4])
-    const dz = Math.max(boxes[o + 2] - z, 0, z - boxes[o + 5])
-    return dx * dx + dy * dy + dz * dz
+    let far = 0
+    if (x < boxes[o]) far = (boxes[o] - x) * (boxes[o] - x)
+    else if (x > boxes[o + 3]) far = (x - boxes[o + 3]) * (x - boxes[o + 3])
+    if (y < boxes[o + 1]) far += (boxes[o + 1] - y) * (boxes[o + 1] - y)
+    else if (y > boxes[o + 4]) far += (y - boxes[o + 4]) * (y - boxes[o + 4])
+    if (z < boxes[o + 2]) far += (boxes[o + 2] - z) * (boxes[o + 2] - z)
+    else if (z > boxes[o + 5]) far += (z - boxes[o + 5]) * (z - boxes[o + 5])
+    return far
   }
 
   // nearest finds the place nearest to another, no further away than `most`: whether there is one. What it found is in
-  // found, far, at and parts until it is asked again.
-  nearest(x, y, z, most = Infinity) {
+  // found, far, at and parts until it is asked again. guess is a triangle that is likely near, or -1: with one it finds the
+  // same, only sooner.
+  nearest(x, y, z, most = Infinity, guess = -1) {
     const { stack, fars, points, index, order, first, many } = this
     let best = most === Infinity ? Infinity : most * most
+    if (guess >= 0) {
+      const [a, b, c] = [index[guess * 3] * 3, index[guess * 3 + 1] * 3, index[guess * 3 + 2] * 3]
+      onTriangle(x, y, z, points[a], points[a + 1], points[a + 2], points[b], points[b + 1], points[b + 2], points[c], points[c + 1], points[c + 2])
+      // A hair more than it is away, as a box may seem further off than what lies in it.
+      const far = Math.hypot(ON[0] - x, ON[1] - y, ON[2] - z) + this.hair
+      if (far * far < best) best = far * far
+    }
     this.found = -1
     let top = 0
     if (many) {
@@ -78,12 +96,17 @@ export class Tree {
       const n = stack[--top]
       if (fars[top] > best) continue
       if (n < first) {
-        const [a, b] = [this.apart(n * 2, x, y, z), this.apart(n * 2 + 1, x, y, z)]
+        const a = this.apart(n * 2, x, y, z)
+        const b = this.apart(n * 2 + 1, x, y, z)
         const one = a <= b ? 1 : 0 // the nearer one is looked at first
-        stack[top] = n * 2 + one
-        fars[top++] = one ? b : a
-        stack[top] = n * 2 + 1 - one
-        fars[top++] = one ? a : b
+        if ((one ? b : a) <= best) {
+          stack[top] = n * 2 + one
+          fars[top++] = one ? b : a
+        }
+        if ((one ? a : b) <= best) {
+          stack[top] = n * 2 + 1 - one
+          fars[top++] = one ? a : b
+        }
         continue
       }
       for (let i = (n - first) * LEAF, end = Math.min(many, i + LEAF); i < end; i++) {

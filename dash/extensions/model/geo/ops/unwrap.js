@@ -1,7 +1,7 @@
 // unwrap.js: lays a body flat, so that pictures and paint have a place on it: two numbers from 0 to 1 at each corner of a
 // face, its place on the square of a picture. What the faces and points say of themselves stays as it is.
 import { cut, pointOf } from '../body.js'
-import { layDown, layFlat } from '../charts.js'
+import { EMPTY, layDown, layFlat } from '../charts.js'
 import { netOf } from '../net.js'
 import { edgesOf, facesOf, wayOf } from '../select.js'
 import { RAD, cross, dot, unit } from '../vec.js'
@@ -28,6 +28,7 @@ export const UNWRAP = {
       seams: { kind: 'select', of: null, about: 'with smart: the edges along which it is cut open, in the place of those it would find, such as { "sharp": 60 } or { "loop": [0, 1, 0] }' },
       angle: { kind: 'angle', of: 60, min: 10, max: 85, about: 'with smart: how far the faces of one piece look away from its middle: less makes more pieces with less stretch' },
       size: { kind: 'length', of: 0, about: 'how many metres of the body one picture covers, which goes on beyond that again and again; 0 has all of the body in one picture' },
+      strips: { kind: 'flag', of: false, about: 'with smart: a long thin body, a blade or a pole, has its pieces cut across and laid side by side where they would leave most of the square empty. The cuts follow edges of the body: a few loops round it (loopcut) give them their place' },
       margin: { kind: 'part', of: 0.006, about: 'how far apart the pieces stand, as a part of the square' },
       from: { kind: 'way', of: 'front', about: 'with plane: the side that it is seen from' },
       along: { kind: 'choice', of: 'y', from: AXES, about: 'with cylinder and ball: the axis it goes round' },
@@ -38,7 +39,7 @@ export const UNWRAP = {
 }
 
 function unwrap(of, change) {
-  const { how, select, seams, size, margin, angle, turn } = change
+  const { how, select, seams, size, margin, angle, turn, strips } = change
   const faces = select ? facesOf(of, select) : of.faces.map((_, f) => f)
   if (!faces.length) throw new Error('select means no face of this body')
   const sheet = trianglesOf(of, faces)
@@ -51,7 +52,7 @@ function unwrap(of, change) {
   }
   const { points } = of
   let places
-  if (how === 'smart' && !size) places = layFlat(points, sheet.tris, { group: sheet.group, cone: angle, seams: lines, margin }).uvs
+  if (how === 'smart' && !size) places = layFlat(points, sheet.tris, { group: sheet.group, cone: angle, seams: lines, margin, strips: strips ? EMPTY : 0 }).uvs
   else if (how === 'keep') {
     if (!of.uvs) throw new Error('it has no places to keep')
     const own = sheet.corners.flatMap(([f, k]) => [of.uvs[f][k * 2], of.uvs[f][k * 2 + 1]])

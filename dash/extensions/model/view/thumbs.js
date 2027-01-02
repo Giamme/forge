@@ -74,7 +74,7 @@ export class Thumbs {
   // tools are what a small picture is drawn with (small.js).
   get tools() {
     const { bench, hands, library, shelf, stage } = this.studio
-    return { painter: stage.painter, bytes: (path) => library.bytes(path), join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of), paint: hands.make }
+    return { painter: stage.painter, bytes: (path) => library.bytes(path), join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of), paint: hands }
   }
 
   async picture(scene) {

@@ -8,13 +8,14 @@ import { farFrom, netOf } from './net.js'
 import { edgesOf, facesOf, pointsOf } from './select.js'
 import { NOTHING, RAD, SAME, STILL, add, aimed, boxCentre, boxJoin, boxSize, cross, determinant, distance, dot, inverse, isNothing, matrixOf, moved, mul, product, sub, tripleOf, unit } from './vec.js'
 
-const surfaces = new WeakMap()
+const surfaces = new WeakMap() // a body -> its surface: they go together, where the builder lets go of what it made of a large one
 
 // surfaceOf gives { body, faceOf, skin, uvs } of what build.js made, in the body's own place: the body, cut in triangles for
 // its skin; faceOf[t] is the face that a triangle is of, corners[t] its three points, and uvs[t] their six numbers.
 export function surfaceOf(made) {
-  if (!surfaces.has(made)) surfaces.set(made, surfaceFrom(bodyIn(made)))
-  return surfaces.get(made)
+  const body = bodyIn(made)
+  if (!surfaces.has(body)) surfaces.set(body, surfaceFrom(body))
+  return surfaces.get(body)
 }
 
 export function surfaceFrom(body) {

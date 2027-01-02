@@ -100,17 +100,25 @@ if (typeof document !== 'undefined') watchTips(window, { show: showTip, hide: ()
 
 // ---- number
 
-// sum reads what a person types in a number field: a number, a unit after it, + - * / and brackets.
+// How many metres one of each is.
+const LENGTHS = { mm: 0.001, cm: 0.01, dm: 0.1, m: 1, km: 1000, in: 0.0254, ft: 0.3048 }
+
+// sum reads what a person types in a number field: a number, a unit after it, + - * / and brackets. Where the field holds a
+// length, which its own unit says, any other unit of length is turned into that: 30 cm is 0.3 where it is in metres.
 // null is anything else.
-export function sum(text) {
+export function sum(text, own) {
   let at = 0
-  const source = text.replace(/,/g, '.').replace(/\s+/g, '').replace(/(px|%|em|rem|deg|ms|s)(?=$|[+\-*/)])/gi, '')
+  const source = text.replace(/,/g, '.').replace(/\s+/g, '').replace(/(px|%|em|rem|deg|°|ms|s)(?=$|[+\-*/)])/gi, '')
   const peek = () => source[at]
   const number = () => {
     const match = /^\d*\.?\d+(e[+-]?\d+)?|^\d+\.?/.exec(source.slice(at))
     if (!match) return NaN
     at += match[0].length
-    return Number(match[0])
+    const [unit] = (LENGTHS[own] && /^(mm|cm|dm|km|m|in|ft)(?=$|[+\-*/)])/i.exec(source.slice(at))) || []
+    if (!unit) return Number(match[0])
+    at += unit.length
+    // What a thousandth is in binary adds its own crumbs to a number.
+    return Number(((Number(match[0]) * LENGTHS[unit.toLowerCase()]) / LENGTHS[own]).toPrecision(12))
   }
   const part = () => {
     if (peek() === '-') {
@@ -244,7 +252,7 @@ define(
           this.input.blur()
         } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          const typed = sum(this.input.value) ?? this.now ?? 0
+          const typed = this.sum(this.input.value) ?? this.now ?? 0
           this.move(typed + (event.key === 'ArrowUp' ? 1 : -1) * this.stepOf(event), 'input')
           this.moved = true
           this.input.select()
@@ -286,6 +294,9 @@ define(
         this.grip.addEventListener('pointercancel', up)
       })
     }
+    sum(text) {
+      return sum(text, this.getAttribute('in') ?? this.getAttribute('unit'))
+    }
     stepOf(event) {
       const step = Number(this.getAttribute('step')) || 1
       return event.shiftKey ? step * 10 : event.altKey ? step / 10 : step
@@ -313,9 +324,10 @@ define(
       }
       const [n, unit] = this.other(text) ?? []
       const word = this.words.find((w) => w === text.toLowerCase()) ?? (unit && `${this.fit(n)}${unit}`)
-      const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
+      const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : this.sum(text))
       if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
         this.draw(true)
+        if (text) this.refuse()
         return
       }
       const next = typeof typed === 'number' ? this.fit(typed) : typed
@@ -323,6 +335,16 @@ define(
       this._value = next
       this.draw(true)
       if (changed) this.tell('change', next)
+    }
+    // refuse shows for a moment that what was typed is no number: it stands as it was before, and nobody would know why.
+    refuse() {
+      clearTimeout(this.refusing)
+      this.toggleAttribute('data-refused', true)
+      this.input.setAttribute('aria-invalid', 'true')
+      this.refusing = setTimeout(() => {
+        this.removeAttribute('data-refused')
+        this.input.removeAttribute('aria-invalid')
+      }, 1200)
     }
     shown() {
       return this.value === null ? '' : String(this.value)

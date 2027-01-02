@@ -213,6 +213,7 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	conn.SetReadLimit(4 << 20) // a browser has none, and this library 32 KB
 	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": topics})
 	if err := conn.Write(ctx, websocket.MessageText, subscribe); err != nil {
 		l.t.Fatal(err)
@@ -663,6 +664,19 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	}
 	if c := <-calls; c.By != "Designer" || c.Talk != "" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" { // no chat has such a key
 		t.Fatalf("the page was asked %+v", c)
+	}
+	// A large one comes through whole, and one that is too large is told of as that.
+	long := strings.Repeat("x", 300<<10)
+	withStdin(t, `{"shape": "`+long+`"}`)
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+		t.Fatalf("ext call --fields - of 300 KB: %d %q %q", code, out, errOut)
+	}
+	if c := <-calls; c.Input["shape"] != long {
+		t.Fatalf("the page was asked with %d bytes of %d", len(fmt.Sprint(c.Input["shape"])), len(long))
+	}
+	withStdin(t, `{"shape": "`+strings.Repeat("x", server.MaxFields)+`"}`)
+	if code, _, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--project", l.project); code == 0 || !strings.Contains(errOut, "more than 1024 KB") {
+		t.Fatalf("ext call --fields - of more than a call takes: %d %q", code, errOut)
 	}
 	withStdin(t, "")
 	code, out, errOut := runCLI("ext", "call", "drawer__look", "--fields", "-", "--project", l.project)

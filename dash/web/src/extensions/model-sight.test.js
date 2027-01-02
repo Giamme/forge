@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { besideOf, boundsOf, laidOn, maskOf, setAgainst } from '../../../extensions/model/ai/beside.js'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
-import { nearer, tileFor, widthOf } from '../../../extensions/model/ai/look.js'
+import { bared, nearer, tileFor, widthOf } from '../../../extensions/model/ai/look.js'
 import { onto, placesSeen, rayOf, rulersFor } from '../../../extensions/model/ai/notes.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
 import { check, fresh } from '../../../extensions/model/doc/check.js'
@@ -22,6 +22,8 @@ import { Eye, START } from '../../../extensions/model/view/eye.js'
 import { cutOpen, litUp } from '../../../extensions/model/view/opened.js'
 import { SHOWN, seamsOf, shownIn } from '../../../extensions/model/view/shown.js'
 import { MODES, World } from '../../../extensions/model/view/world.js'
+import { Maker } from '../../../extensions/model/geo/make.js'
+import { Brush } from '../../../extensions/model/paint/brush.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
 const { drew, Painter } = vi.hoisted(() => {
@@ -459,7 +461,9 @@ describe('the check of a mesh', () => {
   it('finds bits that came off, and corners that are not flat', async () => {
     const bit = CORNERS.map((p) => [p[0] * 0.02 + 1.2, p[1] * 0.02 + 1, p[2] * 0.02])
     const [found] = await only('bits', [mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])
-    expect(found.say).toMatch(/^A tiny piece of Crate hangs loose beside the rest, such as at \[1\.2, 1\.02, 0\]/)
+    expect(found.say).toMatch(/^A tiny piece of Crate hangs loose beside the rest, such as at \[1\.2, 1\.02, 0\]: delete it, chosen with part, unless it is meant, as bolts and letters are\.$/)
+    // A light version has the small parts that its sculpt has.
+    expect(await only('bits', [{ ...mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))]), looksOf: ['Other'] }, { name: 'Other', shape: 'box', hidden: true }])).toEqual([])
     // A lid of six corners, one of them up in the air; two halves of the crate are no bits.
     const six = [[1, 0, 0], [0.5, 0, 0.9], [-0.5, 0, 0.9], [-1, 0.5, 0], [-0.5, 0, -0.9], [0.5, 0, -0.9]]
     const [bent] = await only('bent', [mesh(six, [[0, 5, 4, 3, 2, 1]])])
@@ -601,6 +605,159 @@ describe('the tools', () => {
     expect(drew.map(({ scene }) => scene.objects[2].position[1])).toEqual([1.5, 3])
     expect(drew[0].eye).toEqual(drew[1].eye)
     expect(await call('look', { before: 9, views: ['corner'] })).toContain('There are only 2 steps')
+  })
+
+  // A sculpt is hidden once it has a light version, which stands in the same place, and is worked on after that as well.
+  const PAIR = { forge_model: 1, materials: { Clay: { color: '#998877' } }, objects: [
+    { name: 'Rock high', shape: 'icosphere', radius: 0.5, detail: 4, material: 'Clay', high: true, hidden: true },
+    { name: 'Rock', shape: 'icosphere', radius: 0.5, detail: 1, looksOf: ['Rock high'] },
+    box('Post', { position: [2, 0, 0] }),
+  ] } // prettier-ignore
+
+  it('what a tool works on is in its pictures also where the model has it hidden, by itself, and that is said', async () => {
+    const { call, scene } = desk(PAIR)
+    const spot = [0, 0, 0.5]
+    const calls = [
+      ['sculpt', { object: 'Rock high', strokes: [{ brush: 'draw', at: spot, radius: 0.2, height: 0.05, detail: 0.05 }] }],
+      ['sculpt', { object: 'Rock high', without: 0.05 }],
+      ['mesh', { object: 'Rock high', ops: [{ kind: 'displace', height: 0.01, detail: 0 }] }],
+      ['mesh', { object: 'Rock high', form: 'Tall', ops: [{ kind: 'move', select: { facing: 'up' }, by: [0, 0.2, 0] }] }],
+      ['texture', { material: 'Clay', layers: ['wood'], set: { size: 256 } }],
+      ['texture', { material: 'Rust', base: 'rusty iron', objects: ['Rock high'], set: { size: 256 } }],
+      ['mask', { material: 'Rust', layer: 1, mask: 'facing' }],
+      ['paint', { object: 'Rock high', size: 256, add: [{ kind: 'fill', opacity: 0.5 }] }],
+      ['brush', { object: 'Rock high', strokes: [[spot]], radius: 0.1 }],
+      ['material', { name: 'Rust', set: { roughness: 0.3 } }],
+      ['look', { objects: ['Rock high'] }],
+      ['look', { choose: { object: 'Rock high', select: { facing: 'up' } } }],
+      ['bake', { object: 'Rock high', what: 'form' }],
+    ]
+    for (const [tool, input] of calls) {
+      drew.length = 0
+      const told = await call(tool, input)
+      expect(told, tool).toContain('Rock high is hidden in the model: the pictures show it all the same, by itself.')
+      expect(drew.length, tool).toBeGreaterThan(0)
+      for (const { meshes } of drew) expect(meshes, tool).toEqual(['Rock high'])
+    }
+    expect(scene('house').objects[0].hidden).toBe(true)
+    // With others that were asked for, or among all else; and what only changes it says that it is not there.
+    drew.length = 0
+    expect(await call('look', { objects: ['Rock high', 'Post'] })).toContain('all the same, with nothing but what was asked for.')
+    expect(drew[0].meshes).toEqual(['Rock high', 'Post'])
+    await call('look', { objects: ['Rock high'], only: false })
+    expect(drew.at(-1).meshes).toEqual(['Rock high', 'Rock', 'Post'])
+    expect(await call('change', { objects: [{ name: 'Rock high', position: [0, 0.1, 0] }] })).toContain('Rock high is hidden, so the pictures do not have it: look with objects shows it.')
+    expect(drew.at(-1).meshes).toEqual(['Rock', 'Post'])
+  })
+
+  it('a form that is sculpted or changed is seen wholly there, beside the body at rest, and no body is made for that', async () => {
+    const { call, scene } = desk({ forge_model: 1, objects: [{ name: 'Face', shape: 'sphere', radius: 0.5, modifiers: [{ kind: 'remesh', edge: 0.06 }], forms: { blink: { value: 0.2, modifiers: [{ kind: 'move', select: { facing: 'up' }, by: [0, -0.1, 0] }] } } }] })
+    const made = vi.spyOn(Maker.prototype, 'make')
+    const values = () => drew.map(({ scene: { objects } }) => Object.entries(objects[0].forms).map(([name, { value = 0 }]) => `${name} ${value}`).join())
+    const stroke = { brush: 'draw', at: [0, -0.1, 0.49], radius: 0.15, height: 0.03 }
+    const told = await call('sculpt', { object: 'Face', form: 'smile', strokes: [stroke] })
+    expect(told).toContain('At rest there is none of it: a value under forms brings it, or "form smile" in a clip.')
+    expect(told).toContain('The pictures have the form smile wholly there, and the last one the body at rest.')
+    expect(told).toMatch(/In the picture: all of it, with smile is x 0 .*; nearer, where the strokes were, with smile is x .*; the same at rest is x /)
+    expect(values()).toEqual(['blink 0.2,smile 1', 'blink 0.2,smile 1', 'blink 0.2,smile 0'])
+    expect(drew[1].eye).toEqual(drew[2].eye)
+    // The model is opened, its form is tried and it is written: none of that is for the pictures.
+    const before = made.mock.calls.length
+    await call('look', {})
+    expect(made.mock.calls.length).toBe(before)
+    drew.length = 0
+    expect(await call('mesh', { object: 'Face', form: 'blink', ops: [{ kind: 'move', select: { facing: 'down' }, by: [0, 0.05, 0] }] })).toContain('The pictures have the form blink wholly there')
+    expect(values()).toEqual(['blink 1,smile 0', 'blink 1,smile 0', 'blink 0.2,smile 0'])
+    // Also where no stroke says from which side.
+    drew.length = 0
+    await call('sculpt', { object: 'Face', form: 'smile', back: 1, strokes: [{ ...stroke, height: 0.04 }] })
+    await call('sculpt', { object: 'Face', form: 'smile', back: 1 })
+    expect(drew).toHaveLength(6)
+    expect(scene('house').objects[0].forms.blink.value).toBe(0.2)
+  })
+
+  it('what a mesh change did is looked at from where it is seen, and what a form moves, not what was new before', async () => {
+    // A shelf that is open to the front: what is done to its floor is under its roof.
+    const shelf = { name: 'Shelf', join: 'union', children: [box('Roof', { size: [1, 0.2, 1], position: [0, 0.5, 0] }), box('Back', { size: [1, 1, 0.2], position: [0, 0, -0.4] }), box('Floor', { size: [1, 0.2, 1], position: [0, -0.5, 0] })] }
+    const block = box('Block', { modifiers: [{ kind: 'extrude', select: { facing: 'up' }, by: 0.1 }], forms: { sags: { modifiers: [{ kind: 'move', select: { facing: 'down' }, by: [0, -0.1, 0] }] } } })
+    const { call } = desk({ forge_model: 1, objects: [shelf, { ...block, position: [3, 0, 0] }] })
+    drew.length = 0
+    expect(await call('mesh', { object: 'Shelf', ops: [{ kind: 'inset', select: { near: [0, -0.4, 0.1], radius: 0.05, facing: 'up' }, by: 0.1 }] })).toContain('nearer: what changed of Shelf')
+    const [x, y, z] = Eye.at(drew[1].eye)
+    const part = (0.4 - -0.4) / (y - -0.4) // of the way from the middle of the floor to the eye, where the roof begins
+    expect(part > 1 || part < 0 || Math.abs(x * part) > 0.5 || 0.1 + (z - 0.1) * part > 0.5).toBe(true)
+    drew.length = 0
+    await call('mesh', { object: 'Block', form: 'sags', ops: [{ kind: 'move', select: { facing: 'down' }, by: [0, -0.05, 0] }] })
+    expect(drew[1].eye.lift).toBeLessThan(0)
+  })
+
+  it('a picture of a form alone does not wait for paint, and what is done to the form of a large painted body is seen in clay', async () => {
+    const layers = [{ kind: 'noise', color: '#884422' }]
+    const { call } = desk({ forge_model: 1, materials: { Skin: { size: 64, layers } }, objects: [{ name: 'Head', shape: 'sphere', radius: 0.5, material: 'Skin', modifiers: [{ kind: 'remesh', faces: 51000 }] }, { name: 'Cap', shape: 'box', size: [0.4, 0.1, 0.4], position: [0, 0.6, 0], material: 'Skin' }] })
+    const painted = vi.spyOn(Brush.prototype, 'make')
+    const keys = () => painted.mock.calls.splice(0).map(([{ coats, mesh }]) => coats && mesh.index.length / 3).filter(Boolean)
+    for (const mode of ['clay', 'mesh', 'silhouette']) await call('look', { mode })
+    expect(keys()).toEqual([])
+    const stroke = { brush: 'draw', at: [0, 0, 0.5], radius: 0.1, height: 0.02 }
+    drew.length = 0
+    expect(await call('sculpt', { object: 'Head', strokes: [stroke] })).toContain('The pictures are in clay, as the paint of Head takes long to be made anew on so many faces: look shows it painted.')
+    expect(await call('mesh', { object: 'Head', ops: [{ kind: 'displace', height: 0.005, detail: 0 }] })).toContain('The pictures are in clay')
+    expect(drew.map(({ mode }) => mode)).toEqual(['clay', 'clay', 'clay', 'clay'])
+    // Whoever only asks for a place is told all but its colour.
+    const asks = [{ at: [0, 0, 0.5], object: 'Head' }]
+    expect(await call('probe', { asks })).toContain('its texture there is not told: that of Head has still to be made, which takes long on so many faces.')
+    expect(keys()).toEqual([12])
+    // A small one is painted at once, and the large one when somebody wants to see it so.
+    expect(await call('mesh', { object: 'Cap', ops: [{ kind: 'move', select: { facing: 'up' }, by: [0, 0.05, 0] }], look: false })).not.toContain('clay')
+    await call('look', {})
+    expect(keys().sort((a, b) => a - b)).toEqual([12, expect.any(Number)])
+    expect(await call('probe', { asks })).toContain('its texture there: colour #')
+    expect(keys().filter((n) => n > 12)).toEqual([expect.any(Number), expect.any(Number)].slice(0, 1))
+  }, 60_000)
+
+  it('sculpt shows all of a stroke from a side from which it is seen, also of one that winds round a body or lies within it', async () => {
+    const round = (r, foot, top, turns) => Array.from({ length: 41 }, (_, i) => [r * Math.cos((i / 40) * turns * 2 * Math.PI), foot + ((top - foot) * i) / 40, r * Math.sin((i / 40) * turns * 2 * Math.PI)])
+    const { call } = desk({ forge_model: 1, objects: [
+      { name: 'Staff', shape: 'cylinder', radius: 0.1, height: 3, modifiers: [{ kind: 'remesh', edge: 0.03 }] },
+      { name: 'Bowl', shape: 'lathe', profile: [[0, 0], [0.4, 0], [0.4, 0.6], [0.36, 0.6], [0.36, 0.04], [0, 0.04]], position: [0, 0, 0], modifiers: [{ kind: 'remesh', edge: 0.03 }] },
+    ] }) // prettier-ignore
+    const [w, h] = [640, 560]
+    for (const [object, path] of [['Staff', round(0.1, 0.9, 1.4, 4)], ['Bowl', round(0.36, 0.2, 0.2, 1)]]) {
+      drew.length = 0
+      expect(await call('sculpt', { object, strokes: [{ brush: 'draw', path, radius: 0.1, height: 0.01 }] })).toContain('nearer, where the strokes were')
+      const { eye } = drew[1]
+      const camera = new Eye(eye).frame(w / h)
+      expect(path.map((at) => onto(camera, at, { w, h })).every((dot) => dot && dot.x > 0 && dot.x < w && dot.y > 0 && dot.y < h), object).toBe(true)
+      const [x, , z] = Eye.at(eye)
+      // From beside it half of what winds round a staff is seen; what lies within a bowl only from above.
+      if (object === 'Staff') expect(path.filter((at) => at[0] * (x - at[0]) + at[2] * (z - at[2]) > 0).length).toBeGreaterThan(path.length * 0.35)
+      else expect(eye.lift).toBeGreaterThan(45)
+    }
+  })
+
+  it('look shows the textures of a group as they lie on the square: those of the bodies in it', async () => {
+    const { call } = desk({ forge_model: 1, materials: { Rust: { size: 256, layers: [{ kind: 'rust' }] } }, objects: [{ name: 'Crate high', high: true, hidden: true, children: [box('Boards', { material: 'Rust' }), box('Nail', { position: [0, 1, 0] })] }, box('Other', { position: [3, 0, 0], material: 'Rust' })] })
+    const told = await call('look', { objects: ['Crate high'], flat: true })
+    expect(told).toContain('- Boards: colour, 256 pixels: ')
+    expect(told).toContain('Nail has no texture of its own: nothing on it has layers')
+    expect(told).not.toContain('Other')
+  })
+
+  it('tells how much of a hidden body each layer is on, and finds a dot of its picture again', async () => {
+    const { call } = desk(PAIR)
+    const said = await call('texture', { material: 'Clay', layers: ['wood', { kind: 'fill', mask: 'facing' }], set: { size: 256 } })
+    expect(said).toMatch(/1\. wood: as it comes; on all of it\n {2}2\. fill: .*; on \d+ %/)
+    expect(said).not.toContain('Nothing is made of it yet')
+    await expect(call('texture', { material: 'Clay', add: [{ kind: 'fill', mask: 'hollows' }], objects: ['Rock high'] })).rejects.toThrow('would show nowhere on Rock high')
+    await call('look', { objects: ['Rock high'], views: ['front'] })
+    const told = await call('probe', { asks: [{ x: 512, y: 384 }] })
+    expect(told).toMatch(/^1\. the dot 512, 384 \(front\): Rock high, at/)
+    expect(told).not.toContain('the model was changed since')
+    expect(told).toContain('its texture there: colour')
+    // What lies in a join has no body of its own, and stays as it is: the join would be another one with it.
+    const parts = sceneOf([{ name: 'Set', hidden: true, children: [{ name: 'Cup', join: 'subtract', children: [box('Cut', { hidden: true }), box('Body')] }] }])
+    expect(bared(parts, ['Cut', 'None']).hid).toEqual(['Cut'])
+    expect(bared(parts, ['Cut']).scene.objects[0]).toEqual({ ...parts.objects[0], hidden: undefined })
   })
 
   it('look shows bones and whose a skin is, and a movement from each side that is asked for', async () => {

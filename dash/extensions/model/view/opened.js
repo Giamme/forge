@@ -82,7 +82,7 @@ export function cutOpen(world, plane) {
       if (!over.userData.over) continue
       const { groups, ...how } = over.userData.over
       if (!groups) parts.push(Object.assign(new Mesh(cutForm(over, own), over.material.clone()), { renderOrder: over.renderOrder, frustumCulled: false, raycast: () => {}, userData: { over: {} } }))
-      else parts.push(linesOf(groups.map((one) => ({ ...one, list: shorter(one.list, own) })), how))
+      else parts.push(linesOf(groups.map((one) => ({ ...one, looks: null, list: shorter(one.list, own) })), how))
     }
     const { parent } = mesh
     parent.remove(mesh)

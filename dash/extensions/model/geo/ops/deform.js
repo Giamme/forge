@@ -1,15 +1,18 @@
 // deform.js: bends a body as a whole: by a lattice, along a line, onto another body.
+import { LARGEST } from '../limits.js'
 import { CREASE, areaOf, areaVector, closed, finish, pointOf, slice, volumeOf } from '../body.js'
 import { faired } from '../brush.js'
 import { drape, solidsOf } from '../cloth.js'
-import { finer } from '../finer.js'
+import { edgeOf, finer } from '../finer.js'
+import { largeOf } from '../large.js'
 import { through } from '../path.js'
-import { PATTERNS, patternOf } from '../pattern.js'
+import { PATTERNS, patternOf, repeated } from '../pattern.js'
+import { EACH, PICTURE, isLost, lackOf, pictureIn, reliefOf } from '../picture.js'
 import { pointsOf, wayOf } from '../select.js'
 import { Surface } from '../surface.js'
+import { say } from '../told.js'
 import { RAD, add, boxCentre, boxOf, boxSize, dot, length, mix, mul, spin, sub, times, turnBetween, turnOf, unit } from '../vec.js'
 
-const LARGEST = 250_000 // faces: the same as change.js has it
 const AXES = ['x', 'y', 'z']
 const WORDS = { left: [0, 0], right: [0, 1], bottom: [1, 0], top: [1, 1], back: [2, 0], front: [2, 1] }
 
@@ -54,8 +57,18 @@ export function able(of, axis, parts, form = false) {
   return slice(of, axis, Array.from({ length: parts - 1 }, (_, i) => box.min[axis] + (long * (i + 1)) / parts))
 }
 
-// fine is a body whose edges are no longer than that, where that is asked and may be.
-const fine = (of, edge, form) => (form || !(edge > 0) ? of : finer(of, edge, of.faces.map((_, f) => f), LARGEST))
+// fine is a body whose edges are no longer than that, where that is asked and may be. One that would have too many faces then stays as it
+// is where that will do, and is an error else.
+function fine(of, edge, form, willDo = false) {
+  if (form || !(edge > 0)) return of
+  try {
+    return finer(of, edge, of.faces.map((_, f) => f), LARGEST)
+  } catch (error) {
+    if (!error.crowded) throw error
+    if (willDo) return of
+    throw new Error(`detail: ${error.message}, or 0, which leaves the mesh as it is`, { cause: error })
+  }
+}
 
 // looksOf is where each point of a body looks.
 function looksOf(of) {
@@ -159,27 +172,31 @@ export const DEFORM = {
   },
   displace: {
     label: 'Pattern',
-    about: 'pushes its surface in and out by a pattern: hills, stone, bricks, scales, bark, waves',
+    about: 'pushes its surface in and out by a pattern: hills, stone, bricks, scales, bark, waves, or by a picture of heights',
     heavy: true,
     fields: {
       pattern: { kind: 'choice', of: 'soft', from: Object.keys(PATTERNS), about: Object.entries(PATTERNS).map(([name, { about }]) => `${name}, ${about}`).join('; ') },
       height: { kind: 'offset', of: 0.02, about: 'how far it goes out or in at most, in metres; below 0 what stood out goes in' },
-      size: { kind: 'length', of: 0.2, some: true, about: 'how wide one bump, brick or scale is, in metres' },
-      turn: { kind: 'turn', of: [0, 0, 0], about: 'how the pattern is turned' },
+      size: { kind: 'length', of: 0.2, some: true, about: 'how wide one bump, brick or scale is, in metres, or the picture' },
+      file: { ...PICTURE, about: 'a picture of heights in the place of a pattern, by its path in the project (.png, .jpg, .webp): light goes out by the height; best is a .png of 16 bits' },
+      lay: { kind: 'choice', of: 'sides', from: ['sides', 'places'], about: 'how the picture lies on it: sides again and again from all six sides, size wide, without seams; places by its own places for pictures (uv), once over the whole square: for a map that was made for this body' },
+      ground: { kind: 'part', of: null, about: 'the grey of the picture that stays where it is: 0, 0.5 or 1; when left out what most of it is' },
+      turn: { kind: 'turn', of: [0, 0, 0], single: true, about: 'how it is turned about x, y and z; a number alone turns a picture on each side where it lies' },
       seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives another one of the kind' },
       way: { kind: 'way', of: null, about: 'pushes this way; when left out the way the surface looks' },
       select: only,
-      detail: { kind: 'length', of: null, about: 'how short its edges are made first, in metres; when left out a sixth of the size, and 0 leaves them' },
+      detail: { kind: 'length', of: null, about: 'how short its edges are made first, in metres; when left out a sixth of the size, or as short as the picture needs, and 0 leaves them' },
     },
     make: displace,
   },
   smooth: {
-    label: 'Smooth out',
+    label: 'Smooth out bumps',
     about: 'takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes',
     heavy: true,
     fields: {
       size: { kind: 'length', of: null, about: 'what is smaller than that goes, in metres; when left out twice as long as its edges are' },
       part: { kind: 'part', of: 1, about: 'how much of it' },
+      form: { kind: 'flag', of: false, about: 'leaves only the large form, as a stroke of sculpt with keep has it: for a size many times as long as the edges are, where the usual way does not reach' },
       select: only,
     },
     make: smooth,
@@ -407,21 +424,65 @@ function stretch(of, { by, along: from, ends, select }, { form = false } = {}) {
   })
 }
 
-function displace(of, { pattern, height, size, turn, seed, way, select, detail }, { form = false } = {}) {
-  const body = fine(of, detail ?? size / 6, form)
+function displace(of, change, { form = false, pictures } = {}) {
+  const { pattern, height, size, turn, seed, way, select, detail, file } = change
+  if (isLost(pictures, change)) return of
+  const { body, at, lacks } = file ? pictured(of, change, pictureIn(pictures, file), form) : { body: fine(of, detail ?? size / 6, form), at: patternOf(pattern, size, seed, [turn].flat().some((n) => n) ? turnOf(typeof turn === 'number' ? [0, 0, turn] : turn) : null) }
+  if (lacks) say({ lacks })
   const looks = looksOf(body)
-  const at = patternOf(pattern, size, seed, turn.some((n) => n) ? turnOf(turn) : null)
   const go = way && wayOf(way)
   const out = movedBy(body, holding(body, select), (p, i) => {
     const n = looks(i)
-    return add(p, mul(go ?? n, at(...p, n) * height))
+    return add(p, mul(go ?? n, at(...p, n, i) * height))
   })
   return { ...out, crease: rounder(out, 60) }
 }
 
-function smooth(of, { size, part, select }) {
+const ONCE = 60_000 // triangles that one time of a picture over a body is worth at the most
+
+// pictured is a body that is fine enough for a picture, and how far that goes out at each of its points: { body, at, lacks }. lacks is what
+// of the picture does not come through where the mesh stays too coarse for it (lackOf).
+function pictured(of, { file, size, turn, ground, lay, detail }, picture, form) {
+  if (lay === 'places') return byPlaces(of, { file, ground, detail }, picture, form)
+  const relief = reliefOf(picture, { ground, again: true })
+  const area = areaOf(finish(of))
+  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE) * size, leastOn(area)), form, detail === null)
+  const show = repeated(relief, size, turn)
+  const apart = edgeOf(body)
+  return { body, at: (x, y, z, n) => show(x, y, z, n, apart), lacks: lackOf(relief, { file, lost: relief.lost(apart / size), edge: apart, wide: size, area }) }
+}
+
+// leastOn is the shortest edge for which so much surface still has fewer faces than a body may have.
+const leastOn = (area) => Math.sqrt((area * EACH) / (LARGEST * 0.6))
+
+// byPlaces has a picture lie as the uv of the body says. A point where pieces of it meet has several places on the picture: it goes as
+// far as they say in the mean, so that the body stays closed.
+function byPlaces(of, { file, ground, detail }, picture, form) {
+  if (!of.uvs) throw new Error('lay places: the body has no places for a picture. unwrap gives it some, or lay sides needs none')
+  const relief = reliefOf(picture, { ground, again: true, blends: false })
+  const area = areaOf(finish(of))
+  const flat = of.uvs.reduce((sum, uv) => sum + Math.abs(uv.reduce((all, _, i) => (i % 2 ? all : all + uv[i] * uv[(i + 3) % uv.length] - uv[(i + 2) % uv.length] * uv[i + 1]), 0)) / 2, 0)
+  if (!(flat > 1e-9)) throw new Error('lay places: all of the body lies on one place of the picture. unwrap lays it out')
+  const wide = Math.sqrt(area / flat) // metres that the whole square is wide on it
+  const body = fine(of, detail ?? Math.max(relief.leastFor(ONCE * 2) * wide, leastOn(area)), form, detail === null)
+  const apart = edgeOf(body) / wide
+  const [sum, many] = [new Float64Array(body.points.length / 3), new Float64Array(body.points.length / 3)]
+  body.faces.forEach((face, f) => face.forEach((i, c) => {
+    sum[i] += relief.at(body.uvs[f][c * 2], body.uvs[f][c * 2 + 1], apart)
+    many[i]++
+  }))
+  // How wide it lies is not said by a size there.
+  const lacks = lackOf(relief, { file, lost: relief.lost(apart), edge: apart * wide, wide, area })
+  return { body, at: (_x, _y, _z, _n, i) => (many[i] ? sum[i] / many[i] : 0), lacks: lacks && { ...lacks, size: null } }
+}
+
+function smooth(of, { size, part, form, select }) {
   const held = holding(of, select)
   const on = new Surface(of)
+  if (form) {
+    const { at } = largeOf(on, size || on.edge * 2)
+    return movedBy(of, held, (p, i) => p.map((n, k) => n + (at[i * 3 + k] - n) * part))
+  }
   const list = Array.from({ length: on.count }, (_, i) => i).filter((i) => !held || held[i] > 0)
   const wide = size || on.edge * 2
   const go = () => {

@@ -12,6 +12,7 @@ import { readScene } from '../../../extensions/model/doc/scene.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { built, project, serve, slow, worker } from './model-kit.js'
+import { pngOf } from './model-picture-kit.js'
 
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
@@ -241,6 +242,21 @@ describe('an AI changes what is there', () => {
     expect(scene('desk-lamp')).toEqual(before)
     expect(await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', radius: 0.1 }] })).toBe('Nothing changed: it was so already.')
     expect(await steps()).toHaveLength(1)
+  })
+
+  it('keeps what is not said of a form, as its strokes when only its value is, and takes one away that is null', async () => {
+    const { call, scene } = desk()
+    const forms = () => scene('desk-lamp').objects[0].forms
+    const bend = [{ kind: 'bend', angle: 20 }]
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { modifiers: bend }, blink: { value: 0.5, modifiers: bend } } }] })
+    const before = forms()
+    expect(before.smile.modifiers).toHaveLength(1)
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { value: 1 } } }] })
+    expect(forms()).toEqual({ ...before, smile: { ...before.smile, value: 1 } })
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { blink: null } }] })
+    expect(Object.keys(forms())).toEqual(['smile'])
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: null }] })
+    expect(forms()).toBeUndefined()
   })
 
   it('and the keys of what moves go along with its place', async () => {
@@ -542,6 +558,8 @@ describe('an AI brings things in and out', () => {
     expect(await open.call('show', { objects: ['Head'], clip: 'Nod', view: 'right' })).toBe('The user has Head before them now, and nod plays.')
     expect(open.told).toMatchObject([{ topic: 'show', data: { title: 'shows Head', path: 'models/desk-lamp', names: ['Head'], clip: 'nod', view: { turn: 90, lift: 0 } } }])
     expect(open.opened).toEqual([])
+    await open.call('show', { view: 'Below' }) // as people call it too
+    expect(open.told.at(-1).data.view).toEqual({ turn: 0, lift: -90 })
     const shut = desk()
     expect(await shut.call('show')).toBe('The user has a key in the app that brings it before them.')
     expect(shut.opened).toEqual([{ panel: 'studio', document: 'models/desk-lamp', tab: false, context: { model: 'models/desk-lamp' } }])
@@ -549,6 +567,7 @@ describe('an AI brings things in and out', () => {
   })
 })
 
+const SCAR = pngOf(128, 64, (u, v) => 0.5 + Math.min(1, 6 * Math.min(u, 1 - u)) * (0.3 * Math.exp(-(((Math.abs(v - 0.5) - 0.16) / 0.07) ** 2)) - 0.45 * Math.exp(-(((v - 0.5) / 0.06) ** 2))))
 const skill = (path) => readFileSync(join(HERE, 'skills', path), 'utf8')
 const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, one]) => JSON.parse(one))
 
@@ -564,8 +583,10 @@ describe('the skills', () => {
     expect(await call('check')).toMatch(/^part is fine/)
   })
 
-  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 120_000 }, async (_, calls) => {
-    const { call } = desk({})
+  // The head that smiles takes longest by far: 105 seconds on a quick computer, and 135 on those of GitHub.
+  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 300_000 }, async (_, calls) => {
+    // The picture that one of them presses in is somebody's own.
+    const { call } = desk({ 'textures/scar.png': SCAR })
     await call('create', { name: 'part', objects: [] })
     // Its pictures are small ones here: how fine they are changes nothing of what is asked below, and takes a third of a minute.
     const small = JSON.parse(JSON.stringify(calls), (key, value) => (key === 'size' && value === 2048 ? 256 : value))
@@ -608,7 +629,10 @@ describe('the skills', () => {
     const example = {
       forge_model: 1, title: 'The lamp of the harbour master', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
     } // prettier-ignore
-    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${await call('guide', { about: name })}\n`])))
+    // The Modeller has each craft as a skill. In a terminal there is one skill, and the others are its files.
+    const craftOf = (folder) => CRAFT.find((name) => skillOf(name) === folder)
+    const beside = (text) => text.replace(/(?:\b[Ss]kills? )?`model-([a-z]+)`/g, (_, folder) => `\`references/${craftOf(folder)}.md\``)
+    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${beside(await call('guide', { about: name }))}\n`])))
     files['format.md'] = await format(call, example)
     for (const [name, text] of Object.entries(files)) {
       const path = join(HERE, 'skills/forge-model/references', name)

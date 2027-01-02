@@ -15,8 +15,17 @@ export const AROUND = 'around'
 export const AFRESH = 'around!'
 export const fresh = (of, faces, beside = []) => {
   const tags = of.tags?.slice() ?? of.faces.map(() => null)
-  for (const f of faces) tags[f] = [...(tags[f] ?? []), FRESH]
-  for (const f of beside) tags[f] = [...(tags[f] ?? []), AFRESH]
+  // Faces with the same tags share one list: a million of their own would take more room than the faces.
+  const add = (list, tag) => {
+    const known = new Map()
+    for (const f of list) {
+      const was = tags[f] ?? null
+      if (!known.has(was)) known.set(was, [...(was ?? []), tag])
+      tags[f] = known.get(was)
+    }
+  }
+  add(faces, FRESH)
+  add(beside, AFRESH)
   return { ...of, tags }
 }
 
@@ -93,6 +102,9 @@ export function readChoice(value) {
   return out
 }
 
+// byNumbers says whether a choice tells faces or points by their numbers: those are others once what comes before it changes.
+export const byNumbers = (choice) => Boolean(choice && (choice.faces || choice.points || choice.any?.some(byNumbers) || byNumbers(choice.not)))
+
 const nearest = (count, far) => {
   let [best, least] = [-1, Infinity]
   for (let i = 0; i < count; i++) {
@@ -105,7 +117,7 @@ const inside = (box, p) => p.every((n, k) => n >= Math.min(box[0][k], box[1][k])
 const has = (said, list) => list?.some((one) => [said].flat().includes(one)) ?? false
 
 // farOf is how far a place is from a face: by its triangles as they fan out from its first corner.
-function farOf({ points, faces }, f, p) {
+export function farOf({ points, faces }, f, p) {
   const face = faces[f]
   const at = face.map((i) => pointOf(points, i))
   let least = Infinity

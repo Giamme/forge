@@ -1,6 +1,8 @@
 // What a person does to one body by hand in Model's view: with brushes, on its mesh, with paint. Each time a hand lets go
 // there is one change more in the file, which can be read, and one step to undo; and what the view showed meanwhile is what
 // the file makes. The eye and the bodies are the real ones, only the painter is a stand-in: there is no WebGL here.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { change } from '../../../extensions/model/doc/edit.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
@@ -13,7 +15,10 @@ import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { middleOf, movedBy } from '../../../extensions/model/view/pulling.js'
 import { USUAL, grown, masked, saidBy } from '../../../extensions/model/view/sculpting.js'
 import { WAY_COMMANDS, cleared, wayCommand } from '../../../extensions/model/view/way-commands.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { saysChoice } from '../../../extensions/model/view/wide-fields.js'
+import { render } from '../../../internal/extensions/kit/html.js'
+import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { opened } from './model-hand-kit.js'
 import { built, one, sceneOf } from './model-kit.js'
 
@@ -88,6 +93,18 @@ describe('a brush', () => {
     expect(own().modifiers).toEqual(BALL.modifiers)
     expect(studio.doc.hand).toBe(false)
     expect(ways.press({ x: 5, y: 5 }, { pointerType: 'mouse' }, 0)).toBe(false) // that drag turns the view
+  })
+
+  it('says that it worked on one side alone where there is nothing of the body in its mirror', async () => {
+    const aside = { ...BALL, modifiers: [{ kind: 'bend', angle: 150, along: 'x' }, ...BALL.modifiers] }
+    const { ways, drag, stage, own } = await opened([aside], { way: 'sculpt' })
+    const over = (...at) => at.map((x) => stage.spot(ways.held.touch.near([x, 0, 0.5], 2).at))
+    ways.change({ size: 60, mirror: ['x'] })
+    drag(over(-0.05, -0.1))
+    expect([own().modifiers.at(-1).strokes.length, ways.told ?? null]).toEqual([1, null])
+    drag(over(-0.44, -0.46))
+    expect(own().modifiers.at(-1).strokes.length).toBe(2)
+    expect(ways.told).toBe('Only here: there is nothing of Ball on the other side, where the mirror has it. That stands at its pivot')
   })
 
   it('goes the other way round with Ctrl or Alt, smooths with Shift, and is lighter under a light pen', async () => {
@@ -282,6 +299,26 @@ describe('what is picked of a mesh', () => {
   })
 })
 
+describe('a face that is dragged', () => {
+  it('goes with all of its corners', async () => {
+    const { ways, stage, own, drag, rest, frame } = await opened([{ name: 'Box', shape: 'box', size: [1, 1, 1] }], { way: 'mesh' })
+    const { hand } = ways
+    hand.renew()
+    const before = Array.from(hand.of.points)
+    const front = hand.of.faces.findIndex((face) => face.every((i) => before[i * 3 + 2] > 0.4))
+    hand.pick(new Set([front]), 'faces')
+    const [x, y] = stage.spot([0, 0, 0.5])
+    drag([[x, y], [x + 40, y], [x + 80, y]], { target: document.body })
+    const [{ kind, by }] = own().modifiers
+    expect(kind).toBe('move')
+    await rest()
+    ways.held.ready(true)
+    frame()
+    const went = Array.from({ length: before.length / 3 }, (_, i) => i).filter((i) => Math.abs(hand.of.points[i * 3] - before[i * 3] - by[0]) < 1e-5)
+    expect(went.toSorted()).toEqual(hand.of.faces[front].toSorted())
+  })
+})
+
 describe('a bridge', () => {
   it('makes a hole through a body, and says what to do where the two ends share a side of it', async () => {
     const cut = (near) => ({ kind: 'loopcut', near, count: 2 })
@@ -366,6 +403,91 @@ describe('the ways to work', () => {
     expect(ways.way).toBe('objects')
   })
 
+  it('the form that is seen alone is in clay, the strip says what it is, and it wears its own again after', async () => {
+    const { ways, studio, stage, rest } = await opened([{ ...BALL, material: 'Red' }], { way: 'sculpt', materials: { Red: { color: '#ff0000' } } })
+    await rest()
+    const now = () => {
+      const strip = document.createElement('div')
+      render(new Tray(studio, document.body.appendChild(document.createElement('div'))).wrong(), strip)
+      return [stage.world.nodes.get(BALL.name)[0].mesh.material.color.getHexString(), /^Only the form shows, in clay, and what is smaller than \d+ (mm|cm) is hidden/.test(strip.textContent.trim())]
+    }
+    expect(now()).toEqual(['ff0000', false])
+    ways.change({ level: 0, bare: true })
+    await rest()
+    expect(now()).toEqual(['b9bcc0', true])
+    ways.change({ bare: false })
+    await rest()
+    expect(now()).toEqual(['ff0000', false])
+  })
+
+  describe('all work on the body as the one before has left it', () => {
+    const LINE = [[360, 260], [390, 268], [420, 280], [450, 300]]
+    // body has what the file gives, what is in the hand, and what is drawn.
+    const all = ({ ways, studio, stage, own }) => {
+      const made = studio.builder.of(own(), studio.scene)
+      const { points, faces, tags, crease, uvs } = bodyIn(made)
+      const { held } = ways
+      const { body } = held
+      return { file: { points, faces, tags, crease, uvs, drawn: corners({ attributes: { position: { array: made.mesh.positions } }, index: { array: made.mesh.index, count: made.mesh.index.length }, drawRange: { count: Infinity } }) }, hand: { points: Array.from(held.state.points), faces: body.faces, tags: body.tags, crease: body.crease, uvs: body.uvs, drawn: corners(drawn(stage, 'Ball')) }, body }
+    }
+    // pull drags the face at the middle of the view.
+    const pull = async ({ ways, drag, frame }) => {
+      frame()
+      ways.hand.as('faces')
+      ways.hand.pick([ways.hand.find(400, 300).id])
+      drag([[400, 300], [440, 300], [470, 310]], { target: document.body })
+    }
+    const DID = {
+      'a stroke': ['sculpt', ({ drag }) => drag(LINE)],
+      'a stroke that made other faces': ['sculpt', ({ ways, drag }) => (ways.change({ detail: 0.015 }), drag(LINE), ways.change({ detail: null }))],
+      'a mask': ['sculpt', ({ ways, drag }) => (ways.change({ brush: 'mask' }), drag(LINE), ways.change({ brush: 'draw' }))],
+      'the forms seen alone': ['sculpt', ({ ways }) => ways.change({ level: 0, bare: true })],
+      'a face that was pulled': ['mesh', pull],
+      'paint': ['paint', async ({ paints }) => paints(LINE)],
+    }
+
+    it.each(Object.entries(DID))('after %s', async (_, [first, does]) => {
+      for (const next of ['mesh', 'sculpt', 'paint'].filter((way) => way !== first)) {
+        const it_ = await opened([BALL], { way: first })
+        const { ways, drag, rest, own } = it_
+        await rest()
+        await does(it_)
+        ways.go(next) // before the worker is done with it
+        await rest()
+        ways.held.ready(true)
+        await rest()
+        const there = all(it_)
+        expect(there.hand).toEqual(there.file)
+        if (next === 'mesh') {
+          expect(ways.hand.of).toBe(there.body)
+          const { id, hit } = ways.hand.find(400, 300, 'faces')
+          expect(there.body.faces[id]).toEqual(expect.arrayContaining(hit.corners))
+        }
+        ways.go('sculpt')
+        ways.change({ level: 4, bare: false })
+        await rest()
+        drag(LINE.map(([x, y]) => [x, y + 60]))
+        await rest()
+        expect(own().modifiers.at(-1).kind).toBe('sculpt')
+        const back = all(it_)
+        expect(back.hand).toEqual(back.file)
+      }
+    })
+
+    it.each(['a face that was pulled', 'a mask'])('and as it was, where %s is taken back at once', async (name) => {
+      const [way, does] = DID[name]
+      const it_ = await opened([BALL], { way })
+      await it_.rest()
+      await does(it_)
+      await it_.studio.back()
+      it_.frame()
+      expect(it_.own().modifiers).toEqual(BALL.modifiers)
+      const { hand, file } = all(it_)
+      expect(hand).toEqual(file)
+      expect(it_.ways.held.veiled).toBe(false)
+    })
+  })
+
   it('are not there where nothing can be changed', async () => {
     const { ways, key, studio } = await opened([PLATE], { readOnly: true })
     expect(studio.readOnly).toBe(true)
@@ -381,12 +503,20 @@ describe('the ways to work', () => {
     }
     expect(wayCommand('extrude').ways).toEqual(['mesh'])
   })
+
+  it('and all of the page have signs that are there to be drawn', () => {
+    const at = join(import.meta.dirname, '../../../extensions/model/view')
+    const named = readdirSync(at).filter((file) => file.endsWith('.js')).flatMap((file) => [...readFileSync(join(at, file), 'utf8').matchAll(/fd-icon name="([\w-]+)"|\bicon: '([\w-]+)'/g)].map(([, one, two]) => `${file}: ${one ?? two}`))
+    expect(named.length).toBeGreaterThan(100)
+    expect(named.filter((one) => !ICONS[one.split(': ')[1]])).toEqual([])
+  })
 })
 
 describe('the pane', () => {
   const pane = async (objects, more) => {
     const lab = await opened(objects, more)
     const { studio } = lab
+    if (more?.pick) studio.pick([more.pick])
     const el = document.createElement('div')
     document.body.append(el)
     const inspector = new Inspector(studio, el, { of: () => '' }, { more() {}, rename() {} })
@@ -417,6 +547,27 @@ describe('the pane', () => {
     expect(own().modifiers).toEqual(WORKED.modifiers)
   })
 
+  it('says how many points and faces a mesh has after all that is done to it, and not those that it began with', async () => {
+    const high = { name: 'Stone high', shape: 'icosphere', radius: 0.5, detail: 4, high: true, hidden: true }
+    const light = { name: 'Stone', shape: 'mesh', looksOf: ['Stone high'], modifiers: [{ kind: 'lighter', over: 'Stone high', triangles: 600 }] }
+    for (const object of [light, { name: 'Roof', shape: 'mesh', modifiers: [{ kind: 'subdivide', levels: 2 }] }, { name: 'Tent', shape: 'mesh' }]) {
+      const { el, studio } = await pane([object, high])
+      const { points, faces } = bodyIn(studio.builder.of(studio.scene.objects[0], studio.scene))
+      const said = [...el.querySelectorAll('.fd-caption')].map((one_) => one_.textContent).filter((text) => /points,/.test(text))
+      expect(said).toEqual([`${points.length / 3} points, ${faces.length} faces`])
+      expect(faces.length === 5).toBe(object.name === 'Tent')
+    }
+  })
+
+  it('shows the way that a bend really goes, and not one along itself', async () => {
+    const { el, own, draw } = await pane([{ name: 'Strip', shape: 'box', size: [1, 0.1, 0.1], modifiers: [{ kind: 'bend', angle: 40, along: 'x' }] }])
+    const leans = () => [...el.querySelectorAll('.done-to .row, .done-to .field')].find((one_) => /^\s*To/.test(one_.textContent)).querySelector('fd-select, fd-segmented').value
+    expect(leans()).toBe('y')
+    const { points } = (await one(own())).made
+    expect(points).toEqual((await one({ ...own(), modifiers: [{ kind: 'bend', angle: 40, along: 'x', to: 'y' }] })).made.points)
+    draw()
+  })
+
   it('changes every field of every change there is, or says it in words', async () => {
     const some = Object.keys(CHANGES).filter((kind) => !Object.values(CHANGES[kind].fields).some((field) => field.needed && field.kind !== 'select'))
     const modifiers = some.map((kind) => ({ kind, ...(CHANGES[kind].fields.select?.needed ? { select: { facing: 'up' } } : {}) }))
@@ -431,6 +582,16 @@ describe('the pane', () => {
       expect(step.querySelectorAll('.field').length, kind).toBeGreaterThanOrEqual(names.length)
       expect([...step.querySelectorAll(':is(fd-number, fd-select, fd-slider, input, button)')].every((control) => control.getAttribute('label') || control.getAttribute('aria-label') || control.textContent.trim() || control.closest('fd-number, fd-select, fd-slider, fd-color')), kind).toBe(true)
     }
+  })
+
+  it('has of a piece that is laid what that piece can say, and not what the others can', async () => {
+    const { el, draw } = await pane([BALL, { name: 'Light', shape: 'mesh', points: [], faces: [], modifiers: [{ kind: 'lay', over: 'Ball', faces: [{ ring: [0, 0, 0.5], radius: 0.1, width: 0.05 }, { strip: [[0.2, 0, 0.45], [0.2, 0.2, 0.4]], width: 0.05 }] }] }], { pick: 'Light' })
+    for (let i = 0; i < 3; i++) {
+      for (const folded of el.querySelectorAll('.done-to .folder[aria-expanded=false]')) folded.click()
+      draw()
+    }
+    const names = [...el.querySelectorAll('.done-to .item')].map((one_) => [...one_.querySelectorAll('.field > .name')].map((name) => name.textContent))
+    expect(names).toEqual([['Ring', 'Radius', 'Way', 'Width', 'Count', 'Mirror'], ['Strip', 'Closed', 'Width', 'Count', 'Mirror']])
   })
 
   it('offers every kind of change under its group, and those of the mesh through a pick', async () => {
