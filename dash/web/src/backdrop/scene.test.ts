@@ -106,6 +106,19 @@ describe('the scene behind Home', () => {
     expect(drawn(500)).toBeGreaterThan(2)
   })
 
+  it('stops at once where the frame covers it, and when it does so while it fades', () => {
+    shown.show(true)
+    vi.advanceTimersByTime(200)
+    shown.show(false, true)
+    expect(behind).not.toHaveAttribute('data-seen')
+    expect(drawn(1000)).toBe(0)
+    shown.show(true)
+    vi.advanceTimersByTime(200)
+    shown.show(false)
+    shown.show(false, true)
+    expect(drawn(1000)).toBe(0)
+  })
+
   it('comes back at once when it is wanted again while it fades', () => {
     shown.show(true)
     shown.show(false)

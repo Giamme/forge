@@ -29,29 +29,70 @@ function setUp(address: string, beside?: ReactNode) {
   return { store, page }
 }
 
-it('fills its box in the frame that draws it, not a frame later', () => {
-  const watched = new Map<Element, ResizeObserverCallback[]>()
+// box is the one that the dock fills: the test says when it has another size.
+function box() {
+  const watched = new Map<Element, Set<ResizeObserverCallback>>()
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      private elements: Element[] = []
       constructor(readonly told: ResizeObserverCallback) {}
       observe(element: Element) {
-        watched.set(element, [...(watched.get(element) ?? []), this.told])
+        this.elements.push(element)
+        watched.set(element, (watched.get(element) ?? new Set()).add(this.told))
       }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        for (const element of this.elements) watched.get(element)?.delete(this.told)
+      }
     },
   )
   vi.stubGlobal('requestAnimationFrame', () => 1) // the next frame does not come
+  return {
+    of: (container: HTMLElement) => (width: number, height: number) =>
+      act(() => watched.get(container.querySelector('.dv-shell')!)?.forEach((told) => told([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver))),
+  }
+}
+
+it('fills its box in the frame that draws it, not a frame later', () => {
+  const dock = box()
   const { store, page } = setUp('#/workspaces')
   const { container } = render(page)
-  const resize = (width: number, height: number) =>
-    act(() => watched.get(container.querySelector('.dv-shell')!)?.forEach((told) => told([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver)))
+  const resize = dock.of(container)
 
   resize(1200.4, 700)
   expect([store.api?.width, store.api?.height]).toEqual([1200, 700])
   resize(0, 0) // hidden: it keeps the size it had
   expect([store.api?.width, store.api?.height]).toEqual([1200, 700])
+})
+
+// A page that took the room of the one before had its panels drawn twice, and its table show a column more for a moment.
+it('has the size of each page before anything is in it, once it knows it', () => {
+  const dock = box()
+  const { store, page } = setUp('#/workspaces')
+  const { container } = render(page)
+  const resize = dock.of(container)
+  const size = () => [store.api?.width, store.api?.height]
+  const go = (address: string) => act(() => void store.go(address))
+
+  resize(1200, 700)
+  go('#/settings/general')
+  expect(size()).toEqual([1200, 700])
+  resize(900, 660)
+  go('#/workspaces')
+  expect(size()).toEqual([1200, 700])
+  go('#/settings/general')
+  expect(size()).toEqual([900, 660])
+  // The box has another size by now: its page is asked again, and says so.
+  resize(880, 660)
+  expect(size()).toEqual([880, 660])
+  go('#/workspaces')
+  go('#/settings/general')
+  expect(size()).toEqual([880, 660])
+  // In a window of another size nothing is known yet.
+  vi.stubGlobal('innerWidth', 1500)
+  go('#/workspaces')
+  expect(size()).toEqual([880, 660])
 })
 
 // The page from its sources (serve --dev) runs in StrictMode, where React undoes and does each effect again.

@@ -13,7 +13,7 @@ import { effectOf, type EffectName } from './season'
 import { snow } from './snow'
 
 export interface Scene {
-  show(on: boolean): void // it fades in and away
+  show(on: boolean, covered?: boolean): void // it fades in and away; covered by the frame, it is gone at once
   strike(at: Place): void // as a press at a place of the window does, or with the next picture where there is none yet
   end(): void
 }
@@ -301,6 +301,13 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       wake()
     })
 
+  const halt = () => {
+    on = false
+    cancelAnimationFrame(frames)
+    clearTimeout(pause)
+    frames = pause = 0
+  }
+
   const gone = new AbortController()
   const listen = { signal: gone.signal, passive: true, capture: true }
   window.addEventListener('pointermove', moved, listen)
@@ -319,8 +326,11 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
   sizes.observe(behind)
 
   return {
-    show(next) {
-      if (next === wanted) return
+    show(next, covered = false) {
+      if (next === wanted) {
+        if (!next && covered) halt()
+        return
+      }
       wanted = next
       timers.forEach(clearTimeout)
       timers = []
@@ -338,12 +348,8 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       hand.there = 0
       seenNow(false)
       // It goes on moving for as long as it can still be seen going.
-      after(FADE, () => {
-        on = false
-        cancelAnimationFrame(frames)
-        clearTimeout(pause)
-        frames = pause = 0
-      })
+      if (covered) halt()
+      else after(FADE, halt)
       resting = window.setTimeout(() => {
         effect?.rest()
         told = ''
