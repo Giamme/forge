@@ -1239,6 +1239,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         fh.write(b''.join(f'{k}={v}'.encode('utf-8') + b'\0' for k, v in sorted(env_out.items())))
     if reads:
         (stage / 'reads').write_text('read\n', encoding='utf-8')   # forge-dispatch.sh allows no other command then
+    if not agent and not skills and not blocked:
+        (stage / 'tools-only').write_text('tools\n', encoding='utf-8')   # nothing that a lean session would leave out
     return dict(record, env_values=env_out)
 
 

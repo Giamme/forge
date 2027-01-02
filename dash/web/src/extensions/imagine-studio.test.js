@@ -1,6 +1,6 @@
 // What the parts of Imagine's page share: the pictures there are, what is open and picked, drawing, taking back, and the
 // files that pictures become. The page itself is in imagine-page.test.js.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
 import { shapeById } from '../../../extensions/imagine/pictures/shapes.js'
 import { keep, lighten, tagOf } from '../../../extensions/imagine/view/files.js'
@@ -335,8 +335,12 @@ describe('taking back', () => {
   it('shows the picture that was open also when its file has another ending again', async () => {
     studio.open('public/img/hero.png')
     await studio.files.measure()
+    const { start_run } = world.bridge.ui
+    onTestFinished(() => (world.bridge.ui.start_run = start_run))
+    let shown
+    world.bridge.ui.start_run = async () => void (shown = studio.one)
     await lighten(studio, making([studio.item('public/img/hero.png')], { width: 1600 }), { replace: true })
-    studio.open('public/img/hero.webp')
+    expect(shown).toBe('public/img/hero.webp') // while the question stands, and an undo right after it finds what is open
     await studio.back()
     expect(studio.one).toBe('public/img/hero.png')
   })

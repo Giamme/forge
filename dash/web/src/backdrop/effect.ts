@@ -42,7 +42,9 @@ export interface Place {
 }
 
 export interface Effect {
-  ready(): boolean // once the graphics card has what it draws with
+  readonly idle: number // ms from one picture to the next while nobody moves, at least
+  readonly moving: number // and while somebody does
+  ready(): boolean // once it has what it draws with
   lay(look: Look): void // another size, colours, or other things on the page
   draw(dt: number, hand: Hand, strikes: readonly Place[]): void // the next picture, dt seconds after the last
   ease(): boolean // pictures come too late: it asks for less. False when there is no less.

@@ -44,8 +44,7 @@ export function Talk({ box, name, children, ...log }: { box: RefObject<HTMLDivEl
       aria-label="The chat"
       tabIndex={0}
       data-scroll-key={name}
-      data-moves="aside"
-      style={{ '--moves-as': 'talk' } as React.CSSProperties}
+      data-moves="talk"
       {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >

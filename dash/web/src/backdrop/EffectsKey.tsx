@@ -2,11 +2,10 @@
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Toggle } from '@/components/ui/toggle'
-import { strikeAt, useCanShow, useEffects } from './use-effects'
+import { strikeAt, useEffects } from './use-effects'
 
 export function EffectsKey() {
   const { value: on, set } = useEffects()
-  if (!useCanShow()) return null
   return (
     <Tip label={on ? 'Turn the background effects off' : 'Turn the background effects on'}>
       <Toggle

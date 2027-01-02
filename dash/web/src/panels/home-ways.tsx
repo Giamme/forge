@@ -13,7 +13,7 @@ export function Ways({ at, onPick }: { at: Agent | null; onPick: (to: Answerer |
   const ways = all.slice(0, MOST)
   if (!ways.length) return null
   return (
-    <div role="group" aria-label="Ways to start" data-moves="leaves" style={{ '--moves-as': 'ways' } as React.CSSProperties} className="flex flex-wrap justify-center gap-1.5">
+    <div role="group" aria-label="Ways to start" data-moves="ways" className="flex flex-wrap justify-center gap-1.5">
       {ways.map((one) => {
         const picked = sameAgent(one.at, at)
         return (

@@ -145,7 +145,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
       )}
       <div className="flex w-full flex-col gap-1.5 px-2.5 pt-1 pb-2.5">
         <Problem small className="px-1" text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}` : null)} />
-        <div data-moves="aside" style={{ '--moves-as': 'composer' } as React.CSSProperties}>
+        <div data-moves="composer">
           <ChatComposer
             place={place}
             project={project}

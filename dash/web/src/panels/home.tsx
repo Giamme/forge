@@ -56,7 +56,7 @@ export default function HomePanel() {
       <div className="flex min-h-full flex-col in-data-leaves:h-full">
         {leaving ? <Messages chat={{ key: '', repo: next.draft.repo, messages: [], turn: null }} sending={leaving} /> : <Hero />}
         <div className="mx-auto w-full max-w-[760px] flex-none px-4 in-data-leaves:pt-1 in-data-leaves:pb-3">
-          <div data-moves="" style={{ '--moves-as': 'composer' } as React.CSSProperties}>
+          <div data-moves="composer">
             <NextRunComposer
               next={next}
               label="Your message"
@@ -87,8 +87,7 @@ function Hero() {
   const [open] = usePref<readonly string[]>(HOME_OPEN, NONE, isOpenList)
   return (
     <h2
-      data-moves=""
-      style={{ '--moves-as': 'hero' } as React.CSSProperties}
+      data-moves="hero"
       data-high={open.length > 0 || undefined}
       className="mx-4 mt-[clamp(34px,21vh,250px)] mb-[18px] text-center text-[28px] leading-[1.2] font-semibold tracking-[-0.02em] text-balance text-ink-strong data-high:mt-[clamp(26px,9vh,92px)]"
     >

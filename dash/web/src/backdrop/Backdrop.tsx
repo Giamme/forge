@@ -6,15 +6,14 @@ import { useWorkbench } from '@/workbench/context'
 import { useIsAway } from './away'
 import { SHINE_SIZE } from './molten'
 import { scene, type Scene } from './scene'
-import { onStruck, useCanShow, useEffects } from './use-effects'
+import { onStruck, useEffects } from './use-effects'
 
 const FADES = 'pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-[450ms] ease-out data-seen:opacity-100'
 
 export function Backdrop() {
   const home = useWorkbench().resolved?.page.id === 'home'
   const loaded = usePrefsLoaded()
-  const can = useCanShow()
-  const wanted = useEffects().value && loaded && can && home
+  const wanted = useEffects().value && loaded && home
   const away = useIsAway()
   const behind = useRef<HTMLDivElement>(null)
   const over = useRef<HTMLCanvasElement>(null)
@@ -33,7 +32,7 @@ export function Backdrop() {
   )
   return (
     <>
-      <div ref={behind} data-slot="backdrop" data-under={wanted || undefined} aria-hidden="true" className={`${FADES} -z-10`} />
+      <div ref={behind} data-slot="backdrop" data-under={wanted || undefined} aria-hidden="true" className={`${FADES} -z-10 overflow-hidden`} />
       <canvas ref={over} data-slot="backdrop-light" aria-hidden="true" {...SHINE_SIZE} className={`${FADES} z-10 size-full`} />
     </>
   )

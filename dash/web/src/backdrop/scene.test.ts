@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Effect, Hand, Look, Place } from './effect'
 import { scene, type Scene } from './scene'
 
-const made = vi.hoisted(() => ({ effects: [] as { drawn: number; eased: number; less: number; rested: number; ended: number; looks: unknown[]; strikes: unknown[]; hand: unknown }[], less: 2, card: true }))
+const made = vi.hoisted(() => ({ effects: [] as { drawn: number; eased: number; less: number; rested: number; ended: number; looks: unknown[]; strikes: unknown[]; hand: unknown }[], less: 1 }))
 
 vi.mock('./molten', () => ({
   SHINE_SIZE: { width: 64, height: 40 },
-  cardOf: () => (made.card ? {} : null),
   molten: (): Effect => {
     const e = { drawn: 0, eased: 0, less: made.less, rested: 0, ended: 0, looks: [] as Look[], strikes: [] as Place[], hand: null as Hand | null }
     made.effects.push(e)
     return {
+      idle: 90,
+      moving: 32,
       ready: () => true,
       lay: (look) => void e.looks.push(look),
       draw(_, hand, strikes) {
@@ -48,7 +49,8 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => window.setTimeout(() => then(performance.now()), gap))
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
   vi.stubGlobal('PointerEvent', MouseEvent)
-  Object.assign(made, { effects: [], less: 2, card: true })
+  Object.assign(made, { effects: [], less: 1 })
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   gap = 16
   document.body.innerHTML = '<div id="behind"></div><canvas id="over"></canvas><div data-slot="home"><h2><span data-quiet="60 .3">What</span></h2><p>desk</p><button>key</button></div>'
   behind = document.getElementById('behind')!
@@ -65,13 +67,16 @@ afterEach(() => {
 })
 
 describe('the scene behind Home', () => {
-  it('draws 30 pictures a second while nobody moves, and as many as the screen shows while somebody does', () => {
+  it('draws some ten pictures a second while nobody moves, and thirty while somebody does', () => {
     shown.show(true)
     expect(behind).toHaveAttribute('data-seen')
     expect(effect().looks[0]).toMatchObject({ width: 1200, height: 800, dark: true, quiet: [{ soft: 60, least: 0.3 }] })
-    expect(drawn(960)).toBeCloseTo(30, -0.5)
+    vi.advanceTimersByTime(300)
+    expect(drawn(1000)).toBeGreaterThan(8)
+    expect(drawn(1000)).toBeLessThan(13)
     point('pointermove', 300, 200)
-    expect(drawn(960)).toBeGreaterThan(55)
+    expect(drawn(1000)).toBeGreaterThan(24)
+    expect(drawn(1000)).toBeLessThan(40)
     expect(effect().hand).toMatchObject({ x: 300, y: 200 })
   })
 
@@ -81,7 +86,7 @@ describe('the scene behind Home', () => {
     vi.advanceTimersByTime(40)
     expect(drawn(2000)).toBe(0)
     hide(false)
-    expect(drawn(500)).toBeGreaterThan(5)
+    expect(drawn(500)).toBeGreaterThan(2)
   })
 
   it('fades away before it stops, gives back what it holds after a while, and is the same one when it comes back', () => {
@@ -89,7 +94,7 @@ describe('the scene behind Home', () => {
     vi.advanceTimersByTime(200)
     shown.show(false)
     expect(behind).not.toHaveAttribute('data-seen')
-    expect(drawn(400)).toBeGreaterThan(5)
+    expect(drawn(400)).toBeGreaterThan(2)
     vi.advanceTimersByTime(200)
     expect(drawn(3000)).toBe(0)
     expect(effect().rested).toBe(0)
@@ -98,7 +103,7 @@ describe('the scene behind Home', () => {
     shown.show(true)
     expect(made.effects).toHaveLength(1)
     expect(behind).toHaveAttribute('data-seen')
-    expect(drawn(500)).toBeGreaterThan(5)
+    expect(drawn(500)).toBeGreaterThan(2)
   })
 
   it('comes back at once when it is wanted again while it fades', () => {
@@ -108,7 +113,7 @@ describe('the scene behind Home', () => {
     shown.show(true)
     vi.advanceTimersByTime(600)
     expect(behind).toHaveAttribute('data-seen')
-    expect(drawn(500)).toBeGreaterThan(5)
+    expect(drawn(500)).toBeGreaterThan(2)
   })
 
   it('lies still with less motion, also under the pointer, and is drawn anew only for another page', async () => {
@@ -117,25 +122,72 @@ describe('the scene behind Home', () => {
     vi.advanceTimersByTime(20)
     shown.show(true)
     vi.advanceTimersByTime(500)
-    expect(effect().drawn).toBeLessThan(5)
+    expect(effect().drawn).toBe(1)
     point('pointermove', 300, 200)
     point('pointerdown', 300, 200, document.querySelector('p')!)
     expect(drawn(1000)).toBe(0)
     document.querySelector('span')!.remove()
-    expect(drawn(1000)).toBe(3)
+    expect(drawn(1000)).toBe(1)
   })
 
-  it('asks for less where pictures come late, and lies still where there is no less', () => {
+  // WebKit on Linux draws the whole window anew with each picture: without a graphics card that is a tenth of a second in a
+  // large one, and with some it was seconds.
+  it('lies still after a few pictures that take the window long, and the page is quick again', () => {
+    gap = 400
     shown.show(true)
-    gap = 90
-    vi.advanceTimersByTime(90 * 120)
-    expect(effect().eased).toBe(2)
-    expect(drawn(3000)).toBe(0)
-    gap = 16
+    vi.advanceTimersByTime(400 * 30)
+    expect(effect().eased).toBe(1)
+    expect(effect().drawn).toBeLessThan(7)
+    point('pointermove', 300, 200)
+    point('pointerdown', 300, 200, document.querySelector('p')!)
+    expect(drawn(60_000)).toBe(0)
+    expect(behind).toHaveAttribute('data-seen') // as a picture that is still there
     shown.show(false)
     vi.advanceTimersByTime(1000)
-    shown.show(true) // the next time it tries again
+    gap = 16
+    shown.show(true)
+    expect(drawn(3000)).toBe(0) // but for the one that it comes with
+    shown.strike({ x: 10, y: 10 }) // somebody turned it on again
+    expect(drawn(500)).toBeGreaterThan(2)
+  })
+
+  it('tries again after a while, for the computer may have been busy', () => {
+    gap = 400
+    shown.show(true)
+    vi.advanceTimersByTime(400 * 30)
+    gap = 16
+    vi.advanceTimersByTime(600_000)
+    point('pointermove', 300, 200)
     expect(drawn(500)).toBeGreaterThan(5)
+  })
+
+  it('goes on where one picture is late, and takes the more time between them the longer one takes', () => {
+    shown.show(true)
+    vi.advanceTimersByTime(500)
+    gap = 500
+    vi.advanceTimersByTime(600)
+    gap = 16
+    vi.advanceTimersByTime(3000)
+    expect(drawn(1000)).toBeGreaterThan(7)
+    gap = 50
+    vi.advanceTimersByTime(3000)
+    expect(drawn(3000)).toBeLessThan(14)
+    expect(effect().eased).toBe(0)
+  })
+
+  it('draws nothing by itself behind another window, nor after a while without a hand on it', () => {
+    shown.show(true)
+    vi.advanceTimersByTime(3000)
+    vi.mocked(document.hasFocus).mockReturnValue(false)
+    vi.advanceTimersByTime(200)
+    expect(drawn(2000)).toBe(0)
+    vi.mocked(document.hasFocus).mockReturnValue(true)
+    window.dispatchEvent(new Event('focus'))
+    expect(drawn(1000)).toBeGreaterThan(7)
+    vi.advanceTimersByTime(120_000)
+    expect(drawn(2000)).toBe(0)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    expect(drawn(1000)).toBeGreaterThan(7)
   })
 
   it('is struck by a press on the bare desk, and by none on what stands there', () => {
@@ -147,19 +199,5 @@ describe('the scene behind Home', () => {
     point('pointerdown', 140, 150, document.querySelector('p')!)
     vi.advanceTimersByTime(100)
     expect(effect().strikes).toEqual([{ x: 140, y: 150 }])
-  })
-
-  it('makes another when the graphics card lost the picture, and shows nothing where there is no card', () => {
-    shown.show(true)
-    behind.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost'))
-    expect(made.effects[0].ended).toBe(1)
-    expect(behind.querySelector('canvas')).toBeNull()
-    vi.advanceTimersByTime(2100)
-    expect(made.effects).toHaveLength(2)
-    made.card = false
-    behind.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost'))
-    vi.advanceTimersByTime(3000)
-    expect(made.effects).toHaveLength(2)
-    expect(behind.querySelector('canvas')).toBeNull()
   })
 })

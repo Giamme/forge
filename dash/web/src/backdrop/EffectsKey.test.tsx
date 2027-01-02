@@ -5,13 +5,7 @@ import { renderPanel } from '@/test/panel'
 import { EffectsKey } from './EffectsKey'
 import { onStruck } from './use-effects'
 
-const card = vi.hoisted(() => ({ there: true }))
-vi.mock('./molten', () => ({ cardOf: () => (card.there ? { getExtension: () => null } : null), SHINE_SIZE: { width: 64, height: 40 } }))
-
-afterEach(() => {
-  cleanup()
-  vi.resetModules()
-})
+afterEach(cleanup)
 
 describe('the flame at the top of Home', () => {
   it('turns what moves behind Home off and on, and strikes it as it comes back', async () => {

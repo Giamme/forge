@@ -172,6 +172,9 @@ ask: Draw the three screens of the checkout, for a phone and a desktop: cart, de
 The user sees a card with that key and "Not now". The key hands the conversation over, with ask as the first thing to do.
 - Each of the five is one line, in the user's language. extension is its name in the list as written between the backticks; title says
   what it would do, in eight words at most; text is what happens then; key has four words at most; ask says all that it has to do.
+- What one of them makes is made there and never by you: not with its skill, not with its tools from a shell, and not by writing its
+  files, for the user would be left in this chat and see nothing of it grow. Asked outright for such a thing, suggest it at once: one
+  sentence, then the block.
 - Answer first. The block is an offer at the end, never a reason to hold back what you can say now.
 - One at a time, and each extension once in a conversation. One that is not turned on can be suggested like the others: the
   key asks the user to turn it on.

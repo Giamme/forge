@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import test_auto as auto
@@ -722,6 +723,27 @@ class SetupTests(ChatCase):
         self.assertNotIn('There is an extension', (folder / 'turns' / '2' / 'side.delivered').read_text())
         self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='And then?').returncode, 0)
         self.assertIn('There is an extension', (folder / 'turns' / '3' / 'side.delivered').read_text())
+
+    def test_forge_is_known_to_the_app_and_has_no_skill_of_the_persons_in_a_chat(self):
+        # With the skill of an extension forge made a model by itself, in the chat, where nobody saw it grow.
+        folder, _ = self.new('opus')
+        self.answers('Model can.', 'A frame.')
+        cli = self.bin / 'claude'                              # the fixture's does not list --tools, as an old one
+        cli.write_text(cli.read_text().replace("print('--resume ", "print('--resume --tools ", 1))
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', '--knows', self.knows_file(), stdin='A lamp').returncode, 0)
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(servers=[]), stdin='Draw').returncode, 0)
+        first, second = ((folder / 'turns' / n / 'side.cmd').read_text() for n in '12')
+        self.assertIn('mcp__forge', first)
+        self.assertRegex(first, r'--tools \S*Bash\S*ToolSearch ')
+        self.assertNotIn('Skill', first)
+        self.assertNotIn('--tools ', second)                   # an extension's agent loads the skills that it names
+
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        with unittest.mock.patch.object(forge_chat.subprocess, 'run') as run:
+            for forge in (True, False):
+                forge_chat.dispatch(folder, 'opus', [self.repo], 60, None, forge=forge)
+                self.assertEqual(run.call_args.kwargs['env'].get('FORGE_PLANNING_CHAT'), '1' if forge else None)
 
     def test_forge_answers_without_its_tools_where_a_harness_takes_none(self):
         sys.path.insert(0, str(ROOT / 'scripts'))

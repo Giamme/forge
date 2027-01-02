@@ -11,7 +11,7 @@ works the same without it, and forge-ui stays.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="../dash/docs/media/home.webp" alt="Home in the light theme with its widgets open: a box to write in over molten metal, ways to start below it, then a plan that waits, two runs at work, three chats to go on with, the recent results and the projects."><br><b>Home.</b> A box that becomes a chat, and widgets that open when you want more.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/home.webp" alt="Home in the light theme with its widgets open: a box to write in over molten metal set in letters, ways to start below it, then a plan that waits, two runs at work, three chats to go on with, the recent results and the projects."><br><b>Home.</b> A box that becomes a chat, and widgets that open when you want more.</td>
 <td width="50%" valign="top"><img src="../dash/docs/media/plan.webp" alt="A plan that waits for approval, in the light theme: its six tasks in four waves on the left, the picked task with its models, the extension it works with and what its agent is told in the middle, the models of the plan by difficulty on the right."><br><b>A plan.</b> Read each task as its dwarf will, change its models and its extensions, then approve it.</td>
 </tr>
 <tr>
@@ -694,9 +694,10 @@ In the box:
 **The widgets** are what needs you, what is at work, the chats to go on with, recent results, your projects and your
 harnesses. Each is a tile with the one thing to know; point at it for more, and press it to open it as a card. What is open stays open.
 
-**The metal behind Home** cools slowly, and the pointer warms it. The flame beside the search turns it off and on, and so does
+**The metal behind Home** is set in letters. It cools slowly, and the pointer warms it. The flame beside the search turns it off and on, and so does
 **Background effects** under [Settings](#settings), Appearance. Off stays off, for effects that come later too. From 20 to
-31 December it snows there instead. With less motion it stands still, and without a graphics card it is not drawn.
+31 December it snows there instead. It takes no graphics card. It
+stands still with less motion and where the computer is too slow for it, and rests while the app's window is not in front.
 
 ### The chat
 
@@ -734,7 +735,8 @@ beside that extension's page, where you see what it makes. No run starts. Each a
 Design, and end as a run that builds it.
 
 Forge knows which extensions you have and what each is for, and suggests one when it would do the job better than a run: a card
-that says why, with one key that hands the chat over and **Not now**, which Forge remembers for the rest of the chat. It never switches by itself. An extension
+that says why, with one key that hands the chat over and **Not now**, which Forge remembers for the rest of the chat. It never switches by itself,
+and what an extension makes it leaves to that extension, on whose page you see it grow. An extension
 that is not turned on yet is turned on from there, and one that you never allowed shows what it asks for first.
 Small questions it asks Architecture, GitHub or CI itself, with their tools that only read.
 

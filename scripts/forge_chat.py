@@ -144,6 +144,7 @@ KEPT_SESSIONS = 4            # sessions a chat keeps, one for each who answered 
 SENT_IMAGES = 8              # pictures one prompt names: a new session gets the newest ones of the talk
 IMAGE_KINDS = {b'\x89PNG': '.png', b'\xff\xd8\xff': '.jpg', b'GIF8': '.gif', b'RIFF': '.webp'}
 REPLY_TIMEOUT, GOAL_TIMEOUT = 900, 600
+PLANNING = 'FORGE_PLANNING_CHAT'      # read by `forge dash ext call` (dash/internal/cli/tools.go)
 MEND_S = 2.0                 # how long an older chat's logs are read for what it lost
 DEFAULT_EFFORT = 'medium'
 _SPEC = re.compile(r'[A-Za-z0-9][A-Za-z0-9._@/+:-]{0,199}')
@@ -379,8 +380,7 @@ def setup_of(value) -> dict:
 
 def own_knows(chat: dict) -> dict:
     """What forge is told besides its brief in this chat: {} while another one answers in it."""
-    setup = chat.get('setup') or {}
-    return {} if setup.get('agent') or setup.get('brief') else chat.get('knows') or {}
+    return chat.get('knows') or {} if is_forge(chat) else {}
 
 
 def servers_in(chat: dict) -> list:
@@ -417,6 +417,12 @@ def setup_digest(setup: dict) -> str | None:
     told = [setup.get('brief'), agent and [agent['name'], agent['instructions'], agent['mode'],
                                            [[s['name'], content_hash(s['path'])[0]] for s in agent['skills']]]]
     return hashlib.sha256(json.dumps(told, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+
+
+def is_forge(chat: dict) -> bool:
+    """Whether forge itself answers now."""
+    setup = chat.get('setup') or {}
+    return not (setup.get('agent') or setup.get('brief'))
 
 
 def told_of(chat: dict) -> str | None:
@@ -1059,7 +1065,7 @@ def run_turn(folder: Path, n: int) -> int:
     code = None
     if again is not None:
         (turn_dir / 'prompt.txt').write_text(again, encoding='utf-8')
-        code = dispatch(turn_dir, spec, repos, limit, session[0], agent_spec(chat, True), new.values())
+        code = dispatch(turn_dir, spec, repos, limit, session[0], agent_spec(chat, True), new.values(), is_forge(chat))
         if code == 9:
             # The harness could not continue the session: the whole talk goes to a new one.
             with open(turn_dir / 'dispatch.log', 'ab') as log:
@@ -1070,7 +1076,7 @@ def run_turn(folder: Path, n: int) -> int:
     if code is None:
         every = pictures_of(folder, turn_dir, chat.get('messages', []))
         (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat, every), encoding='utf-8')
-        code = dispatch(turn_dir, spec, repos, limit, None, agent_spec(chat, False), every.values())
+        code = dispatch(turn_dir, spec, repos, limit, None, agent_spec(chat, False), every.values(), is_forge(chat))
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
     answered = code == 0 and bool(answer)
@@ -1100,9 +1106,10 @@ def run_turn(folder: Path, n: int) -> int:
     return result
 
 
-def dispatch(turn_dir: Path, spec: str, repos, limit: int, session, agent=None, images=()) -> int:
+def dispatch(turn_dir: Path, spec: str, repos, limit: int, session, agent=None, images=(), forge=False) -> int:
     """One side dispatch of turn_dir/prompt.txt, in the first of the repositories; session continues that harness session, agent is
-    who answers and with which tools (agent_spec), and images are pictures to attach. Its exit code."""
+    who answers and with which tools (agent_spec), and images are pictures to attach. forge says that forge itself answers: the app
+    then refuses it the changes that an extension's own AI would make (PLANNING). Its exit code."""
     more = ['--continue-session', session] if session else []
     for repo in repos[1:]:
         more += ['--also', str(repo)]
@@ -1114,10 +1121,14 @@ def dispatch(turn_dir: Path, spec: str, repos, limit: int, session, agent=None, 
         more += ['--image', str(image)]
     argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repos[0]), '--run-dir', str(turn_dir),
                                '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream', *more)
+    env = forge_proc.ending_with_this()
+    env.pop(PLANNING, None)
+    if forge:
+        env[PLANNING] = '1'
     with open(turn_dir / 'dispatch.log', 'ab') as log:
         try:
             return subprocess.run(forge_proc.held(argv), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                  cwd=str(turn_dir), env=forge_proc.ending_with_this(), timeout=limit + 60).returncode
+                                  cwd=str(turn_dir), env=env, timeout=limit + 60).returncode
         except subprocess.TimeoutExpired:
             return 7
         except OSError as error:
