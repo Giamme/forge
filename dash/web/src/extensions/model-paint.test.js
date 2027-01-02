@@ -444,7 +444,7 @@ describe('the objects of a scene', () => {
     expect(coats.coversOf(scene.objects[0]).paint[0]).toBeCloseTo(0.1, 2)
   })
 
-  it('all ready materials read, and those with a texture show each of their layers somewhere or are made for edges', async () => {
+  it('all ready materials read', () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))
       expect(problems, name).toEqual([])
@@ -454,6 +454,11 @@ describe('the objects of a scene', () => {
     const names = Object.keys(TEXTURED.looks)
     expect(Object.values(TEXTURED.groups).flat().sort()).toEqual(names.toSorted())
     expect(READY.oak.layers).toBeUndefined() // one that was there before looks as it did
+  })
+
+  // In four parts, as all at once take a minute where the machine is slow.
+  it.each([0, 1, 2, 3])('ready materials with a texture show each of their layers somewhere or are made for edges (part %i)', async (part) => {
+    const names = Object.keys(TEXTURED.looks).filter((name, i) => i % 4 === part)
     // bareOn says which layers of some materials show nowhere on a box so wide.
     const bareOn = async (some, wide) => {
       // Skin goes by the places of a head.
