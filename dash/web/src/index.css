@@ -539,27 +539,28 @@ p[aria-busy='true']::before {
    just changed, which says so once (lib/changes.ts).
    A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
    opacity, in as few steps as look smooth, and not at all between two beats, where a step of its own tells WebKit that there
-   is nothing to do. Their times come from one token, for they all go by one clock (lib/beat.ts). */
+   is nothing to do. Their times come from one token, for they all go by one clock (lib/beat.ts), and each step of one is at
+   the same moment as one of the other: a fiftieth of a halo's beat and a hundredth of the light's, or several of these. */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
     transform: scale(0.54);
     animation-timing-function: steps(4);
   }
-  7% {
-    opacity: 0.36;
-    transform: scale(0.88);
+  8% {
+    opacity: 0.34;
+    transform: scale(0.91);
     animation-timing-function: steps(5);
   }
-  17.5% {
+  18% {
     opacity: 0.14;
     transform: scale(1.2);
-    animation-timing-function: steps(7);
+    animation-timing-function: steps(4);
   }
-  35% {
-    opacity: 0.03;
-    transform: scale(1.35);
-    animation-timing-function: steps(8);
+  34% {
+    opacity: 0.04;
+    transform: scale(1.34);
+    animation-timing-function: steps(3);
   }
   70%,
   100% {
@@ -620,33 +621,33 @@ p[aria-busy='true']::before {
   }
 }
 
-/* The same way with --fd-ease-in-out in six straight parts, thirty steps a second. */
+/* The same way with --fd-ease-in-out in six straight parts, its quick ones at 23 steps a second. */
 @keyframes fd-pass-and-rest {
   0% {
     transform: translateX(-100%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(4);
   }
-  7.5% {
-    transform: translateX(-74%);
-    animation-timing-function: steps(10);
+  8% {
+    transform: translateX(-71%);
+    animation-timing-function: steps(7);
   }
   15% {
-    transform: translateX(70%);
-    animation-timing-function: steps(10);
+    transform: translateX(59%);
+    animation-timing-function: steps(8);
   }
-  22.5% {
+  23% {
     transform: translateX(273%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(7);
   }
   30% {
-    transform: translateX(358%);
-    animation-timing-function: steps(10);
+    transform: translateX(353%);
+    animation-timing-function: steps(4);
   }
-  37.5% {
+  38% {
     transform: translateX(391%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(4);
   }
-  45%,
+  46%,
   100% {
     transform: translateX(400%);
     animation-timing-function: steps(1);
