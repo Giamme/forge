@@ -5,6 +5,7 @@ import { find } from '../../../extensions/model/doc/scene.js'
 import { bodyAlone } from '../../../extensions/model/geo/build.js'
 import { cross, inverse, length, moved, sub } from '../../../extensions/model/geo/vec.js'
 import { Ground } from '../../../extensions/model/paint/ground.js'
+import { Tree } from '../../../extensions/model/paint/tree.js'
 import { worn } from '../../../extensions/model/paint/wearing.js'
 import { built, sceneOf } from './model-kit.js'
 
@@ -55,6 +56,46 @@ async function baked(body, others, { size = 512, reach = null, apart = [], over 
 }
 const bolt = (more = {}) => ({ name: 'Red bolt', shape: 'cylinder', radius: 0.02, height: 0.02, sides: 6, position: [0.05, 0.018, 0.03], ...more })
 const HEXAGON = (3 * Math.sqrt(3)) / 2 * 0.02 ** 2
+
+describe('a ray', () => {
+  it('goes through all that is in its way, and none of it is left out or comes before what is nearer', () => {
+    // Very many small triangles that lie anywhere, and a few large ones among them, as on a machine.
+    let seed = 5
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const points = Float64Array.from({ length: 3000 * 9 }, () => 0)
+    for (let t = 0; t < 3000; t++) {
+      const [middle, wide] = [[chance(), chance(), chance()], t % 100 ? 0.2 : 1.5]
+      for (let n = 0; n < 9; n++) points[t * 9 + n] = middle[n % 3] + (chance() - 0.5) * wide
+    }
+    const tree = new Tree(points, Uint32Array.from({ length: 9000 }, (_, i) => i))
+    let many = 0
+    for (let n = 0; n < 40; n++) {
+      const from = [chance(), chance(), -1]
+      const to = [chance() - 0.5, chance() - 0.5, 1]
+      const way = to.map((k) => k / Math.hypot(...to))
+      const met = Array.from({ length: tree.through(...from, ...way, 1.8) }, (_, i) => tree.met[i]).map(({ far, t }) => [t, far])
+      // The same found one by one: a ray after each, that starts where the last one ended.
+      const each = []
+      for (let at = 0; ; ) {
+        const far = tree.ray(...from.map((k, i) => k + way[i] * at), ...way, 1.8 - at)
+        if (!(far < Infinity)) break
+        at += far
+        each.push([tree.hit, at])
+        at += 1e-9
+      }
+      many += met.length
+      expect(met.map(([t]) => t)).toEqual(each.map(([t]) => t))
+      for (const [i, [, far]] of met.entries()) expect(far).toBeCloseTo(each[i][1], 6)
+    }
+    expect(many).toBeGreaterThan(100)
+  })
+
+  it('that goes right between two triangles meets both, and nothing slips through there', () => {
+    const tree = new Tree(Float64Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), Uint32Array.from([0, 1, 2, 0, 2, 3]))
+    for (let k = 1; k < 30; k++) expect([tree.through(k / 30, k / 30, 1, 0, 0, -1, 2), tree.met[0].t, tree.met[1].t]).toEqual([2, 0, 1])
+    expect([tree.through(0.3, 0.7, 1, 0, 0, -1, 2), tree.through(0.3, 0.7, 1, 0, 0, -1, 0.9), tree.through(1.3, 0.7, 1, 0, 0, -1, 2)]).toEqual([1, 0, 0])
+  })
+})
 
 describe('what stands out of a body', () => {
   it('comes through whole, however far out: a bolt has the size and the outline that it has', async () => {

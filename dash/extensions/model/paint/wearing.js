@@ -199,15 +199,30 @@ function finder(ground, others, loose) {
     const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
     return (x * others.way[0] + y * others.way[1] + z * others.way[2]) / (Math.hypot(x, y, z) || 1) < FACES
   }
+  // beyond is the first of those that a ray went through that is not in the same place as another, and facing that of those in one place which
+  // looks most along a way: on an edge two faces meet, and the spots along it would wear now the one and now the other.
+  const beyond = (i, many) => {
+    const last = tree.met[i].far + hair * 0.01
+    for (i++; i < many && tree.met[i].far <= last; ) i++
+    return i
+  }
+  const facing = (i, many, x, y, z) => {
+    const end = beyond(i, many)
+    let [best, most] = [i, -Infinity]
+    if (end > i + 1) for (let k = i; k < end; k++) {
+      const looks = others.looks(tree.met[k].t, x, y, z)
+      if (looks > most + 1e-6) [best, most] = [k, looks]
+    } // prettier-ignore
+    return best
+  }
   return (at, look) => {
     const [x, y, z] = look
     crossed.length = 0
-    for (let from = -hair; from < out; ) {
-      const far = tree.ray(at[0] + x * from, at[1] + y * from, at[2] + z * from, x, y, z, out - from)
-      if (!(far < out - from)) break
-      const t = tree.hit
-      crossed.push({ far: from + far, t, u: tree.hitU, v: tree.hitV, isOut: others.looks(t, x, y, z) > 0, isOpen: others.openOf[t] === 1, isIn: false })
-      from += far + hair * 0.01
+    const many = tree.through(at[0] - x * hair, at[1] - y * hair, at[2] - z * hair, x, y, z, out + hair)
+    for (let i = 0; i < many; ) {
+      const { far, t, u, v } = tree.met[facing(i, many, x, y, z)]
+      crossed.push({ far: far - hair, t, u, v, isOut: others.looks(t, x, y, z) > 0, isOpen: others.openOf[t] === 1, isIn: false })
+      i = beyond(i, many)
     }
     // From the far end back: between two of them it is inside of something where more ends lie beyond than beginnings.
     let inside = 0
@@ -216,7 +231,13 @@ function finder(ground, others, loose) {
       if (!one.isOpen) inside = one.isOut ? inside + 1 : Math.max(0, inside - 1)
       one.isIn = inside > 0
     }
-    const under = (from = hair) => tree.ray(at[0] + x * from, at[1] + y * from, at[2] + z * from, -x, -y, -z, deep + from)
+    const under = (from = hair) => {
+      const below = tree.through(at[0] + x * from, at[1] + y * from, at[2] + z * from, -x, -y, -z, deep + from)
+      if (!below) return Infinity
+      const { far, t, u, v } = tree.met[facing(0, below, x, y, z)]
+      Object.assign(tree, { hit: t, hitU: u, hitV: v })
+      return far
+    }
     let last = -1
     let level = 0
     // What lies below the first of them: looked for from just below that, as the foot of a part lies right on the face that it stands on, and
