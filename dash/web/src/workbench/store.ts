@@ -330,6 +330,7 @@ export class WorkbenchStore {
   private late = new Map<string, (() => void)[]>()
   // The pages a narrow window shows, whose detail pane it lays over them: whether a wide one shows it.
   private paneShown = new Map<string, boolean>()
+  private told = '' // what the panels were given, without what their pages keep
   paletteOpen = false
   keysOpen = false
   adding = false // the list of Add panel is open
@@ -380,7 +381,7 @@ export class WorkbenchStore {
     this.disposables = [
       api.onDidLayoutChange((event: LayoutChangeEvent) => {
         if (event.reasons.has('structure') || (event.reasons.has('geometry') && this.resizing)) this.markChanged()
-        changed()
+        if (!this.keepsOnly(event.reasons)) changed()
         this.scheduleSave()
       }),
       api.onDidActivePanelChange(() => {
@@ -483,6 +484,17 @@ export class WorkbenchStore {
   }
 
   getVersion = () => this.version
+
+  // keepsOnly says that nothing but the state that a page keeps of its own (state.set) is another one. It shows nowhere around the
+  // page, and a canvas keeps where somebody is on it while they move there: the whole window was drawn anew for that, several times
+  // a second.
+  private keepsOnly(reasons: LayoutChangeEvent['reasons']): boolean {
+    if (!this.api || !reasons.has('panelParameters')) return false
+    const told = JSON.stringify(this.api.panels.map(({ id, params }) => [id, { ...params, state: undefined }]))
+    const same = told === this.told
+    this.told = told
+    return same && reasons.size === 1
+  }
 
   private changed() {
     this.version++
