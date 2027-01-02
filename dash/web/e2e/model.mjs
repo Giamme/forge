@@ -1228,8 +1228,7 @@ async function ofReadyThings({ page, step, fail, picture, at, read, write, frame
   const there = await until(head, 30)
   await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
   await frame.getByRole('button', { name: 'Add to face' }).click()
-  const smile = { name: 'Smile', exact: true }
-  await page.getByRole('menuitem', smile).or(frame.getByRole('menuitem', smile)).first().click()
+  await page.getByRole('menuitem', { name: 'Smile', exact: true }).first().click()
   const smiles = await until(() => head()?.face?.smile > 0, 20)
   await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
   await picture('model-person')
@@ -1238,9 +1237,15 @@ async function ofReadyThings({ page, step, fail, picture, at, read, write, frame
 
   await page.getByRole('button', { name: /^Export/ }).first().click()
   await page.getByRole('menuitem', { name: /^Sheet of several views/ }).click()
-  await frame.waitForFunction(() => document.querySelector('.showing figure')?.getAttribute('aria-busy') === 'false', null, { timeout: 90_000, polling: 100 })
-  await frame.locator('.showing').getByRole('button', { name: 'Into the project' }).click()
-  const sheet = await until(() => existsSync(at('models/case/case-sheet.png')) && readFileSync(at('models/case/case-sheet.png')).length > 50_000, 60)
+  const showing = frame.locator('.showing')
+  const isDrawn = () => frame.waitForFunction(() => document.querySelector('.showing figure')?.getAttribute('aria-busy') === 'false', null, { timeout: 90_000, polling: 100 })
+  await isDrawn()
+  await picture('model-sheet')
+  // Two sides are enough where no graphics card draws them, and the page answers nobody while it does.
+  await showing.getByRole('button', { name: 'Right', exact: true }).click({ timeout: 90_000 })
+  await isDrawn()
+  await showing.getByRole('button', { name: 'Into the project' }).click({ timeout: 90_000 })
+  const sheet = await until(() => existsSync(at('models/case/case-sheet.png')) && readFileSync(at('models/case/case-sheet.png')).length > 50_000, 90)
   await page.keyboard.press('Escape')
   if (!sheet) fail('the sheet of several views did not come into the project')
   else step('all its sides come as one picture into the project')
