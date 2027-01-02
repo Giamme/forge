@@ -119,7 +119,8 @@ describe('one look for one thing', () => {
 // The interface size is a zoom of the desk and of each popup, and browsers do not agree on what it does to a length that is
 // taken from elsewhere. In px, em, % and the spacing it is the same in all of them.
 describe('lengths go with the interface size', () => {
-  const tested = (path: string) => /\.test\.tsx?$/.test(path)
+  // What Tailwind has every page begin with is its own (theme/preflight.test.ts): a line's height is in it for a field of iOS.
+  const tested = (path: string) => /\.test\.tsx?$|\/preflight\.css$/.test(path)
   const said = (units: string) => new RegExp(`(?<![a-z\\d.])[\\d.]*\\d(?:${units})(?![a-z\\d])`, 'gi')
   const named = (names: string) => new RegExp(`(?<![\\w-])(?:${names})(?![\\w-])`, 'g')
 
