@@ -5,7 +5,8 @@
 // row keeps what was said of it until the new answer comes, and nothing waits for one: a slow extension's
 // mark comes late. A question that failed is asked again soon, a few times: the page may only be starting. While
 // no such row is on screen nothing hears what the extensions say, so the rows that come back are asked for again.
-import { useEffect, useSyncExternalStore } from 'react'
+// An answer draws only the slots that it says something new of: a list of nine runs gets thirty of them as it opens.
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { appHears, askBackground } from '@/workbench/extension-frames'
 import type { Piece, SlotContext } from './extension-pieces'
@@ -42,7 +43,6 @@ const rows = new Map<string, Row>()
 // its mark until the extension says what it is now.
 const latest = new Map<string, PieceState | null>()
 const listeners = new Set<() => void>()
-let version = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 let rings = 0 // when timer ends
 let stop: (() => void) | null = null
@@ -51,7 +51,6 @@ const rowKey = (piece: Piece, context: SlotContext) => `${piece.extensionKey}\n$
 const thing = (piece: Piece, { project, run, task, finding, file }: SlotContext) => `${piece.extensionKey}\n${piece.id}\n${JSON.stringify([project, run, task, finding, finding ? '' : file])}`
 
 function changed() {
-  version++
   for (const listener of [...listeners]) listener()
 }
 
@@ -121,7 +120,9 @@ async function ask(list: Row[]) {
     row.failed = states ? 0 : row.failed + 1
     if (!states && row.asked) row.asked = Date.now()
     if (!states && row.failed <= SOON.length) continue // what it said last stays until it had its tries, or that it said nothing yet
-    row.state = stateOf(states?.[i])
+    const was = stateNow(row.piece, row.context)
+    const is = stateOf(states?.[i])
+    row.state = was !== undefined && isSame(was, is) ? was : is
     latest.set(thing(row.piece, row.context), row.state)
   }
   changed()
@@ -202,13 +203,26 @@ export function usePieceStates(pieces: readonly Piece[], context: SlotContext, o
     return () => stops.forEach((end) => end())
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys name the pieces and the row
   }, [keys])
-  useSyncExternalStore(subscribe, () => version)
-  return pieces.map((piece) => (piece.state ? stateNow(piece, context) : AS_WRITTEN))
+  const [steady] = useState(listOfStates)
+  return useSyncExternalStore(subscribe, () => steady(pieces.map((piece) => (piece.state ? stateNow(piece, context) : AS_WRITTEN))))
 }
+
+type Said = PieceState | null | undefined
 
 const AS_WRITTEN: PieceState = {}
 
-function stateNow(piece: Piece, context: SlotContext): PieceState | null | undefined {
+function stateNow(piece: Piece, context: SlotContext): Said {
   const row = rows.get(rowKey(piece, context))
   return row && row.state !== undefined ? row.state : latest.get(thing(piece, context))
+}
+
+const isSame = (a: Said, b: Said) => a === b || (!!a && !!b && a.lamp === b.lamp && a.text === b.text && a.title === b.title && a.hidden === b.hidden && a.disabled === b.disabled)
+
+// listOfStates keeps a list for as long as the same is in it.
+function listOfStates(): (next: readonly Said[]) => readonly Said[] {
+  let last: readonly Said[] = []
+  return (next) => {
+    if (next.length !== last.length || next.some((state, i) => state !== last[i])) last = next
+    return last
+  }
 }
