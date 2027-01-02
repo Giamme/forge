@@ -553,6 +553,22 @@ describe('the placement contract', () => {
     expect(draft()).toBe('a red boat at dawn')
   })
 
+  it('is as it was while a page keeps something of its own, and another one once a document has another name', async () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const { api } = m.api.getPanel('ext.github.prs')!
+    const says = async (params: Record<string, unknown>) => {
+      const before = m.store.getVersion()
+      api.updateParameters(params)
+      await settled()
+      return m.store.getVersion() > before
+    }
+    await says({ state: { x: 0 } })
+    expect(await says({ state: { x: 1 } })).toBe(false)
+    expect(await says({ state: { x: 2 } })).toBe(false)
+    expect(await says({ state: { x: 2 }, document: 'issues/8' })).toBe(true)
+  })
+
   it('updates never move things: a kept page comes back as the user left it', async () => {
     let m = mount()
     m.store.go('#/runs/k1/tasks')

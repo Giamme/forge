@@ -256,6 +256,12 @@ On Linux the window has round corners and a soft shadow, as GNOME's own programs
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
 two in Settings.
 
+The graphics card draws it, also Nvidia's, which a window like this often leaves out: the processor then paints all of it
+for the smallest change. Should the card not manage, the window closes once by itself and is there again a second
+later, drawn by the processor, and stays with that until the card's driver or WebKitGTK is another version. Its log,
+`window.log` in the app's [state folder](#files), says which of the two it is. Start the app with
+`WEBKIT_DISABLE_COMPOSITING_MODE=1` to leave the card out yourself.
+
 Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
 the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
 to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as
@@ -696,8 +702,9 @@ harnesses. Each is a tile with the one thing to know; point at it for more, and 
 
 **The metal behind Home** is set in letters. It cools slowly, and the pointer warms it. The flame beside the search turns it off and on, and so does
 **Background effects** under [Settings](#settings), Appearance. Off stays off, for effects that come later too. From 20 to
-31 December it snows there instead. It takes no graphics card. It
-stands still with less motion and where the computer is too slow for it, and rests while the app's window is not in front.
+31 December it snows there instead. It takes no graphics card, and is worked out beside the page, which so has its time for
+you. It stands still with less motion and where the computer is too slow for it, and rests while the app's window is not in
+front.
 
 ### The chat
 
@@ -1098,7 +1105,7 @@ reach the network as they always do.
 
 | Where | What |
 |---|---|
-| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, the plans you made, and `commands.jsonl`, the log of every change the app made |
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), on Linux what the graphics card did not draw it with (`window-card.json`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, the plans you made, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings), `layouts.json` (your workspaces) and `projects.json` (the folders you opened as projects) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 | Applications, the Start menu, or `<data home>/applications` | the icon, one file or bundle: see [By its icon](#by-its-icon) |
