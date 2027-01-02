@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Today</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .shell {
+        display: grid;
+        grid-template-columns: 224px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-4) var(--space-3);
+        border-right: 1px solid var(--border);
+        background: var(--surface-raised);
+      }
+
+      .side b {
+        padding: var(--space-2) var(--space-3) var(--space-4);
+      }
+
+      .side a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 40px;
+        padding: 0 var(--space-3);
+        border-radius: var(--radius);
+        font-size: var(--text-sm);
+        text-decoration: none;
+        color: var(--text);
+      }
+
+      .side a[aria-current] {
+        font-weight: 600;
+        background: var(--surface);
+        box-shadow: 0 0 0 1px var(--border);
+      }
+
+      .side a:last-child {
+        margin-top: auto;
+      }
+
+      @media (max-width: 640px) {
+        .shell {
+          display: block;
+          padding-bottom: 64px;
+        }
+
+        .side {
+          position: fixed;
+          inset: auto 0 0;
+          flex-direction: row;
+          padding: var(--space-1) var(--space-2);
+          border-top: 1px solid var(--border);
+          border-right: 0;
+        }
+
+        .side b {
+          display: none;
+        }
+
+        .side a,
+        .side a:last-child {
+          flex: 1;
+          flex-direction: column;
+          justify-content: center;
+          gap: 2px;
+          min-height: 52px;
+          margin: 0;
+          padding: 0;
+          font-size: var(--text-xs);
+        }
+      }
+
+      main {
+        display: grid;
+        gap: var(--space-6);
+        align-content: start;
+        max-width: 1080px;
+        padding: var(--space-6) var(--space-8);
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      .notice {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface-raised);
+      }
+
+      .notice svg {
+        color: var(--danger);
+      }
+
+      .notice span {
+        flex: 1 1 240px;
+      }
+
+      .notice a {
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      caption {
+        padding-bottom: var(--space-2);
+        font-weight: 600;
+        text-align: left;
+      }
+
+      th {
+        font-size: var(--text-sm);
+        font-weight: 500;
+        text-align: left;
+        color: var(--text-quiet);
+      }
+
+      th,
+      td {
+        height: 44px;
+        padding: 0 var(--space-3) 0 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      td:first-child {
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: var(--space-4);
+        }
+
+        thead {
+          display: none;
+        }
+
+        tr {
+          display: grid;
+          grid-template-columns: 56px 1fr auto;
+          padding: var(--space-3) 0;
+          border-bottom: 1px solid var(--border);
+        }
+
+        td {
+          height: auto;
+          padding: 0;
+          border: 0;
+        }
+
+        td:nth-child(4) {
+          grid-area: 1 / 3;
+        }
+
+        td:nth-child(5):has(.quiet) {
+          display: none;
+        }
+
+        td:nth-child(3),
+        td:nth-child(5) {
+          grid-column: 2 / -1;
+          font-size: var(--text-sm);
+          color: var(--text-quiet);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="side" aria-label="Toolshed">
+        <b>Toolshed</b>
+        <a href="app.html"><svg data-icon="clipboard-list" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>Loans</a>
+        <a href="#" aria-current="page"><svg data-icon="calendar-days" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/></svg>Today</a>
+        <a href="states.html"><svg data-icon="wrench" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></svg>Tools</a>
+        <a href="settings.html"><svg data-icon="settings" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Settings</a>
+      </nav>
+      <main>
+        <header>
+          <div><h1>Thursday, 31 December</h1><p class="quiet">Open from 9:00 to 18:00. Ines is at the counter.</p></div>
+          <a class="button" href="app.html"><svg data-icon="plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Lend a tool</a>
+        </header>
+        <p class="notice"><svg data-icon="clock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>The tile cutter is 2 days late, and Ana wants it on Saturday.</span><a href="app.html">Ring Marek</a></p>
+        <table>
+          <caption>Who comes today</caption>
+          <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Why</th><th scope="col">Mind</th></tr></thead>
+          <tbody>
+            <tr><td>09:30</td><td>Ana Prado</td><td>Pressure washer</td><td>Collects</td><td><span class="quiet">Nothing</span></td></tr>
+            <tr><td>11:00</td><td>Yusuf Aydın</td><td>Belt sander</td><td>Brings back</td><td><span class="quiet">Nothing</span></td></tr>
+            <tr><td>12:15</td><td>St Hilda’s Community Garden</td><td>Extension ladder, 6 m</td><td>Collects</td><td>Needs two people</td></tr>
+            <tr><td>16:00</td><td>Marek Duda</td><td>Tile cutter</td><td>Brings back</td><td>2 days late</td></tr>
+            <tr><td>17:45</td><td>Priya Raghunathan</td><td>Hedge trimmer</td><td>Collects</td><td>First loan</td></tr>
+          </tbody>
+        </table>
+        <p class="quiet">37 of 142 tools are out. 3 are in repair.</p>
+      </main>
+    </div>
+  </body>
+</html>

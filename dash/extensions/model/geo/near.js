@@ -1,16 +1,65 @@
 // near.js: how bodies stand to one another: whether they touch, how wide the gap between them is and where, what lies
 // inside another, and how far one goes until it meets another. A Skin is a body's triangles where they are in the
 // scene, in a tree of boxes, so that only those that lie near one another are looked at.
+import { onTriangle } from './select.js'
 import { add, cross, dot, moved, mul, sub, unit } from './vec.js'
 
 const LEAF = 6 // triangles that are not divided any more
+const PIECE = 16 // of them that are put in order one by one
+
+// Sorter puts the numbers of triangles in the order of their middles along an axis. Those that lie at one place stay in the
+// order that they had.
+class Sorter {
+  constructor(count) {
+    this.keys = new Float64Array(count)
+    this.others = new Float64Array(count)
+    this.spare = new Uint32Array(count)
+  }
+
+  sort(order, from, to, middle, axis) {
+    const many = to - from
+    const { keys } = this
+    for (let i = 0; i < many; i++) keys[i] = middle[order[from + i] * 3 + axis]
+    // Small pieces one by one, then two pieces side by side made one, and again.
+    for (let low = 0; low < many; low += PIECE) {
+      for (let i = low + 1; i < Math.min(many, low + PIECE); i++) {
+        const [key, own] = [keys[i], order[from + i]]
+        let at = i
+        for (; at > low && keys[at - 1] > key; at--) {
+          keys[at] = keys[at - 1]
+          order[from + at] = order[from + at - 1]
+        }
+        keys[at] = key
+        order[from + at] = own
+      }
+    }
+    let [a, b, x, y] = [keys, this.others, order.subarray(from, to), this.spare]
+    for (let wide = PIECE; wide < many; wide *= 2) {
+      for (let low = 0; low < many; low += wide * 2) {
+        const [middle_, high] = [Math.min(many, low + wide), Math.min(many, low + wide * 2)]
+        for (let i = low, j = middle_, n = low; n < high; n++) {
+          const one = i < middle_ && (j >= high || a[i] <= a[j]) ? i++ : j++
+          b[n] = a[one]
+          y[n] = x[one]
+        }
+      }
+      ;[a, b, x, y] = [b, a, y, x]
+    }
+    if (x === this.spare) order.set(x.subarray(0, many), from)
+  }
+}
 
 export class Skin {
   // positions and index are a mesh's; matrix puts it in the scene.
   constructor({ positions, index }, matrix) {
     const count = index.length / 3
     const at = new Float64Array(positions.length)
-    for (let i = 0; i < positions.length; i += 3) at.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
+    for (let i = 0; i < positions.length; i += 3) {
+      const [x, y, z] = moved(matrix, [positions[i], positions[i + 1], positions[i + 2]])
+      at[i] = x
+      at[i + 1] = y
+      at[i + 2] = z
+    }
     const [low, high, middle] = [new Float64Array(count * 3), new Float64Array(count * 3), new Float64Array(count * 3)]
     for (let t = 0; t < count; t++) {
       for (let k = 0; k < 3; k++) {
@@ -20,41 +69,52 @@ export class Skin {
         middle[t * 3 + k] = (a + b + c) / 3
       }
     }
-    const order = Uint32Array.from({ length: count }, (_, i) => i)
-    this.nodes = [] // { min, max, from, to } and, where it is divided, left and right
-    this.top = count ? this.divide(order, 0, count, { low, high, middle }) : null
+    const order = new Uint32Array(count)
+    for (let i = 0; i < count; i++) order[i] = i
+    // { min, max, from, to } and, where it is divided, left and right
+    this.top = count ? this.divide(order, 0, count, { low, high, middle, sorter: new Sorter(count) }) : null
     this.count = count
     this.corners = new Float64Array(count * 9)
     this.ends = new Float64Array(count * 6) // the box of each triangle: its low corner and its high one
     this.planes = new Float64Array(count * 4) // its normal, and how far along that it lies
-    order.forEach((t, i) => {
-      for (let j = 0; j < 3; j++) this.corners.set(at.subarray(index[t * 3 + j] * 3, index[t * 3 + j] * 3 + 3), i * 9 + j * 3)
-      this.ends.set(low.subarray(t * 3, t * 3 + 3), i * 6)
-      this.ends.set(high.subarray(t * 3, t * 3 + 3), i * 6 + 3)
+    for (let i = 0; i < count; i++) {
+      const t = order[i] * 3
+      for (let k = 0; k < 3; k++) {
+        for (let j = 0; j < 3; j++) this.corners[i * 9 + j * 3 + k] = at[index[t + j] * 3 + k]
+        this.ends[i * 6 + k] = low[t + k]
+        this.ends[i * 6 + 3 + k] = high[t + k]
+      }
       const [a, b, c] = this.triangle(i)
       const normal = unit(cross(sub(b, a), sub(c, a)))
-      this.planes.set([...normal, dot(normal, a)], i * 4)
-    })
+      for (let k = 0; k < 3; k++) this.planes[i * 4 + k] = normal[k]
+      this.planes[i * 4 + 3] = dot(normal, a)
+    }
     this.points = at
+    this.order = order // which triangle of the mesh each of these is
   }
 
   divide(order, from, to, of) {
-    const node = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], from, to, left: null, right: null }
-    const [least, most] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
-    for (let i = from; i < to; i++) {
-      for (let k = 0; k < 3; k++) {
+    const node = { min: [0, 0, 0], max: [0, 0, 0], from, to, left: null, right: null }
+    const [least, most] = [[0, 0, 0], [0, 0, 0]]
+    for (let k = 0; k < 3; k++) {
+      let [low, high, first, last] = [Infinity, -Infinity, Infinity, -Infinity]
+      for (let i = from; i < to; i++) {
         const j = order[i] * 3 + k
-        node.min[k] = Math.min(node.min[k], of.low[j])
-        node.max[k] = Math.max(node.max[k], of.high[j])
-        least[k] = Math.min(least[k], of.middle[j])
-        most[k] = Math.max(most[k], of.middle[j])
+        low = Math.min(low, of.low[j])
+        high = Math.max(high, of.high[j])
+        first = Math.min(first, of.middle[j])
+        last = Math.max(last, of.middle[j])
       }
+      node.min[k] = low
+      node.max[k] = high
+      least[k] = first
+      most[k] = last
     }
     if (to - from <= LEAF) return node
     const wide = sub(most, least)
     const axis = wide[0] >= wide[1] && wide[0] >= wide[2] ? 0 : wide[1] >= wide[2] ? 1 : 2
     if (!(wide[axis] > 0)) return node // all in one place: nothing to divide by
-    order.subarray(from, to).sort((a, b) => of.middle[a * 3 + axis] - of.middle[b * 3 + axis])
+    of.sorter.sort(order, from, to, of.middle, axis)
     const middle = (from + to) >> 1
     node.left = this.divide(order, from, middle, of)
     node.right = this.divide(order, middle, to, of)
@@ -77,7 +137,7 @@ export class Skin {
         continue
       }
       for (let t = node.from; t < node.to; t++) {
-        const far = pierced(from, way, ...this.triangle(t))
+        const far = pierced(from, way, this.corners, t * 9)
         if (far !== null && far < most) most = found(far, t) ?? most
       }
     }
@@ -90,14 +150,68 @@ export class Skin {
     return near
   }
 
+  // near is the place of the skin that is nearest to a point: { far, at, triangle }, or null when there is none within `most`.
+  near(point, most = Infinity) {
+    let best = null
+    let square = most * most
+    const off = ({ min, max }) => point.reduce((sum, n, k) => sum + Math.max(min[k] - n, n - max[k], 0) ** 2, 0)
+    const stack = this.top ? [[this.top, off(this.top)]] : []
+    while (stack.length) {
+      const [node, far] = stack.pop()
+      if (far > square) continue
+      if (node.left) {
+        const halves = [node.left, node.right].map((half) => [half, off(half)])
+        stack.push(...halves.sort((a, b) => b[1] - a[1])) // the nearer one is taken first
+        continue
+      }
+      for (let t = node.from; t < node.to; t++) {
+        const at = onTriangle(point, ...this.triangle(t))
+        const way = sub(point, at)
+        const own = dot(way, way)
+        if (own > square || (best && own >= square)) continue
+        square = own
+        best = { at, triangle: t }
+      }
+    }
+    return best && { ...best, far: Math.sqrt(square) }
+  }
+
+  // crossings calls found(a, b, place) for pairs of its triangles that run through one another by more than `little` and have
+  // no corner in common: points[t] are the three points of a triangle. found answers whether to go on.
+  crossings(points, little, found) {
+    const over = (a, b) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1] && a.min[2] <= b.max[2] && b.min[2] <= a.max[2]
+    const stack = this.top ? [[this.top, this.top]] : []
+    while (stack.length) {
+      const [one, two] = stack.pop()
+      if (one !== two && !over(one, two)) continue
+      if (!one.left && !two.left) {
+        for (let i = one.from; i < one.to; i++) {
+          for (let j = one === two ? i + 1 : two.from; j < two.to; j++) {
+            if (farther(this.ends, i * 6, this.ends, j * 6, 0) || apart0(this, i, j)) continue
+            const [p, q] = [points[i], points[j]]
+            if (p.some((n) => q.includes(n))) continue
+            const at = through(this, i, j, little)
+            if (at && !found(i, j, at)) return
+          }
+        }
+        continue
+      }
+      if (one === two) stack.push([one.left, one.left], [one.right, one.right], [one.left, one.right])
+      else if (one.left && (!two.left || sizeOf(one) >= sizeOf(two))) stack.push([one.left, two], [one.right, two])
+      else stack.push([one, two.left], [one, two.right])
+    }
+  }
+
   // holds says whether a point lies inside a closed body: a ray out of it goes through its skin an odd number of times.
-  holds(point) {
+  // About asks along one way only: where that runs along an edge it may be wrong.
+  holds(point, about = false) {
     if (!this.top || point.some((n, k) => n < this.top.min[k] || n > this.top.max[k])) return false
     let inside = 0
     for (const way of WAYS) {
       let count = 0
       this.hits(point, way, () => void count++)
       inside += count % 2
+      if (about) return inside > 0
     }
     return inside > WAYS.length / 2
   }
@@ -106,31 +220,54 @@ export class Skin {
 // Three ways that no face or edge of a usual body lies along.
 const WAYS = [[0.5281, 0.6613, 0.5327], [-0.7019, 0.3541, 0.6181], [0.2113, -0.8237, 0.5261]]
 
+// These two are asked some million times for a large body, and so make no lists.
 function enters({ min, max }, from, back) {
-  let [near, far] = [0, Infinity]
+  let near = 0
+  let far = Infinity
   for (let k = 0; k < 3; k++) {
-    const [a, b] = [(min[k] - from[k]) * back[k], (max[k] - from[k]) * back[k]]
+    const a = (min[k] - from[k]) * back[k]
+    const b = (max[k] - from[k]) * back[k]
     // Along a side of the box both are no number, or endless.
-    if (Number.isNaN(a) || Number.isNaN(b)) continue
-    near = Math.max(near, Math.min(a, b))
-    far = Math.min(far, Math.max(a, b))
+    if (a !== a || b !== b) continue
+    if (a < b) {
+      if (a > near) near = a
+      if (b < far) far = b
+    } else {
+      if (b > near) near = b
+      if (a < far) far = a
+    }
   }
   return near <= far ? near : Infinity
 }
 
-// pierced is how far along a ray a triangle is met, or null.
-function pierced(from, way, a, b, c) {
-  const [ab, ac] = [sub(b, a), sub(c, a)]
-  const p = cross(way, ac)
-  const det = dot(ab, p)
+// pierced is how far along a ray a triangle is met, or null. Its corners begin at i in a list of them.
+function pierced(from, way, of, i) {
+  const [wx, wy, wz] = way
+  const ax = of[i]
+  const ay = of[i + 1]
+  const az = of[i + 2]
+  const bx = of[i + 3] - ax
+  const by = of[i + 4] - ay
+  const bz = of[i + 5] - az
+  const cx = of[i + 6] - ax
+  const cy = of[i + 7] - ay
+  const cz = of[i + 8] - az
+  const px = wy * cz - wz * cy
+  const py = wz * cx - wx * cz
+  const pz = wx * cy - wy * cx
+  const det = bx * px + by * py + bz * pz
   if (Math.abs(det) < 1e-18) return null
-  const s = sub(from, a)
-  const u = dot(s, p) / det
+  const sx = from[0] - ax
+  const sy = from[1] - ay
+  const sz = from[2] - az
+  const u = (sx * px + sy * py + sz * pz) / det
   if (u < -1e-9 || u > 1 + 1e-9) return null
-  const q = cross(s, ab)
-  const v = dot(way, q) / det
+  const qx = sy * bz - sz * by
+  const qy = sz * bx - sx * bz
+  const qz = sx * by - sy * bx
+  const v = (wx * qx + wy * qy + wz * qz) / det
   if (v < -1e-9 || u + v > 1 + 1e-9) return null
-  const far = dot(ac, q) / det
+  const far = (cx * qx + cy * qy + cz * qz) / det
   return far >= 0 ? far : null
 }
 
@@ -201,6 +338,27 @@ export function gapOf(a, b, { stop = 0, most = Infinity, looks = Infinity } = {}
   return best.from ? { far: Math.sqrt(best.square), from: best.from, to: best.to } : null
 }
 
+// apart0 says whether one of two triangles of a skin lies wholly on one side of the other's plane.
+const apart0 = (skin, i, j) => clear(skin, i, skin, j, 0) || clear(skin, j, skin, i, 0)
+
+// through is a place where an edge of one of two triangles of a skin goes through the other, or null. One that only touches
+// it, or goes no further than `little` past it, does not.
+function through(skin, i, j, little) {
+  const off = (t, p) => dot(p, [skin.planes[t * 4], skin.planes[t * 4 + 1], skin.planes[t * 4 + 2]]) - skin.planes[t * 4 + 3]
+  for (const [one, two] of [[i, j], [j, i]]) {
+    const [edges, face] = [skin.triangle(one), skin.triangle(two)]
+    for (let k = 0; k < 3; k++) {
+      const [from, to] = [edges[k], edges[(k + 1) % 3]]
+      const [a, b] = [off(two, from), off(two, to)]
+      if (a * b >= 0 || Math.min(Math.abs(a), Math.abs(b)) < little) continue
+      const way = sub(to, from)
+      const far = pierced(from, way, face.flat(), 0)
+      if (far !== null && far <= 1) return add(from, mul(way, far))
+    }
+  }
+  return null
+}
+
 const sizeOf = ({ min, max }) => max[0] - min[0] + max[1] - min[1] + max[2] - min[2]
 
 // apart is how near two triangles come to one another.
@@ -216,7 +374,7 @@ function apart(a, b) {
     for (let i = 0; i < 3; i++) {
       const [from, to] = [one[i], one[(i + 1) % 3]]
       const way = sub(to, from)
-      const far = pierced(from, way, ...two)
+      const far = pierced(from, way, two.flat(), 0)
       if (far !== null && far <= 1) {
         const at = add(from, mul(way, far))
         return { square: 0, from: at, to: at }

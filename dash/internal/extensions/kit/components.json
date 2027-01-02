@@ -158,7 +158,7 @@
         "label": "the letter or word before it, which drags",
         "icon": "an icon in place of the label",
         "value": "the number",
-        "unit": "the unit shown after it",
+        "unit": "the unit shown after it; where it is one of length (m, cm, mm, in …) others may be typed: 30 cm is 0.3 in a field of metres",
         "min": "the least",
         "max": "the most",
         "step": "one step (default 1)",
@@ -166,6 +166,7 @@
         "placeholder": "shown when there is no value, such as Mixed",
         "words": "words it also takes, such as auto",
         "units": "other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%",
+        "in": "the unit of length that it is in where unit does not show it",
         "clearable": "present when it may be empty (the value is then null)",
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
@@ -235,7 +236,7 @@
         "disabled": "present when it cannot be changed"
       },
       "properties": {
-        "options": "[{value, title, icon, keys}]",
+        "options": "[{value, title, icon, keys, note}], note being a count beside the title",
         "value": "the picked value, or null",
         "disabled": "true or false"
       },
@@ -368,16 +369,18 @@
       "attributes": {
         "label": "its accessible name",
         "renames": "present when a double click or F2 renames a row",
-        "moves": "present when rows can be dragged"
+        "moves": "present when rows can be dragged",
+        "tall": "present when rows are high enough for pictures"
       },
       "properties": {
-        "rows": "[{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it",
+        "rows": "[{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, pictures: [{id, src, title, on}], actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it",
         "selected": "the ids of the picked rows",
         "hovered": "the id of the row to mark as under the pointer"
       },
       "methods": {
         "show(id)": "scrolls to a row",
-        "rename(id)": "starts to rename it"
+        "rename(id)": "starts to rename it",
+        "land(x, y)": "marks where something dragged over it from elsewhere would go, and answers {to, where} as move does; without a place the mark goes"
       },
       "events": {
         "select": "detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id",
@@ -385,6 +388,7 @@
         "open": "detail {id}: Enter or a double click",
         "rename": "detail {id, title}",
         "action": "detail {id, action}: one of its keys",
+        "picture": "detail {id, picture}: a press on one of its pictures, which picks the row as well",
         "move": "detail {ids, to, where}: dropped before, after or into a row",
         "hover": "detail {id} or {id: null}",
         "menu": "detail {id, x, y}: for forge.menu({x, y}, …)"
@@ -411,7 +415,7 @@
   "modules": [
     { "file": "forge-kit.js", "about": "forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device()." },
     { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back." },
-    { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size." },
+    { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size. With heavy: true a world that takes long to draw, such as a board of pages, moves as a picture of itself, and is drawn anew where it rests." },
     { "file": "ramp.js", "about": "<fd-ramp>, the colours of a gradient on a bar; colorAt(stops, at, shows): the colour a gradient has at a place." },
     { "file": "snap.js", "about": "snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle." },
     { "file": "cursor.js", "about": "sizing(side, degrees): the arrow over a side or a corner of a box that may be turned; turning(corner, degrees): the one for turning it there." },
@@ -428,7 +432,7 @@
     { "file": "card.js", "about": "Card: the graphics card for a model that a page runs itself. It gets its work in portions of a few hundredths of a second, so the screen stays quick, and neither the browser nor the system takes it away for being busy too long. await Card.open(name) has a device for a library that takes one; ONNX Runtime makes its own with the first session: new Card(ort.env.webgpu.device, name). await card.during(promise) answers what some work on the card answers, and throws once the card is gone: Safari then says nothing to who waits for it. card.full: something found no memory, and what comes of it is wrong. await card.gaveUp(): whether something failed because of that, or because the card was taken away. card.tell = (share) => … hears how much of a long piece of work is done, card.skip() leaves out the rest of it, await card.close() gives everything back. What the library gives back on the way lies ready for when it asks for the like again, up to 256 MB, or so many bytes as Card.open(name, { spare }) says. await regain() is for a background page whose card gave up: Safari and forge's own window on a Mac give a page no other until it is loaded again, and this does that." },
     { "file": "memory.js", "about": "partsOf(answer): what fetch answered, part by part, for a large file: for await (const part of partsOf(await fetch(model.file('model.onnx')))), each a Uint8Array, gone when the next one is asked for; it goes on where the reading broke off. Sweep: has Safari, and forge's own window on a Mac and on Linux, collect at once what a page let go of, which they may leave lying for minutes while they end a page that takes more than 8 GB on a Mac with 16 GB or less: const sweep = new Sweep() before, await sweep.over() after, or sweep.lets(bytes) each time, which has it done whenever 256 MB came together. A Card (card.js) sees to what a library has on it." },
     { "file": "desk.js", "about": "Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project." },
-    { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture." },
+    { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type); svgOf(element, {box}): the same as the text of an SVG file, with the page in it as HTML (a foreignObject), which browsers draw and most drawing programs do not. For a tool that shows an AI what it drew, and for saving a picture." },
     { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
     { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
@@ -437,6 +441,7 @@
   "attributes": {
     "data-tip": "on any element: its tooltip, left out where the element says the same in full. A plain title shows as one too",
     "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G",
-    "data-tip-side": "top, bottom, left or right"
+    "data-tip-side": "top, bottom, left or right",
+    "data-tip-within": "beside data-tip, on a row that names a control: the tip shows over the control in it as well"
   }
 }

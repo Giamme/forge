@@ -8,18 +8,19 @@ import { PathName } from '@/components/forge/path-name'
 import { Spec } from '@/components/forge/spec'
 import { Reading, Say } from '@/components/say'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { filesText, TaskDetail, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
+import { filesText, TaskDetail, type PlanGroup, type RunDetail, type RunExtensions, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { inGroups } from '@/lib/plan-groups'
-import type { Plan, PlannedTask } from '@/lib/plans'
+import { usePlanAgain, type Plan, type PlannedTask } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { saysMore } from '@/lib/words'
 import { RunPlan } from './run-plan'
+import { ExtensionSigns, TaskExtensions } from './task-extensions'
 
 type View = 'list' | 'map'
 
@@ -62,10 +63,10 @@ export function PlanRead({ plan, run }: { plan: Plan; run?: RunDetail }) {
               <RunPlan run={run} now={now} task={task?.id.split('/')[0] ?? null} onPickTask={pick} />
             </div>
           ) : (
-            <TaskList tasks={tasks} groups={plan.groups} run={run} picked={task?.id} onPick={pick} />
+            <TaskList tasks={tasks} groups={plan.groups} extensions={plan.extensions} run={run} picked={task?.id} onPick={pick} />
           )}
         </div>
-        {task && <Brief key={task.id} task={task} tasks={tasks} run={run} onPick={pick} />}
+        {task && <Brief key={task.id} plan={plan} task={task} tasks={tasks} run={run} onPick={pick} />}
       </div>
     </div>
   )
@@ -98,12 +99,13 @@ function sectionsOf(tasks: readonly PlannedTask[], groups: readonly PlanGroup[] 
 // A task of the list, or a part of one under it. Where a task has a part's name beside it, that is the short one.
 interface Picks {
   run?: RunDetail
+  extensions?: RunExtensions | null
   picked?: string
   onPick: (id: string) => void
 }
 
 function Row({ task, ...picks }: Picks & { task: PlannedTask }) {
-  const { run, picked, onPick } = picks
+  const { run, extensions, picked, onPick } = picks
   const parts = partsIn(run, task.id)
   return (
     <li>
@@ -123,6 +125,7 @@ function Row({ task, ...picks }: Picks & { task: PlannedTask }) {
         </span>{' '}
         <span className="flex max-w-[45%] flex-none flex-col items-end gap-0.5 pt-px">
           {parts.length ? <span className="mono-meta text-muted-foreground">in {parts.length} parts</span> : <Spec spec={task.dwarf} />}{' '}
+          <ExtensionSigns all={extensions} task={task.id} />{' '}
           {/* The parts of a task work where it does. */}
           {task.repo && !wholeOf(task.id) && <span className="max-w-full truncate mono-meta text-muted-foreground">{task.repo}</span>}
         </span>
@@ -179,12 +182,13 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
-function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonly PlannedTask[]; run?: RunDetail; onPick: (id: string) => void }) {
+function Brief({ plan, task, tasks, run, onPick }: { plan: Plan; task: PlannedTask; tasks: readonly PlannedTask[]; run?: RunDetail; onPick: (id: string) => void }) {
   const scroll = useScrollFocus<HTMLDivElement>()
   const found = run && findTask(run, task.id)
   const home = found && homeOf(run, found)
   const [detail] = useRead(home ? `/api/runs/${encodeURIComponent(home.run)}/tasks/${encodeURIComponent(home.task)}` : null, TaskDetail, run?.updated)
   const told = detail.value?.texts
+  const again = usePlanAgain(plan.key)
   // Now and then forge gives a task the model of the difficulty next to its own, and learns how that one does.
   const instead = found?.route?.filter((pick) => pick.explored && pick.chosen === task.dwarf).at(-1)?.default
   const parts = partsIn(run, task.id)
@@ -227,6 +231,11 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
               <Spec spec={task.qa} />
               {parts.length > 0 && <span className="text-[12px] text-muted-foreground">of the whole, once its parts are in</span>}
             </Fact>
+            {plan.extensions && (
+              <Fact name="Works with">
+                <TaskExtensions all={plan.extensions} run={plan.key} task={task.id} onChanged={again} />
+              </Fact>
+            )}
             <Fact name="After">
               {task.deps.length ? task.deps.map(go) : <span className="text-ink-2">{whole ? `nothing: it starts with ${ownName(whole)}` : 'nothing: it can start at once'}</span>}
             </Fact>

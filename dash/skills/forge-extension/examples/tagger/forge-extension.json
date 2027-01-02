@@ -40,5 +40,6 @@
       "fields": { "name": "The version, like v1.2.0", "commit": "The commit's hash, 7 to 64 hex digits" }
     }
   },
+  "skills": ["skills/tagger"],
   "permissions": { "runs": "read", "programs": ["git"] }
 }

@@ -1,12 +1,13 @@
 // gesture.js: moving, turning or sizing what is picked, while a hand is at it: on a handle, on the thing itself, or
-// with the pointer alone after a key (G, R, S). It may be held to one direction, may be told a number, and snaps. The
+// with the pointer alone after a key (G, R, S); or setting it on whatever surface the pointer is over (T). It may be held to one direction, may be told a number, and snaps. The
 // scene is shown as it would be, and is changed once the hand lets go.
-import { duplicate, resized } from '../doc/edit.js'
-import { find } from '../doc/scene.js'
+import { readOnto, setOnto } from '../ai/onto.js'
+import { Cannot, duplicate, resized } from '../doc/edit.js'
+import { find, walk } from '../doc/scene.js'
 import { RAD, SAME, add, anglesOf, cross, dot, inverse, length, moved, mul, partsOf, round, rounded, spin, sub, turnAbout, turnBack, turnOf, turned, unit } from '../geo/vec.js'
 
 export const AXES = ['x', 'y', 'z']
-const NAMES = { move: 'Move', turn: 'Turn', size: 'Size' }
+const NAMES = { move: 'Move', turn: 'Turn', size: 'Size', set: 'Set' }
 
 // onLine is how far along a line through `at` the line of sight comes nearest to it; null where they run side by side.
 export function onLine(ray, at, way) {
@@ -27,16 +28,24 @@ export function onPlane(ray, at, normal) {
 const snapped = (n, step) => Math.round(n / step) * step
 
 export class Gesture {
-  // kind is move, turn or size. how: { axes: the numbers of the axes it is held to, or null for free; ground: whether
+  // kind is move, turn, size or set. how: { axes: the numbers of the axes it is held to, or null for free; ground: whether
   // it moves along the ground; at: where on the thing it was taken; copy: whether copies go along instead }.
   constructor(stage, studio, kind, { x, y }, { axes = null, ground = false, at = null, copy = false } = {}) {
     Object.assign(this, { stage, studio, kind, axes, ground, copy, x, y, from: { x, y }, number: '', part: 0, turns: 0 })
     this.base = studio.doc.scene
-    this.names = studio.tops.filter((name) => !stage.world.isLocked(name))
+    this.take(at, copy)
+    this.start = this.measure()
+    stage.changed('eye')
+  }
+
+  // take finds out what is moved, where the handles stand and how they lie. at is where on it the hand is.
+  take(at, copy) {
+    const { stage, studio, kind } = this
+    this.names = freeOf(stage, studio)
     if (copy) Object.assign(this, (({ scene, names }) => ({ base: scene, names }))(duplicate(this.base, this.names)))
     const { world } = stage
     // Copies stand where what they were made of does.
-    const sources = copy ? studio.tops.filter((name) => !world.isLocked(name)) : this.names
+    const sources = copy ? freeOf(stage, studio) : this.names
     this.items = this.names.map((name, i) => ({
       name,
       object: find(this.base, name).object,
@@ -50,8 +59,6 @@ export class Gesture {
     // What can be measured of it, for sizes that end on whole steps.
     const box = kind === 'size' && this.items.length === 1 ? this.items[0].object : null
     this.long = box ? this.extent(sources[0]) : null
-    this.start = this.measure()
-    stage.changed('eye')
   }
 
   get title() {
@@ -92,6 +99,7 @@ export class Gesture {
   // measure reads what the pointer says: a way along a line, a point on a plane, an angle, or how far from the middle.
   measure() {
     const { stage, kind, axes, pivot, x, y } = this
+    if (kind === 'set') return null
     const ray = stage.ray(x, y)
     const spot = stage.spot(pivot) ?? [x, y]
     if (kind === 'move') return axes?.length === 1 ? onLine(ray, pivot, this.sides[axes[0]]) : onPlane(ray, this.grab, this.plane)
@@ -242,6 +250,25 @@ export class Gesture {
     })
   }
 
+  // set has it stand on the surface under the pointer, turned with that: as the tool attach does it. A number turns it there. Over nothing
+  // it stays as it was last.
+  set() {
+    const { stage, studio, names, base, typed, x, y } = this
+    const own = new Set()
+    for (const name of names) walk({ objects: [find(base, name).object] }, (one) => void own.add(one.name))
+    const hit = stage.hit(x, y, { locked: true, without: own })
+    if (!hit) return this.scene ?? base
+    try {
+      const { scene } = setOnto(base, studio.builder, names, readOnto({ object: hit.name, at: [hit.point], ...(typed === null ? {} : { turn: typed }) }, names[0]))
+      this.told = [`on ${hit.name}`, ...(typed === null ? [] : [`${typed}°`])]
+      return scene
+    } catch (error) {
+      if (!(error instanceof Cannot)) throw error
+      this.told = [error.message]
+      return this.scene ?? base
+    }
+  }
+
   // each gives the scene in which every one of them is as change(item) says.
   each(change) {
     let next = this.base
@@ -291,6 +318,9 @@ export function anglesNear(angles, last) {
   const off = (list) => list.reduce((sum, n, k) => sum + Math.abs(n - last[k]), 0)
   return off(other) < off(one) - 1e-6 ? other : one
 }
+
+// freeOf are those of what is picked that a hand can take: not what is locked, nor what nobody sees.
+export const freeOf = ({ world }, { tops }) => tops.filter((name) => !world.isLocked(name) && !world.isHidden(name))
 
 // pivotOf is what the handles stand at: where an object has its own middle, or the middle of several.
 export function pivotOf(stage, names) {

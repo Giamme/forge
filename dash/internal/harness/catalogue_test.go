@@ -71,7 +71,7 @@ func TestTheCatalogueRefusesWhatItCannotStandBehind(t *testing.T) {
 		}, `harness 1 is "claude", forge's is "codex"`},
 		{"a harness missing", func(c map[string]any) {
 			c["harnesses"] = c["harnesses"].([]any)[:5]
-		}, "it lists 5 harnesses, forge has 6"},
+		}, "it lists 5 harnesses, forge has 11"},
 		{"a claim with no source", func(c map[string]any) {
 			harnessAt(c, 0)["pitch"].(map[string]any)["source"] = ""
 		}, "codex: pitch: source"},
@@ -231,6 +231,11 @@ func TestAProgramIsToldAsTheHarnessItIs(t *testing.T) {
 		`C:\Users\me\.local\bin\claude.exe`:                    "claude",
 		`C:\Program Files\opencode\resources\opencode-cli.exe`: "opencode",
 		"/opt/homebrew/bin/grok":                               "grok",
+		"/home/me/.pi/agent/bin/pi":                            "pi",
+		`C:\Users\me\AppData\Roaming\npm\kimi.cmd`:             "kimi",
+		"/home/me/.local/bin/copilot":                          "copilot",
+		"/opt/homebrew/bin/qwen":                               "qwen",
+		`C:\Users\me\.local\bin\vibe.exe`:                      "vibe",
 		"/bin/bash":                                            "",
 		"/usr/bin/codex-helper":                                "",
 	} {

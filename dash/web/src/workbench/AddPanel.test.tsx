@@ -39,7 +39,7 @@ describe('Add panel', () => {
     expect(within(list).queryByRole('option', { name: /^Models\b/ })).toBeNull() // it is on this page
     expect(within(list).getByRole('option', { name: /^This harness detail pane The harness you picked/ })).toBeInTheDocument()
     fireEvent.change(field, { target: { value: 'chats' } })
-    const chats = await within(list).findByRole('option', { name: /^Chats The planning chats forge keeps/ })
+    const chats = await within(list).findByRole('option', { name: /^Chats Every chat forge keeps/ })
     expect(chats).toHaveAttribute('data-highlighted')
     fireEvent.keyDown(field, { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a panel to this page' })).toBeNull())
@@ -55,7 +55,7 @@ describe('Add panel', () => {
     await waitFor(() => expect(tabs()).toContain('Chats'))
     expect(screen.getByRole('dialog', { name: 'Add a panel to this page' })).toBeInTheDocument()
     await waitFor(() => expect(within(list).queryByRole('option', { name: /^Chats/ })).toBeNull())
-    expect(list).toHaveTextContent('No panel matches “chats”.')
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual([expect.stringMatching(/^Chat\s*A talk/)])
   })
 
   it('gives its place to Locked on a locked page, which unlocks it, and is not there on a page of no panels', async () => {

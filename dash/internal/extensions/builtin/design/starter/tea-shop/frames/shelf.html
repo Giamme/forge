@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The shelf</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      main {
+        max-width: 1184px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-12) var(--space-12);
+      }
+
+      .intro {
+        display: grid;
+        gap: var(--space-2);
+        margin-bottom: var(--space-8);
+      }
+
+      .intro p {
+        max-width: 60ch;
+        color: var(--text-quiet);
+      }
+
+      .shelf {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: var(--space-8) var(--space-6);
+      }
+
+      @media (max-width: 1000px) {
+        .shelf {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: var(--space-6) var(--space-4) var(--space-8);
+        }
+
+        .intro {
+          margin-bottom: var(--space-6);
+        }
+
+        .shelf {
+          grid-template-columns: 1fr;
+          gap: var(--space-4);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" data-component="site-header">
+      <a class="shop" href="shelf.html">Kettle Lane</a>
+      <a href="shelf.html">Teas</a>
+      <a href="bag.html" data-motion-opens="sheet" data-motion="slide-left"><svg data-icon="shopping-bag" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>Bag, 2</a>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>Teas</h1>
+        <p>Prices are for 100 g. We weigh and post on Thursdays: order by Wednesday, 18:00.</p>
+      </div>
+      <div class="shelf">
+        <a class="tea" data-component="tea" data-name="A cup of sencha" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Sencha</span>
+          <span class="price">£9.50</span>
+          <span class="from">Yame, Japan</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="oolong" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Iron Goddess of Mercy</span>
+          <span class="price">£12.00</span>
+          <span class="from">Anxi, China</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="black" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Second flush Darjeeling</span>
+          <span class="price">£14.25</span>
+          <span class="from">Kurseong, India</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="white" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">White Peony</span>
+          <span class="price">£11.00</span>
+          <span class="from">Fuding, China</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="oolong" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Roasted twig tea</span>
+          <span class="price">£7.80</span>
+          <span class="from">Kyoto, Japan</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="black" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Breakfast, for a crowd</span>
+          <span class="price">£6.40</span>
+          <span class="from">Assam and Kenya</span>
+        </a>
+        <a class="tea" data-component="tea" data-kind="herbal" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Hibiscus and rosehip</span>
+          <span class="price">£5.90</span>
+          <span class="from">Aswan, Egypt</span>
+        </a>
+        <a class="tea" data-component="tea" href="tea.html" data-motion="alike">
+          <svg class="cup" viewBox="0 0 160 120" aria-hidden="true">
+            <circle class="china" cx="80" cy="60" r="42" />
+            <circle class="liquor" cx="80" cy="60" r="35" />
+          </svg>
+          <span class="name">Gunpowder</span>
+          <span class="price">£6.90</span>
+          <span class="from">Zhejiang, China</span>
+        </a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,9 +1,11 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
-import { FOLDER } from '../doc/board.js'
+import { rgba } from '../~kit/controls.js'
+import { SYSTEM } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
-import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
+import { contractOf } from '../doc/contract.js'
+import { labelOf, linksOf, locksOf, nameOf, refOf, within as pathFrom } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
 import { columnsOf, gridOf } from '../doc/grid.js'
 import { guidesOf } from '../doc/guides.js'
@@ -11,10 +13,16 @@ import { componentOf, rootOf } from '../doc/home.js'
 import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
-import { rulesOf, selectorOf } from '../doc/style.js'
-import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/leaves.js'
+import { saysMotion } from '../doc/motion.js'
+import { calledLost } from '../doc/says.js'
+import { sourceOf } from '../doc/source.js'
+import { partOf, rulesOf, selectorOf } from '../doc/style.js'
+import { tokensOf, usesOf } from '../doc/tokens.js'
+import { alikes, catalogue } from '../doc/utility.js'
+import { spelled } from '../doc/values.js'
 import { variantRules } from '../doc/variants.js'
-import { elsewhere } from '../doc/within.js'
+import { elsewhere, whenSays } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
 import { leadsTo } from '../view/frame.js'
 import { copySay, guiseSay, variantsSay } from './variants.js'
@@ -24,13 +32,25 @@ export const clip = (text, most) => (text.length > most ? `${text.slice(0, most 
 const round = Math.round
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
 export const quoted = (text, most = 60) => `"${clip(tidy(text), most)}"`
+// few names the first of some things, and says how many more there are.
+export const few = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 // lostSay tells what a copy said that has no place in the component name, which it became a copy of (doc/swap.js).
 const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
 export function lostSay(name, lost) {
   const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
-  return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+  return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. history with do "undo" takes it back.` : ''
+}
+
+// goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
+// away is the same on the project's other boards, of a component of the design system.
+export function goneSay(board, { lost = [], away = [] }) {
+  const there = away.map(({ title, lost: all }) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on the board ${title}`).join('; ')
+  if (!lost.length) return there && `The component has no place any more for what copies of it said on other boards: ${there}. Undo does not bring that back there: tell the user.`
+  const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
+  const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: history with do "undo" takes it back.${there ? ` On other boards, too, where that does not bring it back: ${there}.` : ''}`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/
@@ -117,7 +137,7 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
     if (isText(page.text, node) && tidy(texts(page.text, node))) more.push(`type ${px(style.fontSize)}/${style.fontWeight}`)
   }
   const to = value(node, { a: 'href', form: 'action' }[node.tag])
-  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}`)
+  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? (pathFrom(view.file, to) === view.file ? 'its own page' : to)}${node.tag === 'form' ? ' once it is sent' : ''}${saysMotion(node) && `, ${saysMotion(node)}`}`)
   return `${words.join(' ')} · ${more.join(', ')}`
 }
 
@@ -170,36 +190,51 @@ export function outline(view, node, { board = null, depth = Infinity, most = 250
 const LOOK = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'justify-content', 'align-items', 'align-self', 'flex', 'gap', 'padding', 'margin', 'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'color', 'background-color', 'background-image', 'border', 'border-radius', 'box-shadow', 'opacity', 'overflow', 'transform', 'z-index', 'object-fit', 'aspect-ratio']
 const USUAL = /^(none|normal|auto|static|visible|0px|0|1|start|row|nowrap|rgba\(0, 0, 0, 0\)|0 1 auto|fill|stretch|0px none .*|repeat|baseline)$/
 
-export function dressOf(view, node, { board = null } = {}) {
-  const lines = [lineOf(view, node, { board }), '', 'The rules that dress it, the strongest last:']
-  const rules = rulesOf(view, node.key)
-  for (const entry of rules) {
-    const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
-    const when = entry.inline ? '' : whenSay(entry.rule)
-    if (entry.inline) lines.push(`  its style attribute { ${decls.join('; ')} }`)
-    else lines.push(`  ${entry.sheet.path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
-  }
-  if (!rules.length) lines.push('  none of its own')
-  const away = elsewhere(view, node.key)
-  if (away.length) lines.push('', 'At other widths:', ...away.map(({ rule, sheet }) => `  ${sheet.path ?? 'the page'}, ${whenSay(rule)}: ${tidy(selectorOf(rule))} { ${clip(rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}`).join('; '), 600)} }`))
+const declsOf = (rule) => rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`).join('; ')
+const ruleSay = (path, when, selector, text) => `  ${path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selector)} { ${clip(text, 600)} }`
+
+// rulesSay are the lines of what dresses an element: its rules, those of other widths, and for a component's own page its variants.
+function rulesSay(view, node) {
+  const rules = rulesOf(view, node.key).map((entry) => {
+    if (entry.inline) return `  its style attribute { ${declsOf(entry.rule)} }`
+    const when = [whenSay(entry.rule), ...whenSays(entry)].filter(Boolean).join(', ')
+    return `${ruleSay(entry.sheet.path, when, selectorOf(entry.rule), declsOf(entry.rule))}${entry.count > 1 ? `, for ${entry.count} elements` : ''}`
+  })
+  const away = elsewhere(view, node.key).map(({ rule, sheet }) => ruleSay(sheet.path, whenSay(rule), selectorOf(rule), declsOf(rule)))
   const own = nameIn(view.file)
-  const variants = own && rootOf(view.page) === node ? variantRules(view.board, own) : []
-  if (variants.length) lines.push('', 'The rules of its variants:', ...variants.map(({ guise, path, selector, text }) => `  ${guiseSay(guise)}: ${path ?? 'the page'}: ${tidy(selector)} { ${clip(text, 600)} }`))
-  const style = view.style(node.key)
+  const variants = own && rootOf(view.page) === node ? variantRules(view.board, own).map(({ guise, path, selector, text }) => `  ${guiseSay(guise)}:${ruleSay(path, '', selector, text).slice(1)}`) : []
+  return [
+    '', 'The rules that dress it, the strongest last:', ...(rules.length ? rules : ['  none of its own']),
+    ...(away.length ? ['', 'At other widths:', ...away] : []),
+    ...(variants.length ? ['', 'The rules of its variants:', ...variants] : []),
+  ]
+}
+
+export function dressOf(view, node, { board = null } = {}) {
+  const part = partOf(view, node.key)
+  const shown = part ? [] : (view.drawnParts?.(node.key) ?? [])
+  const small = part ? [] : classes(node).filter((name) => catalogue(view).get(name)?.isUtility)
+  const kin = small.map((name) => [name, alikes(view, name).filter((other) => other !== name)]).filter(([, list]) => list.length)
   const comes = LOOK.map((name) => [name, view.shows(node.key, name)]).filter(([name, to]) => to && !USUAL.test(to) && !(name === 'display' && to === 'block') && !(name === 'border' && /^0px/.test(to)))
-  if (style) lines.push('', `It comes to: ${comes.map(([name, to]) => `${name}: ${clip(to, 160)}`).join('; ')}`)
-  return lines.join('\n')
+  return [
+    `${part ? `${part} of ` : ''}${lineOf(view, node, { board })}`,
+    ...(small.length ? [`Dressed by utility classes: ${classes(node).join(' ')}`] : []),
+    ...(kin.length ? [`Others of a kind: ${kin.slice(0, 8).map(([name, list]) => `${name} → ${list.slice(0, 8).join(' ')}`).join('; ')}`] : []),
+    ...(shown.length ? [`${shown.join(' and ')} ${shown.length > 1 ? 'show' : 'shows'} too: read element "…${shown[0]}" for its styles.`] : []),
+    ...rulesSay(view, node),
+    ...(view.style(node.key) ? ['', `It comes to: ${comes.map(([name, to]) => `${name}: ${clip(to, 160)}`).join('; ')}`] : []),
+  ].join('\n')
 }
 
 // ---- a board
 
-const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', other: 'others' }
+const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', ease: 'easings', type: 'text styles, used as font: var(--name)', tracking: 'letter spacing', case: 'capitals', border: 'lines', other: 'others' }
 
 const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
 - Write plain HTML with real words, and dress it by class in css. No scripts, and nothing from the network.
 - An icon is <svg data-icon="truck"></svg>, by its name in Lucide: its lines are drawn for you.
-- What comes back on more than one screen is a component: make_component, then write with component. Its variants, such as a quiet button, are rules of its page: .button[data-kind="quiet"] { … }; write and change take variant.
+- What comes back on more than one screen is a component: component with do "make", then write with component, and rows for several with their words. Its variants, such as a quiet button, are rules of its page: .button[data-kind="quiet"] { … }; write and change take variant.
 - Lay out with flex and grid, with gap: absolute positions only for what lies over something else.
 - After a change, look at the frame. When you are done, check says what is left to see to.`
 
@@ -227,7 +262,7 @@ function fontsSay(board) {
 // librarySay tells the pictures and typefaces that the project has beside its boards: those that a design most often
 // needs by their paths, the rest by their folders.
 const FIRST = /(^|[^a-z])(logo|logotype|wordmark|mark|brand|hero|cover)/i
-function librarySay({ pictures, fonts }) {
+export function librarySay({ pictures, fonts }) {
   const most = 24
   const some = pictures.length > most ? pictures.filter(({ path }) => FIRST.test(path)).slice(0, most) : pictures
   const folders = Map.groupBy(pictures.filter((one) => !some.includes(one)), ({ path }) => path.slice(0, path.lastIndexOf('/') + 1) || './')
@@ -238,13 +273,26 @@ function librarySay({ pictures, fonts }) {
   ].filter(Boolean)
 }
 
+const codeSay = (board, { id }) => {
+  const files = sourceOf(board, id)?.files ?? []
+  return files.length ? `, in the code ${files[0]}${files.length > 1 ? ` and ${count(files.length - 1, 'other')}` : ''}` : ''
+}
+
 export function overview(board, { open = false, library = null } = {}) {
   const { frames, data } = board
-  const lines = [`${board.title} (${FOLDER}/${board.name})${open ? ', which the user has open in the app' : ''}`]
+  const lines = [`${board.title} (${board.place})${open ? ', which the user has open in the app' : ''}`]
   if (data.about) lines.push(String(data.about))
+  if (board.isSystem) lines.push('This is the project\'s design system: what you change here changes on every board that uses it.')
+  if (board.system) lines.push(`It uses the project's design system (${SYSTEM}): the tokens and components from there are said as such below, and a change of one of them changes it on every board.`)
   if (board.problem) lines.push(`Something is wrong: ${board.problem}`)
   lines.push('', frames.length ? `${count(frames.length, 'frame')}, in their order:` : 'No frames yet: add_frame makes one.')
-  for (const frame of frames) {
+  const [pages, sections] = [pagesOf(board), sectionsOf(board)]
+  const inOrder = pages.length ? pages.flatMap(({ id }) => on(board, frames, id)) : frames
+  let last = null
+  for (const frame of inOrder) {
+    const there = pageOf(board, frame)
+    if (there !== last) lines.push(`On the page ${quoted(pages.find(({ id }) => id === there).title)}, a canvas of its own:`)
+    last = there
     const page = board.page(frame.file)
     const to = page ? [...new Set(linksOf(page).map(({ address }) => leadsTo(board, frame, address)?.id).filter(Boolean))] : []
     const same = pageSay(board, frame)
@@ -254,22 +302,28 @@ export function overview(board, { open = false, library = null } = {}) {
       board.start === frame ? ', where the prototype starts' : '',
       same ? `, ${same}` : '',
       to.length ? `, leads to ${to.join(', ')}` : '',
+      codeSay(board, frame),
       frame.note ? `. ${clip(tidy(String(frame.note)), 200)}` : '',
     ].join(''))
   }
+  const empty = pages.filter(({ id }) => !on(board, frames, id).length)
+  if (empty.length) lines.push(`Pages with nothing on them: ${empty.map(({ title }) => quoted(title)).join(', ')}.`)
+  if (sections.length) lines.push('', 'Sections, drawn round some of the frames:', ...sections.map((one) => `- ${quoted(one.title)}${pages.length ? ` on ${quoted(pages.find(({ id }) => id === pageOf(board, one)).title)}` : ''}, ${one.width}×${one.height} at ${one.x},${one.y}: ${framesIn(board, one).map(({ id }) => id).join(', ') || 'no frame yet'}${one.note ? `. ${clip(tidy(String(one.note)), 200)}` : ''}`))
   const components = componentsOf(board)
   const about = ({ name }) => {
     const variants = variantsSay(board, name)
-    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}`
+    const { about: is, status, instead } = contractOf(board, name)
+    const said = [is && clip(tidy(is), 120), status === 'outdated' ? `outdated${instead ? `: use ${instead}` : ''}` : status === 'draft' ? 'a draft' : ''].filter(Boolean)
+    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}${said.map((one) => `; ${one}`).join('')}`
   }
-  lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${about(one)})`).join(', ')}` : 'No components yet.')
+  lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${one.system ? 'design system; ' : ''}${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)
   if (tokens.list.length) {
-    lines.push(`Tokens, in ${tokens.path}${tokens.dark ? ', some with another value in the dark' : ''}:`)
-    for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}`).join('; ')}`)
+    lines.push(`Tokens, in ${sheetsSay(tokens)}${tokens.dark ? ', some with another value in the dark' : ''}:`)
+    for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}${token.system ? ' (design system)' : ''}${token.outdated ? ' (outdated)' : ''}`).join('; ')}`)
   } else lines.push('No tokens yet: set_tokens makes them.')
   lines.push(...fontsSay(board))
-  const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.')))
+  const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => /^\.(?!\.$)/.test(part)))
   if (pictures.length) lines.push(`Pictures in its folder: ${pictures.slice(0, 40).map((one) => one.path).join(', ')}. From a frame: ../${pictures[0].path}`)
   if (library) lines.push(...librarySay(library))
   const notes = notesOf(board).filter((note) => !note.done)
@@ -278,34 +332,60 @@ export function overview(board, { open = false, library = null } = {}) {
   return lines.join('\n')
 }
 
+const sheetsSay = ({ sheets }) => sheets.filter(({ path, root }) => path === root).map(({ path, system }) => `${path}${system ? ' (design system)' : ''}`).join(' and ')
+
 // tokensSay lists the tokens with their use, and the colours that have none. With only, it tells those alone.
 export function tokensSay(board, only = null) {
-  const { path, list, dark } = tokensOf(board)
+  const tokens = tokensOf(board)
+  const { list, dark } = tokens
   if (!list.length) return ['The board has no tokens yet: set_tokens makes them.', ...fontsSay(board)].join('\n')
   const uses = usesOf(board)
-  const lines = [`${count(list.length, 'token')} in ${path}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
-  const told = (token) => `- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}`
+  const lines = [`${count(list.length, 'token')} in ${sheetsSay(tokens)}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
+  const told = (token) => `- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}${token.system ? ', of the design system' : ''}${Object.entries(token.modes).map(([mode, value]) => `, ${mode}: ${value}`).join('')}${token.about ? `. ${token.about}` : ''}${token.outdated ? `. Outdated${token.instead ? `: use ${token.instead}` : ''}` : ''}`
   if (only) lines.push(...list.filter((token) => only.includes(token.name)).map(told))
   else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)
   if (fonts.length) lines.push('', ...fonts)
-  const raw = rawColors(board)
-  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(({ color, n, token }) => `${color} (${n}${token ? `, the value of ${token}` : ''})`).join(', ')}. set_tokens names them, with name_colors.`)
+  const raw = spelled(board, rgba)
+  const saysRaw = ({ said, n, how, token }) => `${said.join(' = ')} (${n}${how === 'is' ? `, the value of ${token}` : how === 'near' ? `, nearly ${token}` : ''})`
+  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(saysRaw).join(', ')}${raw.length > 20 ? ` and ${raw.length - 20} more` : ''}. set_tokens names them, with name_colors.`)
   return lines.join('\n')
 }
 
 // ---- the check
 
-// problemsSay lists what the check found, the grave ones first.
-export function problemsSay(found, views, { most = 40 } = {}) {
-  const list = [...found].sort((a, b) => Number(b.grave) - Number(a.grave))
-  const lines = list.slice(0, most).map((one) => {
-    const page = views.get(one.frame)?.page
-    const refs = one.keys.map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
-    const where = [one.frame, refs.slice(0, 4).join(', ') + (refs.length > 4 ? ` and ${refs.length - 4} more` : '')].filter(Boolean).join(' ')
-    return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}`
-  })
-  if (list.length > most) lines.push(`… and ${list.length - most} more.`)
+const ROOM = 7000 // characters that a list of problems takes at most
+
+const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
+// aboutWhat calls the things that something was found of: by their selectors on the page as it is drawn, or by their files.
+function aboutWhat({ frame, keys, at, as }, pages, frameOf) {
+  const page = pages.get(frame)
+  const refs = (keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
+  const places = (at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
+  return [refs.length ? some(refs) : some([...new Set(places)]), as].filter(Boolean).join(', ')
+}
+function problemSay(same) {
+  const [{ one, what }] = same
+  const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
+  const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
+  return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+}
+
+// problemsSay lists what the check found, the grave ones first, each with its name for mend, pages are the drawn ones by their
+// frames. What is the same on several frames is said once, with all of them.
+export function problemsSay(found, pages, { most = 40, more = 'ask with frame for those of one frame' } = {}) {
+  const frameOf = new Map([...pages].reverse().map(([id, page]) => [page.path, id]))
+  const told = found.map((one) => ({ one, what: aboutWhat(one, pages, frameOf) }))
+  const list = [...Map.groupBy(told, ({ one, what }) => `${one.id} ${what} ${one.title} ${one.text}`).values()].sort(([a], [b]) => Number(b.one.grave) - Number(a.one.grave))
+  const lines = []
+  let room = ROOM
+  for (const line of list.slice(0, most).map(problemSay)) {
+    room -= line.length
+    if (room < 0 && lines.length) break
+    lines.push(line)
+  }
+  const left = list.length - lines.length
+  if (left > 0) lines.push(`${left} more: ${more}.`)
   return lines.join('\n')
 }
 

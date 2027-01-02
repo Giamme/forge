@@ -101,8 +101,8 @@ export default function AgentsPanel() {
   )
 }
 
-// The row is a table's, with a column per harness here, where the name and its skills have room beside them: with up to
-// three harnesses that is sooner. Else it is a name with its lines under it. (Tailwind reads class names as they are
+// The row is a table's, with a column per harness here, where the name and its skills have room beside them: the
+// fewer harnesses, the sooner. Else it is a name with its lines under it. (Tailwind reads class names as they are
 // written, so each is written out.)
 const WIDE = {
   few: {
@@ -116,6 +116,18 @@ const WIDE = {
     cells: '@min-[1080px]:contents',
     hidden: '@min-[1080px]:sr-only',
     begins: '@min-[1080px]:first-letter:uppercase',
+  },
+  all: {
+    row: '@min-[1320px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]',
+    cells: '@min-[1320px]:contents',
+    hidden: '@min-[1320px]:sr-only',
+    begins: '@min-[1320px]:first-letter:uppercase',
+  },
+  every: {
+    row: '@min-[1680px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]',
+    cells: '@min-[1680px]:contents',
+    hidden: '@min-[1680px]:sr-only',
+    begins: '@min-[1680px]:first-letter:uppercase',
   },
 }
 
@@ -142,7 +154,7 @@ function Group({
   empty?: string
   muted?: boolean
 }) {
-  const wide = harnesses.length > 3 ? WIDE.many : WIDE.few
+  const wide = harnesses.length > 8 ? WIDE.every : harnesses.length > 6 ? WIDE.all : harnesses.length > 3 ? WIDE.many : WIDE.few
   return (
     <section aria-label={title}>
       <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', wide.row)}>

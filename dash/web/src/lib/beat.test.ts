@@ -64,6 +64,12 @@ function drawn(sheet: string, name: string) {
   return { steps, times: [...css.matchAll(new RegExp(`animation: ${name} ([^;]+);`, 'g'))].map(([, time]) => time) }
 }
 
+// When something changes, in hundredths of the way through.
+function momentsOf(keyframes: string): number[] {
+  const parts = [...keyframes.matchAll(/([\d.]+)%(?:,\s*100%)? \{[^}]*steps\((\d+)\)/g)].map(([, at, steps]) => ({ at: Number(at), steps: Number(steps) }))
+  return parts.slice(0, -1).flatMap(({ at, steps }, i) => Array.from({ length: steps }, (_, k) => Math.round((at + ((parts[i + 1].at - at) * (k + 1)) / steps) * 1000) / 1000))
+}
+
 describe('the beat', () => {
   const app = drawn('../index.css', 'fd-halo')
   const kit = drawn('../../../internal/extensions/kit/forge-kit.css', 'fd-halo')
@@ -84,5 +90,15 @@ describe('the beat', () => {
       for (const part of parts) expect(part).toMatch(/animation-timing-function: steps\(\d+\);/)
       expect(parts.at(-1)).toContain('steps(1)')
     }
+  })
+
+  // On a run's page both go on for hours. In the window on Linux each picture is carried over whole: 24 a second took a third
+  // of a processor.
+  it('takes the steps of a halo and of the light at the same moments, and few of them', () => {
+    const halo = momentsOf(app.steps!)
+    const both = new Set([...halo.map((at) => at / 2), ...halo.map((at) => 50 + at / 2), ...momentsOf(light.steps!)])
+    expect([...both].filter((at) => at % 1)).toEqual([])
+    expect(halo.length).toBeLessThan(18)
+    expect(both.size).toBeLessThan(60) // in 4.3 seconds
   })
 })

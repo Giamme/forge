@@ -1,36 +1,39 @@
 // The composer of a chat with what goes with its next message (lib/chat-desk.ts): what the message is about
-// and the pictures attached, as chips over the text, and the keys that attach a picture or something from an
-// extension. Describe has a field of its own for the goal, with the same chips below it (Carried). A press on a chip
+// and the pictures attached, as chips over the text, and the keys that attach a picture, or point at a place (use-point-at.tsx). Describe has a field of its own for the goal, with the same chips below it (Carried). A press on a chip
 // shows all that the model gets of it.
-import type { ComponentProps, ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { ChipOff } from '@/components/chip-off'
 import { Icon } from '@/components/icons'
 import { addPictures, attachTo, changeDesk, useDesk, type ContextItem, type Picture } from '@/lib/chat-desk'
 import { iconOf } from '@/lib/extension-icons'
 import { cn } from '@/lib/utils'
-import { AttachFrom } from '@/workbench/AttachFrom'
 import { Composer } from './chat-parts'
 import { ContextKey } from './context-key'
+import { usePointAt } from './use-point-at'
 
 export interface CarryProps {
   place: string // the desk
   lead?: ReactNode // a chip before the others: the run a goal goes on from
-  project: string // what an extension is asked about
+  project: string // what the message is about, and an extension is asked about
+  also?: readonly string[] // further repositories
   items?: readonly ContextItem[] // what the message is about already (an extension's page says so)
   room?: boolean // the page has not said it yet, and what it said the last time stood here
   frame?: string // where the icons of those are served from
   onItem?: (item: ContextItem) => void // takes one of those off
 }
 
-export function ChatComposer({ place, project, lead, items = [], room, frame, onItem, ...props }: CarryProps & Omit<ComponentProps<typeof Composer>, 'above' | 'attach' | 'onPictures' | 'focus'>) {
+export function ChatComposer({ place, project, also, lead, items = [], room, frame, onItem, ...props }: CarryProps & Omit<ComponentProps<typeof Composer>, 'above' | 'box' | 'at' | 'onPictures' | 'focus'>) {
   const { focus } = useDesk(place)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const at = usePointAt(box, props.value, props.onChange, { project, also, onAttach: (picked) => attachTo(place, picked, items), disabled: props.disabled })
   return (
     <Composer
       {...props}
       focus={focus}
       onPictures={(files) => void addPictures(place, files)}
       above={<Carried place={place} lead={lead} items={items} room={room} frame={frame} onItem={onItem} className="px-2 pt-2 pb-0.5" />}
-      attach={<AttachFrom project={project} disabled={props.disabled} onPick={(picked) => attachTo(place, picked, items)} />}
+      box={box}
+      at={at}
     />
   )
 }
@@ -46,7 +49,7 @@ export function CarriedChip({ name, about, onOff, children }: { name: string; ab
 }
 
 // Carried is what goes with the next message; each part can be left out.
-export function Carried({ place, lead, items = [], room, frame, onItem, className }: Omit<CarryProps, 'project'> & { className?: string }) {
+export function Carried({ place, lead, items = [], room, frame, onItem, className }: Omit<CarryProps, 'project' | 'also'> & { className?: string }) {
   const { attached, pictures } = useDesk(place)
   const looks = [...items, ...attached].filter((i) => i.image).length
   if (!lead && !items.length && !attached.length && !pictures.length) {

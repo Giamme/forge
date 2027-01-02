@@ -90,6 +90,151 @@
   margin-left: 8px;
 }
 
+/* How it is worked on. The switch gives way to one key where the bar is narrow. */
+#bar > .ways {
+  flex: none;
+  margin-right: 6px;
+}
+#bar > .ways-key {
+  display: none;
+}
+@container bar (max-width: 560px) {
+  #bar > .ways {
+    display: none;
+  }
+  #bar > .ways-key {
+    display: inline-flex;
+  }
+}
+
+/* The tools of a way to work lie over the view: it does not move when they come. */
+#tray {
+  position: absolute;
+  z-index: 2;
+  top: 44px;
+  right: 0;
+  left: 0;
+  background: var(--fd-stage-bg);
+  box-shadow: 0 1px 0 var(--fd-rule);
+  container: tray / inline-size;
+}
+.strip-tools .others {
+  display: none;
+}
+@container tray (max-width: 860px) {
+  .strip-tools .rare {
+    display: none;
+  }
+  .strip-tools .others {
+    display: inline-flex;
+  }
+}
+#tray[hidden] {
+  display: none;
+}
+.strip-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 10px 6px;
+}
+.strip-tools > .brushes {
+  flex-wrap: wrap;
+}
+.strip-tools > .amounts {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.strip-tools fd-number {
+  width: 116px;
+}
+@container tray (max-width: 560px) {
+  .strip-tools fd-number {
+    width: 102px;
+  }
+}
+.strip-tools fd-color {
+  width: 128px;
+}
+.strip-tools fd-select {
+  width: 190px;
+}
+.strip-tools .fd-input {
+  width: 170px;
+}
+.strip-tools .many {
+  padding: 0 6px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.strip-says {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px 6px 14px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.strip-says > fd-icon {
+  flex: none;
+  color: var(--fd-lamp-amber);
+}
+/* A light body over its sculpt: what one does to it, and a line that says what comes next. */
+.strip-tools > .parts {
+  flex: none;
+}
+.quiet-says > fd-icon {
+  color: var(--fd-muted);
+}
+.many[data-waits] {
+  color: var(--fd-ink-strong);
+  animation: at-work 1.4s ease-in-out infinite;
+}
+@keyframes at-work {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .many[data-waits] {
+    animation: none;
+  }
+}
+.more-tools {
+  display: grid;
+  gap: 6px;
+  width: 300px;
+  padding: 12px;
+}
+.more-tools > h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.more-tools > p {
+  margin: -4px 0 4px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+/* Lengths of a fine brush have three digits after the point, and a unit. */
+.more-tools .field .part {
+  grid-template-columns: minmax(0, 1fr) 76px;
+}
+.more-tools > .lines-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.axes > .fd-tool {
+  font: 500 12px / 1 var(--fd-font-sans);
+}
+
 /* A model as a run left it has this in the tools' place. */
 #bar > .run {
   overflow: hidden;
@@ -110,10 +255,71 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- the view */
+/* ---- the view, and beside it the flat texture of what is painted: next to it, or where that is higher than wide, below */
+#views {
+  flex: 1;
+  min-height: 0;
+  container: views / size;
+}
+#halves {
+  display: flex;
+  height: 100%;
+}
+#views:not([data-sides="both"]) fd-handle,
+#views[data-sides="flat"] #view,
+#flat[hidden] {
+  display: none;
+}
+#flat {
+  position: relative;
+  flex: 0 1 min(var(--flat, 50%), 55%);
+  min-width: 0;
+  overflow: hidden;
+  outline: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#views[data-sides="flat"] #flat {
+  flex: 1;
+}
+@container views (orientation: portrait) {
+  #halves {
+    flex-direction: column;
+  }
+  #halves > fd-handle {
+    display: none;
+  }
+  #views[data-sides="both"] #flat {
+    flex: 1 1 0;
+    border-top: 1px solid var(--fd-rule-2);
+  }
+}
+#flat > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#flat[data-on="body"] {
+  cursor: none;
+}
+#flat[data-drag] {
+  cursor: grabbing;
+}
+:root:not([data-fd-pressed]) #flat:focus-visible::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-shadow: inset 0 0 0 1px var(--fd-route);
+  content: '';
+  pointer-events: none;
+}
 #view {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   outline: 0;
@@ -364,6 +570,70 @@
   stroke-width: 1;
   opacity: 0.55;
 }
+.lines .ring {
+  --tone: var(--fd-ink-strong);
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+}
+.lines .ring.halo {
+  stroke: var(--fd-stage-bg);
+  stroke-width: 4;
+  opacity: 0.55;
+}
+.lines .ring.in {
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.lines .ring.far {
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.8;
+}
+/* The body that a brush works on lies behind another one there. */
+.lines[data-front] .ring:not(.halo) {
+  stroke-dasharray: 4 4;
+}
+.lines[data-front] .ring.halo {
+  opacity: 0.25;
+}
+.lines :is(.ring, .ring-dot).less {
+  --tone: var(--fd-lamp-amber);
+}
+.lines :is(.ring, .ring-dot).even {
+  --tone: var(--fd-route);
+}
+.lines .knife {
+  fill: none;
+  stroke: var(--fd-lamp-amber);
+  stroke-width: 1.5;
+}
+.lines .knife.far {
+  stroke-dasharray: 5 5;
+  opacity: 0.5;
+}
+.lines .knife-dot {
+  fill: var(--fd-lamp-amber);
+}
+.lines .flow-knob {
+  fill: var(--fd-stage-bg);
+  stroke: #c65f00;
+  stroke-width: 2;
+}
+.lines .flow-knob[data-on] {
+  fill: #ff9d2e;
+}
+.lines .paint-dot {
+  stroke: var(--fd-stage-bg);
+  stroke-width: 1.5;
+}
+.lines .ring-dot {
+  --tone: var(--fd-ink-strong);
+  fill: var(--tone);
+}
+#view[data-on="body"] {
+  cursor: crosshair;
+}
 .lines :is(.lasso, .lands) {
   fill: var(--fd-route);
   fill-opacity: 0.08;
@@ -413,9 +683,21 @@
   color: var(--fd-muted);
   font: inherit;
 }
+.making {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module);
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
 .compass {
   position: absolute;
-  top: 6px;
+  top: calc(var(--tray, 0px) + 6px);
   right: 14px;
   width: 72px;
   height: 72px;
@@ -502,6 +784,13 @@
 .strip b {
   color: var(--fd-ink-strong);
   font-weight: 600;
+}
+.strip.at-work {
+  padding: 8px 14px 8px 12px;
+}
+.strip.at-work > fd-progress {
+  flex: none;
+  width: 48px;
 }
 
 /* ---- the panes */
@@ -730,6 +1019,7 @@ textarea.words {
 #objects .fd-row:not(:hover, [aria-selected="true"]) > .fd-act:not([data-on]) {
   display: none;
 }
+.add-line,
 .wide-key {
   width: 100%;
   margin-top: 6px;
@@ -744,6 +1034,113 @@ textarea.words {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* a light body over its sculpt: its lines, and how good its mesh is */
+.about-flow .much {
+  align-self: center;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.about-flow .part {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.flow-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.flow-lines > li {
+  display: flex;
+  align-items: center;
+  border-radius: var(--fd-radius-small);
+}
+.flow-lines > li[data-on] {
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
+}
+.flow-lines .folder {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+}
+.flow-lines .folder::before {
+  display: none;
+}
+.flow-lines fd-icon {
+  align-self: center;
+}
+.flow-lines .odd-line {
+  color: var(--fd-lamp-amber);
+}
+.goodness {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.goodness > div {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+}
+.goodness dt {
+  flex: 0 0 94px;
+  color: var(--fd-ink-2);
+}
+.goodness dd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--fd-ink);
+  white-space: nowrap;
+}
+.goodness dd > :is(.fd-key, .fd-tool) {
+  margin-left: auto;
+}
+.goodness[aria-busy="true"] {
+  opacity: 0.55;
+}
+.other-side {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.other-side > p {
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.odd-says > i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 5px 0 0;
+  border-radius: 50%;
+}
+.odd-says > i + i {
+  margin-left: 10px;
+}
+/* high-poly bodies and their light versions, with how many triangles each has */
+.pair .lines {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pair .much {
+  flex: none;
+  margin-left: auto;
+  color: var(--fd-ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .wide-choice {
   width: 100%;
   margin: 2px 0;
@@ -753,6 +1150,92 @@ textarea.words {
   color: var(--fd-alert-ink);
   font: 12px / 1.45 var(--fd-font-sans);
   overflow-wrap: anywhere;
+}
+/* The plan: what it consists of, ticked off as it is made. */
+.plan-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan h4 {
+  margin: 4px 0 8px;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.3 var(--fd-font-sans);
+}
+.plan-list > summary {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1.4 var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.plan-list > summary > span {
+  margin-left: auto;
+  color: var(--fd-ink-2);
+  font-weight: 400;
+  text-align: right;
+}
+.plan-list[open]:not(:last-of-type) {
+  margin-bottom: 8px;
+}
+.plan-list > ul {
+  display: grid;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.plan-list > input {
+  width: 100%;
+}
+.plan-list li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.plan-list li > .of {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink-strong);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-align: start;
+  cursor: var(--fd-hand, pointer);
+}
+.plan-list li > .of > * {
+  flex: none;
+}
+.plan-list li > .of > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-list li > .of > small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-list li[data-done] > .of {
+  color: var(--fd-ink-2);
+}
+.plan-list .became {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 8px 22px;
+  grid-column: 1 / -1;
+  justify-items: start;
+}
+.plan-list .became > .field {
+  width: 100%;
 }
 .wrongs {
   display: grid;
@@ -879,6 +1362,139 @@ textarea.words {
   height: 28px;
   margin-right: -6px;
 }
+.folder {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 12px / 28px var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.folder::before {
+  flex: none;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  margin: 0 1px 0 2px;
+  border: solid var(--fd-muted);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 90ms;
+}
+.folder[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.folder > b {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder > small {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--fd-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder:hover {
+  color: var(--fd-ink-strong);
+}
+.step[data-hidden] .folder {
+  opacity: 0.55;
+}
+.step:has(> .step-head > .folder[aria-expanded="false"]) {
+  margin-bottom: 0;
+}
+.step-head > .fd-tool {
+  flex: none;
+  min-width: 24px;
+  padding: 0;
+}
+.step-head > .tint {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fd-ink) 30%, transparent);
+  forced-color-adjust: none;
+}
+.step-head > .tint[data-none] {
+  background: repeating-conic-gradient(var(--fd-rule-2) 0 25%, transparent 0 50%) 0 0 / 7px 7px;
+}
+.wide-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.field:has(> .value > .wide-field) {
+  align-items: start;
+}
+.field:has(> .value > .wide-field) > .name {
+  line-height: 32px;
+}
+.choice-of > p {
+  margin: 0;
+  padding: 7px 0 0;
+  color: var(--fd-ink);
+  font: 12px / 1.45 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.items > .item {
+  padding-left: 2px;
+  border-left: 1px solid var(--fd-rule);
+}
+.items .field {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+/* a list of things with fields, and places in it, have all of the width below their name */
+.field:has(> .value > .items),
+.items .field:has(> .value > .three, > .value > .wide-field > .points),
+.field:has(> .value > .mix) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.field:has(> .value > .mix) > .name {
+  line-height: 20px;
+}
+.mix .field {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.mixed {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.mixed > .part {
+  flex: 1;
+  min-width: 0;
+}
+.done-to .fd-section {
+  padding-inline: 0;
+}
+.field.form-value {
+  grid-template-columns: minmax(0, 1fr);
+}
+.field.form-value:has(> .diamond) {
+  grid-template-columns: minmax(0, 1fr) 16px;
+}
+.forms .step > .fd-section {
+  padding: 0 0 6px 8px;
+  border-top: 0;
+}
 .step-head > b {
   flex: 1;
   color: var(--fd-ink);
@@ -905,6 +1521,39 @@ textarea.words {
   padding: 0;
 }
 
+.ramp {
+  display: grid;
+  gap: 6px;
+}
+.ramp > i {
+  height: 14px;
+  border: 1px solid var(--fd-rule);
+  border-radius: 4px;
+  forced-color-adjust: none;
+}
+.ramp .stop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 24px;
+  gap: 4px;
+}
+.wide-row {
+  display: flex;
+  gap: 6px;
+}
+.formula textarea {
+  font: 12px / 18px var(--fd-font-mono);
+}
+.formula .wrong {
+  margin: 4px 0;
+  color: var(--fd-ink-strong);
+  font: 12px / 1.45 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.formula ul {
+  margin: 4px 0;
+  padding-left: 16px;
+  font: 12px / 1.5 var(--fd-font-sans);
+}
 /* ---- an outline to draw on */
 .outline {
   display: block;
@@ -1055,7 +1704,7 @@ i.ball.mixed {
 /* ---- the light all around */
 .skies {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 6px;
 }
@@ -1079,6 +1728,9 @@ i.ball.mixed {
 }
 .skies > [data-sky="studio"] {
   --of: radial-gradient(circle at 30% 20%, #ffffff, #b9bfc4 45%, #6d757b);
+}
+.skies > [data-sky="dark"] {
+  --of: radial-gradient(circle at 30% 12%, #f3f0ea, #8b8c8b 16%, #3a3c3d 42%, #17191a 62%, #4d4e4c 64%, #2e2f2e);
 }
 .skies > [data-sky="soft"] {
   --of: linear-gradient(#eef1f3, #c4cacf);
@@ -1462,7 +2114,7 @@ dialog h2 {
 .filming .quiet {
   margin: 4px 0 12px;
 }
-.filming footer {
+:is(.filming, .handing, .showing) footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1473,6 +2125,125 @@ dialog h2 {
   .filming .halves {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* a sheet of several views */
+.showing {
+  width: min(880px, 94vw);
+}
+.showing .inside {
+  display: grid;
+  gap: 14px;
+  padding: 8px 20px 16px;
+}
+.showing figure {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 46vh * var(--shape));
+  aspect-ratio: var(--shape);
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--fd-radius-control);
+  background-color: var(--fd-stage-bg);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.showing figure > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.showing figure > fd-progress {
+  position: absolute;
+  inset: auto 12px 12px;
+}
+.showing figure > fd-empty {
+  height: 100%;
+}
+.showing .views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.showing .views > button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-ink-2);
+  font: 12px / 18px var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.showing .views > button:hover:enabled {
+  color: var(--fd-ink-strong);
+}
+.showing .views > button[aria-pressed="true"] {
+  background: var(--fd-ink-strong);
+  color: var(--fd-module);
+}
+.showing .views > button:disabled:not([aria-pressed="true"]) {
+  opacity: 0.45;
+  cursor: default;
+}
+.showing .wishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px 28px;
+}
+
+/* textures for another program */
+.handing {
+  width: min(640px, 94vw);
+}
+/* This one stands beside the view, which shows what comes of it. */
+.handing.standing {
+  position: fixed;
+  inset: 72px auto auto 24px;
+  width: min(372px, 94vw);
+  z-index: 30;
+}
+.handing .wishes {
+  display: grid;
+  gap: 8px;
+  padding: 8px 20px 14px;
+}
+.handing .outcome {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 8px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid var(--fd-rule);
+}
+.handing .outcome p {
+  margin: 0;
+  font: 13px / 1.5 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.handing .outcome h3 {
+  margin: 8px 0 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+}
+.handing .outcome .wrong {
+  display: flex;
+  gap: 8px;
+  color: var(--fd-ink-strong);
+}
+.handing .outcome > .fd-key {
+  justify-self: start;
+}
+.handing .outcome dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.handing .outcome dt {
+  color: var(--fd-ink-strong);
+  font: 12px / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.handing .outcome dd {
+  margin: 0;
+  font: 12px / 1.4 var(--fd-font-sans);
 }
 
 /* every key */
@@ -1534,4 +2305,104 @@ dialog h2 {
   .compass {
     forced-color-adjust: none;
   }
+}
+
+/* ---- the layers of a texture (layer-tree.js) */
+.stack > h3 .fd-tools {
+  margin: -4px -6px -4px 0;
+}
+.stack > fd-tree {
+  flex: none;
+  margin: 0 -8px;
+}
+.stack-strip {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  grid-template-columns: 104px 1fr 62px;
+}
+.of-layer > h3 > span:first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.of-layer > h3 > fd-segmented {
+  flex: none;
+  font-weight: 400;
+}
+.turns {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.strip-of {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+/* Whoever paints works on the body at rest: what has it move makes room. */
+#app[data-way="paint"] #time {
+  display: none;
+}
+
+/* ---- the shelf (shelf-pane.js) */
+.shelf-kinds {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 0;
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.shelf-kinds > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.shelf-shot {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-muted);
+  place-items: center;
+}
+.shelf-none {
+  padding: 16px 12px;
+}
+.level-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+.over > .stamp-face {
+  position: absolute;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.tip-key span {
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf-did {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.shelf-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--fd-rule);
 }

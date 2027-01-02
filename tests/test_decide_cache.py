@@ -168,8 +168,9 @@ class FileTests(CacheCase):
     def test_modes_and_entry(self):
         self.ask()
         [path] = self.files()
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        if os.name != 'nt':  # Windows does not expose POSIX permission bits.
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
         entry = json.loads(path.read_text())
         self.assertEqual(set(entry), {'site', 'key', 'provider', 'model', 'answers', 'usage', 'at'})
         self.assertEqual((entry['site'], entry['provider']), ('jev-drift', 'j'))

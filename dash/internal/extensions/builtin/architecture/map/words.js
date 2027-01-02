@@ -7,6 +7,7 @@ import { layerOf, ruleWords } from './rules.js'
 import { languagesOf } from './sorts.js'
 import { markdownOf, noteKey, placesOf } from './told.js'
 import { filesBetween, wayBetween } from './ways.js'
+import { hash } from '../read/keep.js'
 import { baseOf } from '../read/resolve.js'
 
 export const list = (some, most, more = 'more') => `${some.slice(0, most).join(', ')}${some.length > most ? ` and ${some.length - most} ${more}` : ''}`
@@ -197,11 +198,16 @@ export function changeWords(atlas, compare, { most = 6 } = {}) {
   return [markdownOf({ compare, atlas, book: atlas.book, most }).trimEnd(), '', '### Where its lines are', '', ...parts.slice(0, 40).map(say), ...(parts.length > 40 ? [`- and ${parts.length - 40} parts more`] : []), '', `${bad ? `${many(bad, 'change')} ${bad === 1 ? 'goes' : 'go'} against the architecture. ` : ''}${note ? 'It has a note already; explain writes another in its place.' : 'It has no note yet: explain writes one.'}`].join('\n')
 }
 
+// keyFor is a finding's name as an AI is told it, short enough to give back: that of a circle names all the files in it.
+// isKey takes either.
+export const keyFor = (id) => (id.length > 60 ? `${id.split(' ')[0].slice(0, 12)}~${hash(id).slice(0, 10)}` : id)
+export const isKey = (id, key) => id === key || keyFor(id) === key
+
 // foundWords is a finding: what it is, why it matters, what would mend it, and where.
 export function foundWords(atlas, one, { most = 6 } = {}) {
   const say = (words) => (Array.isArray(words) ? wordsOf(atlas, words) : words)
   const at = placesOf(one.at)
-  return [`- ${wordsOf(atlas, one.say)}`, `  Why: ${say(one.why)}`, `  To mend it: ${say(one.mend)}`, ...(at.length ? [`  At: ${list(at, most)}`] : []), `  Its key: ${one.id}`].join('\n')
+  return [`- ${wordsOf(atlas, one.say)}`, `  Why: ${say(one.why)}`, `  To mend it: ${say(one.mend)}`, ...(at.length ? [`  At: ${list(at, most)}`] : []), `  Its key: ${keyFor(one.id)}`].join('\n')
 }
 
 // wayWords is a way through the project, part by part: 'a → b → c'.

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sencha</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      main {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: var(--space-8) var(--space-12);
+        max-width: 1184px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-12) var(--space-12);
+      }
+
+      .picture {
+        grid-row: 1 / 3;
+        width: 100%;
+        height: auto;
+        border-radius: var(--radius);
+        background: var(--surface-raised);
+      }
+
+      .china {
+        fill: var(--cup);
+      }
+
+      .liquor {
+        fill: var(--cup-green);
+      }
+
+      form {
+        display: grid;
+        gap: var(--space-4);
+        align-content: start;
+      }
+
+      .from {
+        margin-top: calc(-1 * var(--space-3));
+        color: var(--text-quiet);
+      }
+
+      fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+
+      legend {
+        margin-bottom: var(--space-2);
+        padding: 0;
+        font-weight: 600;
+      }
+
+      fieldset label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 44px;
+        border-top: 1px solid var(--border);
+      }
+
+      fieldset label:last-child {
+        border-bottom: 1px solid var(--border);
+      }
+
+      input[type="radio"] {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      .price {
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .buy {
+        display: flex;
+        gap: var(--space-3);
+      }
+
+      .buy .button {
+        flex: 1;
+      }
+
+      .brew dl {
+        display: grid;
+        margin: var(--space-2) 0 0;
+      }
+
+      .brew dl > div {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: var(--space-2) 0;
+      }
+
+      .brew dt {
+        color: var(--text-quiet);
+      }
+
+      .brew dd {
+        margin: 0;
+        text-align: right;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          grid-template-columns: 1fr;
+          gap: var(--space-6);
+          padding: var(--space-4) var(--space-4) var(--space-8);
+        }
+
+        .picture {
+          grid-row: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" data-component="site-header">
+      <a class="shop" href="shelf.html">Kettle Lane</a>
+      <a href="shelf.html">Teas</a>
+      <a href="bag.html" data-motion-opens="sheet" data-motion="slide-left"><svg data-icon="shopping-bag" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>Bag, 2</a>
+    </header>
+    <main>
+      <svg class="picture" data-name="A cup of sencha" viewBox="0 0 160 120" role="img" aria-label="A cup of sencha, seen from above">
+        <circle class="china" cx="80" cy="60" r="42" />
+        <circle class="liquor" cx="80" cy="60" r="35" />
+      </svg>
+      <form action="bag.html" data-motion-opens="sheet" data-motion="slide-left">
+        <h1>Sencha</h1>
+        <p class="from">Yame, Japan. First picking, May 2026.</p>
+        <p>Steamed, not roasted, so it stays green in the cup. It smells of cut grass and tastes a little of the sea.</p>
+        <fieldset>
+          <legend>How much</legend>
+          <label><input type="radio" name="weight" /><span>50 g</span><span class="price">£5.20</span></label>
+          <label><input type="radio" name="weight" checked /><span>100 g</span><span class="price">£9.50</span></label>
+          <label><input type="radio" name="weight" /><span>250 g</span><span class="price">£21.00</span></label>
+        </fieldset>
+        <div class="buy">
+          <div class="quantity" data-component="quantity" role="group" aria-label="How many">
+            <button type="button" aria-label="One less"><svg data-icon="minus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <span>1</span>
+            <button type="button" aria-label="One more"><svg data-icon="plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+          </div>
+          <button type="submit" class="button" data-component="button">Add to the bag</button>
+        </div>
+      </form>
+      <section class="brew">
+        <h2>To brew it</h2>
+        <dl>
+          <div><dt>Water</dt><dd>70 °C</dd></div>
+          <div><dt>Leaves</dt><dd>3 g for a cup</dd></div>
+          <div><dt>Time</dt><dd>1 minute, then 30 seconds</dd></div>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

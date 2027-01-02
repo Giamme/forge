@@ -24,7 +24,7 @@ const PARTS: Partial<Record<CardKind, Record<string, string>>> = {
   tool: { description: 'What your AI is told about it', timeout: 'Seconds it may take', input: 'What it takes', action: 'What it runs' },
   app: { icon: 'Its icon', open: 'What its page opens on', detail: 'Its detail pane', drawer: 'Its drawer' },
   agent: { about: 'What it says of itself', file: 'Its instructions', skills: 'Its skills' },
-  chat: { agent: 'Who answers', icon: 'Its icon', hello: 'What it says first', starters: 'What it offers to ask', tools: 'The tools it may use' },
+  chat: { agent: 'Who answers', icon: 'Its icon', hello: 'What it says first', start: 'What it is picked for on Home', hint: 'What its composer asks for', starters: 'What it offers to ask', tools: 'The tools it may use' },
   piece: { icon: 'Its icon', when: 'When it shows', height: 'Its height', act: 'What it runs', open: 'What it opens', page: 'What it shows', fields: 'What it is given' },
   model: { about: 'What it says of itself', license: 'Its license', home: 'Its home page', memory: 'The memory it needs, in MB', files: 'Its files' },
   local: { about: 'What it is for', probe: 'How the app knows the program', optional: 'Whether the extension works without it' },

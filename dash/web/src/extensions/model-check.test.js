@@ -95,6 +95,14 @@ describe('the check', () => {
     expect(await says([box('Case', [0, 0.5, 0], [1, 1, 1], { material: 'glass' }), ball('Heart', [0, 0.5, 0], 0.1), box('Label', [0, 0.5, 0.451], [0.4, 0.4, 0.1])], { materials: { glass: { transmission: 1 } } })).toEqual([])
   })
 
+  it('says of a light version that is seen with its sculpt that one of them has to hide, and not to move', async () => {
+    const parts = { name: 'Frame high', children: [box('Post', [0, 0.5, 0], [0.2, 1, 0.2], { bevel: 0.01 })] }
+    const light = box('Frame', [0, 0.5, 0], [0.2, 1, 0.2], { looksOf: ['Frame high'], material: 'Paper' })
+    const only = async (more) => (await says([{ ...parts, ...more }, light], { materials: { Paper: { color: '#ffffff' } } })).filter(({ kind }) => kind === 'flicker')
+    expect((await only({})).map(({ say }) => say)).toEqual(['Frame is the light version of Post, and both are seen, each in the place of the other: hide Post.'])
+    expect(await only({ hidden: true })).toEqual([])
+  })
+
   it('finds what stands in the ground or over it, and a size that nobody means', async () => {
     expect((await says([box('Crate', [0, 0, 0])])).map((one) => one.say)).toEqual(['Crate reaches into the ground, down to -0.5 m. The ground is at 0.'])
     expect((await says([box('Crate', [0, 0.7, 0])])).map((one) => one.say)).toEqual(['All of it hangs 0.2 m over the ground.'])
@@ -120,7 +128,7 @@ describe('the check', () => {
   it('finds what cannot be made, a group with nothing in it, and a material that nothing has', async () => {
     const found = await says([box('Fine', [0, 0.5, 0]), { name: 'Bad', shape: 'extrude', path: 'M0 0L1 0' }, { name: 'Nothing', children: [] }], { materials: { Spare: { color: '#00ff00' } } })
     expect(found.map((one) => [one.kind, one.names])).toEqual([['broken', ['Bad']], ['empty', ['Nothing']], ['unused', []]])
-    expect(found[2].say).toBe('Nothing is made of Spare.')
+    expect(found[2].say).toContain('No object is made of the material Spare')
   })
 
   it('finds a lamp in a body that lets no light out', async () => {

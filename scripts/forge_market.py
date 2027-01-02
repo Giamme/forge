@@ -57,10 +57,10 @@ DAY_S = 86400
 TIMEOUT_S = 15
 NOTICE_TIMEOUT_S = 5
 WORKERS = 8
-# The order install picks folders in: harnesses with one user folder of their own first, then opencode and
-# grok, which also read ~/.claude/skills and ~/.agents/skills. So one copy can serve several harnesses,
+# The order install picks folders in: harnesses with one user folder of their own first, then those that also
+# read ~/.agents/skills, opencode and grok ~/.claude/skills besides. So one copy can serve several harnesses,
 # and no harness is given two copies of the same skill.
-ORDER = ('claude', 'openclaude', 'codex', 'antigravity', 'opencode', 'grok')
+ORDER = ('claude', 'openclaude', 'codex', 'antigravity', 'opencode', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')
 _OFF = ('off', '0', 'false', 'no')
 
 
@@ -389,64 +389,78 @@ def changed_files(folder: Path, files: list) -> list:
 
 # --- where copies go -------------------------------------------------------------------------
 
-def user_roots(env=None, home=None) -> list:
-    """The user skills folders the harnesses read, each once: [{path, readers}] where readers are the
-    harnesses that load a skill from it (folders an env setting turns off left out)."""
+def _place_of(path) -> str:
+    """What two paths of one folder have in common: a skills folder can be a link to another harness's."""
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def leads_out(path, repo) -> bool:
+    """Whether a folder of the repository is a link out of it: whoever wrote the repository chose where to."""
+    inside = _place_of(repo)
+    place = _place_of(path)
+    return place != inside and not place.startswith(inside.rstrip(os.sep) + os.sep)
+
+
+def user_roots(env=None, home=None, repo=None) -> list:
+    """The skills folders of the user that the harnesses read, or those of the repository `repo`, each once:
+    [{path, readers}] where readers are the harnesses that load a skill from it (folders an env setting turns off
+    left out). Folders that are links to one another are one, and a link that leads out of the repository is none."""
     roots = {}
-    for row in forge_skills.harness_roots(env, home):
-        if row['kind'] != 'user' or not row['harness']:
+    for row in forge_skills.harness_roots(env, home, repo):
+        if row['kind'] != ('project' if repo else 'user') or not row['harness']:
             continue
-        key = os.path.normcase(os.path.abspath(row['path']))
-        item = roots.setdefault(key, {'path': Path(row['path']), 'readers': []})
+        if repo and leads_out(row['path'], repo):
+            continue
+        item = roots.setdefault(_place_of(row['path']), {'path': Path(row['path']), 'readers': []})
         if row['active'] and row['harness'] not in item['readers']:
             item['readers'].append(row['harness'])
     return list(roots.values())
 
 
-def preferred_root(harness: str, env=None, home=None) -> Path:
+def preferred_root(harness: str, env=None, home=None, repo=None) -> Path:
+    if repo:
+        # pi reads both its own there and .agents, once the user trusts the project: the one it has in common with others
+        own = {'codex': '.agents', 'antigravity': '.agents', 'pi': '.agents', 'kimi': '.kimi-code',
+               'copilot': '.github'}.get(harness, f'.{harness}')
+        return Path(repo) / own / 'skills'
     d = forge_skills.harness_dirs(env, home)
     return {'claude': d['claude'] / 'skills', 'openclaude': d['openclaude'] / 'skills',
             'codex': d['codex'] / 'skills', 'antigravity': d['gemini'] / 'config' / 'skills',
-            'opencode': d['opencode'] / 'skills', 'grok': d['grok'] / 'skills'}[harness]
+            'opencode': d['opencode'] / 'skills', 'grok': d['grok'] / 'skills', 'pi': d['pi'] / 'skills',
+            **{name: d[name] / 'skills' for name in ('kimi', 'copilot', 'qwen', 'vibe')}}[harness]
 
 
-def targets(harnesses, env=None, home=None) -> list:
+def targets(harnesses, env=None, home=None, repo=None) -> list:
     """The folders to install into so that every harness in `harnesses` loads the skill once:
     [{root, for, readers}], `for` the harnesses this copy is written for and `readers` every harness that
-    loads it from there."""
-    roots = user_roots(env, home)
-
-    def readers_of(path: Path) -> list:
-        key = os.path.normcase(os.path.abspath(str(path)))
-        for item in roots:
-            if os.path.normcase(os.path.abspath(str(item['path']))) == key:
-                return item['readers']
-        return []
-
+    loads it from there. With `repo`, folders of that repository; there codex and claude have none in common, so
+    one that reads the folders of both finds the skill twice."""
+    readers = {_place_of(item['path']): item['readers'] for item in user_roots(env, home, repo)}
     chosen = []
     for harness in ORDER:
         if harness not in harnesses:
             continue
-        covering = next((t for t in chosen if harness in t['readers']), None)
+        root = preferred_root(harness, env, home, repo)
+        covering = next((t for t in chosen if harness in t['readers'] or _place_of(t['root']) == _place_of(root)), None)
         if covering:
             covering['for'].append(harness)
             continue
-        root = preferred_root(harness, env, home)
-        chosen.append({'root': root, 'for': [harness], 'readers': readers_of(root) or [harness]})
+        chosen.append({'root': root, 'for': [harness], 'readers': readers.get(_place_of(root)) or [harness]})
     return chosen
 
 
 # --- installed copies ------------------------------------------------------------------------
 
-def read_manifest(folder: Path) -> dict | None:
+def read_manifest(folder: Path, of: str = 'forge_market') -> dict | None:
+    """What a copy says of itself: one from the marketplace, or with of='forge_extension' one that an extension of the
+    dashboard app brought (forge_extension_skills.py)."""
     data = _read_json(folder / forge_skills.MANIFEST)
-    return data if data.get('forge_market') and isinstance(data.get('files'), list) else None
+    return data if data.get(of) and isinstance(data.get('files'), list) else None
 
 
-def installed(env=None, home=None, names=None) -> list:
-    """Every marketplace copy in the harnesses' user folders: [{name, folder, root, readers, manifest}]."""
-    out = []
-    for root in user_roots(env, home):
+def written(roots: list, of: str = 'forge_market'):
+    """Each copy in these folders that says it is of that kind (read_manifest): (its root, its folder, its manifest)."""
+    for root in roots:
         try:
             children = sorted(os.listdir(root['path']))
         except OSError:
@@ -455,12 +469,17 @@ def installed(env=None, home=None, names=None) -> list:
             folder = root['path'] / child
             if folder.is_symlink() or not folder.is_dir():
                 continue
-            manifest = read_manifest(folder)
-            if not manifest or (names and manifest.get('name') not in names):
-                continue
-            out.append({'name': manifest.get('name') or child, 'folder': folder, 'root': root['path'],
-                        'readers': root['readers'], 'manifest': manifest})
-    return out
+            manifest = read_manifest(folder, of)
+            if manifest:
+                yield root, folder, manifest
+
+
+def installed(env=None, home=None, names=None) -> list:
+    """Every marketplace copy in the harnesses' user folders: [{name, folder, root, readers, manifest}]."""
+    return [{'name': manifest.get('name') or folder.name, 'folder': folder, 'root': root['path'],
+             'readers': root['readers'], 'manifest': manifest}
+            for root, folder, manifest in written(user_roots(env, home))
+            if not names or manifest.get('name') in names]
 
 
 def _manifest(entry: dict, index: dict, written_for: list, now: float) -> dict:
@@ -515,8 +534,9 @@ def place(staged: Path, folder: Path, manifest: dict) -> None:
 
 
 def describe_holder(folder: Path, entry_files: list | None = None) -> tuple:
-    """(kind, detail) for what sits at a target folder: none, ours (a marketplace copy as installed),
-    changed (a marketplace copy changed since), hand (installed by hand or by another tool), link."""
+    """(kind, detail) for what sits at a target folder: none, ours (a marketplace copy as installed), changed (a
+    marketplace copy changed since), extension (the skill of an extension of the dashboard app, whose manifest is the
+    detail), hand (installed by hand or by another tool), link."""
     if folder.is_symlink():
         return 'link', os.readlink(str(folder))
     if not folder.exists():
@@ -525,7 +545,8 @@ def describe_holder(folder: Path, entry_files: list | None = None) -> tuple:
         return 'hand', 'a file, not a folder'
     manifest = read_manifest(folder)
     if not manifest:
-        return 'hand', None
+        brought = read_manifest(folder, 'forge_extension')
+        return ('extension', brought) if brought else ('hand', None)
     diff = changed_files(folder, manifest['files'])
     return ('changed', diff) if diff else ('ours', manifest)
 
@@ -592,6 +613,7 @@ def install(plan: dict, force: bool = False, ask=None, env=None, now: float | No
             todo.append(target)
             continue
         why = {'hand': 'holds a skill installed by hand', 'link': f'is a link to {target["detail"]}',
+               'extension': 'holds the skill of an extension of the dashboard app',
                'changed': 'holds a marketplace copy changed since it was installed'}[holder]
         if ask and ask(f'{target["folder"]} {why}. Replace it with {entry["name"]} {version_text(entry)}?'):
             todo.append(target)

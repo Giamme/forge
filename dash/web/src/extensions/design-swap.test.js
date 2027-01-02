@@ -180,20 +180,23 @@ describe('an AI', () => {
     const said = await swapped('.card', 'product')
     expect(said).not.toContain('has no place')
     expect(text(FILE)).toMatch(/<article class="product"[^>]*data-component="product"[^>]*id="one"[^>]*>.*Darjeeling.*First flush.*Buy it/s)
-    expect(await swapped('#two', 'link')).toContain('link has no place for "Oolong", "Roasted & dark", "€0", so that is gone from there. undo takes it back.')
+    expect(await swapped('#two', 'link')).toContain('link has no place for "Oolong", "Roasted & dark", "€0", so that is gone from there. history with do "undo" takes it back.')
     expect(text(FILE)).toMatch(/<a class="link" href="#" data-component="link" id="two">Buy it<\/a>/)
   })
   it('says in the same breath what the new one says, where it leads and which variant it is', async () => {
     await swapped('#one', 'component:link', { text: 'To the bag', leads_to: 'bag', variant: 'quiet' })
     expect(text(FILE)).toMatch(/<a class="link" href="bag.html" data-component="link" id="one" data-kind="quiet">To the bag<\/a>/)
   })
+  it('has what is no copy become one, with its words and who it is', async () => {
+    await swapped('#words', 'link')
+    expect(text(FILE)).toMatch(/<a class="link" href="#" data-component="link" id="words">Words<\/a>/)
+  })
   it('is told of pictures, fields and icons too, each once', () => {
     const lost = [{ sort: 'words', said: 'Order <b>now</b>' }, { sort: 'icon' }, { sort: 'picture' }, { sort: 'field' }, { sort: 'icon' }]
-    expect(lostSay('link', lost)).toBe('link has no place for "Order now", an icon, a picture, a field, so that is gone from there. undo takes it back.')
+    expect(lostSay('link', lost)).toBe('link has no place for "Order now", an icon, a picture, a field, so that is gone from there. history with do "undo" takes it back.')
     expect(lostSay('link', [])).toBe('')
   })
   it('hears why not', async () => {
-    await expect(swapped('#words', 'link')).rejects.toThrow('#words is no copy of a component. write with component "link" and where "replace" puts one in its place.')
     await expect(swapped('#one', 'none')).rejects.toThrow('There is no component none. The components are area, avatar, button, card, field, link, product.')
     await expect(swapped('#one', 'link', { style: { color: 'red' } })).rejects.toThrow('Give it a style of its own in another call')
     expect(await swapped('#one', 'card')).toBe('Nothing changed: it was so already.')

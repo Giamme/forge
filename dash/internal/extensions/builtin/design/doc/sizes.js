@@ -32,6 +32,13 @@ export const SIZES = [...SCREENS, ...SHEETS]
 export const groups = (sizes = SIZES) => [...Map.groupBy(sizes, ({ group }) => group)]
 export const named = (id) => SIZES.find((size) => size.id === id)
 
+// wantedSize is named for a name that somebody wrote: it fails where there is no such size.
+export function wantedSize(id) {
+  const size = named(id)
+  if (!size) throw new Error(`No size is called ${id}. There are ${SIZES.map((one) => one.id).join(', ')}.`)
+  return size
+}
+
 // sizeOf is the size of that name that a frame has, and sheetOf the sheet it is; null for a size of its own.
 const same = (a, b) => a.width === b.width && a.height === b.height
 export const sizeOf = (frame) => SIZES.find((size) => same(size, frame)) ?? null

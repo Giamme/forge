@@ -146,7 +146,7 @@ describe('by an AI', () => {
     project = fakeBridge({ ...OWN, 'design/boards/shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 800, height: 600 }] }), 'design/boards/shop/frames/home.html': page }, { rooted: true })
     serve(project, { board: 'design/boards/' })
     call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async () => {} }, ui: { open: vi.fn() } }
-    tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }) })
+    tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }), bridge: { on() {} } })
   })
 
   it('is told what there is', async () => {
@@ -163,7 +163,7 @@ describe('by an AI', () => {
     expect(await use('change', { board: 'shop', frame: 'home', changes: [{ element: '.sign', attributes: { src: 'icons/truck.svg' } }, { element: '.hero', style: { background: 'url("public/logo.svg")' } }] })).toContain('src/icons/truck.svg as assets/truck.svg')
     expect(text('frames/home.html')).toContain('<img class="sign" src="../assets/truck.svg" alt="Shop">')
     expect(await files()).toEqual(['assets/hero.jpg', 'assets/logo.svg', 'assets/truck.svg'])
-    await use('undo', { board: 'shop', steps: 2 })
+    await use('history', { do: 'undo', board: 'shop', steps: 2 })
     expect(await files()).toEqual([])
   })
 

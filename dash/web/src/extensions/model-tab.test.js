@@ -107,14 +107,14 @@ it('says that its model is gone, and an undo there brings back that one and noth
 
 it('says why its file does not open, until it does', async () => {
   const lab = shop()
-  const { read } = lab.bridge.files
-  lab.bridge.files.read = async (what) => {
-    if (what.path.endsWith('crate.obj')) throw new Error('The disk does not answer')
-    return read(what)
+  const { served } = lab
+  lab.served = (path) => {
+    if (path.endsWith('crate.obj')) throw new Error('The disk does not answer')
+    return served(path)
   }
   const studio = await page(lab, CRATE)
   expect([studio.doc, studio.tab.empty]).toEqual([null, { heading: 'crate.obj does not open', description: expect.stringContaining('The disk does not answer') }])
-  lab.bridge.files.read = read
+  lab.served = served
   await studio.reload()
   expect([studio.doc.path, studio.tab.empty]).toEqual([CRATE, null])
 })

@@ -4,7 +4,7 @@
   <b>Multi-model coding with a reviewer that reads the code: plan, build in parallel worktrees, review every real diff, merge only what passes.</b>
 </p>
 
-<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok, with an app of its own.</p>
+<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi, Kimi Code, Copilot CLI, Qwen Code and Mistral Vibe, with an app of its own.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@giamme/forge"><img src="https://img.shields.io/npm/v/@giamme/forge?label=npm" alt="npm version"></a>
@@ -74,8 +74,8 @@ homework isn't a check: the second stage is worth having because it sees the cod
   → [forge-ui](docs/forge-ui.md), [live controls](docs/decomposed-runs.md#changing-a-run-while-it-works)
 - **Or run it all from one window.** The dashboard app takes a goal from a sentence to reviewed code
   on your branch, with no agent session open. Its extensions are apps of their own: a canvas to
-  design on, a map of your architecture, GitHub, CI, and small models that draw and speak on your
-  own computer. → [The dashboard app](#the-dashboard-app)
+  design on, a map of your architecture, GitHub, CI, OpenSpec, and small models that draw and speak
+  on your own computer. → [The dashboard app](#the-dashboard-app)
 
 ## Install
 
@@ -182,11 +182,11 @@ Every model is named by one spec, `alias:effort:harness`. Each field after the a
 | `sol:xhigh` | the same model at `xhigh` effort |
 | `sol:xhigh:openclaude` | the same model and effort, run through `openclaude` |
 
-Either role can run through any of six agent CLIs:
+Either role can run through any of eleven agent CLIs:
 
-| | codex | claude | openclaude | opencode | antigravity | grok |
-|---|---|---|---|---|---|---|
-| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` |
+| | codex | claude | openclaude | opencode | antigravity | grok | pi | kimi | copilot | qwen | vibe |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` | `pi` | `kimi` | `copilot` | `qwen` | `vibe` |
 
 `forge models` lists the models this computer can run.
 
@@ -223,8 +223,8 @@ command, host and folder it may use.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them."><br><b>Design.</b> Draw screens by hand and with an AI on one canvas. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a tea shop's screens on the canvas, wide and on a phone. One tea is picked, with the layers on the left, a form of what this copy of the component says on the right, and the Designer's chat beside it."><br><b>Design.</b> Bring in the screens of your app or draw new ones, by hand and with an AI, over one design system. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: the three repositories of a shop on one map, each part in the colour of how much the tests ran of it, with the layers and the least tested files on the right, and the Architect's chat beside them."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and an AI that draws new ones.</td>
@@ -236,13 +236,16 @@ command, host and folder it may use.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: shapes, materials, light and motion, out as a <code>.glb</code>.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right."><br><b>Model.</b> A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-openspec.webp" alt="OpenSpec: the changes of a shop by where each stands, one of them open with the words that are different since two comments, and the Writer's answer under each."><br><b>OpenSpec.</b> For projects with <a href="https://openspec.dev">OpenSpec</a>: write a change with an AI, comment on its words, have a run build it, and archive it into the specs.</td>
+<td width="50%" valign="middle"><b>Your own.</b> An extension is a folder of plain web files. <code>forge dash ext new</code> starts one, and your AI can make it with you.</td>
 </tr>
 </table>
 
-Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak and Model are one
-press away, under Extensions. GitHub and CI work through the `gh` you are signed in to. You can make
-your own from a folder of plain web files, or have your AI make it.
+Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak, Model and OpenSpec
+are one press away, under Extensions. GitHub and CI work through the `gh` you are signed in to.
 
 → [Extensions](docs/extensions.md)
 

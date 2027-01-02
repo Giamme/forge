@@ -3,7 +3,8 @@
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
 // the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefCallback } from 'react'
+import { Backdrop } from '@/backdrop/Backdrop'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TitleTip } from '@/components/title-tip'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -42,7 +43,8 @@ import { AppBoundary } from '@/workbench/AppStopped'
 import { PageEnded } from '@/workbench/PageEnded'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
-import { WorkbenchProvider } from '@/workbench/context'
+import { useWorkbench, WorkbenchProvider } from '@/workbench/context'
+import { BAR_LABELS_KEY } from '@/workbench/bar-views'
 import { BackgroundFrames, ProbeFrames } from '@/workbench/BackgroundFrames'
 import { ExtensionMenu } from '@/components/extension-menu'
 import { ExtensionPrompts } from '@/components/extension-prompts'
@@ -171,10 +173,10 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   useEffect(() => {
     // While the keyboard drives the workbench (a workbench key, and no click since), the page says so
     // and the active panel's border turns route: it is where the next key goes (dock.css). Tab goes from
-    // control to control: with it, the panel that holds the control has that border.
+    // control to control: with it, the panel that holds the control has that border. A Tab that a field took for itself moves nowhere.
     const root = document.documentElement
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
+      if (event.key === 'Tab' && !event.defaultPrevented) root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
         if (markHere(event)) return
@@ -221,7 +223,6 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   useEffect(() => () => store.detach(), [store])
 
   // A narrow window lays the sidebar and the detail pane over the page (Z28): the app's width decides.
-  const narrow = useNarrow()
   const stopMeasure = useRef<(() => void) | null>(null)
   const measured = useCallback((el: HTMLDivElement | null) => {
     stopMeasure.current?.()
@@ -271,14 +272,11 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
           <StatusBar connection={connection} status={status} working={working} waiting={waiting} address={false} />
         </div>
       ) : (
-        <div
-          ref={measured}
-          className="relative flex h-full min-w-[480px] overflow-hidden select-none"
-          data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
-        >
+        <Shell measured={measured}>
+          <Backdrop />
           <AreaBar waiting={waiting} working={working} />
           <Sidebar />
-          <div ref={page} className="flex min-w-0 flex-1 flex-col">
+          <div ref={page} data-slot="page" className="flex min-w-0 flex-1 flex-col">
             <PageHeader />
             <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
@@ -293,7 +291,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
             </main>
             <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
           </div>
-        </div>
+        </Shell>
       )}
       <Palette />
       <OpenFolder />
@@ -307,6 +305,27 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
       <RunLooksViewer />
       {blocker ? null : <ToolAsks />}
     </WorkbenchProvider>
+  )
+}
+
+// Shell is the window's frame, and says on itself what its parts have to know of each other: whether the sidebar stands beside
+// the page or lies over it, and how wide the bar is (index.css, --corner; Backdrop.tsx adds what lies behind). A style that
+// looks from one part to those after it instead has the browser reckon the whole page's again whenever the sidebar comes or goes.
+function Shell({ measured, children }: { measured: RefCallback<HTMLDivElement>; children: ReactNode }) {
+  const store = useWorkbench()
+  const narrow = useNarrow()
+  const over = narrow.sidebarOver()
+  return (
+    <div
+      ref={measured}
+      data-slot="shell"
+      data-narrow={narrow.detailOver() ? 'detail' : over ? 'sidebar' : undefined}
+      data-beside={(!over && !!store.area() && store.regionShown('sidebar')) || undefined}
+      data-labels={usePref<unknown>(BAR_LABELS_KEY, false)[0] === true || undefined}
+      className="relative flex h-full min-w-[480px] overflow-hidden select-none"
+    >
+      {children}
+    </div>
   )
 }
 

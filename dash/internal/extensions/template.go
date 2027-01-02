@@ -16,9 +16,10 @@ import (
 	"unicode"
 )
 
-// The starters `forge dash ext new` writes. __ID__ and __NAME__ are filled in, escaped for each file's kind.
+// The starters `forge dash ext new` writes. __ID__ and __NAME__ are filled in, escaped for each file's kind. all: takes in the
+// folder that is named __ID__, too.
 //
-//go:embed templates
+//go:embed all:templates
 var templateFiles embed.FS
 
 // Templates names the starters: panel is a manifest, one panel that lists the runs and one action that
@@ -124,7 +125,7 @@ func New(dir, name, template string) (string, []string, error) {
 		if !ok {
 			replacer = fill[""]
 		}
-		rel := strings.TrimPrefix(p, from+"/")
+		rel := strings.ReplaceAll(strings.TrimPrefix(p, from+"/"), "__ID__", id) // the folder of its skill
 		target := filepath.Join(to, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err

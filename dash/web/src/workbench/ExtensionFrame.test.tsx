@@ -64,6 +64,7 @@ function fakeApi(id: string) {
   let params: Record<string, unknown> = {}
   return {
     id,
+    isVisible: true,
     getParameters: () => params,
     updateParameters: vi.fn((next: Record<string, unknown>) => {
       params = next
@@ -116,6 +117,12 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+    expect(frame.closest('[data-dock]')).toBe(null)
+  })
+
+  it('says in which pane it lies, for a narrow window to lay it over that (dock.css)', async () => {
+    await renderFrame(Object.assign(fakeApi('ext.github.prs'), { location: { type: 'edge', position: 'right' } }))
+    expect(screen.getByTitle('Pull requests, GitHub').closest('[data-dock="right"]')).not.toBe(null)
   })
 
   it('has the keys at once in a window of its own, where its page loads anew', async () => {
@@ -679,6 +686,7 @@ describe('an extension’s bridge', () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const begin = vi.spyOn(h.store, 'begin').mockImplementation(() => {})
     const { call } = connect()
     pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
@@ -691,7 +699,7 @@ describe('an extension’s bridge', () => {
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
     expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({ opened: 'start-run' })
-    expect(open).toHaveBeenLastCalledWith('start-run')
+    expect(begin).toHaveBeenCalledOnce()
   })
 
   it('opens one of its documents in a tab of its own, and says what is in the way of it', async () => {
@@ -806,13 +814,28 @@ describe('the page of a document', () => {
     expect(screen.getByTitle('Issue 7, Issues, GitHub').getAttribute('src')).toBe('/ext/github/KEY/pages/issues.html')
   })
 
-  it('may be in front of the extension’s own page, which hears that nobody sees it', async () => {
+  it('may be in front of the extension’s own page, which loads when its turn comes, and hears that nobody sees it', async () => {
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    const { api } = dock.addPanel({ id: 'ext.github.issues', component: 'extension', renderer: 'always' })
+    dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    await renderFrame(api, {}, dock)
+    expect(screen.queryByTitle('Issues, GitHub')).toBeNull()
+    act(() => void vi.advanceTimersByTime(2000))
+    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
+  })
+
+  it('leaves the extension’s own page behind it out until that is in front, if this is sooner', async () => {
     const { api: dock, unmount } = mountWorkbench()
     onTestFinished(unmount)
     const { api } = dock.addPanel({ id: 'ext.github.issues', component: 'extension', renderer: 'always' })
     dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
     await renderFrame(api, {}, dock)
-    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
+    expect(screen.queryByTitle('Issues, GitHub')).toBeNull()
+    act(() => api.setActive())
+    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: true })
   })
 })
 

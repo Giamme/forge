@@ -474,13 +474,13 @@ class GrokHarnessTests(DispatchBase):
 
     def test_dwarf_can_edit_and_its_answer_and_tokens_come_from_the_result_line(self):
         # Headless grok refuses an unapproved edit and still exits 0, so a dwarf without
-        # acceptEdits ends with an empty diff that looks like success.
+        # acceptEdits and the rule for edits ends with an empty diff that looks like success.
         result = self.dispatch('dwarf', 'grok:high')
         self.assertEqual(result.returncode, 0, result.stdout)
         resolved = self.kv('dwarf.resolved')
         self.assertEqual((resolved['harness'], resolved['model'], resolved['effort']), ('grok', 'grok-4.7', 'high'))
         cmd = self.read('dwarf.cmd')
-        self.assertIn('--permission-mode acceptEdits --allow Bash', cmd)
+        self.assertIn('--permission-mode acceptEdits --allow Bash --allow Edit', cmd)
         self.assertIn('--output-format streaming-messages-json', cmd)
         self.assertNotIn('--deny', cmd)
         self.assertEqual((self.repo / 'change.txt').read_text(), 'implemented\n')
@@ -493,6 +493,7 @@ class GrokHarnessTests(DispatchBase):
         result = self.dispatch('qa', 'grok:max')
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('--deny Edit --deny Write', self.read('qa.cmd'))
+        self.assertNotIn('--allow Edit', self.read('qa.cmd'))
         self.assertFalse((self.repo / 'change.txt').exists())
         self.assertEqual(self.read('qa.last'), 'FORGE_VERDICT: PASS\n')
         self.assertEqual(self.kv('qa.resolved')['clamped'], 'max -> xhigh')
@@ -1085,12 +1086,14 @@ class FastTierTests(DispatchBase):
 
     SESSION = 'abcd1234-ef56-7890-abcd-ef1234567890'
     FIXTURES = ROOT / 'tests' / 'fixtures' / 'fast_tier'
-    # (harness, spec) for the four that have no per-invocation fast tier.
+    # (harness, spec) for those that have no per-invocation fast tier.
     REFUSED = (
         ('openclaude', 'sol:high:openclaude'),
         ('opencode', 'sol:high:opencode'),
         ('antigravity', 'opus-4.6::antigravity'),
         ('grok', 'grok:high'),
+        ('pi', 'opus:high:pi'),
+        ('kimi', 'kimi:high:kimi'),
     )
 
     def argv(self, role='dwarf'):

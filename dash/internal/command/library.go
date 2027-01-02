@@ -39,6 +39,12 @@ import (
 //	skills.install    name, harnesses?, force?, dry_run? forge skills install NAME [--harness H]… --dry-run|--yes [--force]
 //	skills.update     names?, force?                     forge skills update [NAME]… [--force]
 //	skills.remove     name, harnesses?, force?           forge skills remove NAME [--harness H]… --yes [--force]
+//	skills.install    extension, root?, expect?, force?  forge skills install --extension ID --from FOLDER… [--in-repo ROOT]
+//	                                                     [--expect DIGEST] --yes [--force]
+//	skills.update     extension, root?, expect?          forge skills update --extension ID --from FOLDER… [--in-repo ROOT]
+//	                                                     [--expect DIGEST]
+//	skills.remove     extension, root?, force?           forge skills remove --extension ID [--in-repo ROOT] --yes [--force]
+//	                                                     (the skills that an extension brings: the app finds its folders by its key)
 //	skills.scan       (nothing)                          forge skills scan
 //	                                                     (each: --json --as-saved)
 //	agents.create     project?, name, level, mode?,      forge agents create NAME --level L [--description=T] [--skill=S]…
@@ -130,13 +136,14 @@ var (
 	proposalID  = regexp.MustCompile(`^p[0-9]{1,4}$`)
 	proposalSum = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 	memoryKey   = regexp.MustCompile(`^[^:\s-][^:]*:.+$`)
+	skillDigest = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	marketName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	agentName   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	configKey   = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,95}$`)
 	decideKey   = regexp.MustCompile(`^decide\.gate\.[A-Za-z0-9_-]+?(\.(provider|model))?$`)
 )
 
-var harnessNames = []string{"claude", "openclaude", "codex", "opencode", "antigravity", "grok"}
+var harnessNames = []string{"claude", "openclaude", "codex", "opencode", "antigravity", "grok", "pi", "kimi", "copilot", "qwen", "vibe"}
 
 // libraryKinds are the fields each library kind takes besides kind.
 var libraryKinds = map[string][]string{
@@ -151,9 +158,9 @@ var libraryKinds = map[string][]string{
 	"memory.add":       {"project", "checkout", "category", "text", "paths"},
 	"memory.edit":      {"project", "checkout", "key", "text"},
 	"memory.forget":    {"project", "checkout", "keys", "dry_run"},
-	"skills.install":   {"name", "harnesses", "force", "dry_run"},
-	"skills.update":    {"names", "force"},
-	"skills.remove":    {"name", "harnesses", "force"},
+	"skills.install":   {"name", "harnesses", "force", "dry_run", "extension", "root", "expect"},
+	"skills.update":    {"names", "force", "extension", "root", "expect"},
+	"skills.remove":    {"name", "harnesses", "force", "extension", "root"},
 	"skills.scan":      {},
 	"agents.create":    {"project", "name", "level", "description", "skills", "mode", "fallback", "roles", "instructions"},
 	"agents.edit":      {"project", "name", "level", "description", "skills", "mode", "fallback", "roles", "instructions"},
@@ -208,6 +215,10 @@ type libraryRequest struct {
 	Value        *string  `json:"value"`
 	Start        *string  `json:"start"`
 	Remove       bool     `json:"remove"`
+	// The skills that an extension brings: its key, the project it was found in, and the digest of the skills that were shown.
+	Extension string `json:"extension"`
+	Root      string `json:"root"`
+	Expect    string `json:"expect"`
 }
 
 // libraryKind is the kind of a library request, if the body is one.
@@ -231,6 +242,8 @@ type libraryPlan struct {
 	fills   string // a folder of the app's own that the command fills anew
 	dryRun  bool
 	timeout time.Duration
+	// extension is the id of the extension whose skills it is about.
+	extension string
 }
 
 func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (State, error) {
@@ -252,7 +265,8 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if r.opts.Timeouts > 0 {
 		timeout = r.opts.Timeouts
 	}
-	c := &command{kind: kind, timeout: timeout, lock: p.lock, fills: p.fills, state: Prepared, dryRun: p.dryRun, input: p.input}
+	c := &command{kind: kind, timeout: timeout, lock: p.lock, fills: p.fills, state: Prepared, dryRun: p.dryRun, input: p.input,
+		extension: p.extension}
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
@@ -295,6 +309,12 @@ func (r *Runner) planLibrary(ctx context.Context, q *libraryRequest) (libraryPla
 	case "memory":
 		return r.planMemory(ctx, q)
 	case "skills":
+		if q.Extension != "" {
+			return r.planBroughtSkills(q)
+		}
+		if q.Root != "" || q.Expect != "" {
+			return libraryPlan{}, invalid("root and expect are for the skills of an extension")
+		}
 		return planSkills(q)
 	case "agents":
 		return r.planAgents(ctx, q)
@@ -717,6 +737,50 @@ func planSkills(q *libraryRequest) (libraryPlan, error) {
 		plan.timeout = scanTimeout
 	}
 	return plan, nil
+}
+
+// planBroughtSkills is a command for the skills that an extension brings. The page names the extension; which it is and where
+// its skills are is for the extensions to say. No dry run comes before an install: what the page showed is what expect stands for.
+func (r *Runner) planBroughtSkills(q *libraryRequest) (libraryPlan, error) {
+	switch {
+	case q.Name != "" || len(q.Names) > 0 || len(q.Harnesses) > 0 || q.DryRun:
+		return libraryPlan{}, invalid("the skills of an extension go together: leave name, names, harnesses and dry_run out")
+	case q.Expect != "" && !skillDigest.MatchString(q.Expect):
+		return libraryPlan{}, invalid("expect is not a digest")
+	case r.opts.Extensions == nil:
+		return libraryPlan{}, &Unavailable{Detail: "this app has no extensions"}
+	}
+	verb := strings.TrimPrefix(q.Kind, "skills.")
+	brought, err := r.opts.Extensions.Skills(q.Extension, q.Root)
+	// What is taken out are the copies, which are there also when the skill they were made from can be read no more.
+	if err != nil && (verb != "remove" || brought.ID == "") {
+		return libraryPlan{}, err
+	}
+	args := []string{"skills", verb, "--extension", brought.ID}
+	if verb != "remove" {
+		if !brought.On {
+			return libraryPlan{}, invalid("%s is not on: its skill is for tools that are there only while it is", brought.ID)
+		}
+		if len(brought.Folders) == 0 {
+			return libraryPlan{}, invalid("%s brings no skill", brought.ID)
+		}
+		for _, folder := range brought.Folders {
+			args = append(args, "--from", folder)
+		}
+	}
+	if brought.Repo != "" {
+		args = append(args, "--in-repo", brought.Repo)
+	}
+	if verb != "remove" && q.Expect != "" {
+		args = append(args, "--expect", q.Expect)
+	}
+	if verb != "update" {
+		args = append(args, "--yes")
+		if q.Force {
+			args = append(args, "--force")
+		}
+	}
+	return libraryPlan{steps: [][]string{append(args, "--json", "--as-saved")}, lock: "skills", extension: brought.ID}, nil
 }
 
 func harnessesOf(values []string) ([]string, error) {

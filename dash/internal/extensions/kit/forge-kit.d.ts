@@ -1,7 +1,7 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.pictures' | 'runs.picture' | 'runs.follow' | 'project.get' | 'projects.list' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
 export type EventName = 'theme.changed' | 'keys.changed' | 'openers.changed' | 'visible.changed' | 'page.left' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
@@ -70,7 +70,7 @@ export interface CallOptions { signal?: AbortSignal; transfer?: Transferable[] }
 export interface Picture { type: 'image'; mime: string; data: string }
 export type ToolAnswer = string | object | { content: (string | { type: 'text'; text: string } | Picture)[] } | null | undefined | void
 /** The bridge, for the project the AI works in, and what is known of its call. */
-export type ToolCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { by: string; changes: boolean; signal: AbortSignal }
+export type ToolCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { by: string; talk: string; changes: boolean; signal: AbortSignal }
 /** A slot's context, one per row: project, run, status ... as the slot gives them; empty when there is none. */
 export type Row = Record<string, string>
 export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
@@ -93,7 +93,7 @@ export interface Forge {
   menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>
   /** A canvas, a Blob or a data: address as a picture a tool may answer with. */
   picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>
-  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */
+  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. With the permission projects it reads in every project of projects.list. */
   for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>
   /** Starts a Web Worker from a module of the extension (the capability workers). */
   worker(path: string, options?: { name?: string }): Worker
@@ -109,6 +109,10 @@ export interface Forge {
     list(params?: Params, options?: CallOptions): Promise<any>
     /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. One in several repositories is told as in runs.list, integration too; repo of a task is the name of the one that it works in. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
+    /** The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages. Needs the permission runs. */
+    pictures(params?: Params, options?: CallOptions): Promise<any>
+    /** One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer. Needs the permission runs. */
+    picture(params?: Params, options?: CallOptions): Promise<any>
     /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
     follow(params?: Params, options?: CallOptions): Promise<any>
     /** The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open. Needs the permission runs. */
@@ -119,6 +123,10 @@ export interface Forge {
   project: {
     /** The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
+  }
+  projects: {
+    /** All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked. Needs the permission projects. */
+    list(params?: Params, options?: CallOptions): Promise<any>
   }
   selection: {
     /** The picked run and task. Needs the permission runs. */
@@ -141,9 +149,9 @@ export interface Forge {
     status(params?: Params, options?: CallOptions): Promise<any>
     /** A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page. Needs the permission notify. */
     notify(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
+    /** Opens Home with the goal of a run written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. Where the chat beside the page came from Forge, it goes back to that chat instead, with the goal in its composer, unless the goal says after or branch. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
     start_run(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
+    /** Opens Home with the goal of a run written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. Where the chat beside the page came from Forge, it goes back to that chat instead, with the goal in its composer, unless the goal says after or branch. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is. */
     startRun(params?: Params, options?: CallOptions): Promise<any>
     /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
     open_url(params?: Params, options?: CallOptions): Promise<any>
@@ -219,7 +227,7 @@ export interface Forge {
     (program: string): LocalProgram
   }
   files: {
-    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those, and after, a path, only what comes after it, to go on where a listing was truncated. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
@@ -269,11 +277,11 @@ export interface Forge {
     stop(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
-    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask. */
+    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask. */
     open(params?: Params, options?: CallOptions): Promise<any>
-    /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer. Only after a click or key in the frame. */
+    /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out. Only after a click or key in the frame. */
     send(params?: Params, options?: CallOptions): Promise<any>
-    /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends. */
+    /** What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends. */
     context(params?: Params, options?: CallOptions): Promise<any>
   }
   pieces: {

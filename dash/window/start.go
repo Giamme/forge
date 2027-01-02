@@ -90,7 +90,7 @@ func (s starter) environ() ([]string, error) {
 	}
 	// The word that a Linux desktop gave this program is for its window alone (openInOther). A program that the person starts in a
 	// terminal of the app would take it for its own, and its window would come up behind the others.
-	env := slices.DeleteFunc(os.Environ(), func(set string) bool {
+	env := slices.DeleteFunc(givenEnv(), func(set string) bool {
 		name, _, _ := strings.Cut(set, "=")
 		return name == activationVariable || name == startupVariable
 	})

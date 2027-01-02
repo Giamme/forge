@@ -15,6 +15,11 @@ implies.
 - [opencode](#opencode)
 - [antigravity (agy)](#antigravity-agy)
 - [grok](#grok)
+- [Pi](#pi)
+- [Kimi Code](#kimi-code)
+- [Copilot CLI](#copilot-cli)
+- [Qwen Code](#qwen-code)
+- [Mistral Vibe](#mistral-vibe)
 - [Fast service tier](#fast-service-tier)
 - [Continuing a reviewer session](#continuing-a-reviewer-session) (and an implementer's)
 - [Tools for one run](#tools-for-one-run)
@@ -32,8 +37,13 @@ implies.
 | `opencode` | `opencode run` | `-m provider/model` | `--variant` | `--auto` |
 | `antigravity` | `agy --print=...` | `--model` | `--effort` | `--dangerously-skip-permissions` |
 | `grok` | `grok --prompt-file` | `--model` | `--reasoning-effort` | `--always-approve` |
+| `pi` | `pi --mode json` | `--model` | `--thinking` | none: it never asks |
+| `kimi` | `kimi -p --stdin` | `--model` | `KIMI_MODEL_THINKING_EFFORT` | none: with `-p` it never asks |
+| `copilot` | `copilot --output-format json` | `--model` | `--reasoning-effort` | `--allow-all` |
+| `qwen` | `qwen --output-format stream-json` | `--model` | a file of settings | none: it never asks |
+| `vibe` | `vibe --prompt-file` | `--model` | `--thinking` | none: it never asks |
 
-**Only antigravity bounds its own runtime.** The other five will sit on a hung request
+**Only antigravity bounds its own runtime.** The others will sit on a hung request
 indefinitely, and stock macOS ships no `timeout` binary to wrap them in — so a hung dwarf
 used to stall its whole wave under `forge-parallel.sh`'s `xargs -P` with no output and no
 way to distinguish stuck from slow. `forge-dispatch.sh` therefore runs every backend in the
@@ -48,9 +58,9 @@ implementer (#252) keeps its input open, so with no background task open it is e
 `FORGE_LIVE_GRACE` (default 10 s), recorded as `ended_by=live`.
 
 **Infrastructure failures exit `8`.** After the backend exits, `forge-runtime.py classify` reads
-the dispatch log (never `<role>.last`, which is only created afterwards): claude/openclaude/grok
+the dispatch log (never `<role>.last`, which is only created afterwards): claude/openclaude/grok/copilot/qwen/vibe
 `result` events with `is_error`, codex `turn.failed`/`error` and opencode `error` events that no
-answer followed, and for the raw-log harness (antigravity) the last 2 KB when the exit was nonzero —
+answer followed, the error that pi's last message or kimi's run ended with, and for the raw-log harness (antigravity) the last 2 KB when the exit was nonzero —
 looking for strong phrases (usage/session limit, quota, insufficient balance/credit, rate limit,
 429/529, unauthorized/401/403, invalid API key, not logged in, ECONNRESET/ENOTFOUND/…). An
 `empty` answer (exit 0, nothing said) is the fifth class. codex's non-fatal reconnect notices
@@ -99,6 +109,11 @@ Effort ladders, low to high:
 - antigravity — `low medium high`, and **per-model**: see below
 - opencode — no fixed ladder; `--variant` is provider-specific and is forwarded verbatim
 - grok — `low medium high xhigh max`; each model offers a subset (grok-4.7: up to `xhigh`)
+- pi — `low medium high xhigh max`; it lowers one that the model lacks and does not say so, so the registry
+  names what each model has
+- kimi — `low medium high xhigh max`; Kimi K3 has `low`, `high` and `max`
+- copilot, qwen — `low medium high xhigh max`; each model offers a subset (grok-4.7 on copilot: up to `xhigh`)
+- vibe — `low medium high xhigh max`; Mistral Large 4 has `low`, `medium` and `high`
 
 ## codex
 
@@ -170,8 +185,8 @@ session. In 2,155 implementer and reviewer sessions of the benches, workers used
 and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
 user are still found, and `CLAUDE.md` is read as before. Where the repository keeps skills of its own
 (`.claude/skills`, or `.openclaude/skills` for openclaude) the Skill tool stays too. `FORGE_SESSION_TOOLS=full` gives the whole
-set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
-a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
+set back (web, sub-agents, skills); a role with an agent or forced skills always gets it (one that only has tools servers
+besides, as the planning chat, does not), and so does a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 
 **The prompt must not go on argv when a variadic flag precedes it.** `--disallowed-tools`,
 `--allowed-tools` and friends are variadic, so a following positional is consumed as
@@ -319,7 +334,7 @@ passes 30m and exposes `--agy-timeout` to change it.
 ```
 grok --model <model> --prompt-file <prompt> --output-format streaming-messages-json \
   --reasoning-effort <effort> --background-wait-timeout <limit> \
-  (--permission-mode acceptEdits --allow Bash [--deny Edit --deny Write] | --always-approve)
+  (--permission-mode acceptEdits --allow Bash (--allow Edit | --deny Edit --deny Write) | --always-approve)
 ```
 
 The xAI Grok Build CLI, signed in with `grok login` (or `XAI_API_KEY`); `grok models` lists
@@ -330,7 +345,8 @@ model, so it has its own alias, `grok-4.6` (an alias is one model on every harne
 - **A headless run cannot ask, so it refuses and exits 0.** In the default mode an edit that
   needs approval is skipped with `permission required: Edit calc.py was not run` on stderr:
   the same silent empty diff claude gives. The dwarf therefore runs in `acceptEdits` with
-  `--allow Bash` (shell for tests). A reviewer gets the same plus `--deny Edit --deny Write`;
+  `--allow Bash` (shell for tests) and `--allow Edit`: in 1.0.122 and 2.0.31 `acceptEdits` alone still asks
+  for an edit inside the repository. A reviewer gets `--deny Edit --deny Write` instead;
   deny beats the mode and every allow, and Bash can still write files, as with claude.
 - **Output is the claude stream.** `streaming-messages-json` ends in a `result` event with
   `result`, `is_error` and the three disjoint token buckets, so `forge-runtime.py` reads the
@@ -367,6 +383,134 @@ the answer extracted from the `result` line, tokens recorded, nothing left runni
 day, grok-4.7 dwarfs implemented and passed review on real tasks (the forge-ui integration run).
 A grok reviewer has not been proven live yet.
 
+Probed again on 2027-01-01 with Grok Build 2.0.31, which x.ai's installer gives since Cursor became Grok Build, and with
+npm's 1.0.122, against a stand-in API: every flag above is still taken, and a dwarf and a reviewer ran to the end.
+2.0.31 gives the model other tools (`StrReplace`, `Write`, `Delete`, `Shell`), and the same rules hold them.
+
+## Pi
+
+```
+pi --mode json --no-session --model <model> --thinking <effort> [--exclude-tools edit,write]
+```
+with the prompt on **stdin**. The [Pi coding agent](https://pi.dev), npm package `@earendil-works/pi-coding-agent`.
+
+- **It has no permissions and no sandbox.** pi asks nobody: every role that has its shell can do what your user
+  account can, and `--yolo-dwarf` and `--yolo-qa` change little (a reviewer gets the edit tools back). A reviewer
+  goes without `edit` and `write`, and keeps `bash` for the tests, which can still write files.
+- **A model has a provider.** pi reaches one model through many, so the registry's rows name the model alone
+  (`claude-opus-5-6`) and pi takes the provider it is signed in to. Signed in to several that have the model, it
+  stops before any call and says the name is ambiguous. Then name one,
+  `anthropic/claude-opus-5-6:high:pi`, or add a row of your own with the provider in the model column.
+  `pi --list-models` shows them.
+- **A name it lacks can run another model.** pi matches names loosely. `forge-stream.py` compares the model that
+  answers with the one asked for, and ends the run when they differ.
+- **It exits 0 when the provider refused.** The refusal is only in the last message (`stopReason` `error`), so
+  `forge-stream.py` turns it into exit 1, and `classify` reads the reason there.
+- **Its stream repeats itself.** Every token and every line a command prints comes with all that came before it: a
+  command of 2,000 lines made a log of 6 MB. `scripts/forge-stream.py` runs pi, writes what is new to the
+  log and drops the rest.
+- **A repository's `.pi` folder counts only where you trust the project in pi** (`/trust` there). forge does not
+  change that, and the skill catalogue says which skills wait for it.
+
+Probed with pi 1.12.0 through `forge-dispatch.sh`, against a stand-in for a provider's API, 2026-12-31: a dwarf
+that edits and runs commands, a reviewer without edit tools, a refused sign-in, an empty answer, an answer cut at the
+output limit, a timeout. **Not proven yet with a real model.**
+
+## Kimi Code
+
+```
+[KIMI_MODEL_THINKING_EFFORT=<effort>] KIMI_DISABLE_CRON=1 kimi --model <model> --output-format stream-json \
+  --add-dir <run-dir> [--add-dir <other-repo>]… [--agent-file scripts/forge-kimi-review.md] -p --stdin
+```
+with the prompt on **stdin**. Moonshot's [Kimi Code](https://github.com/MoonshotAI/kimi-code) CLI, npm package
+`@moonshot-ai/kimi-code`, signed in with `kimi login`; the binary is `kimi`.
+
+- **With `-p` it never asks.** Edits and commands run by themselves, and `--yolo` and `--auto` are refused beside
+  `-p`. There is no sandbox either. So a reviewer is an agent of its own, `scripts/forge-kimi-review.md`, without the
+  edit tools. Its shell can still write files. `--yolo-qa` leaves that agent out.
+- **The effort has no flag.** It goes by `KIMI_MODEL_THINKING_EFFORT`, which `<role>.cmd` shows before the command.
+- **A reminder keeps it open.** A session can set itself a timer, and a headless run then stays up until it is due.
+  `KIMI_DISABLE_CRON=1` takes that tool away.
+- **What its commands print goes to stderr, raw.** A line there can look like an event of the stream, so
+  `scripts/forge-stream.py` runs kimi and keeps stderr out of the log, but for the error a run ended with
+  (`{"role":"meta","type":"forge.error"}`).
+- **The stream says nothing of tokens.** `forge-stream.py` reads them from the session that kimi keeps in
+  `~/.kimi-code/sessions` and adds them as `{"role":"meta","type":"forge.usage"}`.
+- **A failed edit looks like one that worked.** The stream has a tool's words but no error flag, so forge-ui cannot
+  mark it. A command's exit code is in its words and does show.
+- **Kimi K3 is `k3` here**, under the name of the plan kimi is signed in to (`kimi-code/k3`). The alias `kimi`
+  runs it here when no harness is named; `kimi:high:opencode` and `kimi:high:pi` run it there.
+
+Probed with kimi 2.12.0 the same way as pi, 2026-12-31. **Not proven yet with a real model.**
+
+## Copilot CLI
+
+```
+COPILOT_AUTO_UPDATE=false copilot --model <model> --output-format json --no-ask-user \
+  --usage-output-file <run-dir>/.<role>-usage.json --reasoning-effort <effort> [--add-dir <other-repo>]… \
+  --allow-all-tools --allow-all-paths [--excluded-tools=create,edit,apply_patch]
+```
+with the prompt on **stdin**. GitHub's [Copilot CLI](https://github.com/github/copilot-cli), npm package `@github/copilot`,
+signed in with `copilot login`; the binary is `copilot`. It runs OpenAI's, Anthropic's and xAI's models on a Copilot plan.
+
+- **It has no sandbox here.** What would ask is refused in a headless run, and so is every command that names a path
+  outside the repository: `/usr/bin/env python3` was. So forge allows all tools and all paths, and a role with its
+  shell can do what your user account can. `--yolo` gives `--allow-all`, which adds the addresses of the web.
+  A reviewer goes without the edit tools and keeps its shell, which can still write files.
+- **Its event stream is large and its own.** `scripts/forge-stream.py` runs copilot and writes the log in Claude's
+  message shape, without the pieces of each message and the events of subagents.
+- **Tokens come from a file**, `--usage-output-file`, which `forge-stream.py` reads and deletes.
+- **Model ids have a dot** where the vendor's have a dash: `claude-opus-5.6`. Which models you get depends on your plan.
+- **It cannot load an agent's skills alone.** Its own stay beside them, so an isolated agent is refused, or runs
+  additive with `fallback: additive`.
+
+## Qwen Code
+
+```
+QWEN_CODE_SYSTEM_SETTINGS_PATH=<run-dir>/.<role>-qwen.json QWEN_CODE_DISABLE_CRON=1 qwen --model <model> \
+  --output-format stream-json --add-dir <run-dir> [--add-dir <other-repo>]… --approval-mode yolo \
+  [--exclude-tools edit,write_file,notebook_edit]
+```
+with the prompt on **stdin**. Alibaba's [Qwen Code](https://github.com/QwenLM/qwen-code), npm package
+`@qwen-code/qwen-code`, signed in with `/auth` in a session of its own; the binary is `qwen`.
+
+- **The effort has no flag.** It goes by a file of settings that `scripts/forge-qwen-settings.py` writes just before
+  the start, readable by you alone, and that is deleted when the run ends. It has this computer's own system settings
+  in it, for the variable takes their place. Your settings in `~/.qwen` count as always. It also turns qwen's memory
+  off for the run.
+- **It runs without asking and without a sandbox** (`--approval-mode yolo`), with `--yolo` or without. A reviewer
+  goes without the edit tools and keeps its shell, which can still write files. `--yolo-qa` gives them back.
+- **It can answer with another model.** `forge-stream.py` ends the run when the model that answers is not the one asked for.
+- **A provider that cannot be reached takes over a minute to fail**: qwen tries again about 75 s long.
+- **Its log has no times**, so forge-ui reads them from `<role>.clock`.
+- **The alias `qwen` runs here** when no harness is named; `qwen:high:opencode` runs it there.
+
+## Mistral Vibe
+
+```
+VIBE_ENABLE_AUTO_UPDATE=false VIBE_HEADLESS_KEEP_PROCESSES=false vibe --model <model> --output streaming \
+  --output-dir <run-dir>/.<role>-vibe --add-dir <run-dir> [--add-dir <other-repo>]… --thinking <effort> \
+  --auto-approve --trust [--disabled-tools edit --disabled-tools write_file] --prompt-file <prompt>
+```
+[Mistral Vibe](https://github.com/mistralai/mistral-vibe), PyPI package `mistral-vibe`, set up with `vibe --setup`;
+the binary is `vibe`.
+
+- **It runs without asking and without a sandbox** (`--auto-approve`), with `--yolo` or without. A reviewer goes
+  without the edit tools and keeps its shell, which can still write files. `--yolo-qa` gives them back.
+- **`--trust` is for the run alone.** In a folder that it does not trust, vibe reads neither `AGENTS.md` nor the
+  repository's skills.
+- **A model is named as vibe's settings name it.** `mistral-large-4-0` is built in and is the alias `mistral`; one that you
+  added to `~/.vibe/config.toml` goes by its name there: `<name>:high:vibe`.
+- **Programs left running would hold the run open**, so forge has vibe end them with it
+  (`VIBE_HEADLESS_KEEP_PROCESSES=false`).
+- **Tokens come from a file** in `--output-dir`, which `forge-stream.py` reads and deletes.
+- **Its shell does not say which session it is.** A run started from vibe says that it was vibe, and the app cannot
+  go on with that session.
+
+Copilot CLI 1.0.129, Qwen Code 0.35.1 and Mistral Vibe 3.2.10 were probed through `forge-dispatch.sh`, against a
+stand-in for a provider's API, 2027-01-01: a dwarf that edits and runs commands, a reviewer without edit tools, an
+agent that only reads, a tools server, a refused sign-in, no connection. **None is proven yet with a real model.**
+
 ## Fast service tier
 
 `forge-dispatch.sh <role> <spec> … --service-tier fast` asks for a faster service tier of the same model on this invocation, and `doctor --spec <spec> [--role <role>] --service-tier fast` resolves and preflights exactly as that dispatch would, so a refusal comes before any model call. `fast` is the only value; anything else is a usage error (exit 2). Specs never grow a `+fast` suffix, and forge never writes the user's global harness config. `<role>.resolved` gains `service_tier=fast` only when the option was given. Without the option the command line, the resolved block and the exit are unchanged.
@@ -375,7 +519,7 @@ A grok reviewer has not been proven live yet.
 |---|---|---|
 | codex | `-c service_tier=fast`, beside the effort | Fresh, resume and native-review commands alike. The CLI records the tier as `priority`. |
 | claude | `--fast-mode on` | A hidden flag: `claude --help` does not list it. Preflight exempts it the same way it exempts grok's hidden `--background-wait-timeout`, and no other way. |
-| openclaude, opencode, antigravity, grok | — | Refused, exit 3, before anything runs: `forge: <harness> has no per-invocation fast tier (#68); drop the fast tier for the <role> role or pick a codex or claude spec`. opencode's fast mode is per-model config only, and the others have none. |
+| openclaude, opencode, antigravity, grok, pi, kimi, copilot, qwen, vibe | — | Refused, exit 3, before anything runs: `forge: <harness> has no per-invocation fast tier (#68); drop the fast tier for the <role> role or pick a codex or claude spec`. opencode's fast mode is per-model config only, and the others have none. |
 
 Claude's fast mode is billed as extra usage. Without that extra usage the CLI does not refuse: the run stays at standard speed and exits 0. The `result` event's `usage.speed` is `fast` or `standard`, and `fast_mode_disabled_reason` (for example `extra_usage_disabled` or `sdk_opt_in_required`) says why it was not fast. Forge reports the miss with one line, `forge: claude ran at standard speed: fast mode is unavailable (extra_usage_disabled)`.
 
@@ -429,7 +573,7 @@ without `--continue-session` is unchanged.
 A chat can give its agent tools of its own (`forge run chat --setup`, whose `servers` are MCP programs on their
 standard input and output; the dashboard app starts one for an extension's chat). They are there for that
 dispatch alone: nothing is written into the harness's own configuration. Probed offline with the real CLIs
-against a stand-in API, 2026-12-22 (grok and antigravity from their docs):
+against a stand-in API, 2026-12-22, pi and kimi 2026-12-31, copilot, qwen and vibe 2027-01-01 (grok and antigravity from their docs):
 
 | Harness | How it takes a server |
 |---|---|
@@ -437,6 +581,11 @@ against a stand-in API, 2026-12-22 (grok and antigravity from their docs):
 | codex | `-c mcp_servers.<name>.command=…`, `.args`, `.env`, and `.default_tools_approval_mode="approve"` (a headless run cannot answer an approval) |
 | opencode | an `mcp.<name>` entry in `OPENCODE_CONFIG_CONTENT` |
 | grok | no flag for one run: the prompt lists the tools as commands to run from the shell, each through a small program in the stage (`call-<name> <tool>`) that knows this chat's tools and no other. grok asks before a command that sets a variable or quotes its program, and a run with nobody to ask ends there |
+| pi | `--extension <stage>/forge-pi.mjs`, a small extension that registers the server for this run, its tools declared like pi's own |
+| kimi | no flag for one run: as grok, commands to run from the shell |
+| copilot | `--additional-mcp-config @<stage>/mcp.json` |
+| qwen | `--mcp-config <stage>/mcp.json`, the server marked as trusted |
+| vibe | `VIBE_MCP_SERVERS`, and `VIBE_TOOLS` so that it does not ask before it calls one |
 | antigravity | refused, exit 3 with the reason: no flag, and no shell without `--yolo` |
 
 `scripts/forge_skillset.py` builds them (`SERVERS`), and `<role>.skills` records what the attempt had.
@@ -447,7 +596,7 @@ A read-only role keeps its shell, so a reviewer can run the tests, and is told t
 do for an agent whose instructions and skills somebody else wrote, such as the one of a dashboard extension:
 its spec has `"commands": "read"` (`forge run chat --setup`), and what it changes, it changes through its tools
 servers. `forge-dispatch.sh` refuses such a spec for an implementer and with `--yolo`. Probed offline with the
-real CLIs against a stand-in API, 2026-12-23:
+real CLIs against a stand-in API, 2026-12-23, pi and kimi 2026-12-31, copilot, qwen and vibe 2027-01-01:
 
 | Harness | How it is held to reading | What is left |
 |---|---|---|
@@ -455,6 +604,11 @@ real CLIs against a stand-in API, 2026-12-23:
 | codex | the read-only sandbox, as every read-only role, but on macOS and Linux with a permissions profile that reads the project alone: `forge-reads-<8 hex digits>`, a new name each time, since the `.codex/config.toml` of a project you trust in codex can add to a profile whose name it knows. It reads the project, its git folder, the agent's skills, and the programs that codex and git are with their libraries (`:minimal` has the system's), and writes its temp dir. On a Mac git goes without your settings there: it ends when it may not read them. `forge_skillset.py` asks codex first, with two short commands in `codex sandbox` | no network. A codex that knows no such profiles, and codex on Windows, can read any file you can, and `<role>.skills` says so |
 | opencode | `permission` in `OPENCODE_CONFIG_CONTENT`: no `bash`, `edit`, `webfetch` or `websearch`, and nothing outside the repository | no `git log`: it reads files and searches in them |
 | grok | `--permission-mode dontAsk`, with rules that allow its tools' small program and deny by name what a model is likely to try. A denied command is told to the model; one that no rule names ends the answer | it can read any file you can. On Windows it is not held at all, and `<role>.skills` says so |
+| pi | `--tools` with the four of its tools that read, and the servers'. An extension keeps those four to the project, the run's folder and the agent's skills | no `git log`: it reads files and searches in them |
+| kimi | an agent file, `scripts/forge-kimi-read.md`, that has no tool but Read, Glob, Grep and Skill | it can read any file you can, and `<role>.skills` says so. Without a shell it cannot call a tools server, so with one it is refused, exit 3 |
+| copilot | `--available-tools` with the three of its tools that read, its skills and the servers', and no `--allow-all-tools` or `--allow-all-paths`: a file outside the project, the run's folder and the agent's skills is refused | no `git log`: it reads files and searches in them |
+| qwen | its default mode, without the shell, edits, subagents and the web: what would ask is refused, a file outside the project too | as copilot |
+| vibe | `--enabled-tools` with the one of its tools that reads, its skills and the servers', and `VIBE_OUTSIDE_WORKDIR=deny` | no search. It is not told to trust the project, so it reads no `AGENTS.md` |
 | antigravity | its plan mode, as every read-only role | |
 
 ## The sandbox you run in yourself
@@ -488,6 +642,11 @@ with the listed check rather than trusting file placement.
 | opencode | **nothing** — it scans `~/.claude/` itself | `opencode debug skill` |
 | antigravity | `agy plugin install` of a wrapper | `agy --print='/forge'` |
 | grok | **nothing** — it lists `~/.claude/skills` itself | `skills` in a headless `init` line |
+| pi | symlink in `~/.pi/agent/skills/` | `/skill:forge` in a pi session |
+| kimi | symlink in `~/.kimi-code/skills/` | `/skill:forge` in a kimi session |
+| copilot | symlink in `~/.copilot/skills/` | `/skills` in a copilot session |
+| qwen | symlink in `~/.qwen/skills/` | `/skills` in a qwen session |
+| vibe | symlink in `~/.vibe/skills/` | `/forge` in a vibe session |
 
 Three traps here:
 
@@ -503,7 +662,7 @@ Three traps here:
   that wrapper at `~/.gemini/forge-plugin`.
 
 And one ongoing caveat: `agy plugin install` **copies** into `~/.gemini/config/plugins/forge/`
-rather than referencing the source. The other four track this directory live, so an edit to
+rather than referencing the source. The others track this directory live, so an edit to
 `SKILL.md` reaches them immediately — antigravity keeps running whatever it copied. Re-run
 `forge-install.sh` after any change, or agy silently runs a stale version.
 
@@ -512,7 +671,7 @@ rather than referencing the source. The other four track this directory live, so
 Codex parses skill frontmatter strictly and **refuses to load the skill** on any error,
 logging `failed to load skill ...: invalid YAML` and then behaving as if it does not exist.
 Claude Code and OpenClaude are lenient and load the same file fine, so a frontmatter bug can
-sit unnoticed in four harnesses and break the fifth.
+sit unnoticed in most harnesses and break one. pi, Kimi Code and Copilot CLI skip such a file too.
 
 The one that bit this skill: a value that *starts* with a quoted scalar and then continues
 unquoted is invalid YAML —
@@ -534,8 +693,10 @@ Note codex reports line numbers relative to the frontmatter body, i.e. excluding
    working directory, the other repositories it is to read (`D_ALSO`) where it keeps to that directory,
    the non-yolo containment for each role, the yolo bypass, and how the prompt is delivered.
 4. Add it to `known_harness()` and to `doctor()`.
-5. Teach `forge_origin.py` how a command in its shell knows its session, and `ui/forge_ui/origins.py` to read that
-   session.
+5. Teach `forge_runtime.py` its log (the final message, tokens, errors), `ui/forge_ui/transcripts.py` its
+   events, `forge_skills.py` and `forge_skillset.py` its skills, `forge-models.py` its list of models,
+   `forge_origin.py` how a command in its shell knows its session, `ui/forge_ui/origins.py` to read that
+   session, and `dash/internal/harness/catalogue.json` its facts.
 6. Prove it end to end before trusting it — a dwarf that really edits a scratch repo and a
    QA that really finds a planted bug. Every trap documented above was found this way and
    none of them were visible from `--help`.

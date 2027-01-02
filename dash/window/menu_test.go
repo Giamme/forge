@@ -185,10 +185,10 @@ func TestTheMenuBarGoesWithThePage(t *testing.T) {
 	if bar.FindByLabel("View") == nil {
 		t.Fatal("no menu View")
 	}
-	expect("before the page is there", map[string]string{"New Run": "New Run, grey", "Show Sidebar": "Show Sidebar, grey", "Close Window": "Close Window, on"})
+	expect("before the page is there", map[string]string{"New Chat": "New Chat, grey", "Show Sidebar": "Show Sidebar, grey", "Close Window": "Close Window, on"})
 
 	w.hear(pageState, pageItself)
-	expect("with the page", map[string]string{"New Run": "New Run, on", "Show Sidebar": "Hide Sidebar, on", "Show Drawer": "Show Drawer, grey",
+	expect("with the page", map[string]string{"New Chat": "New Chat, on", "Show Sidebar": "Hide Sidebar, on", "Show Drawer": "Show Drawer, grey",
 		"What Waits for You": "What Waits for You, grey", "Enter Full Screen": "Enter Full Screen, on"})
 
 	w.screen = view{fullscreen: true}
@@ -202,14 +202,14 @@ func TestTheMenuBarGoesWithThePage(t *testing.T) {
 		t.Error("the window closes, although the app goes on")
 	}
 	w.showMenu()
-	expect("with the window closed", map[string]string{"New Run": "New Run, on", "Home": "Home, on", "Settings…": "Settings…, on",
+	expect("with the window closed", map[string]string{"New Chat": "New Chat, on", "Home": "Home, on", "Settings…": "Settings…, on",
 		"Show Sidebar": "Hide Sidebar, grey", "Close": "Close, grey", "Minimize": "Minimize, grey", "Close Window": "Close Window, grey",
 		"Enter Full Screen": "Enter Full Screen, grey", "Zoom In": "Zoom In, grey"})
 
 	w.setMenu(menuState{Can: []string{"app"}})
-	expect("with the app's first steps in the window", map[string]string{"New Run": "New Run, grey", "Keyboard Shortcuts": "Keyboard Shortcuts, grey"})
+	expect("with the app's first steps in the window", map[string]string{"New Chat": "New Chat, grey", "Keyboard Shortcuts": "Keyboard Shortcuts, grey"})
 	w.setMenu(menuState{})
-	expect("while another page loads", map[string]string{"New Run": "New Run, grey"})
+	expect("while another page loads", map[string]string{"New Chat": "New Chat, grey"})
 }
 
 // Only the page itself says what becomes of the program and what the menu bar shows, which only a Mac has.
@@ -258,14 +258,14 @@ func TestAFrameSaysNothingForThePage(t *testing.T) {
 func TestACommandOfTheMenuBarRunsInThePage(t *testing.T) {
 	w := tryDesktop("darwin")
 	w.hear(pageState, pageItself)
-	w.command(json.RawMessage(`{"kind":"new-run"}`))
-	const ran = `window.__forgeCommand && window.__forgeCommand({"kind":"new-run"});`
+	w.command(json.RawMessage(`{"kind":"new-chat"}`))
+	const ran = `window.__forgeCommand && window.__forgeCommand({"kind":"new-chat"});`
 	if got := w.done(); got != ran {
 		t.Errorf("did %q", got)
 	}
 	w.mayClose()
 	w.done()
-	w.command(json.RawMessage(`{"kind":"new-run"}`))
+	w.command(json.RawMessage(`{"kind":"new-chat"}`))
 	if got := w.done(); got != "forward | "+ran {
 		t.Errorf("with the window closed: did %q", got)
 	}

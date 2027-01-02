@@ -52,7 +52,10 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch verb {
 	case "new":
 		takes["in"], takes["template"] = true, true
-	case "list", "enable", "disable":
+	case "list":
+		takes["project"] = true
+		booleans["for-planning"], booleans["for-tasks"] = true, true
+	case "enable", "disable":
 		takes["project"] = true
 	case "add":
 		booleans["replace"] = true
@@ -70,7 +73,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["project"] = true
 	case "call":
 		takes["project"] = true
-		takes["fields"], takes["by"] = true, true
+		takes["fields"], takes["by"], takes["talk"] = true, true, true
 	}
 	flags, positional, err := options(args[1:], takes, booleans)
 	if err != nil {
@@ -148,6 +151,12 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
 		}
+		if flags["for-planning"] == "true" {
+			return c.forPlanning(flags["project"])
+		}
+		if flags["for-tasks"] == "true" {
+			return c.forTasks(flags["project"])
+		}
 		return c.list(flags["project"])
 	case "enable", "disable":
 		if !want(1, "one extension: its id or key") {
@@ -178,7 +187,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if len(positional) == 0 {
 			return usageError(stderr, "ext call needs a tool: its name as ext tools lists it")
 		}
-		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"]}, os.Stdin)
+		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"], talk: flags["talk"]}, os.Stdin)
 	}
 	return usageError(stderr, "unknown ext command: %s. There are %s", verb, strings.Replace(extVerbs, " or ", " and ", 1))
 }
@@ -815,6 +824,7 @@ func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
 			fmt.Fprintf(c.stdout, "%s has a newer commit: %s, after %s. forge dash ext update %s puts it in.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), e.ID)
 		default:
 			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). %s\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), stands(e.Key))
+			c.saySkillNow(e.Key)
 		}
 		if err == nil {
 			results = append(results, r)
@@ -872,6 +882,62 @@ func (c *extCmd) list(project string) int {
 		if e.Origin != nil {
 			fmt.Fprintf(c.stdout, "  %-9s %-20s from %s at %s\n", "", "", e.Origin.Repo, extensions.Short(e.Origin.Commit))
 		}
+	}
+	return launcher.ExitOK
+}
+
+// forPlanning says what each extension is for, to an agent that plans work and to forge's planner. It reads the files, so it
+// answers the same whether the app is running or not.
+func (c *extCmd) forPlanning(project string) int {
+	project, err := projectOf(project)
+	if err != nil {
+		return c.fail(launcher.ExitUsage, "%v", err)
+	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	list := m.Useful(project)
+	if c.json {
+		if list == nil {
+			list = []extensions.Useful{}
+		}
+		// told is what the app tells forge in a chat of its own (tests/try_suggestions.py tries it with a real model).
+		c.emit(map[string]any{"extensions": list, "told": extensions.ChatKnows(list, nil)})
+		return launcher.ExitOK
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(c.stdout, "No extension helps with planning here.")
+		return launcher.ExitOK
+	}
+	fmt.Fprint(c.stdout, extensions.UsefulText(list, true))
+	return launcher.ExitOK
+}
+
+// forTasks says what a task of a run gets of each extension that is on, to forge's core as it plans (scripts/forge_extensions.py).
+func (c *extCmd) forTasks(project string) int {
+	project, err := projectOf(project)
+	if err != nil {
+		return c.fail(launcher.ExitUsage, "%v", err)
+	}
+	m, err := local()
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	list := m.ForTasks(project)
+	if c.json {
+		c.emit(map[string]any{"extensions": list})
+		return launcher.ExitOK
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(c.stdout, "No extension is on that a task of a run can use.")
+	}
+	for _, e := range list {
+		skill := "no skill"
+		if e.Skill != nil {
+			skill = "the skill " + e.Skill.Name
+		}
+		fmt.Fprintf(c.stdout, "%s: %s and %d tools\n", e.ID, skill, len(e.Tools))
 	}
 	return launcher.ExitOK
 }
@@ -956,6 +1022,7 @@ func (c *extCmd) setOn(name, project string, on bool) int {
 			fmt.Fprintf(c.stdout, "%s stands back while a copy of it is being written: nothing of it runs.\n", e.Name)
 		default:
 			fmt.Fprintf(c.stdout, "%s is %s.\n", e.Name, e.State)
+			c.saySkill(e)
 		}
 	}
 	return launcher.ExitOK
@@ -995,10 +1062,16 @@ func (c *extCmd) remove(name string) int {
 			return c.fail(launcher.ExitState, "%s was not removed: %v", e.Name, err)
 		}
 	}
+	gone := removeSkill(e)
 	if c.json {
-		c.emit(map[string]any{"removed": e.Key, "dir": e.Dir})
+		said := map[string]any{"removed": e.Key, "dir": e.Dir}
+		if gone != nil {
+			said["skill"] = gone
+		}
+		c.emit(said)
 	} else {
 		fmt.Fprintf(c.stdout, "Removed %s: %s is gone, and so is its consent.\n", e.Name, e.Dir)
+		gone.say(c, e.ID)
 	}
 	return launcher.ExitOK
 }

@@ -51,6 +51,16 @@ type Extensions interface {
 	// AllowControl checks that the extension with key may ask for a run control of kind (Contract 5),
 	// and answers its id for the dialog and the log.
 	AllowControl(key, kind string) (string, error)
+	// Skills are those that the extension with key brings for agents outside the app; project is the root it was found in.
+	Skills(key, project string) (BroughtSkills, error)
+}
+
+// BroughtSkills are the skills that an extension brings for the person's agents (library.go installs them).
+type BroughtSkills struct {
+	ID      string
+	On      bool
+	Folders []string // each with its SKILL.md, on this disk
+	Repo    string   // the repository that keeps the extension: its skills go there too; "" for one of the person's
 }
 
 // askedBy takes the extension's key off a control request an extension asked for (runs.control): the

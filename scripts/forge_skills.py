@@ -22,6 +22,19 @@ antigravity come from their docs and say so (`evidence`):
                        ~/.gemini/skills is ignored (forge-install.sh found that)
   grok (docs)          ${GROK_HOME:-~/.grok}/skills, ~/.agents/skills, and ~/.claude/skills and
                        ~/.cursor/skills unless GROK_CLAUDE_SKILLS_ENABLED / GROK_CURSOR_SKILLS_ENABLED say 0
+  pi 1.12.0            ${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills and ~/.agents/skills; any depth, hidden folders
+                       skipped; the frontmatter name, else the folder's; needs valid YAML and a description. A
+                       repository's .pi/skills and .agents/skills only once the user trusts the project in pi
+  kimi 2.12.0          ${KIMI_CODE_HOME:-~/.kimi-code}/skills and ~/.agents/skills; any depth, hidden folders
+                       too; needs valid YAML with a name and a description; a repository's .kimi-code/skills and
+                       .agents/skills
+  copilot 1.0.129      ${COPILOT_HOME:-~/.copilot}/skills and, unless COPILOT_HOME is set, ~/.agents/skills; any
+                       depth, hidden folders skipped; the frontmatter name, else the folder's; needs valid YAML. A
+                       repository's .github/skills, .agents/skills and .claude/skills
+  qwen 0.35.1          ${QWEN_HOME:-~/.qwen}/skills and ~/.agents/skills; one level, hidden folders too; needs a
+                       name and a description; a repository's .qwen/skills and .agents/skills
+  vibe 3.2.10          ${VIBE_HOME:-~/.vibe}/skills and ~/.agents/skills; the same rules; a repository's .vibe/skills
+                       and .agents/skills, which it reads where it is trusted, as forge says it is for a run
 
 Scanning only reads: it follows symlinks and junctions (one skill linked into three folders is one entry
 seen by three harnesses), hashes each skill folder's files (two different skills with the same name are
@@ -51,13 +64,13 @@ if _SCRIPTS not in sys.path:
 import forge_prefs  # noqa: E402
 
 VERSION = 1
-HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok')
+HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')
 BINARIES = {'claude': 'claude', 'openclaude': 'openclaude', 'codex': 'codex', 'opencode': 'opencode',
-            'antigravity': 'agy', 'grok': 'grok'}
+            'antigravity': 'agy', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi', 'copilot': 'copilot', 'qwen': 'qwen', 'vibe': 'vibe'}
 # How each harness reads a skills folder. depth: how deep below the folder a SKILL.md may be (1 is
 # <root>/<name>/SKILL.md); hidden: whether folders named .something load; name: what the harness calls
 # the skill (dir = the folder name as found, frontmatter = its `name`, frontmatter-or-dir = the name,
-# else the folder's); needs: the frontmatter key without which it is skipped; strict: whether a
+# else the folder's); needs: the frontmatter keys without which it is skipped; strict: whether a
 # frontmatter that is not valid YAML makes it skip the skill.
 RULES = {
     'claude': {'depth': 1, 'hidden': True, 'name': 'dir', 'needs': 'description', 'strict': False,
@@ -72,6 +85,16 @@ RULES = {
                     'strict': False, 'evidence': 'docs'},
     'grok': {'depth': 1, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': 'description', 'strict': False,
              'evidence': 'docs'},
+    'pi': {'depth': 6, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': 'description', 'strict': True,
+           'evidence': 'probed pi 1.12.0'},
+    'kimi': {'depth': 6, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': True,
+             'evidence': 'probed kimi 2.12.0'},
+    'copilot': {'depth': 6, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': '', 'strict': True,
+                'evidence': 'probed copilot 1.0.129'},
+    'qwen': {'depth': 1, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': False,
+             'evidence': 'probed qwen 0.35.1'},
+    'vibe': {'depth': 1, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': False,
+             'evidence': 'probed vibe 3.2.10'},
 }
 MAX_DEPTH = 6
 WALK_BUDGET = 5000           # folders looked at below one root
@@ -444,7 +467,26 @@ def harness_dirs(env=None, home=None) -> dict:
         'opencode': (Path(xdg).expanduser() if xdg else home / '.config') / 'opencode',
         'gemini': home / '.gemini',
         'grok': _dir(env, 'GROK_HOME', home / '.grok'),
+        'pi': _dir(env, 'PI_CODING_AGENT_DIR', home / '.pi' / 'agent'),
+        'kimi': _dir(env, 'KIMI_CODE_HOME', home / '.kimi-code'),
+        'copilot': _dir(env, 'COPILOT_HOME', home / '.copilot'),
+        'qwen': _dir(env, 'QWEN_HOME', home / '.qwen'),
+        'vibe': _dir(env, 'VIBE_HOME', home / '.vibe'),
     }
+
+
+def pi_untrusted(agent_dir, repo) -> str | None:
+    """Why pi leaves a repository's own skills alone in a run without a person, None when it loads them: the
+    user's nearest decision for the folder or one above it (trust.json), else their default."""
+    saved, folder = _read_json(Path(agent_dir) / 'trust.json'), os.path.realpath(str(repo))
+    while True:
+        said = next((v for k, v in saved.items() if isinstance(v, bool) and os.path.normcase(k) == os.path.normcase(folder)), None)
+        if said is not None or os.path.dirname(folder) == folder:
+            break
+        folder = os.path.dirname(folder)
+    if said is None:
+        said = _read_json(Path(agent_dir) / 'settings.json').get('defaultProjectTrust') == 'always'
+    return None if said else 'the project is not trusted in pi (/trust there)'
 
 
 def harness_roots(env=None, home=None, repo=None) -> list:
@@ -481,6 +523,9 @@ def harness_roots(env=None, home=None, repo=None) -> list:
     add('grok', 'user', home / '.agents' / 'skills')
     add('grok', 'user', home / '.claude' / 'skills', grok_claude)
     add('grok', 'user', home / '.cursor' / 'skills', grok_cursor)
+    for harness in ('pi', 'kimi', 'copilot', 'qwen', 'vibe'):
+        add(harness, 'user', d[harness] / 'skills')
+        add(harness, 'user', home / '.agents' / 'skills', 'COPILOT_HOME is set' if harness == 'copilot' and env.get('COPILOT_HOME') else None)
     add(None, 'ignored', d['gemini'] / 'skills',
         note='antigravity ignores loose skills in ~/.gemini/skills (only its plugins and ~/.gemini/config/skills load)')
     if repo:
@@ -496,6 +541,15 @@ def harness_roots(env=None, home=None, repo=None) -> list:
         add('grok', 'project', repo / '.grok' / 'skills')
         add('grok', 'project', repo / '.agents' / 'skills')
         add('grok', 'project', repo / '.claude' / 'skills', grok_claude)
+        untrusted = pi_untrusted(d['pi'], repo)
+        add('pi', 'project', repo / '.pi' / 'skills', untrusted)
+        add('pi', 'project', repo / '.agents' / 'skills', untrusted)
+        add('kimi', 'project', repo / '.kimi-code' / 'skills')
+        add('kimi', 'project', repo / '.agents' / 'skills')
+        for harness, folders in (('copilot', ('.github', '.agents', '.claude')), ('qwen', ('.qwen', '.agents')),
+                                 ('vibe', ('.vibe', '.agents'))):
+            for folder in folders:
+                add(harness, 'project', repo / folder / 'skills')
     return rows
 
 
@@ -717,8 +771,9 @@ def visibility(harness: str, install: dict, info: dict):
         return False, f'{harness} needs a frontmatter (--- name, description ---) at the top of SKILL.md'
     if rule['strict'] and info.get('yaml_problems'):
         return False, f'{harness} skips a frontmatter that is not valid YAML ({info["yaml_problems"][0]})'
-    if not info.get(rule['needs']):
-        return False, f'{harness} needs a `{rule["needs"]}` in the frontmatter'
+    for key in rule['needs'].split():
+        if not info.get(key):
+            return False, f'{harness} needs a `{key}` in the frontmatter'
     return True, None
 
 
@@ -741,8 +796,11 @@ def installed_harnesses(env=None) -> dict:
 
 
 def _source(install: dict, info: dict) -> dict:
-    if info.get('manifest'):
-        manifest = info['manifest']
+    manifest = info.get('manifest')
+    if manifest and manifest.get('forge_extension'):   # an extension of the dashboard app brought it
+        return {'kind': 'extension', 'extension': manifest.get('extension'), 'version': manifest.get('version'),
+                'installed_at': manifest.get('installed_at')}
+    if manifest:
         # name: the marketplace's name for it (forge skills update NAME), which its SKILL.md may not use
         return {'kind': 'marketplace', 'name': manifest.get('name'), 'market': manifest.get('market'),
                 'source': manifest.get('source'), 'repo': manifest.get('repo'),
@@ -757,7 +815,7 @@ def _source(install: dict, info: dict) -> dict:
     return {'kind': 'folder', 'path': install['real']}
 
 
-_SOURCE_RANK = {'marketplace': 0, 'plugin': 1, 'link': 2, 'folder': 3}
+_SOURCE_RANK = {'marketplace': 0, 'extension': 1, 'plugin': 2, 'link': 3, 'folder': 4}
 
 
 def scan(repo=None, env=None, home=None, only=None, now=None) -> dict:
@@ -981,6 +1039,8 @@ def source_text(source: dict | None, home: str | None = None) -> str:
         return f'marketplace {source.get("source") or source.get("repo") or ""} {version}'.strip()
     if kind == 'plugin':
         return f'plugin {source.get("plugin")} {source.get("version") or ""}'.strip()
+    if kind == 'extension':
+        return f'extension {source.get("extension") or ""}'.strip()
     if kind == 'link':
         return f'link -> {short(source.get("target"), home)}'
     return f'folder {short(source.get("path"), home)}'

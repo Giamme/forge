@@ -110,10 +110,10 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Problem: fmt.Sprintf("it asks for %s, and no page or script seems to use it", permission),
 			Fix:     "remove it, so the consent card does not ask for it for nothing"})
 	}
-	// The app knows the commands of git, gh and glab; for any other program it takes the manifest's
-	// word on which actions change something, and its card says so.
+	// The app knows the commands of git, gh, glab and openspec, and some of forge's; for any other it takes the
+	// manifest's word on which actions change something, and its card says so.
 	for i, p := range m.Permissions.Programs {
-		if KnowsVerbs(p) || refused(p) {
+		if !m.unsure(p) || refused(p) {
 			continue
 		}
 		warnings = append(warnings, Problem{File: ManifestName, Field: pointer("/permissions/programs", i),
@@ -123,6 +123,7 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 	warnings = append(warnings, placeWarnings(m)...)
 	warnings = append(warnings, iconWarnings(m)...)
 	warnings = append(warnings, skillWarnings(fsys, m)...)
+	warnings = append(warnings, broughtWarnings(fsys, m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
 }

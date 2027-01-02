@@ -250,6 +250,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const menuLies = () => menu.evaluate((el) => ({ hidden: el.scrollHeight - el.clientHeight, top: el.getBoundingClientRect().top, foot: el.getBoundingClientRect().bottom }))
   const menuAt = (await until(async () => ((await menuLies()).hidden ? null : menuLies()), 20)) ?? (await menuLies())
   await picture('design-menu')
+  await until(() => menu.evaluate((el) => el.contains(document.activeElement))) // it shows a moment before it has the keyboard
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   if (menuAt.hidden || menuAt.foot - menuAt.top <= high / 2 || menuAt.top < 0 || menuAt.foot > high) fail(`a long menu in the middle of the window: ${JSON.stringify(menuAt)} of ${high}`)
@@ -828,7 +829,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const asAI = (tool, input) => run(['ext', 'call', `design__${tool}`, '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'tea-shop', ...input }))
   const TOP = '<header class="top"><strong>Leaf and pot</strong><nav class="ways"><a href="shop.html">All our teas</a><a href="tea.html">Our growers</a><a href="loose.html">Tea school</a></nav><button type="button">Bag, two teas</button></header>'
   const LOOKS = '.top { display: flex; align-items: center; gap: 32px; padding: 20px 64px; } .top button { margin-left: auto; } .ways { display: flex; gap: 32px; }'
-  const built = [asAI('add_frame', { title: 'Growers', html: `${TOP}<main><p>By hand, twice a year.</p></main>`, css: LOOKS }), asAI('make_component', { frame: 'growers', element: '.top', name: 'top' })]
+  const built = [asAI('add_frame', { title: 'Growers', html: `${TOP}<main><p>By hand, twice a year.</p></main>`, css: LOOKS }), asAI('component', { do: 'make', frame: 'growers', element: '.top', name: 'top' })]
   await until(() => read('components/top.html') && frame.evaluate(() => !!window.studio.canvas.viewOf('growers')?.page))
   const growers = read('frames/growers.html')
   await go('growers')

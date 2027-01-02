@@ -35,6 +35,7 @@ export interface BrokerAnswer {
 export interface CallScope {
   project: string // the project's root
   reads?: boolean // an AI's call of a tool that only reads: no file of the project is changed for its answer
+  other?: boolean // a project that is not picked, which the extension may read in (the permission projects) and nothing else
 }
 
 // What a page method gets besides its parameters.
@@ -113,6 +114,8 @@ function carriedBy(method: string, params: Params): string | undefined {
   return name !== undefined && isBytes(params[name]) ? name : undefined
 }
 
+const ONLY_READS = 'changes something in a project that is not the picked one: there an extension only reads'
+
 // buffersOf are the bytes that a message to the frame hands over: it needs no copy of what the page keeps nothing of.
 function buffersOf(value: unknown): ArrayBuffer[] {
   const { body, bytes } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
@@ -151,6 +154,7 @@ export class BridgeHost {
   private readonly asked = new Map<string, Asked>() // the app's requests the frame has not answered yet
   private next = 0
   private closed = false
+  private died = false // the browser closed its page, or it is stuck (pulse.ts)
   private problems = 0 // script errors told, ten per page at most
   private left: { told: (how: Left) => void; methods: PageMethods } | undefined
 
@@ -198,6 +202,16 @@ export class BridgeHost {
     })
   }
 
+  // waited says whether somebody waits for an answer of the page.
+  get waited(): boolean {
+    return this.asked.size > 0
+  }
+
+  // dies has those who wait for its answer told, once a new page is in its place, that this one did not just go away.
+  dies() {
+    this.died = true
+  }
+
   // leave tells the page that nobody sees it any more. What it asked for and follows ends, but for what it writes. told
   // hears from its kit how far that is, and methods are what it may call for besides.
   leave(told: (how: Left) => void, methods: PageMethods = {}) {
@@ -239,7 +253,8 @@ export class BridgeHost {
     if (this.closed) return
     this.closed = true
     hosts.delete(this)
-    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
+    const why = this.died ? 'the page stopped while it was at this: the memory ran out, or it was stuck. It is open again now. Ask for less at a time' : 'the page went away while it was at this'
+    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', `${why}. What was asked for may be done all the same: look before you ask again`))
     for (const { controller } of this.calls.values()) controller.abort()
     this.calls.clear()
     this.forget()
@@ -383,8 +398,8 @@ export class BridgeHost {
   private async run(id: string | number, method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
     const own = this.left?.methods[method] ?? this.options.methods[method]
-    if (scope?.reads && def?.changes && params.folder !== '~own') {
-      const why = `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
+    if ((scope?.reads || scope?.other) && def?.changes && params.folder !== '~own') {
+      const why = scope.other ? `${method} ${ONLY_READS}` : `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
       this.options.report(method, 'permission', why)
       throw new BridgeError('permission', why)
     }
@@ -400,6 +415,12 @@ export class BridgeHost {
       if (answer.error?.off) return new Promise<never>(() => {})
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
+      // The broker ran an action that reads itself: this one changes something.
+      if (scope?.other && method === 'act') {
+        const why = `act ${JSON.stringify(params.name)} ${ONLY_READS}`
+        this.options.report(method, 'permission', why)
+        throw new BridgeError('permission', why)
+      }
     }
     if (!own) throw new BridgeError('unavailable', `${method} comes with a later version of the app`)
     return await own(params, {

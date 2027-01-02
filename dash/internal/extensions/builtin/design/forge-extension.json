@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 1,
+  "forge_dash_extension": 3,
   "id": "design",
   "name": "Design",
   "about": "Screens and flows drawn on a canvas, by you and by your AI: a board is a folder of the project's design/boards, and each of its frames a plain HTML page that both of you change.",
@@ -97,8 +97,14 @@
   "background": "background.html",
   "permissions": {
     "runs": "read",
+    "programs": [
+      "forge",
+      "git"
+    ],
     "folders": [
-      "design/boards"
+      "design/boards",
+      "design/system",
+      "design/captures"
     ],
     "files": {
       "read": [
@@ -112,8 +118,144 @@
         "woff2",
         "woff",
         "ttf",
-        "otf"
+        "otf",
+        "md",
+        "css",
+        "scss",
+        "sass",
+        "less",
+        "tokens"
       ]
+    }
+  },
+  "actions": {
+    "capture": {
+      "title": "Take the screens of a running app into design/captures",
+      "run": [
+        "forge",
+        "screens",
+        "capture",
+        "--json",
+        "--name={name}",
+        "--url={url}",
+        "--routes={routes}",
+        "--widths={widths}",
+        "--schemes={schemes}",
+        "--{data}",
+        "--{start}",
+        "--{look}"
+      ],
+      "fields": {
+        "name": {
+          "title": "What the pictures are called",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "url": {
+          "title": "Where the app runs, such as http://localhost:5173",
+          "pattern": "^https?://[^\\s\\x00-\\x1f\"'<>\\\\]{1,900}$"
+        },
+        "routes": {
+          "title": "Which screens, with commas between; none for those that it finds",
+          "pattern": "^(/[^\\s\\x00-\\x1f,]*(,/[^\\s\\x00-\\x1f,]*)*)?$"
+        },
+        "widths": {
+          "title": "How wide, in pixels, with commas between",
+          "pattern": "^[1-9][0-9]{2,3}(,[1-9][0-9]{2,3}){0,7}$"
+        },
+        "schemes": {
+          "title": "In the light, in the dark, or both",
+          "pattern": "^(light|dark|light,dark)$"
+        },
+        "data": {
+          "title": "keep-data for names and amounts as they are, json for made-up ones",
+          "pattern": "^(keep-data|json)$"
+        },
+        "start": {
+          "title": "start it in a copy of the project, or here in the project; json when it runs",
+          "pattern": "^(start|here|json)$"
+        },
+        "look": {
+          "title": "visible to sign in in a window, signed-in for the last sign-in, json for none",
+          "pattern": "^(visible|signed-in|json)$"
+        }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 600
+    },
+    "head": {
+      "title": "Find the commit that the project is at",
+      "run": [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "HEAD"
+      ],
+      "cwd": "project"
+    },
+    "changed": {
+      "title": "List the files that changed since a commit",
+      "run": [
+        "git",
+        "--no-optional-locks",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--name-only",
+        "--no-renames",
+        "--relative",
+        "-z",
+        "{commit}",
+        "--"
+      ],
+      "fields": {
+        "commit": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "author": {
+      "title": "Find what git calls you, to sign your notes",
+      "run": [
+        "git",
+        "config",
+        "--get",
+        "user.name"
+      ],
+      "cwd": "project"
+    },
+    "print": {
+      "title": "Print frames of a board into a PDF",
+      "run": [
+        "forge",
+        "dash",
+        "board",
+        "shot",
+        "{board}",
+        "--pdf",
+        "--frames={frames}",
+        "--looks={looks}",
+        "--out=-"
+      ],
+      "fields": {
+        "board": {
+          "title": "The board's folder",
+          "pattern": "^design/(boards/[a-z0-9][a-z0-9-]{0,63}|system)$"
+        },
+        "frames": {
+          "title": "Which frames, with commas between",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*$"
+        },
+        "looks": {
+          "title": "Which are in the dark, or wear something at their root, as JSON",
+          "pattern": "^\\{[ -~]*\\}$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [
@@ -126,15 +268,19 @@
       "icon": "sparkles",
       "agent": "designer",
       "hello": "Say what to design, or pick something on the canvas and say what should change. It draws on the board before you: each change is one step, and you can take it back.",
+      "start": "Draw a screen",
+      "hint": "Say what to draw: a screen, a flow, three takes on one idea",
       "starters": [
+        "Set up the design system from this project’s code",
         "Design a settings screen for this project, in its own style",
-        "Take the colours and type of this project’s code as tokens",
-        "Draw three takes on the open screen, side by side",
-        "Make a phone version of the open screen",
-        "Look at this board as a strict reviewer and mend what is wrong"
+        "Show me three directions for one of my screens, side by side",
+        "Draw the phone versions that my screens still need",
+        "Look at my board as a strict reviewer and mend what is wrong"
       ]
     }
   ],
+  "tasks": ["read", "find", "look", "matrix", "compare", "check", "mend", "history", "add_frame", "write", "change", "move", "layout", "copy", "remove", "set_frame", "arrange", "component", "board", "set_tokens", "note"],
+  "skills": ["skills/forge-design-board"],
   "agents": {
     "designer": {
       "title": "Designer",
@@ -143,202 +289,479 @@
       "skills": [
         "skills/board",
         "skills/craft",
-        "skills/prototype"
+        "skills/prototype",
+        "skills/system",
+        "skills/bring",
+        "skills/directions",
+        "skills/critique",
+        "skills/access",
+        "skills/words"
       ]
     }
   },
   "tools": {
-    "boards": {
-      "title": "List the design boards",
-      "description": "The project's design boards, each with its frames counted, and which one the user has open. A board is a folder in design/boards with a page of HTML and CSS for each frame.",
-      "handler": "page"
-    },
-    "new_board": {
-      "title": "Make a design board",
-      "description": "Makes an empty board that begins with a set of tokens: colours, type, spacing, corners. Then give the tokens the look you want with set_tokens, and draw with add_frame.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string",
-            "description": "What it is called, such as \"Checkout\"",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "about": {
-            "type": "string",
-            "description": "What it is for, in a sentence or two",
-            "maxLength": 600
-          },
-          "tokens_from": {
-            "type": "string",
-            "description": "A board of the project whose tokens this one begins with, with the typefaces they name",
-            "maxLength": 80
-          }
-        },
-        "required": [
-          "title"
-        ]
-      },
-      "changes": "document"
-    },
     "read": {
-      "title": "Read a board, a frame or an element",
-      "description": "Without a frame: what is on the board, its frames, components, tokens and open notes, and how to work on it. Read that first. With a frame: a line for each element, with the selector to call it by, its words, its size and place, and how it lays out what it holds.",
+      "title": "Read a board",
+      "description": "Without a frame: the board, its frames, tokens and components. With one: an outline that names each element by the selector other tools take. of reads one thing of the project or board; picked is what the user means by \"this\" or \"here\".",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
             "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "description": "Here and in every tool: the open one when left out"
           },
           "frame": {
             "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "description": "Here and in every tool: its id or title, or component:<name> for a component's page"
           },
           "element": {
             "type": "string",
-            "description": "Only what this CSS selector finds",
-            "minLength": 1,
-            "maxLength": 400
+            "description": "Only this one. In every tool a CSS selector; …::before for that part of it"
           },
           "as": {
-            "description": "outline, a line for each element (what you get when you leave this out); html, the source; styles, the rules that dress the element and what they come to",
+            "description": "styles are the rules that dress an element, and what they come to. react and vue write it as a component of the project",
             "enum": [
               "outline",
               "html",
-              "styles"
+              "styles",
+              "react",
+              "vue"
             ]
           },
           "depth": {
             "type": "integer",
-            "description": "How many levels down the outline goes",
+            "description": "Levels of the outline",
             "minimum": 0,
             "maximum": 40
+          },
+          "of": {
+            "description": "project: the look that its code has, its typefaces, logo and pictures. suggestions: what is drawn alike and could be a component",
+            "enum": [
+              "boards",
+              "picked",
+              "project",
+              "tokens",
+              "components",
+              "suggestions",
+              "flow",
+              "notes"
+            ]
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Of notes: those that are done, too"
+          },
+          "form": {
+            "description": "Of tokens: as a file for the project",
+            "enum": [
+              "css",
+              "dtcg",
+              "files",
+              "figma",
+              "theme",
+              "config",
+              "design"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "description": "Of the form design: the DESIGN.md that is there, to bring up to date"
           }
         }
       }
-    },
-    "selection": {
-      "title": "Read what the user picked",
-      "description": "What the user has picked on the canvas right now, with its HTML. Read it when they say \"this\", \"here\" or \"it\".",
-      "handler": "page"
     },
     "find": {
-      "title": "Find elements",
-      "description": "The elements that say some words, or that a selector finds, on all frames of a board or on one.",
+      "title": "Find elements or icons",
+      "description": "What says some words, or fits a selector, on all frames or one. icons gives the names of icons that show something: \"shopping cart\".",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "words": {
             "type": "string",
-            "description": "What they say, or a part of a class, a name or an address",
-            "minLength": 1,
-            "maxLength": 200
+            "description": "What they say, or a part of a class, name or address"
           },
           "selector": {
-            "type": "string",
-            "description": "A CSS selector, such as .total or #pay",
-            "minLength": 1,
-            "maxLength": 400
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
+          },
+          "icons": {
+            "type": "array",
+            "description": "What each should show",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "each": {
+            "type": "integer",
+            "description": "Names for each icon, 5 when left out",
+            "minimum": 1,
+            "maximum": 12
           }
         }
       }
     },
-    "replace_words": {
-      "title": "Replace words everywhere",
-      "description": "Says some words another way on all frames and components of a board in one step, such as a product with a new name: in texts, titles of pages, hints and labels. It finds them where a word begins, in capitals or not, and keeps the capitals.",
+    "look": {
+      "title": "Look at frames",
+      "description": "Pictures of frames or elements, as the user sees them. Without a frame: all frames, small. A long page comes in slices that can be read. Of a component with variants: all of them. Look after you drew or changed something, and mend what you see.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
-          "words": {
-            "type": "string",
-            "description": "What stands there now, such as \"basket\"",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "instead": {
-            "type": "string",
-            "description": "What to say in its place, such as \"bag\"",
-            "maxLength": 400
+          "frame": {
+            "type": "string"
           },
           "frames": {
             "type": "array",
-            "description": "Only these frames or components, by id, title or file, or component:<name>",
+            "description": "Several at once",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "type": "string"
+            }
+          },
+          "page": {
+            "type": "string",
+            "description": "Without a frame: this page of the board"
+          },
+          "element": {
+            "type": "string",
+            "description": "That alone, closer"
+          },
+          "elements": {
+            "type": "array",
+            "description": "Several of them",
+            "items": {
+              "type": "string"
+            }
+          },
+          "area": {
+            "type": "object",
+            "description": "A part of the frame, closer, in its px",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "variant": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "A component as this variant alone"
+          },
+          "scheme": {
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "modes": {
+            "type": "object",
+            "description": "In modes of the tokens: {\"density\": \"compact\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "description": "The element in this state",
+            "enum": [
+              "hover",
+              "focus",
+              "active",
+              "disabled"
+            ]
+          },
+          "scale": {
+            "type": "number",
+            "description": "Dots a pixel; the best when left out",
+            "minimum": 0.1,
+            "maximum": 6
+          }
+        }
+      }
+    },
+    "matrix": {
+      "title": "See every variant, state or size",
+      "description": "One labelled picture of a component in all variants × states, or of a frame at several sizes, light and dark. put draws it on the board: a states sheet, or frames of those sizes.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "description": "Of a component; all when left out",
+            "items": {
+              "type": [
+                "string",
+                "object"
+              ]
             },
-            "minItems": 1,
-            "maxItems": 60
+            "maxItems": 24
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "hover",
+                "focus",
+                "active",
+                "disabled"
+              ]
+            },
+            "maxItems": 4
+          },
+          "sizes": {
+            "type": "array",
+            "description": "Of a frame, as in add_frame: phone, tablet, laptop",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6
+          },
+          "schemes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "maxItems": 2
+          },
+          "modes": {
+            "type": "object",
+            "description": "In modes of the tokens: {\"density\": \"compact\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "put": {
+            "type": "boolean",
+            "description": "Draw it on the board"
           },
           "title": {
-            "type": "string",
-            "description": "What the step is called in the history",
-            "maxLength": 80
+            "type": "string"
           }
         },
         "required": [
-          "words",
-          "instead"
+          "frame"
         ]
       },
       "changes": "document"
     },
-    "add_frame": {
-      "title": "Add a frame",
-      "description": "Puts a new screen on the board, at a free place. It is as high as what it holds unless you give a height. For another size or a take on a frame that is there, copy it.",
+    "compare": {
+      "title": "Compare a frame",
+      "description": "A frame beside one other thing: both pictures, what differs in magenta, and which boxes and styles differ, in words.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "element": {
+            "type": "string"
+          },
+          "step": {
             "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "description": "How it was after this step, by its id in history; \"mine\" for your last one"
+          },
+          "other": {
+            "type": "string",
+            "description": "Another frame"
+          },
+          "picture": {
+            "type": "string",
+            "description": "A picture of the project or the board, by its path"
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "How the app showed it when it was brought in"
+          },
+          "capture": {
+            "type": "string",
+            "description": "A captured screen of the running app: <capture>/<screen>"
+          },
+          "run": {
+            "type": "string",
+            "description": "What a run built of it, by the run's id; latest for the newest"
+          },
+          "scheme": {
+            "enum": [
+              "light",
+              "dark"
+            ]
+          }
+        },
+        "required": [
+          "frame"
+        ]
+      }
+    },
+    "check": {
+      "title": "Check a design",
+      "description": "What a reviewer would say, of each frame light and dark, each state and variant: words hard to read, what sticks out, is covered or too small to press, controls without a name, headings out of order, dead links, CSS no browser takes. Without a frame also how well the board keeps to its design system. Each finding has a name, [k3f9z], and its mend where it has one. Run it before you say you are done.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mend": {
+      "title": "Mend what check found",
+      "description": "Sees to findings by their names, in one step, checks again and says what is left. \"all\" is all but what takes something away, such as unused tokens: name those.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string",
+            "description": "Only what is on this frame"
+          },
+          "ids": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "description": "[\"k3f9z\", \"0ab2c\"], or \"all\"",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          },
+          "title": {
+            "type": "string"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "changes": "document"
+    },
+    "history": {
+      "title": "History, undo and restore",
+      "description": "The steps of a board, who made them and what they changed. since \"mine\" is what the user changed by hand after you, element by element. undo and redo go over your own steps; \"to\" goes back to a step, asking the user where it takes back theirs; restore has frames be as they were after a step, and leaves the rest. keep saves the board under a title; version:<name> then goes for a step.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "do": {
+            "description": "list when left out",
+            "enum": [
+              "list",
+              "undo",
+              "redo",
+              "to",
+              "restore",
+              "keep"
+            ]
+          },
+          "step": {
+            "type": "string",
+            "description": "A step by its id: of list, what it changed"
+          },
+          "since": {
+            "type": "string",
+            "description": "What changed after this step, or after \"mine\""
+          },
+          "steps": {
+            "type": "integer",
+            "description": "How many to undo or redo",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "frame": {
+            "type": "string",
+            "description": "Only what is about this frame"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Which to restore",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "changes": "document"
+    },
+    "add_frame": {
+      "title": "Add frames",
+      "description": "Puts new screens on the board, at a free place: one, or several in frames. For another size of a screen, or a take on it, use copy.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
           },
           "title": {
             "type": "string",
-            "description": "What the screen is called, such as \"Sign in\"",
-            "minLength": 1,
-            "maxLength": 80
+            "description": "What the screen is called"
           },
           "html": {
             "type": "string",
-            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
-            "maxLength": 400000
+            "description": "What stands in its <body>, or a whole page. HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its Lucide name; a picture of the project goes by its path, <img src=\"public/logo.svg\">"
           },
           "css": {
             "type": "string",
-            "description": "What dresses it, with the values from the tokens: var(--name)",
-            "maxLength": 200000
+            "description": "What dresses it, with the tokens: var(--name)"
           },
           "size": {
-            "description": "A size by name. Screens: phone is 390×844, tablet 834×1194, laptop 1280×800 (when left out), desktop 1440×1024. A slide is 1280×720, a square-post 1080×1080, a tall-post 1080×1350, a story 1080×1920, a link-picture 1200×630, a4 794×1123 and letter 816×1056: these keep their height, so what is on them has to fit",
+            "description": "phone is 390×844, tablet 834×1194, laptop 1280×800 (when left out), desktop 1440×1024. slide and those after it keep their height",
             "enum": [
               "small-phone",
               "phone",
@@ -359,68 +782,88 @@
           },
           "width": {
             "type": "integer",
-            "description": "Its width in px, instead of size",
+            "description": "In px, instead of size",
             "minimum": 16,
             "maximum": 20000
           },
           "height": {
             "type": "integer",
-            "description": "Its height in px. Left out: as high as what it holds",
+            "description": "Left out: as high as what it holds",
             "minimum": 16,
             "maximum": 20000
           },
+          "page": {
+            "type": "string",
+            "description": "The page of the board, by its title; a new one is made"
+          },
           "below": {
             "type": "string",
-            "description": "Put it under this frame",
-            "maxLength": 200
+            "description": "The frame it stands under"
           },
           "beside": {
             "type": "string",
-            "description": "Put it right of this frame",
-            "maxLength": 200
+            "description": "The frame it stands right of"
           },
           "note": {
             "type": "string",
-            "description": "What the frame shows or leaves open, for who builds it",
-            "maxLength": 600
+            "description": "What it shows or leaves open, for who builds it"
           },
           "start": {
             "type": "boolean",
             "description": "The prototype starts here"
+          },
+          "starts_with": {
+            "description": "Instead of html: frames drawn already, in the look of the board, to make yours of",
+            "enum": [
+              "app",
+              "dashboard",
+              "settings",
+              "sign-in",
+              "landing",
+              "checkout",
+              "tabs",
+              "states"
+            ]
+          },
+          "section": {
+            "type": "string",
+            "description": "A titled section round the new ones, in a row of it"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Several, each {title, html, css, size, beside, …} as here; title is the step then",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 12
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
           }
-        },
-        "required": [
-          "title"
-        ]
+        }
       },
       "changes": "document"
     },
     "write": {
-      "title": "Write HTML into a frame",
-      "description": "Puts HTML into a frame, or a copy of a component: in an element, before or after one, or in its place. To change how something looks or what it says, use change.",
+      "title": "Write into a frame",
+      "description": "Puts HTML, or copies of a component, in an element, beside it, or in its place. rows makes a copy for each row, filled in. To change what is there, use change.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
           },
           "element": {
             "type": "string",
-            "description": "The element it goes to, by a CSS selector that finds only that one. Left out: the page",
-            "minLength": 1,
-            "maxLength": 400
+            "description": "Left out: the page"
           },
           "where": {
-            "description": "inside: at the end of the element (when left out); first: at its start; before or after it; replace: in its place. With replace, no element and a whole page, the page is written anew",
+            "description": "inside, at its end, when left out. replace without element, and a whole page in html, writes the page anew",
             "enum": [
               "inside",
               "first",
@@ -431,39 +874,36 @@
           },
           "html": {
             "type": "string",
-            "description": "HTML without scripts, dressed by class. An icon is <svg data-icon=\"truck\"></svg>, by its name in Lucide: its lines are drawn for you. A picture of the project goes by its path, as <img src=\"public/logo.svg\">",
-            "maxLength": 400000
+            "description": "As in add_frame"
           },
           "component": {
             "type": "string",
-            "description": "The name of a component to put a copy of, instead of html",
-            "maxLength": 80
+            "description": "Put a copy of this one instead of html"
           },
           "variant": {
             "type": [
               "string",
               "object"
             ],
-            "description": "Which variant of the component the copy is, by the names that read gives: \"quiet, small\", or {\"kind\": \"quiet\", \"wide\": true}",
-            "maxLength": 200,
-            "maxProperties": 12,
-            "additionalProperties": {
-              "type": [
-                "string",
-                "boolean",
-                "null"
-              ]
+            "description": "\"quiet, small\", or {\"kind\": \"quiet\", \"wide\": true}"
+          },
+          "rows": {
+            "type": "array",
+            "description": "Of component: what each copy says, by the names that read of components gives: {\"Title\": \"Sencha\", \"Icon\": \"leaf\", \"variant\": \"quiet\", \"leads_to\": \"tea\"}. A slot takes HTML",
+            "items": {
+              "type": "object"
             }
           },
           "css": {
             "type": "string",
-            "description": "CSS for the page. A rule whose selector is there already takes what you say and keeps the rest; a new one is added",
-            "maxLength": 200000
+            "description": "As in change"
           },
           "title": {
-            "type": "string",
-            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
-            "maxLength": 80
+            "type": "string"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
           }
         },
         "required": [
@@ -474,38 +914,40 @@
     },
     "change": {
       "title": "Change elements",
-      "description": "Changes how elements look, what they say, their attributes, their name, where they lead, and which component a copy is of. Several changes in one call are one step. The rule that dresses an element is changed where it stands, so give a style of its own to one of many by its own selector, such as .card:nth-of-type(2). On a phone's frame of a page that a wider frame shows as well, a style holds on phones alone.",
+      "description": "Changes looks, words, attributes, names, links, and copies of components: many changes, on several frames, are one step. The rule that dresses an element is changed where it stands: for one of many name it alone, .card:nth-of-type(2). On a phone's frame of a page that a wider frame shows too, a style holds on phones alone.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "description": "The same on several frames, where the element is there",
+            "items": {
+              "type": "string"
+            }
           },
           "changes": {
             "type": "array",
-            "description": "What to change, in this order",
+            "description": "In this order",
             "items": {
               "type": "object",
+              "required": [
+                "element"
+              ],
               "properties": {
                 "element": {
                   "type": "string",
-                  "description": "What to change: a CSS selector. All that it finds are changed",
-                  "minLength": 1,
-                  "maxLength": 400
+                  "description": "All that it finds change"
                 },
                 "style": {
                   "type": "object",
-                  "description": "CSS by property, such as {\"gap\": \"var(--space-3)\", \"border-radius\": null}: null takes one away",
-                  "maxProperties": 60,
+                  "description": "{\"gap\": \"var(--space-3)\", \"border-radius\": null}: null takes one away. A page of utility classes gets the class that says it",
                   "additionalProperties": {
                     "type": [
                       "string",
@@ -515,29 +957,52 @@
                   }
                 },
                 "sizes": {
-                  "description": "Where a page stands in several frames, at which sizes the style holds. here: at widths like this frame's, as you get it on every one of them but the first; every: at all of them",
+                  "description": "Of a page in several frames: this width alone, or all",
                   "enum": [
                     "here",
                     "every"
                   ]
                 },
                 "state": {
-                  "description": "The style holds only in this state",
+                  "description": "The style holds in this state",
                   "enum": [
                     "hover",
                     "focus",
                     "active"
                   ]
                 },
+                "classes": {
+                  "type": "object",
+                  "description": "Classes to put on and to take off",
+                  "properties": {
+                    "add": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "remove": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "colors": {
+                  "type": "object",
+                  "description": "Colours in it and all it holds, to others: {\"#0f766e\": \"--accent\"}",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
                 "text": {
                   "type": "string",
-                  "description": "What it says, as plain text",
-                  "maxLength": 20000
+                  "description": "What it says, as plain text"
                 },
                 "attributes": {
                   "type": "object",
-                  "description": "HTML attributes, such as {\"alt\": \"A cup of tea\", \"disabled\": true}: null or false takes one away. data-icon, on an <svg>, shows another icon",
-                  "maxProperties": 30,
+                  "description": "{\"alt\": \"A cup of tea\", \"disabled\": true}: null takes one away. data-icon, on an <svg>, shows another icon",
                   "additionalProperties": {
                     "type": [
                       "string",
@@ -549,101 +1014,122 @@
                 },
                 "name": {
                   "type": "string",
-                  "description": "What the layer is called",
-                  "maxLength": 80
+                  "description": "What the layer is called"
                 },
                 "leads_to": {
                   "type": [
                     "string",
                     "null"
                   ],
-                  "description": "The frame a press on it opens in the prototype; null for none",
-                  "maxLength": 200
+                  "description": "The frame a press on it opens"
+                },
+                "goes": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "How it goes there in Play; null takes all of it away. alike moves what stands on both. opens lays the frame over this one",
+                  "additionalProperties": false,
+                  "properties": {
+                    "way": {
+                      "enum": [
+                        "none",
+                        "fade",
+                        "slide-left",
+                        "slide-right",
+                        "slide-up",
+                        "alike"
+                      ]
+                    },
+                    "opens": {
+                      "enum": [
+                        "none",
+                        "dialog",
+                        "sheet",
+                        "menu"
+                      ]
+                    },
+                    "back": {
+                      "type": "boolean",
+                      "description": "It leads back, or closes what lies over"
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "250ms, or a token"
+                    },
+                    "ease": {
+                      "type": "string"
+                    },
+                    "keep_scroll": {
+                      "type": "boolean"
+                    }
+                  }
                 },
                 "component": {
                   "type": "string",
-                  "description": "For a copy of a component: another one, which it becomes a copy of. What it says stays, and so do its place, its pictures and its links",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "description": "The component that it becomes a copy of, keeping its words, pictures and links"
                 },
                 "variant": {
                   "type": [
                     "string",
                     "object"
                   ],
-                  "description": "Which variant a copy of a component is: \"quiet, small\", or {\"kind\": \"quiet\", \"wide\": false}, which leaves the others; \"default\" for none",
-                  "maxLength": 200,
-                  "maxProperties": 12,
-                  "additionalProperties": {
-                    "type": [
-                      "string",
-                      "boolean",
-                      "null"
-                    ]
-                  }
+                  "description": "Of a copy: which one it is; \"default\" for none"
+                },
+                "set": {
+                  "type": "object",
+                  "description": "Of a copy: what it says, by name, as in rows of write"
                 }
-              },
-              "required": [
-                "element"
-              ]
-            },
-            "maxItems": 60
+              }
+            }
           },
           "css": {
             "type": "string",
-            "description": "CSS for the page. A rule whose selector is there already takes what you say and keeps the rest; a new one is added",
-            "maxLength": 200000
+            "description": "CSS for the page. A rule that is there already takes what you say and keeps the rest"
           },
           "title": {
             "type": "string",
-            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
-            "maxLength": 80
+            "description": "Of the step, in the history: \"Quieter header\". So in every tool that changes something"
+          },
+          "words": {
+            "type": "object",
+            "description": "Words to others, wherever they stand: {\"basket\": \"bag\"}. Without a frame: on the whole board",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
           }
-        },
-        "required": [
-          "frame"
-        ]
+        }
       },
       "changes": "document"
     },
     "move": {
       "title": "Move elements",
-      "description": "Puts elements at another place, in the same frame or in another one, with what dresses them.",
+      "description": "Puts elements elsewhere, in the same frame or another, with what dresses them.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
           },
           "elements": {
             "type": "array",
-            "description": "What to move, by CSS selectors",
             "items": {
-              "type": "string",
-              "description": "A CSS selector, such as .total or #pay",
-              "minLength": 1,
-              "maxLength": 400
-            },
-            "minItems": 1,
-            "maxItems": 40
+              "type": "string"
+            }
           },
           "to": {
             "type": "string",
-            "description": "The element they go to, by a CSS selector that finds only that one. Left out: the page",
-            "minLength": 1,
-            "maxLength": 400
+            "description": "An element. Left out: the page"
           },
           "where": {
-            "description": "inside: at the end of it (when left out); first: at its start; before or after it",
             "enum": [
               "inside",
               "first",
@@ -653,14 +1139,10 @@
           },
           "to_frame": {
             "type": "string",
-            "description": "Another frame they go to",
-            "minLength": 1,
-            "maxLength": 200
+            "description": "Another frame they go to"
           },
           "title": {
-            "type": "string",
-            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
-            "maxLength": 80
+            "type": "string"
           }
         },
         "required": [
@@ -670,196 +1152,254 @@
       },
       "changes": "document"
     },
-    "copy": {
-      "title": "Copy a frame or an element",
-      "description": "Copies a frame, for a take on it, another state of it or another size; or an element, for more of the same. Then change the copy.",
+    "layout": {
+      "title": "Lay out by hand",
+      "description": "What a hand does on the canvas. lay_out makes rows and columns of what only stands free, as it stands; lift takes elements out of the flow, put_back into it; space_evenly is for three or more. With frames instead of elements: these.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
+          },
+          "do": {
+            "enum": [
+              "lay_out",
+              "group",
+              "ungroup",
+              "lift",
+              "put_back",
+              "align_left",
+              "align_center",
+              "align_right",
+              "align_top",
+              "align_middle",
+              "align_bottom",
+              "space_evenly",
+              "to_front",
+              "to_back",
+              "forward",
+              "backward",
+              "flip_x",
+              "flip_y",
+              "hide",
+              "show",
+              "fit"
+            ]
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "frames": {
+            "type": "array",
+            "description": "Frames to align or space on the canvas",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
+          }
+        },
+        "required": [
+          "do"
+        ]
+      },
+      "changes": "document"
+    },
+    "copy": {
+      "title": "Copy frames or elements",
+      "description": "Copies a frame, for a take, a state or another size; or an element; or things of another board, with their pictures and tokens.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Several, with the links between them",
+            "items": {
+              "type": "string"
+            }
           },
           "element": {
-            "type": "string",
-            "description": "The element to copy, by a CSS selector that finds only that one. Left out: the frame",
-            "minLength": 1,
-            "maxLength": 400
+            "type": "string"
           },
           "times": {
             "type": "integer",
-            "description": "How many copies of the element",
+            "description": "Copies of an element, or takes on a frame",
             "minimum": 1,
             "maximum": 50
           },
           "title": {
             "type": "string",
-            "description": "What the new frame is called",
-            "maxLength": 80
+            "description": "What the new one is called"
           },
           "size": {
-            "description": "The size of the new frame, by name",
-            "enum": [
-              "small-phone",
-              "phone",
-              "large-phone",
-              "tablet",
-              "laptop",
-              "desktop",
-              "large-desktop",
-              "slide",
-              "square-post",
-              "tall-post",
-              "story",
-              "link-picture",
-              "a4",
-              "a5",
-              "letter"
-            ]
+            "type": "string",
+            "description": "Of the new frame, as in add_frame"
           },
           "width": {
             "type": "integer",
-            "description": "Its width in px",
             "minimum": 16,
             "maximum": 20000
           },
           "height": {
             "type": "integer",
-            "description": "Its height in px",
             "minimum": 16,
             "maximum": 20000
           },
           "same_page": {
             "type": "boolean",
-            "description": "The new frame shows the same page at its own size, as a phone does: words show in both, and a style that change gives on the new one holds at its width alone. On a narrower one, what has no room gives way at once, and the answer says what did"
+            "description": "The new frame shows the same page at its size: words are the same in both, and what has no room gives way"
+          },
+          "from_board": {
+            "type": "string",
+            "description": "The board to copy from"
+          },
+          "elements": {
+            "type": "array",
+            "description": "Of from_board: elements, which go to to_frame",
+            "items": {
+              "type": "string"
+            }
+          },
+          "to_frame": {
+            "type": "string",
+            "description": "The frame of this board they go to"
+          },
+          "to": {
+            "type": "string",
+            "description": "The element there"
+          },
+          "where": {
+            "enum": [
+              "inside",
+              "first",
+              "before",
+              "after"
+            ]
+          },
+          "match": {
+            "type": "boolean",
+            "description": "They take this board's tokens of the same name, instead of looking as they did"
           }
-        },
-        "required": [
-          "frame"
-        ]
+        }
       },
       "changes": "document"
     },
     "remove": {
-      "title": "Delete elements or a frame",
-      "description": "Takes elements out of a frame, or, without elements, the frame off the board, or a component (component:<name>), whose copies stay as they look, or one variant of it.",
+      "title": "Delete",
+      "description": "Takes away elements of a frame, or without them the frame; frames; a component (component:<name>), whose copies stay as they look, or one variant of it; notes; pictures nobody shows.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
           },
           "elements": {
             "type": "array",
-            "description": "What to delete, by CSS selectors. Left out: the frame itself",
             "items": {
-              "type": "string",
-              "description": "A CSS selector, such as .total or #pay",
-              "minLength": 1,
-              "maxLength": 400
-            },
-            "maxItems": 40
+              "type": "string"
+            }
+          },
+          "frames": {
+            "type": "array",
+            "description": "Several at once",
+            "items": {
+              "type": "string"
+            }
           },
           "variant": {
             "type": [
               "string",
               "object"
             ],
-            "description": "Of component:<name>: only this variant, whose copies are as the component is from then on",
-            "maxLength": 200,
-            "maxProperties": 12,
-            "additionalProperties": {
-              "type": [
-                "string",
-                "boolean",
-                "null"
-              ]
+            "description": "Of component:<name>"
+          },
+          "notes": {
+            "type": "array",
+            "description": "By their ids",
+            "items": {
+              "type": "string"
             }
+          },
+          "pictures": {
+            "type": "array",
+            "description": "By their paths in the board, assets/…",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
           }
-        },
-        "required": [
-          "frame"
-        ]
+        }
       },
       "changes": "document"
     },
     "set_frame": {
       "title": "Set a frame",
-      "description": "Changes the title, note, size, place, columns or guides of a frame, or has the prototype start there. Without a frame: the title and the note of the board. On component:<name>, a title renames the component, or a variant of it.",
+      "description": "The title, note, size, place, columns, guides, modes or source files of a frame, or where the prototype starts. On component:<name> a title renames the component, or with variant that variant.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for a component. Left out: the board itself",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Several, for all but title and place",
+            "items": {
+              "type": "string"
+            }
           },
           "title": {
+            "type": "string"
+          },
+          "note": {
             "type": "string",
-            "description": "What it is called",
-            "minLength": 1,
-            "maxLength": 80
+            "description": "Empty for none"
           },
           "variant": {
             "type": [
               "string",
               "object"
             ],
-            "description": "Of component:<name>: the variant that title gives another name, in its copies too",
-            "maxLength": 200,
-            "maxProperties": 12,
-            "additionalProperties": {
-              "type": [
-                "string",
-                "boolean",
-                "null"
-              ]
-            }
-          },
-          "note": {
-            "type": "string",
-            "description": "What it shows or leaves open, for who builds it; empty for none",
-            "maxLength": 600
+            "description": "Of component:<name>"
           },
           "x": {
             "type": "integer",
-            "description": "Its place on the canvas, in px",
-            "minimum": -200000,
-            "maximum": 200000
+            "description": "Its place on the canvas"
           },
           "y": {
-            "type": "integer",
-            "description": "Its place on the canvas, in px",
-            "minimum": -200000,
-            "maximum": 200000
+            "type": "integer"
           },
           "width": {
             "type": "integer",
-            "description": "Its width in px",
             "minimum": 16,
             "maximum": 20000
           },
@@ -868,70 +1408,62 @@
               "integer",
               "string"
             ],
-            "description": "Its height in px, or \"fit\" for as high as what it holds",
+            "description": "In px, or \"fit\" for all of its page",
             "minimum": 16,
             "maximum": 20000,
             "pattern": "^fit$"
           },
           "guides": {
             "type": "object",
-            "description": "Lines on the frame for things to stand on, in px from its top left corner: {\"x\": [24, 366], \"y\": [96]}. They take the place of those it has; an empty list takes them away",
-            "properties": {
-              "x": {
-                "type": "array",
-                "description": "Those that run down the frame",
-                "items": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 20000
-                },
-                "maxItems": 50
-              },
-              "y": {
-                "type": "array",
-                "description": "Those that run across it",
-                "items": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 20000
-                },
-                "maxItems": 50
-              }
-            }
+            "description": "Lines to stand on: {\"x\": [24, 366], \"y\": [96]}; an empty list for none"
           },
           "grid": {
             "type": "object",
-            "description": "The columns the frame is laid out on, for things to line up with: {\"columns\": 12, \"gap\": 24, \"margin\": 40}. What you leave out stays, or is what a frame of its width usually has. {\"columns\": 0} takes them away",
+            "description": "Its columns: {\"columns\": 12, \"gap\": 24, \"margin\": 40, \"width\": 1200}, width at most; {\"columns\": 0} for none",
             "properties": {
               "columns": {
                 "type": "integer",
-                "description": "How many",
                 "minimum": 0,
-                "maximum": 24
+                "maximum": 20000
               },
               "gap": {
                 "type": "integer",
-                "description": "Between them, in px",
                 "minimum": 0,
-                "maximum": 400
+                "maximum": 20000
               },
               "margin": {
                 "type": "integer",
-                "description": "At the sides, in px",
                 "minimum": 0,
-                "maximum": 4000
+                "maximum": 20000
               },
               "width": {
                 "type": "integer",
-                "description": "How wide they are together at most, in px, in the middle of the frame",
-                "minimum": 16,
+                "minimum": 0,
                 "maximum": 20000
               }
+            }
+          },
+          "modes": {
+            "type": "object",
+            "description": "What it is shown in: {\"density\": \"compact\", \"scheme\": \"dark\"}; null for none",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "start": {
             "type": "boolean",
             "description": "The prototype starts here"
+          },
+          "page": {
+            "type": "string",
+            "description": "The page of the board it goes to, by its title"
+          },
+          "source": {
+            "type": "object",
+            "description": "What it is in the code: {\"files\": [\"src/Bag.tsx\"], \"route\": \"/bag\"}. Also url, state and export; null takes one away"
           }
         }
       },
@@ -939,30 +1471,34 @@
     },
     "arrange": {
       "title": "Arrange the frames",
-      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames you leave out go to a last row.",
+      "description": "Puts frames in rows with even room between them: a row for each flow, in the order one meets its screens. Others stay, but for those in the way.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "rows": {
             "type": "array",
-            "description": "The frames of each row, from the left",
+            "description": "Frames from the left, row by row",
             "items": {
               "type": "array",
               "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
-              "maxItems": 100
-            },
-            "minItems": 1,
-            "maxItems": 60
+                "type": "string"
+              }
+            }
+          },
+          "rest": {
+            "type": "boolean",
+            "description": "All others go to a last row"
+          },
+          "sections": {
+            "type": "array",
+            "description": "What the section round each row is called, \"\" for none. Left out: those there are stay round their frames",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -971,304 +1507,376 @@
       },
       "changes": "document"
     },
-    "tokens": {
-      "title": "Read the tokens",
-      "description": "The board's tokens with their values in the light and in the dark and how often each is used, and the colours that are written out where a token should be.",
+    "component": {
+      "title": "Make and manage components",
+      "description": "Components: copies follow them and keep their own words, icons, pictures and links. do: make one of an element (alike: with all built like it), new of html, take what read suggests, describe what it is for, rename, duplicate, merge into another, slot: a part that copies fill in, show it on the canvas, to_system or to_board. For copies, by frame and element: reset them, detach them, match the component to one, variant of how one looks.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
-          }
-        }
-      }
-    },
-    "set_tokens": {
-      "title": "Set tokens",
-      "description": "Makes, changes, renames and deletes tokens. A change shows on every frame at once. It can also give the colours that are written out in the frames a name, which then stands in their place, and make typefaces of font files, for every page to use.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
-          "set": {
+          "do": {
+            "enum": [
+              "make",
+              "new",
+              "take",
+              "describe",
+              "rename",
+              "duplicate",
+              "merge",
+              "slot",
+              "show",
+              "to_system",
+              "to_board",
+              "reset",
+              "detach",
+              "match",
+              "variant"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The component, such as product-card"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "element": {
+            "type": "string",
+            "description": "The element, or the copy"
+          },
+          "elements": {
+            "type": "array",
+            "description": "Several copies",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alike": {
+            "type": "boolean",
+            "description": "Of make: what is built like it on the page becomes copies, too"
+          },
+          "html": {
+            "type": "string",
+            "description": "Of new: one element"
+          },
+          "css": {
+            "type": "string",
+            "description": "Of new: its rules"
+          },
+          "title": {
+            "type": "string",
+            "description": "The new name"
+          },
+          "names": {
             "type": "object",
-            "description": "Tokens by name: {\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\"}}",
-            "maxProperties": 120,
+            "description": "Of take: several, each with the name it gets: {\"row\": \"order-row\"}",
             "additionalProperties": {
-              "type": [
-                "string",
-                "number",
-                "object"
+              "type": "string"
+            }
+          },
+          "about": {
+            "type": "string",
+            "description": "Of describe: what it is for"
+          },
+          "use": {
+            "type": "string",
+            "description": "When to use it"
+          },
+          "avoid": {
+            "type": "string",
+            "description": "When not to"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "ready",
+              "outdated"
+            ]
+          },
+          "instead": {
+            "type": "string",
+            "description": "What takes the place of one that is outdated"
+          },
+          "source": {
+            "type": "object",
+            "description": "Where the code has it",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "export": {
+                "type": "string"
+              },
+              "import": {
+                "type": "string"
+              }
+            }
+          },
+          "properties": {
+            "type": "array",
+            "description": "What a copy can set, in this order: called gives one another name",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
               ],
               "properties": {
-                "value": {
-                  "type": "string",
-                  "description": "Its value"
+                "name": {
+                  "type": "string"
                 },
-                "dark": {
-                  "type": "string",
-                  "description": "Its value in the dark"
+                "called": {
+                  "type": "string"
+                },
+                "about": {
+                  "type": "string"
                 }
               }
             }
           },
-          "rename": {
-            "type": "object",
-            "description": "Old names to new ones, everywhere they are used. In set, say such a token by its new name",
-            "maxProperties": 60,
-            "additionalProperties": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+          "into": {
+            "type": "string",
+            "description": "Of merge: the component that stays"
+          },
+          "slot": {
+            "type": "string",
+            "description": "What the slot is called; empty for none"
+          },
+          "things": {
+            "type": "array",
+            "description": "Of reset and match: only these, as read calls them",
+            "items": {
+              "type": "string"
             }
-          },
-          "remove": {
-            "type": "array",
-            "description": "Tokens to delete: their value stays where they are used",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
-            },
-            "maxItems": 60
-          },
-          "name_colors": {
-            "type": "object",
-            "description": "Colours as they are written out, to the token that takes their place: {\"#0f766e\": \"--accent\"}",
-            "maxProperties": 60,
-            "additionalProperties": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
-            }
-          },
-          "fonts": {
-            "type": "array",
-            "description": "Font files to make typefaces of, by their paths: of the board's folder, such as \"assets/Fraunces-Bold.woff2\", or of the project, which are copied to the board. Their names say the weight and the style",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 40
-          },
-          "title": {
-            "type": "string",
-            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
-            "maxLength": 80
-          }
-        }
-      },
-      "changes": "document"
-    },
-    "make_component": {
-      "title": "Make a component",
-      "description": "Makes an element a component and itself the first copy, with alike also what is built like it. Put more copies with write. When the component changes, its copies follow, and keep the words, icons, pictures and links that are their own.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
-          },
-          "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "element": {
-            "type": "string",
-            "description": "The element, by a CSS selector that finds only that one",
-            "minLength": 1,
-            "maxLength": 400
-          },
-          "name": {
-            "type": "string",
-            "description": "What the component is called, such as \"product-card\"",
-            "minLength": 1,
-            "maxLength": 40
-          },
-          "alike": {
-            "type": "boolean",
-            "description": "What is built like it on the page, as the other rows of a list, becomes copies too, each with its own words and state"
-          }
-        },
-        "required": [
-          "frame",
-          "element",
-          "name"
-        ]
-      },
-      "changes": "document"
-    },
-    "icons": {
-      "title": "Find icons",
-      "description": "The names of line icons (Lucide's) that show something. Put one in as <svg data-icon=\"name\"></svg>: it takes the colour of the words around it. Try the name you know first.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "find": {
-            "type": "array",
-            "description": "What each should show, such as \"search\" or \"shopping cart\"",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 40
-            },
-            "minItems": 1,
-            "maxItems": 20
-          },
-          "each": {
-            "type": "integer",
-            "description": "How many names to give for each, 5 when left out",
-            "minimum": 1,
-            "maximum": 12
-          }
-        },
-        "required": [
-          "find"
-        ]
-      }
-    },
-    "look": {
-      "title": "Look at a frame",
-      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
-          },
-          "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "element": {
-            "type": "string",
-            "description": "Only this element, by a CSS selector that finds only that one",
-            "minLength": 1,
-            "maxLength": 400
           },
           "variant": {
             "type": [
               "string",
               "object"
             ],
-            "description": "A component seen as this variant alone, such as \"quiet\"",
-            "maxLength": 200,
-            "maxProperties": 12,
+            "description": "What it is called: \"quiet\", or {\"size\": \"small\"}"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
+          }
+        },
+        "required": [
+          "do"
+        ]
+      },
+      "changes": "document"
+    },
+    "board": {
+      "title": "Make and manage boards",
+      "description": "do: new board; copy one; set its title, about, pages and sections; delete one, asking the user unless you made it; restore what was deleted; pictures: bring some to its folder. Of the design system that boards share: new_system, make_system of this board's look, use_system.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "do": {
+            "enum": [
+              "new",
+              "copy",
+              "set",
+              "delete",
+              "restore",
+              "pictures",
+              "new_system",
+              "make_system",
+              "use_system"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string",
+            "description": "What it is for"
+          },
+          "tokens_from": {
+            "type": "string",
+            "description": "Of new: a board to look like, or \"plain\". Left out: the design system, or else the look that the project's code has"
+          },
+          "starts_with": {
+            "type": "string",
+            "description": "Of new: frames to begin with, as in add_frame"
+          },
+          "pages": {
+            "type": "object",
+            "description": "Of set: titles to new ones; null deletes the page with its frames",
             "additionalProperties": {
               "type": [
                 "string",
-                "boolean",
                 "null"
               ]
             }
           },
-          "scheme": {
-            "description": "As somebody sees it who likes the light (when left out) or the dark",
-            "enum": [
-              "light",
-              "dark"
-            ]
+          "sections": {
+            "type": "object",
+            "description": "Of set: titles to new ones; null takes a section from round its frames",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
-          "state": {
-            "description": "The element as it is in this state",
-            "enum": [
-              "hover",
-              "focus",
-              "active"
-            ]
-          },
-          "scale": {
-            "type": "number",
-            "description": "How large the picture is; 2 when left out, or less for a large frame",
-            "minimum": 0.1,
-            "maximum": 6
+          "pictures": {
+            "type": [
+              "array",
+              "object"
+            ],
+            "description": "Paths in the project, or drawings: {\"wave.svg\": \"<svg …>\"}",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40
           }
-        }
-      }
+        },
+        "required": [
+          "do"
+        ]
+      },
+      "changes": "document"
     },
-    "check": {
-      "title": "Check a design",
-      "description": "What a reviewer would say: words that are hard to read on their ground or lie under something else, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
+    "set_tokens": {
+      "title": "Set tokens, text styles and modes",
+      "description": "Makes, changes, renames and deletes tokens, shown on every frame at once; text styles; and modes, such as density=compact. project takes the look that the project's own code has, by itself: use it before you draw for a product that exists. A token of the design system changes there, for every board, unless own.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
-          "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      }
-    },
-    "notes": {
-      "title": "Read the notes",
-      "description": "The notes pinned on the board that are still open: where each stands, what it says and what was answered.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+          "set": {
+            "type": "object",
+            "description": "{\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\", \"about\": \"Behind all\", \"modes\": {\"density=compact\": \"…\"}}}. outdated and instead say what takes its place",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "object"
+              ]
+            }
           },
-          "done": {
+          "own": {
             "type": "boolean",
-            "description": "The ones that are done, too"
+            "description": "On this board alone, over the design system"
+          },
+          "styles": {
+            "type": "object",
+            "description": "Text styles, whole or a part: {\"Title\": {\"size\": \"28px\", \"weight\": 700, \"line\": 1.2, \"family\": \"var(--font)\", \"tracking\": \"-0.01em\", \"case\": null}}. Worn as font: var(--type-title)",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "modes": {
+            "type": "object",
+            "description": "{\"density=compact\": true} makes one, null deletes it, a word renames it",
+            "additionalProperties": {
+              "type": [
+                "boolean",
+                "string",
+                "null"
+              ]
+            }
+          },
+          "rename": {
+            "type": "object",
+            "description": "Old names to new ones, wherever they are used",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "replace": {
+            "type": "object",
+            "description": "A token to the one that stands wherever it was used",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "description": "Their value stays where they are used",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name_colors": {
+            "type": "object",
+            "description": "Colours written out, to the token in their place: {\"#0f766e\": \"--accent\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "project": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "description": "\"found\": the stylesheets, token files and Tailwind config that make its look, with typefaces; \"again\": what changed there since; or paths of such files",
+            "pattern": "^(found|again)$",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20
+          },
+          "bring": {
+            "type": "object",
+            "description": "Tokens of what project cannot read, such as a theme in .ts, as you read it: {\"theme.css\": \"--accent: …\"}. Also W3C or Tokens Studio JSON, Sass, DESIGN.md",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "fonts": {
+            "type": "array",
+            "description": "Font files to make typefaces of, by their paths in the board or the project",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
           }
         }
-      }
+      },
+      "changes": "document"
     },
-    "answer_note": {
-      "title": "Answer a note",
-      "description": "Answers a note under it, once you did what it asks. It is marked done unless you say otherwise.",
+    "note": {
+      "title": "Pin or answer a note",
+      "description": "Pins a note on a frame, for something the user must decide or should know; or, with note, answers one and marks it done.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "note": {
             "type": "string",
-            "description": "The note, by its id",
-            "minLength": 1,
-            "maxLength": 80
+            "description": "The one to answer, by its id"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "element": {
+            "type": "string",
+            "description": "Where it is pinned"
           },
           "text": {
             "type": "string",
-            "description": "What you did, or what you need to know, in a sentence or two",
-            "minLength": 1,
-            "maxLength": 2000
+            "description": "A sentence or two"
           },
           "done": {
             "type": "boolean",
@@ -1276,98 +1884,130 @@
           }
         },
         "required": [
-          "note",
           "text"
         ]
-      },
-      "changes": "document"
-    },
-    "pin_note": {
-      "title": "Pin a note",
-      "description": "Pins a note on a frame, for something the user must decide or should know.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
-          },
-          "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "element": {
-            "type": "string",
-            "description": "Where it goes, by a CSS selector that finds only that one",
-            "minLength": 1,
-            "maxLength": 400
-          },
-          "text": {
-            "type": "string",
-            "description": "What it says, in a sentence or two",
-            "minLength": 1,
-            "maxLength": 2000
-          }
-        },
-        "required": [
-          "frame",
-          "text"
-        ]
-      },
-      "changes": "document"
-    },
-    "undo": {
-      "title": "Undo your last steps",
-      "description": "Takes back your own last changes of the board. It leaves what the user did.",
-      "handler": "page",
-      "input": {
-        "type": "object",
-        "properties": {
-          "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
-          },
-          "steps": {
-            "type": "integer",
-            "description": "How many",
-            "minimum": 1,
-            "maximum": 50
-          }
-        }
       },
       "changes": "document"
     },
     "show": {
       "title": "Show it to the user",
-      "description": "Brings a board before the user, or a frame or an element of it. While they have no page of Design in sight, or draw or write in it, they get a key in the app that opens it.",
+      "description": "Brings a board, a frame or an element before the user. Where no page of Design is in sight, or they are at work in it, they get a key that opens it.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "board": {
-            "type": "string",
-            "description": "The board, by its name. Left out: the one the user has open, or the only one",
-            "maxLength": 80
+            "type": "string"
           },
           "frame": {
-            "type": "string",
-            "description": "The frame, by its id, title or file; component:<name> for the page of a component",
-            "minLength": 1,
-            "maxLength": 200
+            "type": "string"
           },
           "element": {
-            "type": "string",
-            "description": "A CSS selector, such as .total or #pay",
-            "minLength": 1,
-            "maxLength": 400
+            "type": "string"
           }
         }
       }
+    },
+    "hand_off": {
+      "title": "Offer a run that builds it",
+      "description": "Writes the goal of a run, with the frames, tokens, components and open notes, and opens Start a run for the user, who reads it and starts it or not.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Only these screens",
+            "items": {
+              "type": "string"
+            }
+          },
+          "words": {
+            "type": "string",
+            "description": "What else the run should know"
+          }
+        }
+      }
+    },
+    "take_screens": {
+      "title": "Take the screens of the running app",
+      "action": "capture",
+      "description": "Opens the project's app in a browser and keeps its screens as HTML, styles and pictures in design/captures/<name>, for bring_in and compare. The user confirms the command first: say in a sentence what it opens, then call it. url is where the app runs; start \"start\" starts it first, by package.json, in a copy of the project; \"here\" in the project. routes come from the router in the code. data \"json\" makes up names and amounts. look \"visible\" lets the user sign in."
+    },
+    "bring_in": {
+      "title": "Bring in the app's screens",
+      "description": "Makes frames of the screens that take_screens took, with their tokens, links and source files: a new board, or on board. again brings what changed in the app since, keeps what was changed here, and says how to take the same screens. Without title, board and capture: what was taken.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string"
+          },
+          "capture": {
+            "type": "string",
+            "description": "Its name; the newest when left out"
+          },
+          "screens": {
+            "type": "array",
+            "description": "Only these, by their ids",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "Of a new board"
+          },
+          "about": {
+            "type": "string"
+          },
+          "into": {
+            "description": "Where its tokens go",
+            "enum": [
+              "board",
+              "system"
+            ]
+          },
+          "again": {
+            "type": "boolean",
+            "description": "Bring in again what is on the board"
+          },
+          "frames": {
+            "type": "array",
+            "description": "Of again: only these",
+            "items": {
+              "type": "string"
+            }
+          },
+          "theirs": {
+            "type": "array",
+            "description": "Of again: the names in brackets, of what both changed, where the app is right; [] for none",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start": {
+            "description": "As take_screens had it, to remember",
+            "enum": [
+              "start",
+              "here"
+            ]
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "Keep what was taken, in design/captures"
+          },
+          "try": {
+            "type": "boolean",
+            "description": "Show it, write nothing"
+          }
+        }
+      },
+      "changes": "document"
     }
   }
 }

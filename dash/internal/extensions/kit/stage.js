@@ -5,8 +5,9 @@
 //   const s = stage(view, world, { least: 0.05, most: 16, changed: ({ x, y, zoom }) => … })
 //   s.fit({ x, y, width, height }), s.zoomTo(1), s.world(event) -> { x, y }, s.view(x, y) -> { x, y }
 //
-// changed is told a second thing: true where it goes somewhere by itself, a picture at a time. What a page has over the
-// world, as names and outlines, is to be drawn at once then: after that picture it would trail behind.
+// changed is told a second thing: true for what a page has over the world, as names and outlines, to be drawn at once: where it
+// goes somewhere by itself, a picture at a time, and where somebody pans or zooms it. Later it would trail behind: WebKit gives
+// a frame that nobody has pressed yet only every second picture to draw in (requestAnimationFrame).
 //
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
 // the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
@@ -15,30 +16,88 @@
 // fitted into it stays whole, and anything else stays where it is on the screen. head is the room over what is fitted in,
 // in pixels of the window: for its name. A page that brings somebody back to where they were keeps s.place and calls
 // s.back(place): the window can have another size by then.
+//
+// heavy: true is for a world that takes long to draw, as a board of pages does. While it moves it is a picture of itself then, which
+// the graphics card moves, and it is drawn anew where it rests. The world gets an element around it for that.
+
+const NEARER = 2.5 // how much nearer a picture of the world is taken until it is drawn anew: it gets soft
+const FURTHER = 0.6 // as much further away: more of the world shows then, and all of that is drawn larger than it is seen
+const SOON = 7 // ms between two steps of a hand that are drawn at once: a mouse can say a thousand times a second where it is
+const RESTS = 160 // ms without a step after which the world is drawn as it is seen now
+const LEFT = 1200 // ms after which it is no picture any more: somebody who pans does so many times over
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function stage(view, world, { least = 0.05, most = 16, changed = () => {}, wheel = 'pan', padding = 48, head = 0, about = () => null } = {}) {
+const spot = ({ x, y, zoom }) => `translate(${x}px, ${y}px) scale(${zoom})`
+
+// pictured answers what puts a heavy world in its place. The picture is a layer, and a layer is drawn once, and then only moved. WebKit
+// draws one as large as its own element is, whatever scale that has: a world that is a layer itself and seen at a tenth of its size
+// would be drawn with a hundred times the dots that show. So the layer is an element around it, the lens. The world in it has the scale
+// at which it was drawn last, and the lens has what came since.
+function pictured(world) {
+  const lens = document.createElement('div')
+  lens.style.cssText = 'position: absolute; top: 0; left: 0; transform-origin: 0 0'
+  world.before(lens)
+  lens.append(world)
+  let drawn = null // the place that the world was drawn at
+  let at = null // the one it is to be at
+  let resting = 0
+  let leaving = 0
+  const whole = (n) => Math.round(n * devicePixelRatio) / devicePixelRatio // a picture between two dots of the screen is soft
+
+  function renew() {
+    drawn = { ...at }
+    world.style.transform = spot(drawn)
+    lens.style.transform = ''
+  }
+  function rest() {
+    if (at.zoom !== drawn.zoom) renew()
+    leaving = setTimeout(() => {
+      lens.style.willChange = ''
+      renew()
+    }, LEFT - RESTS)
+  }
+  return (to) => {
+    at = { ...to }
+    clearTimeout(resting)
+    clearTimeout(leaving)
+    const nearer = drawn && at.zoom / drawn.zoom
+    const jumps = !(nearer >= FURTHER && nearer <= NEARER)
+    if (jumps) renew()
+    else {
+      const [x, y] = [at.x - drawn.x * nearer, at.y - drawn.y * nearer]
+      lens.style.willChange = 'transform'
+      lens.style.transform = nearer === 1 ? `translate(${whole(x)}px, ${whole(y)}px)` : spot({ x, y, zoom: nearer })
+    }
+    if (lens.style.willChange) resting = setTimeout(rest, RESTS)
+  }
+}
+
+export function stage(view, world, { least = 0.05, most = 16, changed = () => {}, wheel = 'pan', padding = 48, head = 0, about = () => null, heavy = false } = {}) {
   const at = { x: 0, y: 0, zoom: 1 }
   let moving = 0
   let space = false
   let whole = null // what was fitted into the view, and into which size, until somebody moves it
   let later = null // where to go once the view has a size
   world.style.transformOrigin = '0 0'
+  const lay = heavy ? pictured(world) : (to) => (world.style.transform = spot(to))
 
-  function draw(glides = false) {
-    world.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.zoom})`
-    changed({ ...at }, glides)
+  let drew = 0
+  function draw(atOnce = false) {
+    if (atOnce) drew = performance.now()
+    lay(at)
+    changed({ ...at }, atOnce)
   }
 
-  function set(next, { smooth = false } = {}) {
+  // byHand says that it is a step of somebody who pans or zooms.
+  function set(next, { smooth = false, byHand = false } = {}) {
     cancelAnimationFrame(moving)
     whole = later = null
     const to = { x: next.x ?? at.x, y: next.y ?? at.y, zoom: clamp(next.zoom ?? at.zoom, least, most) }
     if (!smooth || still() || document.hidden) {
       Object.assign(at, to)
-      draw()
+      draw(byHand && performance.now() - drew >= SOON)
       return
     }
     const from = { ...at }
@@ -92,13 +151,13 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     event.preventDefault()
     const lines = event.deltaMode === 1 ? 16 : 1
     if (event.ctrlKey || event.metaKey || (wheel === 'zoom' && !event.shiftKey)) {
-      zoomAt(at.zoom * Math.exp(-clamp(event.deltaY * lines, -120, 120) * (event.ctrlKey && Math.abs(event.deltaY) < 50 ? 0.01 : 0.0025)), point(event))
+      zoomAt(at.zoom * Math.exp(-clamp(event.deltaY * lines, -120, 120) * (event.ctrlKey && Math.abs(event.deltaY) < 50 ? 0.01 : 0.0025)), point(event), { byHand: true })
       return
     }
     // A plain wheel goes up and down, and sideways with Shift; a trackpad does both by itself.
     const across = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX
     const down = event.shiftKey && !event.deltaX ? 0 : event.deltaY
-    set({ x: at.x - across * lines, y: at.y - down * lines })
+    set({ x: at.x - across * lines, y: at.y - down * lines }, { byHand: true })
   }
 
   function drag(event) {
@@ -107,7 +166,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     const from = { ...at }
     view.setPointerCapture(event.pointerId)
     view.toggleAttribute('data-panning', true)
-    const move = (e) => set({ x: from.x + e.clientX - event.clientX, y: from.y + e.clientY - event.clientY })
+    const move = (e) => set({ x: from.x + e.clientX - event.clientX, y: from.y + e.clientY - event.clientY }, { byHand: true })
     const up = () => {
       view.removeEventListener('pointermove', move)
       view.removeAttribute('data-panning')
@@ -163,7 +222,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     if (!pinch || fingers.size !== 2) return
     const [a, b] = [...fingers.values()]
     const zoom = clamp((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.far, least, most)
-    set({ zoom, x: (a.x + b.x) / 2 - pinch.under.x * zoom, y: (a.y + b.y) / 2 - pinch.under.y * zoom })
+    set({ zoom, x: (a.x + b.x) / 2 - pinch.under.x * zoom, y: (a.y + b.y) / 2 - pinch.under.y * zoom }, { byHand: true })
   })
   for (const name of ['pointerup', 'pointercancel']) {
     view.addEventListener(name, (event) => {

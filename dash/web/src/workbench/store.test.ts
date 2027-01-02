@@ -177,7 +177,7 @@ describe('the breadcrumb', () => {
       { ...panel, panel: 'prs', title: 'Pull requests' },
       { ...panel, panel: 'issues', title: 'Issues' },
     ])
-    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/new/plan?plan=k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
+    for (const a of ['#/home', '#/runs/all/cloud', '#/runs/k1/changes', '#/projects/shop/findings', '#/plans/k1', '#/terminals/scratch', '#/library/skills/marketplace', '#/extensions/manage/github', '#/extensions/github/issues', '#/workspaces/u-abc123', '#/settings/storage']) {
       for (const href of linksOf(a)) expect(resolve(parse(href)!), `${a}: ${href}`).not.toBeNull()
     }
     // An extension's name leads to its first panel.
@@ -205,7 +205,7 @@ describe('pages and regions (Z2, Z3)', () => {
     const m = mount()
     for (const page of PAGES) {
       if (page.id === 'extensions/panel') continue
-      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : `#/${page.id}`
+      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : page.id === 'runs/plan' ? '#/plans/k1' : `#/${page.id}`
       m.store.go(a)
       expect(m.store.page()?.id, a).toBe(page.id)
       for (const panel of m.api.panels) expect(registry.get(panel.id), `${a}: ${panel.id}`).toBeDefined()
@@ -412,6 +412,20 @@ describe('the placement contract', () => {
     expect(where(m.api, 'worktrees')).toBe('grid')
   })
 
+  // A narrow window lays the pane over the page, and only once it is told (detail-over.ts).
+  it('tells that a pane is there again when a page opens a panel in it', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    m.store.openHere('inspector')
+    m.store.openHere('change-log')
+    m.store.toggleRegion('detail')
+    expect(m.store.dockVisible('right')).toBe(false)
+    const seen: boolean[] = []
+    m.store.subscribe(() => seen.push(m.store.dockVisible('right')))
+    m.store.openHere('inspector')
+    expect([m.store.dockVisible('right'), seen.at(-1)]).toEqual([true, true])
+  })
+
   it('rule 4, Click selects, Enter or double click opens: a pick stays on the page, opening goes to the address', () => {
     const m = mount()
     m.store.go('#/runs/all')
@@ -457,7 +471,7 @@ describe('the placement contract', () => {
 
   it('rule 7, Every view has an address: an address shows the same view every time', async () => {
     const m = mount()
-    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
+    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/chats', '#/chats/c1', '#/plans/p1', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
     const seen = new Map<string, string>()
     let seed = 7
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
@@ -537,6 +551,22 @@ describe('the placement contract', () => {
     m.store.go('#/home')
     m.store.go('#/extensions/github/prs')
     expect(draft()).toBe('a red boat at dawn')
+  })
+
+  it('is as it was while a page keeps something of its own, and another one once a document has another name', async () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const { api } = m.api.getPanel('ext.github.prs')!
+    const says = async (params: Record<string, unknown>) => {
+      const before = m.store.getVersion()
+      api.updateParameters(params)
+      await settled()
+      return m.store.getVersion() > before
+    }
+    await says({ state: { x: 0 } })
+    expect(await says({ state: { x: 1 } })).toBe(false)
+    expect(await says({ state: { x: 2 } })).toBe(false)
+    expect(await says({ state: { x: 2 }, document: 'issues/8' })).toBe(true)
   })
 
   it('updates never move things: a kept page comes back as the user left it', async () => {
@@ -780,8 +810,8 @@ describe('keyboard commands', () => {
     expect(m.store.area()).toBe('runs')
     m.store.run({ kind: 'area', index: 4 })
     expect(m.store.area()).toBe('library')
-    m.store.run({ kind: 'new-run' })
-    expect(m.store.area()).toBe('new')
+    m.store.run({ kind: 'new-chat' })
+    expect(m.store.area()).toBe('home')
     m.store.go('#/runs/k1/tasks')
     m.api.getPanel('tasks')!.api.setActive()
     m.store.run({ kind: 'next-tab' })

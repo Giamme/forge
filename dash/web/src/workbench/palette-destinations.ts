@@ -7,6 +7,7 @@
 import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
 import { reposText, type RunSummary } from '@/lib/forge'
+import { planHref } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
@@ -84,9 +85,9 @@ function runMeta(run: RunSummary): string {
 }
 
 // runAddress is where a run's result goes: its page (in the tab in front there), or, for a run being
-// planned, New run's plan, as the Runs sidebar does.
+// planned, its plan, as the Runs sidebar does.
 export function runAddress(run: RunSummary): string {
-  if (runState(run) === 'planned') return `#/new/plan?plan=${encodeURIComponent(run.key)}`
+  if (runState(run) === 'planned') return planHref(run.key)
   return format(pageAddress(PAGE_BY_ID['runs/run'], { run: run.key }))
 }
 
@@ -98,9 +99,8 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     return { group: 'Go to', ...rest, beside: BESIDE, act: (beside) => (beside ? nav.openPanelBeside(panel) : nav.go(item.address)) }
   }
 
-  // The areas, with their keys. New run is a command, Start a new run.
+  // The areas, with their keys.
   for (const def of AREAS) {
-    if (def.id === 'new') continue
     const index = BAR_AREAS.indexOf(def)
     items.push(
       place({
@@ -159,11 +159,9 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   if (data.run && runState(data.run) !== 'planned') tabs('runs/run', { run: data.run.key }, runTitle(data.run), 'this run')
   if (data.project) tabs('projects/project', { project: data.project.id }, data.project.name, 'this project')
 
-  // The sidebars' items: New run's ways in, All runs, the Library's lists, the Terminals views, the
+  // The sidebars' items: All runs, the Library's lists, the Terminals views, the
   // extensions and their panels, the workspaces, the settings sections.
   items.push(
-    place({ id: 'new:describe', title: 'A new goal', icon: 'plus', address: '#/new/describe', words: 'new run describe start' }),
-    place({ id: 'new:chat', title: 'Talk it over first', icon: 'chat', address: '#/new/chat', words: 'new run chat plan' }),
     place({ id: 'runs:all', title: 'All runs', icon: 'list', address: '#/runs/all', words: 'every run table' }),
     place({ id: 'runs:cloud', title: 'All runs · Cloud', icon: 'pulse', address: '#/runs/all/cloud', words: 'run cloud' }),
   )
@@ -382,7 +380,7 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
   const parts: string[] = []
   const p = r.params
   const run = p.run ? data.runs.find((x) => x.key === p.run) : undefined
-  const plan = a.query.plan ? data.runs.find((x) => x.key === a.query.plan) : undefined
+  const plan = p.plan ? data.runs.find((x) => x.key === p.plan) : undefined
   switch (r.page.id) {
     case 'runs/run':
       parts.push(run ? runTitle(run) : p.run ? p.run : 'Runs')
@@ -406,8 +404,8 @@ export function nameOf(address: string, data: Pick<PaletteData, 'runs' | 'projec
       else parts.push(...(p.panel ? [title] : []), e?.name ?? p.extension)
       break
     }
-    case 'new':
-      parts.push(plan ? runTitle(plan) : 'New run')
+    case 'runs/plan':
+      parts.push(plan ? runTitle(plan) : 'A plan')
       break
     case 'settings': {
       // A section of the app's own settings names itself, not the tab that shows it.

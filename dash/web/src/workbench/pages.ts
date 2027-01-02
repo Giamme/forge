@@ -12,7 +12,7 @@ import { LEAST_DRAWER } from './layouts'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, rendererOf, type ExtensionApp } from './registry'
 import type { Role, Scope } from './panels'
 
-export type AreaId = 'home' | 'new' | 'runs' | 'projects' | 'terminals' | 'library' | 'extensions' | 'workspaces' | 'settings'
+export type AreaId = 'chats' | 'home' | 'runs' | 'projects' | 'terminals' | 'library' | 'extensions' | 'workspaces' | 'settings'
 
 export interface AreaDef {
   id: AreaId
@@ -21,9 +21,10 @@ export interface AreaDef {
   root: string // the area's root address
 }
 
-// AREAS in the bar's order: New run at the top, the seven areas (Ctrl 1 to 7), Settings at the foot.
+// AREAS in the bar's order: the chats, whose tile at the top begins a new one on Home, the seven areas (Ctrl 1 to 7),
+// Settings at the foot.
 export const AREAS: readonly AreaDef[] = [
-  { id: 'new', title: 'New run', icon: 'plus', root: '#/new' },
+  { id: 'chats', title: 'Chats', icon: 'chat', root: '#/chats' },
   { id: 'home', title: 'Home', icon: 'home', root: '#/home' },
   { id: 'runs', title: 'Runs', icon: 'pulse', root: '#/runs' },
   { id: 'projects', title: 'Projects', icon: 'folder', root: '#/projects' },
@@ -35,7 +36,7 @@ export const AREAS: readonly AreaDef[] = [
 ]
 
 // BAR_AREAS are the seven areas with a number key, in order.
-export const BAR_AREAS: readonly AreaDef[] = AREAS.filter((a) => a.id !== 'new' && a.id !== 'settings')
+export const BAR_AREAS: readonly AreaDef[] = AREAS.filter((a) => a.id !== 'chats' && a.id !== 'settings')
 
 export const AREA_BY_ID = Object.fromEntries(AREAS.map((a) => [a.id, a])) as Record<AreaId, AreaDef>
 
@@ -61,6 +62,7 @@ export interface PageDef {
   drawer?: string[]
   needs?: 'run' | 'project' // what the address must name; without it the page's panels show pick in place
   sidebar?: false // the page has no sidebar (Home)
+  aside?: true // its sidebar stays hidden until it is asked for there: what the page shows has the whole width (a chat)
   opensFirst?: true // an address that names no tab shows the first, not the one last in front: it is what an item is about
   detailOpen?: false // the detail pane starts hidden
   drawerOpen?: true // the drawer starts shown
@@ -91,11 +93,29 @@ export const PAGES: readonly PageDef[] = [
     },
   },
   {
-    id: 'new',
-    area: 'new',
-    title: 'New run',
-    match: '/new/:step?',
-    tabs: [tab('describe', 'Describe', 'start-run'), tab('chat', 'Chat', 'chat'), tab('plan', 'Plan', 'approval')],
+    id: 'chats',
+    area: 'chats',
+    title: 'All chats',
+    match: '/chats',
+    tabs: [tab('all', 'Chats', 'chats')],
+    sidebar: false, // it would say the same once more
+  },
+  {
+    // One chat, with the whole page for it. It begins on Home.
+    id: 'chats/chat',
+    area: 'chats',
+    title: 'Chat',
+    match: '/chats/:chat',
+    tabs: [tab('chat', 'Chat', 'chat')],
+    aside: true,
+  },
+  {
+    // A plan: being made, or waiting for approval. Once it is approved it is a run.
+    id: 'runs/plan',
+    area: 'runs',
+    title: 'Plan',
+    match: '/plans/:plan',
+    tabs: [tab('plan', 'Plan', 'approval')],
     detail: ['plan-settings'],
     // The plan's own page shows the planner at work: the drawer keeps its log for later.
     drawer: ['planner'],
@@ -259,16 +279,24 @@ export interface Resolved {
 export const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
-const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
+const ROOTS: Record<string, string[]> = { plans: ['runs', 'all'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
 
 // Addresses that moved, and where to: the harnesses' updates stood among the app's own settings.
 const MOVED: Record<string, string[]> = { 'settings/harness-updates': ['settings', 'harnesses'] }
 
+// fromNewRun is where an address of New run leads, which was a page of its own up to 0.50: its chats and its plans have
+// their own addresses, and a new goal is written on Home. Notices, kept views and links of then name them still.
+function fromNewRun({ path: [, step], query: { chat, plan } }: Address): Address {
+  if (step === 'chat' && chat) return address(['chats', chat])
+  return plan ? address(['plans', plan]) : address(['home'])
+}
+
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run, #/new a new goal), an address that moved is its new one, and an
-// extension's bare one is its own page. No address at all is Home.
+// #/library/models, #/runs is Every run), an address that moved is its new one, and an extension's bare one
+// is its own page. No address at all is Home.
 export function canonical(a: Address): Address {
   if (!a.path.length) return address(['home'])
+  if (a.path[0] === 'new') return fromNewRun(a)
   const path = a.path.length === 1 ? ROOTS[a.path[0]] : (MOVED[a.path.join('/')] ?? extensionRoot(a))
   return path ? address(path, a.query) : a
 }
@@ -302,7 +330,7 @@ export function resolve(a: Address): Resolved | null {
       if (!found && page.id === 'settings') found = tabs[0]
       // An extension's panel that is no tab of its page (a detail, a stream) still has its page; so does
       // an extension's tab of a project or run page before the extension's list has come.
-      if (!found && page.id !== 'new' && page.id !== 'extensions/panel' && !(SCOPE_OF_PAGE[page.id] && isExtensionTab(tabId))) return null
+      if (!found && page.id !== 'extensions/panel' && !(SCOPE_OF_PAGE[page.id] && isExtensionTab(tabId))) return null
       // An address of an app that names a panel it no longer has is the app's.
       if (!found && app && !registry.get(extensionPanelId(params.extension, params.panel))) found = tabs[0]
     } else if (page.opensFirst) found = tabs[0]
@@ -400,9 +428,9 @@ export function runHref(run: string, task?: string | null, tab = 'tasks'): strin
   return format(pageAddress(PAGE_BY_ID['runs/run'], { run }, tab, { task }))
 }
 
-// chatHref is the address of a planning chat's own page.
+// chatHref is the address of a chat's own page (planHref, of a plan's: lib/plans.ts).
 export function chatHref(chat: string): string {
-  return `#/new/chat?chat=${encodeURIComponent(chat)}`
+  return format(address(['chats', chat]))
 }
 
 // projectHref is the address of a project's page, at a tab (Runs when left out).
@@ -438,8 +466,9 @@ export const isAbsent = (r: Pick<Resolved, 'page' | 'params' | 'app'>) => r.page
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
 // as a tab, else in its detail pane, else in its drawer. An extension's tab of every project or run is on
 // those pages, and what else an extension has on its own. Panels no page shows have none: they open on
-// the page shown, in their role's region.
+// the page shown, in their role's region. A new goal is written on Home: the panel for it is a workspace's.
 export function pageOfPanel(id: string): { page: PageDef; tab: PageTab | null } | null {
+  if (id === 'start-run') return { page: PAGE_BY_ID.home, tab: null }
   for (const page of PAGES) {
     const t = page.tabs.find((t) => t.panel === id || t.holds?.includes(id))
     if (t) return { page, tab: t }
@@ -555,13 +584,14 @@ export function areaRoot(area: AreaId): Address {
 // areaOf is the area an address is in, when its first segment names one.
 export function areaOf(a: Address): AreaId | null {
   const first = a.path[0]
+  if (first === 'plans') return 'runs'
   return first && isAreaId(first) ? first : null
 }
 
 // placeWords names a page inside a sentence, without its item: "All runs", "another project", or "the project" where it
 // is the one of the address that was asked for.
 export function placeWords(r: Resolved, asked: readonly string[] = []): string {
-  const kind = (['run', 'project', 'workspace'] as const).find((one) => r.params[one])
+  const kind = (['run', 'project', 'workspace', 'chat', 'plan'] as const).find((one) => r.params[one])
   return kind ? `${asked.includes(r.params[kind]) ? 'the' : 'another'} ${kind}` : (r.app?.title ?? r.page.title)
 }
 

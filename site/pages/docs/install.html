@@ -10,7 +10,7 @@ station: install
 <h2>What you need</h2>
 <ul>
   <li>macOS, Linux or Windows, with bash, git and Python 3.9 or later. On Windows that means <a href="https://gitforwindows.org/">Git for Windows</a>, for git and Git Bash, and the regular Windows Python: no WSL needed (see <a href="#windows">On Windows</a>).</li>
-  <li>At least one agent CLI to send work to: Claude Code (<code>claude</code>), Codex (<code>codex</code>), OpenClaude, OpenCode, Antigravity (<code>agy</code>) or Grok. forge uses the ones you already have; npm installs none of them.</li>
+  <li>At least one agent CLI to send work to: Claude Code (<code>claude</code>), Codex (<code>codex</code>), OpenClaude, OpenCode, Antigravity (<code>agy</code>), Grok, Pi, Kimi Code, Copilot CLI, Qwen Code or Mistral Vibe (<code>vibe</code>). forge uses the ones you already have; npm installs none of them.</li>
 </ul>
 
 <h2>From npm</h2>
@@ -45,7 +45,12 @@ claude       found      /Users/you/.local/bin/claude
 openclaude   found      /Users/you/.nvm/versions/node/v24.18.0/bin/openclaude
 opencode     found      /Users/you/.opencode/bin/opencode
 antigravity  MISSING    agy not on PATH
-grok         found      /Users/you/.grok/bin/grok</span></pre>
+grok         found      /Users/you/.grok/bin/grok
+pi           found      /Users/you/.pi/agent/bin/pi
+kimi         MISSING    kimi not on PATH
+copilot      found      /Users/you/.local/bin/copilot
+qwen         MISSING    qwen not on PATH
+vibe         MISSING    vibe not on PATH</span></pre>
 <p><code>MISSING</code> is fine for any CLI you won't use. But found isn't the same as working: a CLI can be installed and still fail on sign-in or billing mid-run. To prove one model end to end before a real run:</p>
 <pre>bash "$(npm root -g)/@giamme/forge/scripts/forge-dispatch.sh" dwarf sol \
   --prompt-file /dev/stdin --repo /tmp/scratch &lt;&lt;&lt; 'Reply with exactly: FORGE_OK'</pre>

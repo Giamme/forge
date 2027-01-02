@@ -32,15 +32,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 // The pages, by the name the pass gives them: every panel the app has is on one of them, as a tab, in
-// the detail pane or in the drawer. A run's and a project's pages name the pass's own.
-const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
+// the detail pane or in the drawer. A run's and a project's pages name the pass's own. Home comes twice: with its widgets shut,
+// and with all of them open.
+const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,widgets,chats,runs,run,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
   .split(',')
   .filter(Boolean)
 const ADDRESSES = {
   home: () => '#/home',
+  widgets: () => '#/home',
+  chats: () => '#/chats',
   runs: () => '#/runs/all',
   run: ({ run }) => `#/runs/${run}/tasks`,
-  new: () => '#/new/describe',
   terminals: () => '#/terminals',
   projects: () => '#/projects/all',
   project: ({ project }) => (project ? `#/projects/${project}` : '#/projects'),
@@ -52,9 +54,9 @@ const ADDRESSES = {
   workspaces: () => '#/workspaces',
   settings: () => '#/settings',
 }
-// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Settings is an
-// area of its name whose result opens that panel beside; Chats is a panel no page holds.
+// The panels that the palette opens beside a page (Ctrl Enter), each by the name of its area.
 const OUTSIDE = ['Chats', 'Settings']
+const WIDGETS = ['needs', 'work', 'chats', 'results', 'projects', 'harnesses'] // of Home, which are shut until one opens them
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -519,6 +521,7 @@ try {
   }
   const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
+  await page.getByRole('button', { name: 'Open all', exact: true }).click() // Home's widgets, which are shut until one opens them
   await page.getByText(firstLine, { exact: false }).first().waitFor()
   await wayIn(page, { step, fail, link, axeCheck })
 
@@ -567,13 +570,14 @@ try {
   if (under) fail(`on Home the key for the changes of a run lies over ${under}`)
   else step('on Home the key for the changes of a run has a place of its own')
 
-  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts): the folder of a project, and the key for
-  // Back, which is off as nobody has been anywhere yet, with its chord. ---
-  const folder = page.locator('[data-slot=home] a[title*="/code/"]').first()
-  const itsFolder = await folder.getAttribute('title')
-  const [aFolder, aKey] = [await tipOver(page, folder), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
-  if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
-  else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
+  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts), as what the key for Back is for, which is off
+  // as nobody has been anywhere yet, with its chord. A row of Home's widgets says more in one: of a project, where it is. ---
+  const titled = page.getByRole('button', { name: 'Close all', exact: true })
+  const [aTitle, aKey] = [await tipOver(page, titled), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
+  const aProject = await tipOver(page, page.locator('[data-slot=home] a[href^="#/projects/"]:not([href="#/projects/all"])').first())
+  if (aTitle.says !== 'Close all' || !/^Back \S/.test(aKey.says) || aTitle.wrong || aKey.wrong) fail(`the tip of a title says ${aTitle.says} (${aTitle.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
+  else if (!aProject.says.includes('/code/') || aProject.wrong) fail(`the tip of a project on Home says ${aProject.says} (${aProject.wrong})`)
+  else step('a title, what a key that is off is for, and where a project is show in a tip of the app’s, and not in the browser’s')
 
   // --- Two notices, one above the other. What the pointer is on stays there when the lower one goes: a press that had begun on
   // the upper one came to the page beneath. It comes down once the pointer is off it. ---
@@ -879,8 +883,8 @@ try {
     await page.keyboard.press(`Alt+Shift+Digit${index + 1}`)
     if (!(await reached(root))) fail(`Alt Shift ${index + 1} went to ${await hash()}, not ${title}`)
   }
-  await go('#/new/describe')
-  if (!(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`the page where a goal is written opens with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
+  await page.keyboard.press('Alt+Shift+KeyN')
+  if (!(await reached('#/home')) || !(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`a new chat begins at ${await hash()} with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
   if (mac) await page.keyboard.press('Tab') // in a field there, Option writes a sign, so one leaves it first
   await page.keyboard.press('Alt+Shift+Digit2')
   if (!(await reached('#/runs'))) fail(`Alt Shift 2 went from the goal to ${await hash()}, not to the runs`)
@@ -1104,6 +1108,7 @@ try {
         fail(`no page is named ${name}`)
         continue
       }
+      if (address === '#/home') await put('home.open', name === 'widgets' ? WIDGETS : [])
       await go(address)
       await page.reload()
       await page.waitForSelector('[data-slot=page-header]')
@@ -1121,7 +1126,7 @@ try {
       step(`${address}, ${theme}: ${shown} panels`)
     }
     // The models of a chat, with one line of the list picked.
-    await go('#/new/chat')
+    await go('#/home')
     await page.getByRole('button', { name: /^Model/ }).last().click()
     await page.keyboard.type('s')
     await page.locator('[role=option][aria-selected=true]').first().waitFor()
@@ -1231,25 +1236,43 @@ try {
   await page.getByRole('region', { name: 'Themes' }).getByRole('button', { name: 'Cancel', exact: true }).click()
 
   // --- The first launch, by the keyboard and in half the screen of a small laptop: Enter goes from step to step,
-  // nothing is cut off, and a door of the last one leads out. ---
-  step('the first launch: its four steps by the keyboard in a narrow window, and out of it')
+  // nothing is cut off, an extension comes on once its card is accepted, and a door of the last one leads out. ---
+  step('the first launch: its five steps by the keyboard in a narrow window, and out of it')
   await page.setViewportSize({ width: 683, height: 700 })
   await put('setup.done', false)
-  for (const name of ['Look', 'Harnesses', 'Models', 'Start']) {
+  const cutOff = async (what) => {
+    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
+    if (cut.length) fail(`the first launch, ${what}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+  }
+  for (const name of ['Look', 'Harnesses', 'Models', 'Extensions', 'Start']) {
     const there = page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current=step]').filter({ hasText: name })
     if (!(await there.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
       fail(`the first launch did not come to ${name}`)
       break
     }
     await axeCheck(`the first launch, ${name}`)
-    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
-    if (cut.length) fail(`the first launch, ${name}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+    await cutOff(name)
+    if (name === 'Extensions') {
+      await page.getByRole('button', { name: 'Turn on Design', exact: true }).press('Enter')
+      const card = page.getByRole('region', { name: 'Design asks to' })
+      // Without its skill: where the agents of this computer have theirs may be told by the environment, and is not the pass's.
+      await card.getByText('Looking where that would go').waitFor({ state: 'detached', timeout: 60_000 })
+      const skill = card.getByRole('checkbox', { name: /Add its skill to your agents/ })
+      if (await skill.count()) await skill.press('Space')
+      await axeCheck('the first launch, the card of an extension')
+      await cutOff('the card of an extension')
+      await card.getByRole('button', { name: 'Allow and turn on' }).press('Enter')
+      const on = page.getByRole('button', { name: 'Turn off Design', exact: true })
+      if (!(await on.waitFor({ timeout: 15_000 }).then(() => true, () => false))) fail('the first launch did not turn an extension on')
+    }
     if (name !== 'Start') await page.keyboard.press('Enter')
   }
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^See the extensions/ }).press('Enter')
+  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^Find more extensions/ }).press('Enter')
   if (!(await reached('#/extensions'))) fail(`the first launch's door to the extensions went to ${await hash()}`)
   if (await page.locator('[data-slot=setup]').count()) fail('the first launch still shows after one of its doors')
+  const design = page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Design' })
+  if (!(await design.waitFor({ timeout: 10_000 }).then(() => true, () => false))) fail('an extension that the first launch turned on has no tile on the bar')
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
   if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)

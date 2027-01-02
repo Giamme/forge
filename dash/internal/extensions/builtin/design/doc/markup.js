@@ -111,7 +111,8 @@ export function parse(text) {
       END.lastIndex = i
       const m = END.exec(text)
       const stop = m ? END.lastIndex : (text.indexOf('>', i) + 1 || text.length)
-      const node = m && open([m[1].toLowerCase()], [])
+      // In a drawing a tag keeps its capitals: </linearGradient>.
+      const node = m && open([m[1].toLowerCase(), m[1]], [])
       if (node) {
         // What is still open inside it ends with it.
         if (at !== node) shut(outermost(node, at), i)

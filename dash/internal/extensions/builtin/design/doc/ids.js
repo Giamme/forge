@@ -8,8 +8,9 @@ import { Page, setAttr, value, walk } from './markup.js'
 // These attributes name others by their ids; in any other it takes a #.
 const NAMING = /^(for|form|list|headers|popovertarget|commandfor|aria-(labelledby|describedby|controls|owns|details|errormessage|activedescendant|flowto))$/
 const WITH = /(^#|url\(\s*["']?#)([^\s"')]+)/g
-const pointed = ({ name, value: text }) => (NAMING.test(name) ? text.split(/\s+/) : [...text.matchAll(WITH)].map(([, , id]) => id))
-const pointing = ({ name, value: text }, names) => (NAMING.test(name) ? text.replace(/\S+/g, (id) => names.get(id) ?? id) : text.replace(WITH, (whole, before, id) => (names.has(id) ? before + names.get(id) : whole)))
+// pointed are the ids that an attribute names, and pointing is what it says with others in their places.
+export const pointed = ({ name, value: text }) => (NAMING.test(name) ? text.split(/\s+/) : [...text.matchAll(WITH)].map(([, , id]) => id))
+export const pointing = ({ name, value: text }, names) => (NAMING.test(name) ? text.replace(/\S+/g, (id) => names.get(id) ?? id) : text.replace(WITH, (whole, before, id) => (names.has(id) ? before + names.get(id) : whole)))
 
 // asked goes over the ids that a selector asks for.
 const asked = (selector, work) => selector.replace(/\[[^\]]*\]|#([\w-]+)/g, (whole, id) => (id ? `#${work(id)}` : whole))

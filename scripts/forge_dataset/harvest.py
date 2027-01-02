@@ -35,7 +35,8 @@ DISPATCH_ROLES = ('dwarf', 'qa', 'planner', 'side')
 # attempts/script-* as a pipeline execution, so events_for records no dispatch for it.
 PIPELINE_ROLES = ('task', 'solo', 'verification', 'parallel', 'script')
 TASKS_COLS = ('id', 'deps', 'difficulty', 'files', 'dwarf', 'qa', 'title')
-STRUCTURED = ('codex', 'claude', 'openclaude', 'grok', 'opencode')   # as forge-runtime.py's: .last is the message, not the log
+STRUCTURED = ('codex', 'claude', 'openclaude', 'grok', 'opencode', 'pi', 'kimi', 'copilot', 'qwen',
+              'vibe')   # as forge-runtime.py's: .last is the message, not the log
 # Plan files that change what a plan decides, added to its rid only when present (see plan_event).
 PLAN_RID_LATER = ('decompose_level', 'shadow_qa', 'shadow_rate', 'explore', 'reviewer_session', 'reviewer_session_rate',
                   'implementer_session', 'pre_review_tests', 'review_fixes', 'retro_mode', 'brief', 'brief_scope', 'brief_model',

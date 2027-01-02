@@ -1,6 +1,10 @@
-// forms.js: the small panels that ask for something: which two versions to compare, or which picture a part has.
+// forms.js: the small panels that ask for something: which two versions to compare, which picture a part has, or which
+// repositories make a system.
 import { html, live, nothing, render } from '../~kit/html.js'
+import { choicesOf, systemForm } from './members.js'
 import { look } from './pictures.js'
+
+const TITLES = { two: 'Compare two versions', icon: 'Choose a picture', system: 'Choose repositories' }
 
 export class Forms {
   constructor(studio, el) {
@@ -9,12 +13,23 @@ export class Forms {
   }
 
   open(what, anchor, more) {
-    Object.assign(this, { what, more, looked: '', pictures: [], typed: {} })
-    this.el.setAttribute('aria-label', what === 'two' ? 'Compare two versions' : 'Choose a picture')
-    render(what === 'two' ? this.two() : this.icon(), this.el)
+    Object.assign(this, { what, more, looked: '', pictures: [], typed: {}, choices: null, wrong: '' })
+    this.el.setAttribute('aria-label', TITLES[what])
+    this.again()
     this.el.open(anchor ?? { x: this.studio.map.el.getBoundingClientRect().left + this.studio.map.size.width / 2 - 150, y: 60 }, { side: 'bottom', align: 'start', gap: 6 })
     this.el.querySelector('input, button')?.focus()
-    return what === 'two' ? this.names() : this.look('')
+    return what === 'two' ? this.names() : what === 'system' ? this.repositories() : this.look('')
+  }
+  again() {
+    render(this.what === 'two' ? this.two() : this.what === 'system' ? systemForm(this) : this.icon(), this.el)
+  }
+  repositories() {
+    return this.studio.attempt(async () => {
+      const choices = await choicesOf(this.studio)
+      if (this.what !== 'system') return
+      this.choices = choices
+      this.again()
+    })
   }
   close() {
     this.el.close()

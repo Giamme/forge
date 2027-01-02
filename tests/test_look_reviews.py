@@ -210,6 +210,81 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue((self.root / 'copy/api/node_modules/second').is_file())
         self.assertFalse((self.root / 'copy/node_modules').exists())        # the export has linked that one already
 
+    # --- the frames of a design board beside the pages
+
+    def board(self, frames, name='shop'):
+        """A commit with a design board of [(frame's file, width, its source)]. The program that draws one is there, and notes
+        what it was asked for."""
+        listed = [dict(id=f'f{number}', title=f'Frame {number}', file=f'frames/{file}', x=0, y=0, width=width, height=800,
+                       **(dict(source=source) if source else {})) for number, (file, width, source) in enumerate(frames, 1)]
+        folder = f'design/boards/{name}'
+        # A project may keep its designs out of what `git archive` packs.
+        sha = self.commit({f'{folder}/board.json': json.dumps(dict(forge_design_board=1, name='Shop', frames=listed)),
+                           **{f'{folder}/frames/{file}': file for file, _width, _source in frames},
+                           'design/system/tokens.css': ':root {}', '.gitattributes': 'design/** export-ignore'})
+        tool = self.root / 'forge-dash'
+        tool.write_text(f"""#!{sys.executable}
+import os, sys
+assert sys.argv[1:3] == ['board', 'shot'], sys.argv
+board, frame, out = sys.argv[3], sys.argv[4], sys.argv[sys.argv.index('--out') + 1]
+assert os.path.isfile(board + '/board.json') and os.path.isfile(board + '/../../system/tokens.css')
+print(frame, file=open({str(self.root / 'drawn.txt')!r}, 'a'))
+if os.environ.get('NO_BROWSER'):
+    sys.exit('error: no Chrome was found')
+open(out, 'wb').write({PNG!r} + frame.encode())
+""")
+        tool.chmod(0o755)
+        patch = mock.patch.dict(os.environ, FORGE_DASH_BIN=str(tool))
+        patch.start()
+        self.addCleanup(patch.stop)
+        return sha
+
+    def drawn(self):
+        path = self.root / 'drawn.txt'
+        return path.read_text().split() if path.exists() else []
+
+    @unittest.skipIf(os.name == 'nt', 'the stand-in program is a script')
+    def test_the_frame_that_a_brief_names_stands_beside_the_picture_of_its_page(self):
+        base = self.board([('start.html', 1280, dict(route='/')), ('start.html', 390, dict(url='http://localhost:5173/')),
+                           ('start.html', 1280, dict(route='/', state='empty')), ('bag.html', 1280, None)])
+        self.tasks({'a': 'Build design/boards/shop/frames/start.html as it was drawn.'})
+        text, _said = self.review(self.commit({'app.js': '2'}, 'another look'), base=base)
+        self.assertEqual(self.drawn(), ['f1', 'f2', 'f3'])          # the wide window, the phone's, and what else it names
+        folder = self.plan / 'tasks/a/qa-screens/reference'
+        self.assertIn(f'  - {folder / "index-390.png"} — Frame 2 (design/boards/shop/frames/start.html), to compare with '
+                      'index-390.png\n', text)
+        self.assertIn('structure, words, spacing, and colours by the tokens', text)
+        self.assertNotIn('Reference images the brief gives', text)
+        self.assertEqual([(one['file'], one['of']) for one in self.index()['references']],
+                         [('index-1280.png', ['index-1280.png']), ('index-390.png', ['index-390.png']), ('frame-3.png', [])])
+        attached = (folder.parent / 'images.list').read_text().splitlines()
+        self.assertEqual([Path(path).relative_to(folder.parent).as_posix() for path in attached[:3]],
+                         ['after/index-1280.png', 'after/index-390.png', 'reference/index-1280.png'])
+
+    @unittest.skipIf(os.name == 'nt', 'the stand-in program is a script')
+    def test_of_a_board_that_only_the_goal_names_the_frame_of_the_page_is_shown(self):
+        base = self.board([('home.html', 1280, None), ('bag.html', 1280, None)])
+        (self.plan / 'goal.txt').write_text('Build design/boards/shop/frames/home.html and design/boards/shop/frames/bag.html.\n')
+        self.review(self.commit({'app.js': '2'}, 'another look'), base=base)
+        self.assertEqual(self.drawn(), ['f1'])
+
+    @unittest.skipIf(os.name == 'nt', 'the stand-in program is a script')
+    def test_without_the_program_or_its_browser_a_review_is_as_it_was(self):
+        base = self.board([('home.html', 1280, None)])
+        attempt = self.commit({'app.js': '2'}, 'another look')
+        plain, _said = self.review(attempt, base=base)
+        self.assertEqual(self.drawn(), [])                          # no brief and no goal names the board
+        self.tasks({'a': 'Build design/boards/shop.', 'b': 'Build design/boards/shop.'})
+        folders = [str(self.plan / f'tasks/{task}/qa-screens') for task in 'ab']
+        with mock.patch.dict(os.environ, FORGE_DASH_BIN=str(self.root / 'none')):
+            text, said = self.review(attempt, 'b', base=base)
+        self.assertEqual((text.replace(folders[1], folders[0]), [line for line in said if 'board' in line]), (plain, []))
+        other = self.commit({'app.js': '3'}, 'one more look')
+        with mock.patch.dict(os.environ, NO_BROWSER='1'):
+            text, said = self.review(other, base=base)
+        self.assertNotIn('design board', text)
+        self.assertIn('no Chrome was found', '\n'.join(said))
+
     def test_the_same_commits_again_reuse_the_pictures(self):
         attempt = self.commit({'app.js': '2'}, 'another look')
         first = self.review(attempt)[0]

@@ -1,7 +1,7 @@
 package skills_test
 
 import (
-	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,114 +12,98 @@ import (
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
 
-// The skills for working with a built-in extension from outside the app, and that extension.
-var companions = map[string]string{"forge-design-board": "design", "forge-architecture": "architecture", "forge-svg-studio": "svg"}
-
-type tool struct {
-	Action string                     `json:"action"`
-	Fields map[string]json.RawMessage `json:"fields"`
-	Input  struct {
-		Properties map[string]json.RawMessage `json:"properties"`
-		Required   []string                   `json:"required"`
-	} `json:"input"`
+// The extensions that this repository keeps, by their folders from here, and the skill that each brings for an agent in a
+// terminal. What the extension's own agent knows of the work, that agent reads in the skill's references, in the same words:
+// pages says which of its skills each comes from, and like how its tools are called there. Model writes its own from its code.
+var brought = []struct {
+	folder, skill string
+	like          [2]string
+	pages         map[string]string
+}{
+	{"../internal/extensions/builtin/design", "forge-design-board", [2]string{}, nil},
+	{"../internal/extensions/builtin/architecture", "forge-architecture", [2]string{}, nil},
+	{"../internal/extensions/builtin/svg", "forge-svg-studio", [2]string{"look", "draw"}, map[string]string{"drawing": "draw", "icons": "icons", "tracing": "trace"}},
+	{"../internal/extensions/builtin/ci", "forge-ci", [2]string{"why", "log"}, map[string]string{"failed-check": "failed-check", "workflow-file": "workflow-file"}},
+	{"../internal/extensions/builtin/github", "forge-github", [2]string{"read", "changes"}, map[string]string{"review": "review", "issues": "issues", "pull-request": "pull-request"}},
+	{"../extensions/imagine", "forge-imagine", [2]string{"see", "keep"}, map[string]string{"pictures": "pictures"}},
+	{"../extensions/speak", "forge-speak", [2]string{"check", "record"}, map[string]string{"voice": "voice"}},
+	{"../extensions/model", "forge-model", [2]string{}, nil},
+	{"../extensions/openspec", "forge-openspec", [2]string{}, nil},
 }
 
-func toolsOf(t *testing.T, extension string) map[string]tool {
-	t.Helper()
-	text, err := fs.ReadFile(extensions.BuiltInFS(), extension+"/forge-extension.json")
-	if err != nil {
-		t.Fatal(err)
+// Every extension of the repository brings a skill, and all that it names of the extension's tools is there.
+func TestEachExtensionBringsASkillThatNamesWhatIsThere(t *testing.T) {
+	folders, err := filepath.Glob("../extensions/*/forge-extension.json")
+	builtin, _ := filepath.Glob("../internal/extensions/builtin/*/forge-extension.json")
+	if err != nil || len(folders)+len(builtin) != len(brought) {
+		t.Errorf("the repository has %d extensions, and %d are held to their skills here (%v)", len(folders)+len(builtin), len(brought), err)
 	}
-	var manifest struct {
-		Tools map[string]tool `json:"tools"`
-	}
-	if err := json.Unmarshal(text, &manifest); err != nil || len(manifest.Tools) == 0 {
-		t.Fatalf("the manifest of %s: %d tools, %v", extension, len(manifest.Tools), err)
-	}
-	return manifest.Tools
-}
-
-// Every tool that such a skill names is there, and so is every field it gives one in a shell.
-func TestTheSkillsNameToolsThatAreThere(t *testing.T) {
-	call := regexp.MustCompile(`(?m)^forge dash ext call ([a-z]+)__([a-z_]+)(.*)$`)
-	field := regexp.MustCompile(` ([a-z_]+)=`)
-	for skill, extension := range companions {
-		files, err := filepath.Glob(filepath.Join(skill, "*.md"))
-		if err != nil || len(files) == 0 {
-			t.Fatalf("%s: %v", skill, err)
+	for _, b := range brought {
+		files := os.DirFS(b.folder)
+		m, problems := extensions.Check(files, b.folder)
+		if m == nil || len(problems) > 0 {
+			t.Errorf("%s: %v", b.folder, problems)
+			continue
 		}
-		tools := toolsOf(t, extension)
-		named := map[string]bool{}
-		for _, file := range files {
-			text, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, m := range regexp.MustCompile(`\b`+extension+`__([a-z_]+)`).FindAllStringSubmatch(string(text), -1) {
-				named[m[1]] = true
-				if _, ok := tools[m[1]]; !ok {
-					t.Errorf("%s names the tool %s__%s, which is not there", file, extension, m[1])
-				}
-			}
-			for _, m := range call.FindAllStringSubmatch(string(text), -1) {
-				of := tools[m[2]]
-				for _, f := range field.FindAllStringSubmatch(m[3], -1) {
-					if of.Input.Properties[f[1]] == nil && of.Fields[f[1]] == nil {
-						t.Errorf("%s gives %s__%s the field %s, which it does not take", file, m[1], m[2], f[1])
-					}
-				}
-				// Fields as JSON are on the next line.
-				if strings.Contains(m[3], "--fields -") {
-					at := strings.Index(string(text), m[0]) + len(m[0]) + 1
-					body, _, _ := strings.Cut(string(text)[at:], "\nJSON")
-					given := map[string]json.RawMessage{}
-					if err := json.Unmarshal([]byte(body), &given); err != nil {
-						t.Errorf("%s: the fields of %s__%s: %v", file, m[1], m[2], err)
-					}
-					for name := range given {
-						if of.Input.Properties[name] == nil {
-							t.Errorf("%s gives %s__%s the field %s, which it does not take", file, m[1], m[2], name)
-						}
-					}
-					for _, name := range of.Input.Required {
-						if given[name] == nil {
-							t.Errorf("%s leaves out %s of %s__%s", file, name, m[1], m[2])
-						}
-					}
-				}
-			}
+		if len(m.Skills) != 1 || m.Skills[0] != "skills/"+b.skill {
+			t.Errorf("%s brings %v", m.ID, m.Skills)
+			continue
 		}
-		if len(named) < 5 {
-			t.Errorf("%s names %d of the tools of %s", skill, len(named), extension)
-		}
-	}
-}
-
-// What SVG Studio's own agent knows of drawing, an AI outside the app reads in the skill's references: the same
-// words. UPDATE_SKILLS=1 go test ./skills writes them.
-func TestTheSVGSkillKnowsWhatTheIllustratorKnows(t *testing.T) {
-	for page, skill := range map[string]string{"drawing": "draw", "icons": "icons", "tracing": "trace"} {
-		own, err := fs.ReadFile(extensions.BuiltInFS(), "svg/skills/"+skill+"/SKILL.md")
+		// Only what is about the skill: the scripts, which take long to read, are for `forge dash ext check`.
+		only, err := fs.Sub(files, m.Skills[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		parts := strings.SplitN(string(own), "---\n", 3)
-		if len(parts) != 3 {
-			t.Fatalf("svg/skills/%s has no front matter", skill)
+		for _, w := range extensions.SkillWarnings(only, m.Skills[0], m) {
+			t.Errorf("%s: %s", m.ID, w)
 		}
-		heading, rest, _ := strings.Cut(strings.TrimLeft(parts[2], "\n"), "\n")
-		want := heading + "\n\n`look`, `draw` and the others are the tools `svg__look`, `svg__draw` and so on.\n" + rest
-		path := filepath.Join("forge-svg-studio", "references", page+".md")
-		if os.Getenv("UPDATE_SKILLS") != "" {
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		text, err := fs.ReadFile(files, m.Skills[0]+"/SKILL.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		named := map[string]bool{}
+		for _, name := range regexp.MustCompile(`\b`+m.ID+`__[a-z_]+`).FindAllString(string(text), -1) {
+			named[name] = true
+		}
+		if len(named) < 5 {
+			t.Errorf("%s names %d of the tools of %s", b.skill, len(named), m.ID)
+		}
+		for _, link := range regexp.MustCompile("(?:\\]\\(|`)(references/[a-z-]+\\.md)").FindAllStringSubmatch(string(text), -1) {
+			if _, err := fs.Stat(files, m.Skills[0]+"/"+link[1]); err != nil {
+				t.Errorf("%s leads to %s: %v", b.skill, link[1], err)
+			}
+		}
+	}
+}
+
+// The references of a skill say what the extension's own agent reads. UPDATE_SKILLS=1 go test ./skills writes them.
+func TestTheReferencesSayWhatTheExtensionsOwnAgentKnows(t *testing.T) {
+	for _, b := range brought {
+		id := filepath.Base(b.folder)
+		for page, skill := range b.pages {
+			own, err := os.ReadFile(filepath.Join(b.folder, "skills", skill, "SKILL.md"))
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
-				t.Fatal(err)
+			parts := strings.SplitN(strings.ReplaceAll(string(own), "\r\n", "\n"), "---\n", 3)
+			if len(parts) != 3 {
+				t.Fatalf("%s/skills/%s has no front matter", id, skill)
 			}
-		}
-		if got, err := os.ReadFile(path); err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != strings.ReplaceAll(want, "\r\n", "\n") {
-			t.Errorf("%s is not what svg/skills/%s/SKILL.md says (%v): UPDATE_SKILLS=1 go test ./skills writes it", path, skill, err)
+			heading, rest, _ := strings.Cut(strings.TrimLeft(parts[2], "\n"), "\n")
+			want := heading + fmt.Sprintf("\n\n`%s`, `%s` and the others are the tools `%s__%s`, `%s__%s` and so on.\n",
+				b.like[0], b.like[1], id, b.like[0], id, b.like[1]) + rest
+			path := filepath.Join(b.folder, "skills", b.skill, "references", page+".md")
+			if os.Getenv("UPDATE_SKILLS") != "" {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, err := os.ReadFile(path); err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != want {
+				t.Errorf("%s is not what %s/skills/%s/SKILL.md says (%v): UPDATE_SKILLS=1 go test ./skills writes it", path, id, skill, err)
+			}
 		}
 	}
 }

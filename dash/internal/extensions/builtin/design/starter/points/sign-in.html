@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sign in</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      label {
+        display: grid;
+        gap: var(--space-1);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      input:not([type="checkbox"], [type="radio"]),
+      select {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font: inherit;
+        font-size: var(--text-md);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      ::placeholder {
+        color: var(--text-quiet);
+        opacity: 1;
+      }
+
+      :is(input, select, a, button):focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      main {
+        display: grid;
+        gap: var(--space-6);
+        align-content: center;
+        width: min(100%, 416px);
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: var(--space-6);
+      }
+
+      form {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      main > p a,
+      .row a {
+        color: var(--accent);
+      }
+
+      .row a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 24px;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+      }
+
+      .row label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 24px;
+        font-weight: 400;
+      }
+
+      .row input {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <h1>Sign in to Toolshed</h1>
+        <p class="quiet">Borrow what you need twice a year, and never store it.</p>
+      </div>
+      <form action="app.html">
+        <label>Email<input type="email" autocomplete="email" value="ines@okafor.example" /></label>
+        <label>Password<input type="password" autocomplete="current-password" value="not-a-real-one" /></label>
+        <div class="row"><label><input type="checkbox" checked />Stay signed in</label><a href="#">Forgot it?</a></div>
+        <button type="submit" class="button">Sign in</button>
+      </form>
+      <p>New here? <a href="sign-up.html">Become a member</a></p>
+    </main>
+  </body>
+</html>

@@ -45,7 +45,8 @@ import forge_sandbox  # noqa: E402
 import forge_storage  # noqa: E402
 
 AGENTS = (('Claude Code', '.claude/skills/forge'), ('OpenClaude', '.openclaude/skills/forge'), ('Codex', '.codex/skills/forge'),
-          ('Antigravity', '.gemini/config/skills/forge'))
+          ('Antigravity', '.gemini/config/skills/forge'), ('Pi', '.pi/agent/skills/forge'), ('Kimi Code', '.kimi-code/skills/forge'),
+          ('Copilot CLI', '.copilot/skills/forge'), ('Qwen Code', '.qwen/skills/forge'), ('Mistral Vibe', '.vibe/skills/forge'))
 COPY = '.forge-installed'                   # in a copy that forge-install.sh made where links do not work
 NO_APP = 127                                # what `forge dash` answers where there is none
 PATIENCE = 5.0                              # seconds that the app's window has to end once it is asked to

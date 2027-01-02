@@ -79,8 +79,9 @@ const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one at names, by its root folder or its id, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, how to have forge look
-// again whether their folders are there, and whether the project is known at all yet: null stands for one that is not.
-function useFrameProject(at?: string | null): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
+// again whether their folders are there, whether the project is known at all yet: null stands for one that is not; and all
+// that there are.
+function useFrameProject(at?: string | null): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean, () => FrameProject[] | undefined] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -101,7 +102,8 @@ function useFrameProject(at?: string | null): [FrameProject | null, boolean, (ro
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain, !!list && at !== null]
+  const listed = useCallback(() => all.current?.map(seen), [])
+  return [project, there, projectAt, lookAgain, !!list && at !== null, listed]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -231,7 +233,7 @@ function useHello(
       broke(null)
       const channel = new MessageChannel()
       const folders = new WatchedFolders(env)
-      const past = new PastProjects(env)
+      const past = new PastProjects(env, (id) => (env.extension()?.manifest?.permissions?.projects ? env.projects?.()?.find((one) => one.id === id && !one.missing)?.root : undefined))
       if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
@@ -389,8 +391,9 @@ function useWholePage(
 }
 
 // usePulse notices that a page does not answer any more (pulse.ts). One that somebody looks at says so in its place, and is
-// shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, but not
-// while its extension is being written: a page that waits at a breakpoint does not answer either.
+// shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, and each time
+// that somebody waits for its answer, as an AI does whose call was too much for it. But not while its extension is being
+// written: a page that waits at a breakpoint does not answer either.
 const gone = (alone: boolean) => `it does not answer: it is stuck, ${alone ? '' : 'or the page of another extension is, '}or the browser closed it because the memory ran out`
 const RESTARTS = 3
 const HOUR = 3_600_000 // ms
@@ -406,6 +409,7 @@ function mayRestart(place: string): boolean {
 
 function usePulse(
   frameNow: () => HTMLIFrameElement | null,
+  connection: RefObject<Connection | null>,
   { key, panel, ask }: FrameEnv,
   latest: RefObject<Latest>,
   src: string,
@@ -423,7 +427,9 @@ function usePulse(
       ask: () => frameNow()?.contentWindow?.postMessage({ forge: 'there?' }, '*'),
       gone: () => {
         if (stoppedNow()) return false
-        const anew = !seen && latest.current.entry?.source !== 'dev' && mayRestart(`${key}\n${panel}`)
+        const host = connection.current?.host
+        host?.dies()
+        const anew = !seen && latest.current.entry?.source !== 'dev' && (host?.waited || mayRestart(`${key}\n${panel}`))
         report(key, 'script', 'script', `${nameOf(src)}: ${why}${anew ? '. It was loaded again' : ''}`)
         if (!anew) broke({ why, gone: true })
         return anew
@@ -433,7 +439,7 @@ function usePulse(
       },
       frame,
     })
-  }, [seen, frameNow, key, panel, latest, src, frame, stoppedNow, broke])
+  }, [seen, frameNow, connection, key, panel, latest, src, frame, stoppedNow, broke])
   useEffect(() => pulse.start(), [pulse])
   useEffect(() => {
     const element = frameNow()
@@ -567,7 +573,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt, lookAgain, known] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain, known, listed] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
@@ -599,6 +605,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       project: () => latest.current.project,
       projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       projectAt,
+      projects: listed,
       lookAgain,
       ask,
       host: () => connection.current?.host ?? null,
@@ -606,10 +613,10 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
+    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, listed, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
-  const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
+  const pulse = usePulse(frameNow, connection, env, latest, src, stoppedNow, broke)
   const again = useCallback(() => (stoppedNow()?.gone ? pulse.bringBack() : whole.again()), [stoppedNow, pulse, whole])
   const changed = useCallback(() => {
     pulse.doubt()

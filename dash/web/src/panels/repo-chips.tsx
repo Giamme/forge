@@ -5,13 +5,14 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { ChipOff } from '@/components/chip-off'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
+import { PickField, PickRows, type PickRow } from '@/components/pick-rows'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { repoAt, wholePath } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { useOptionKeys } from '@/lib/option-keys'
+import { usePlaces } from '@/lib/places'
 import { sameFolder } from '@/lib/projects'
 import { useRepos, type Repo } from '@/lib/repos'
 import { namesOf } from '@/lib/run-repos'
@@ -21,99 +22,12 @@ import { chip } from './chip'
 
 const MOST = 12 // repositories that one run works in (scripts/forge_repos.py)
 
-const FIND_FROM = 9 // repositories: fewer are read at a glance
-const CHOICE = 'flex min-h-7 flex-none cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover'
+const NONE: readonly string[] = []
 
-function RepoName({ path, label, plain, repo }: Repo & { repo: string }) {
-  return (
-    <>
-      <span className="truncate">{label}</span>
-      <span className="flex-1" />
-      {plain && <span className="flex-none mono-meta text-muted-foreground">no repository yet</span>}
-      {sameFolder(path, repo) && <Icon name="check" size={12} />}
-    </>
-  )
-}
+const MOST_ROWS = 9.5 // of the list at once: where there are more, half of the tenth shows, which says that the list goes on
 
-// RepoFinder is what many repositories are picked from: a field that finds one by its name or its folder, and takes the
-// path of any other folder too. The list scrolls on its own, so that the way to browse stays in sight under it.
-function RepoFinder({
-  repos,
-  repo,
-  text,
-  problem,
-  onText,
-  onPick,
-  onFolder,
-}: {
-  repos: Repo[]
-  repo: string
-  text: string
-  problem: string // what is wrong with the folder that was written
-  onText: (text: string) => void
-  onPick: (repo: Repo) => void
-  onFolder: () => void // take the folder that is written
-}) {
-  const id = useId()
-  const written = text.trim()
-  const folder = wholePath(written)
-  const words = written.toLowerCase().split(/\s+/).filter(Boolean)
-  // One that is called what is written comes first, then those whose name begins like it, then all others that have it.
-  const rank = (path: string) => {
-    const name = repoName(path).toLowerCase()
-    return name === written.toLowerCase() ? 0 : name.startsWith(written.toLowerCase()) ? 1 : 2
-  }
-  const shown = repos
-    .filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)) && !(folder && sameFolder(path, written)))
-    .sort((a, b) => rank(a.path) - rank(b.path))
-  const lead = folder ? 1 : 0 // the option of the folder itself comes before what else has these letters
-  const keys = useOptionKeys({ count: lead + shown.length, first: words.length > 0, onPick: (at) => (at < lead ? onFolder() : onPick(shown[at - lead])) })
-  return (
-    <>
-      <div className="relative flex flex-none items-center">
-        <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
-        <Input
-          size="sm"
-          spellCheck={false}
-          aria-label="Find a repository"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? `${id}-problem` : undefined}
-          placeholder="Find by name, or write a path"
-          value={text}
-          onChange={(event) => {
-            onText(event.target.value)
-            keys.again()
-          }}
-          className="w-full pl-7"
-          {...keys.field}
-        />
-      </div>
-      {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. Where there
-          are more, half of the tenth shows, which says that the list goes on. */}
-      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `calc(${7 * Math.min(repos.length, 9.5)} * var(--spacing))` }}>
-        {lead + shown.length > 0 ? (
-          <div {...keys.list} aria-label="Repositories" className="flex min-h-0 flex-col overflow-y-auto">
-            {folder && (
-              <div {...keys.option(0)} title={written} className={cn(CHOICE, 'aria-selected:bg-key-hover')}>
-                <Icon name="folder" size={12} className="flex-none" />
-                Use this folder
-              </div>
-            )}
-            {shown.map((r, n) => (
-              <div key={r.path} {...keys.option(lead + n)} title={r.path} className={cn(CHOICE, 'aria-selected:bg-key-hover')}>
-                <RepoName {...r} repo={repo} />
-                {sameFolder(r.path, repo) && <span className="sr-only">, picked now</span>}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="m-0 px-1.5 py-1 text-[12px] text-muted-foreground">No repository here is called that. The whole path of a folder works too.</p>
-        )}
-        <Problem small id={`${id}-problem`} text={problem} className="flex-none px-1.5 leading-[1.4]" />
-      </div>
-    </>
-  )
-}
+// ROW_HEIGHT is a row's, in the page's own spacing (components/pick-rows.tsx).
+const ROW_HEIGHT = 7
 
 interface RepoPickProps {
   repo: string // the one that is picked now; '': none
@@ -125,14 +39,66 @@ interface RepoPickProps {
   label?: string
   tip?: string
   disabled?: boolean
-  onPick: (path: string) => void
+  onPick: (path: string, folder?: string) => void // folder: the one in it that was picked, where inside says that one can be
+  inside?: boolean
+  within?: string // the folder in it that is picked now
   children: ReactNode // on the key
 }
 
-const NONE: readonly string[] = []
+// useRepoRows are the rows for what is written: the repositories that have its words in their path, those that are called so
+// first, and the folder itself where a path is written. Behind the name of one ("shop/") they are the folders in it.
+function useRepoRows({ repos, repo, text, inside, folder, onPick, onUse, onText }: {
+  repos: Repo[]
+  repo: string
+  text: string
+  inside: boolean
+  folder: string
+  onPick: (repo: Repo, folder?: string) => void
+  onUse: () => void // the folder that is written
+  onText: (text: string) => void
+}): { rows: PickRow[]; into: Repo | null; late: boolean } {
+  const written = text.trim()
+  const whole = wholePath(written)
+  const slash = inside && !whole ? written.indexOf('/') : -1
+  const into = slash > 0 ? (repos.find(({ path, plain }) => !plain && repoName(path).toLowerCase() === written.slice(0, slash).toLowerCase()) ?? null) : null
+  const { places, late } = usePlaces(into ? [into.path] : NONE, into ? written.slice(slash + 1) : '', true)
+  if (into) {
+    const picked = sameFolder(into.path, repo)
+    const all: PickRow = { id: 'all', icon: 'folder', name: `All of ${into.label}`, picked: picked && !folder, pick: () => onPick(into) }
+    const folders = (places[0] ?? []).map(({ path }): PickRow => ({
+      id: path,
+      icon: 'folder',
+      name: path,
+      picked: picked && folder === path,
+      into: { label: `Look inside ${path}`, go: () => onText(`${repoName(into.path)}/${path}/`) },
+      pick: () => onPick(into, path),
+    }))
+    return { rows: written.length > slash + 1 ? folders : [all, ...folders], into, late }
+  }
+  const words = written.toLowerCase().split(/\s+/).filter(Boolean)
+  const rank = (path: string) => {
+    const name = repoName(path).toLowerCase()
+    return name === written.toLowerCase() ? 0 : name.startsWith(written.toLowerCase()) ? 1 : 2
+  }
+  const rows = repos
+    .filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)) && !(whole && sameFolder(path, written)))
+    .sort((a, b) => rank(a.path) - rank(b.path))
+    .map((one): PickRow => ({
+      id: one.path,
+      icon: 'folder',
+      name: one.label,
+      end: one.plain ? 'no repository yet' : undefined,
+      title: one.path,
+      picked: sameFolder(one.path, repo),
+      ...(inside && !one.plain ? { into: { label: `Pick a folder in ${one.label}`, go: () => onText(`${repoName(one.path)}/`) } } : {}),
+      pick: () => onPick(one),
+    }))
+  return { rows: whole ? [{ id: 'written', icon: 'folder', name: 'Use this folder', title: written, pick: onUse }, ...rows] : rows, into: null, late: false }
+}
 
-// RepoPick is a key that opens the list of the repositories to pick one from.
-function RepoPick({ repo, taken = NONE, title, bare, about, className, label, tip, disabled, onPick, children }: RepoPickProps) {
+// RepoPick is a key that opens the list of the repositories to pick one from: a field that finds one by its name or its
+// folder, and takes the path of any other folder too. The list scrolls on its own, so that the way to browse stays in sight.
+function RepoPick({ repo, taken = NONE, title, bare, about, className, label, tip, disabled, onPick, inside = false, within = '', children }: RepoPickProps) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
@@ -153,9 +119,10 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
     setProblem(why)
     setOpen(true)
   }
-  const pick = (path: string) => {
+  const pick = (path: string, folder?: string) => {
     if (has(path)) return refuse(path, `The run changes ${repoName(path)} already.`)
-    onPick(path)
+    if (folder === undefined) onPick(path)
+    else onPick(path, folder)
     setOpen(false)
     type('')
   }
@@ -164,8 +131,7 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
     setOpen(false)
     makeReady(folder, { goOn: pick })
   }
-  const pickOne = ({ path, plain }: Repo) => (plain ? make(path) : pick(path))
-  const use = async (path = typed.trim()) => {
+  const settle = async (path = typed.trim()) => {
     if (!path) return
     asked.current = path
     const found = await repoAt(path)
@@ -174,6 +140,20 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
     if ('plain' in found) return make(found.plain)
     refuse(path, found.problem)
   }
+  const { rows, into, late } = useRepoRows({
+    repos,
+    repo,
+    text: open ? typed : '',
+    inside,
+    folder: within,
+    onPick: ({ path, plain }, folder) => (plain ? make(path) : pick(path, folder)),
+    onUse: () => void settle(),
+    onText: (text) => {
+      type(text)
+      field.current?.focus()
+    },
+  })
+  const keys = useOptionKeys({ count: rows.length, first: typed.trim() !== '', onPick: (at) => rows[at].pick() })
   return (
     <>
       <Popover
@@ -182,53 +162,45 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
           asked.current = ''
           // A folder that could not be used stays with the words on it, to be tried again once it is a repository.
           if (to && !problem) type('')
+          keys.again()
           setOpen(to)
         }}
       >
         <PopoverTrigger className={className} title={tip} aria-label={label} disabled={disabled}>
           {children}
         </PopoverTrigger>
-        <PopoverContent align="start" side="top" initialFocus={problem ? field : undefined} className="w-72 gap-1 p-2">
-          <PopoverTitle className={cn('px-1', !about && 'pb-1')}>{repos.length ? title : bare}</PopoverTitle>
+        <PopoverContent align="start" side="top" initialFocus={field} className="w-80 gap-1 p-2">
+          <PopoverTitle className={about ? 'px-1' : 'sr-only'}>{repos.length ? title : bare}</PopoverTitle>
           {about && <PopoverDescription className="px-1 pb-1 text-[12px]">{about}</PopoverDescription>}
-          {repos.length < FIND_FROM ? (
-            <>
-              {repos.map((r) => (
-                <button key={r.path} type="button" aria-pressed={sameFolder(r.path, repo)} onClick={() => pickOne(r)} title={r.path} className={cn(CHOICE, 'aria-pressed:bg-key-hover')}>
-                  <RepoName {...r} repo={repo} />
-                </button>
-              ))}
-              <form
-                className={cn('flex items-center gap-1.5', repos.length > 0 && 'mt-1 border-t border-rule pt-2')}
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  void use()
-                }}
-              >
-                <label htmlFor={`${id}-folder`} className="sr-only">
-                  Another folder
-                </label>
-                <Input
-                  ref={field}
-                  id={`${id}-folder`}
-                  code
-                  size="sm"
-                  className="flex-1"
-                  placeholder="/home/you/src/shop"
-                  value={typed}
-                  aria-invalid={problem ? true : undefined}
-                  aria-describedby={problem ? `${id}-problem` : undefined}
-                  onChange={(event) => type(event.target.value)}
-                />
-                <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
-                  Use
-                </Button>
-              </form>
-              <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
-            </>
-          ) : (
-            <RepoFinder repos={repos} repo={repo} text={typed} problem={problem} onText={type} onPick={pickOne} onFolder={() => void use()} />
-          )}
+          <PickField
+            ref={field}
+            keys={keys}
+            label="Find a repository"
+            placeholder={repos.length ? 'Find by name, or write a path' : '/home/you/src/shop'}
+            value={typed}
+            onChange={type}
+            onKeyDown={(event) => {
+              const row = rows[Math.max(0, keys.at)]
+              if (event.key !== 'Tab' || event.shiftKey || !typed.trim() || !row?.into) return
+              event.preventDefault()
+              row.into.go()
+            }}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+          />
+          {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. */}
+          <div data-slot="found" className="flex flex-col gap-1" style={{ height: `calc(${ROW_HEIGHT * Math.min(Math.max(repos.length, problem || typed ? 2 : 1), MOST_ROWS)} * var(--spacing))` }}>
+            {rows.length > 0 ? (
+              <PickRows rows={rows} keys={keys} label={into ? `Folders in ${into.label}` : 'Repositories'} />
+            ) : (
+              !problem && (
+                <p className="m-0 px-1.5 py-1 text-[12px] text-muted-foreground">
+                  {late ? '' : into ? 'No folder there is called that.' : typed.trim() ? 'No repository here is called that. The whole path of a folder works too.' : 'Write the whole path of its folder, or browse to it.'}
+                </p>
+              )
+            )}
+            <Problem small id={`${id}-problem`} text={problem} className="flex-none px-1.5 leading-[1.4]" />
+          </div>
           <Button
             type="button"
             size="sm"
@@ -244,7 +216,7 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
           </Button>
         </PopoverContent>
       </Popover>
-      <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo || (taken[0] ?? '')} onPick={(path) => void use(path)} />
+      <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo || (taken[0] ?? '')} onPick={(path) => void settle(path)} />
     </>
   )
 }
@@ -252,8 +224,17 @@ function RepoPick({ repo, taken = NONE, title, bare, about, className, label, ti
 // Still is a chip that opens nothing.
 const still = cn(chip, 'hover:bg-transparent hover:text-ink-2')
 
-// RepoChip shows the repository that a run starts in, and picks another. fixed: the talk began in it.
-export function RepoChip({ repo, name = repo ? repoName(repo) : '', onPick, fixed = false }: { repo: string; name?: string; onPick?: (path: string) => void; fixed?: boolean }) {
+interface RepoChipProps {
+  repo: string
+  name?: string
+  folder?: string // the one in it that the talk is about
+  inside?: boolean // a folder in it can be picked too
+  onPick?: (path: string, folder?: string) => void
+  fixed?: boolean // the talk began in it
+}
+
+// RepoChip shows the repository that a run starts in, and picks another.
+export function RepoChip({ repo, name = repo ? repoName(repo) : '', folder = '', inside = false, onPick, fixed = false }: RepoChipProps) {
   const label = name || 'Pick a repository'
   if (fixed || !onPick) {
     return (
@@ -264,10 +245,13 @@ export function RepoChip({ repo, name = repo ? repoName(repo) : '', onPick, fixe
     )
   }
   return (
-    <RepoPick repo={repo} title="In the repository" bare="The folder of your repository" className={chip} tip={repo || undefined} onPick={onPick}>
+    <RepoPick repo={repo} title="In the repository" bare="The folder of your repository" className={chip} tip={repo && folder ? `${folder} in ${repo}` : repo || undefined} onPick={onPick} inside={inside} within={folder}>
       <Icon name="folder" size={12} />
       {repo && <span className="sr-only">Repository </span>}
-      <span className={cn('truncate', !repo && 'text-muted-foreground')}>{label}</span>
+      <span className={cn('truncate', !repo && 'text-muted-foreground')}>
+        {label}
+        {repo && folder && <span className="text-muted-foreground"> / {folder}</span>}
+      </span>
       <Icon name="chev-d" size={11} />
     </RepoPick>
   )
@@ -276,18 +260,19 @@ export function RepoChip({ repo, name = repo ? repoName(repo) : '', onPick, fixe
 interface RepoChipsProps {
   repo: string // the first
   also: readonly string[] // the others that the run is to change
-  onPick?: (repo: string) => void // none: the first stays what it is
+  folder?: string // the folder of the first that the talk is about; undefined: none can be picked
+  onPick?: (repo: string, folder?: string) => void // none: the first stays what it is
   onAlso: (also: string[]) => void
   disabled?: boolean // the others stay as they are for now
 }
 
 // RepoChips shows all of them. What the first is changed to is not among the others any more: the draft sees to that.
-export function RepoChips({ repo, also, onPick, onAlso, disabled }: RepoChipsProps) {
+export function RepoChips({ repo, also, folder, onPick, onAlso, disabled }: RepoChipsProps) {
   const all = [repo, ...also]
   const names = namesOf(all)
   return (
     <>
-      <RepoChip repo={repo} name={repo && names[0]} onPick={onPick} fixed={!onPick} />
+      <RepoChip repo={repo} name={repo && names[0]} folder={folder} inside={folder !== undefined} onPick={onPick} fixed={!onPick} />
       {also.map((path, n) => (
         <span key={path} data-slot="also" className={cn(still, 'pr-0')} title={path}>
           <Icon name="folder" size={12} />

@@ -4,6 +4,7 @@ import { aloneIn, fitted, follows, ownSize, sidesOf } from '../../../internal/ex
 import { rootOf } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { elements, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { Kept } from '../../../internal/extensions/builtin/design/view/kept.js'
 import { fitHeight, grow, remove } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { callFrame, edit } from '../../../internal/extensions/builtin/design/view/copies.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
@@ -131,9 +132,9 @@ async function onBoard(css, frame) {
   const project = fakeBridge(filesOf(css, frame))
   const board = await Board.open(project.bridge, 'shop')
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {} } })
-  const shown = new Map(board.frames.map(({ id }) => [id, { view: new FrameView(document.body.appendChild(document.createElement('div'))) }]))
   studio.board = board
-  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, shown, show() {}, look() {} })
+  const kept = new Kept(studio, document.body.appendChild(document.createElement('div')))
+  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, kept, show() {}, look() {} })
   return { project, board, studio }
 }
 
@@ -365,6 +366,27 @@ describe('its edges', () => {
     expect([wide.value, el.querySelector('fd-select[label="How it gets its width"]').value]).toEqual([200, 'fill'])
     wide.dispatchEvent(new CustomEvent('change', { detail: { value: 100 } }))
     expect([css(), size()]).toEqual(['.card { padding: 10px }', [500, 100, 60]])
+  })
+})
+
+describe('what is still to be drawn', () => {
+  it('is let go when the board closes in the middle of it', async () => {
+    const { studio } = await onBoard('.card { width: 384px }')
+    const { kept } = studio.canvas
+    const failed = vi.fn()
+    const later = []
+    vi.stubGlobal('requestIdleCallback', (work) => later.push(work))
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    const [frame] = studio.board.frames
+    kept.meet(frame)
+    kept.pictured = []
+    kept.order = [frame.id]
+    kept.goOn()
+    expect([kept.waiting, later.length]).toEqual([true, 1])
+    studio.board = null
+    await later.shift()().catch(failed)
+    expect([failed.mock.calls, kept.waiting]).toEqual([[], false])
+    vi.unstubAllGlobals()
   })
 })
 

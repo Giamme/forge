@@ -1,10 +1,14 @@
-// The first launch: four steps, each of which can be left as it is. The look is put on as it is picked; harnesses are
-// installed and linked, and a profile chosen or made, through the confirm dialog; the last step leads somewhere.
+// The first launch: five steps, each of which can be left as it is. The look is put on as it is picked; harnesses are
+// installed and linked, and a profile chosen or made, through the confirm dialog; an extension that comes with Forge is turned
+// on by its card; the last step leads somewhere.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Report } from '@/lib/harnesses'
 import type { ModelScan } from '@/lib/profile-draft'
+import type { Extension } from '@/lib/extensions'
+import type { SkillPlan } from '@/lib/extension-skill'
 import type { Setup } from '@/lib/setup'
+import { extension, MANIFEST } from '@/test/extensions'
 import { FakeWebSocket } from '@/test/fakes'
 import { catalogue, found, missing, report } from '@/test/harnesses'
 import { inFull } from '@/test/in-full'
@@ -314,6 +318,85 @@ describe('the models step', () => {
   })
 })
 
+describe('the extensions step', () => {
+  const built = (id: string, name: string, over: Partial<Extension> = {}) =>
+    extension({ key: `built-in:${id}`, id, name, about: `What ${name} is for.`, source: 'built-in', trust: 'built-in', dir: undefined, digest: `card-${id}`, manifest: { ...MANIFEST, id, name }, ...over })
+  const PLAN: SkillPlan = {
+    digest: '0123456789abcdef', home: '/home/me', notes: [], copies: [],
+    skills: [{ name: 'forge-github', description: 'Pull requests', text: 'Read it.', files: ['SKILL.md'], allows: [], runs: [] }],
+    targets: [{ skill: 'forge-github', folder: '/home/me/.claude/skills/forge-github', for: ['claude'], holder: 'none' }],
+  }
+  const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-extension="${id}"]`)!)
+  const changes = (m: PanelHarness) =>
+    m.fetch.mock.calls.filter(([p, init]) => String(p).startsWith('/app/extensions/') && init?.method === 'POST').map(([p, init]) => [String(p).split('/').pop(), JSON.parse(String(init?.body))])
+
+  async function show(extensions: Extension[], routes: Record<string, unknown> = {}) {
+    const m = await render({ 'POST /app/extensions/allow': {}, 'POST /app/extensions/enable': {}, 'POST /app/extensions/disable': {}, ...routes })
+    const list = (all: Extension[]) => m.event('extensions', { dir: '/x', extensions: all })
+    at('Extensions')
+    list(extensions)
+    return { m, list }
+  }
+
+  it('lists those that come with Forge and no others, and says what one needs that is not here', async () => {
+    await show([built('design', 'Design'), built('github', 'GitHub', { programs: { gh: '', git: '/usr/bin/git' } }), extension({ key: 'user:mine', id: 'mine', name: 'Mine' })])
+    const rows = within(screen.getByRole('list', { name: 'Extensions that come with Forge' })).getAllByRole('listitem')
+    expect(rows.map((one) => one.dataset.extension)).toEqual(['design', 'github'])
+    expect(row('design').getByText('What Design is for.')).toBeInTheDocument()
+    expect(row('design').queryByText(/not on this computer/)).toBeNull()
+    expect(row('github').getByText('It uses gh, which is not on this computer.')).toBeInTheDocument()
+  })
+
+  it('turns one on only once its card was accepted, with its skill, and shows one card at a time', async () => {
+    const brings = built('github', 'GitHub', { manifest: { ...MANIFEST, skills: ['skills/forge-github'] } })
+    const design = built('design', 'Design')
+    const { m, list } = await show([design, brings], { 'GET /app/extensions/skills?key=built-in%3Agithub': PLAN })
+    fireEvent.click(row('design').getByRole('button', { name: 'Turn on Design' }))
+    expect(screen.getByRole('region', { name: 'Design asks to' })).toBeInTheDocument()
+    fireEvent.click(row('github').getByRole('button', { name: 'Turn on GitHub' }))
+    expect(screen.queryByRole('region', { name: 'Design asks to' })).toBeNull()
+    const card = within(screen.getByRole('region', { name: 'GitHub asks to' }))
+    expect(card.getByText('/usr/bin/gh')).toBeInTheDocument()
+    expect(await card.findByRole('checkbox', { name: /Add its skill to your agents/ })).toBeChecked()
+    expect(changes(m)).toEqual([]) // reading it changes nothing
+    fireEvent.click(card.getByRole('button', { name: 'Allow and turn on' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'skills.install', extension: 'built-in:github', root: '', expect: '0123456789abcdef' }]))
+    expect(changes(m)).toEqual([['allow', { key: 'built-in:github', project: '', digest: 'card-github' }]])
+    list([design, { ...brings, state: 'on' }])
+    expect(screen.queryByRole('region', { name: 'GitHub asks to' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 2 on')
+    expect(title()).toHaveFocus() // the key that had the focus went with the card
+    expect(m.saved.has('setup.done')).toBe(false)
+  })
+
+  it('closes a card that is not accepted, and leaves the extension as it was', async () => {
+    const { m } = await show([built('design', 'Design')])
+    fireEvent.click(row('design').getByRole('button', { name: 'Turn on Design' }))
+    fireEvent.click(row('design').getByRole('button', { name: 'Not now: Design' }))
+    expect(screen.queryByRole('region', { name: 'Design asks to' })).toBeNull()
+    expect(changes(m)).toEqual([])
+  })
+
+  it('turns one that was allowed before on and off at once, and says why it could not', async () => {
+    const { m, list } = await show([built('design', 'Design', { state: 'off' })], { 'POST /app/extensions/disable': new Response('{"error":"internal","detail":"the disk is full"}', { status: 500 }) })
+    fireEvent.click(row('design').getByRole('button', { name: 'Turn on Design' }))
+    await waitFor(() => expect(changes(m)).toEqual([['enable', { key: 'built-in:design', project: '' }]]))
+    list([built('design', 'Design', { state: 'on' })])
+    const off = row('design').getByRole('button', { name: 'Turn off Design' })
+    await waitFor(() => expect(off).toBeEnabled())
+    fireEvent.click(off)
+    expect(await row('design').findByRole('alert')).toHaveTextContent('The disk is full')
+  })
+
+  it('shows what each asks for while the app is read-only, and allows nothing', async () => {
+    const { m } = await show([built('design', 'Design')])
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
+    fireEvent.click(row('design').getByRole('button', { name: 'Turn on Design' }))
+    expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()
+    expect(screen.getByText('The app is read-only now, so none can be turned on or off.')).toBeInTheDocument()
+  })
+})
+
 describe('the last step', () => {
   it('leads to a new run, to the extensions, and to the projects forge has run in', async () => {
     const projects = ['bbbbbbbb', 'cccccccc', 'dddddddd', 'eeeeeeee'].map((id, n) => ({ ...PROJECT, id, name: `older-${n}`, root: `/src/older-${n}`, last: 1000 - n }))
@@ -328,8 +411,8 @@ describe('the last step', () => {
     expect(go).toHaveBeenLastCalledWith('#/projects/aaaaaaaa/runs')
     expect(m.saved.get('setup.done')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /^Describe a change/ }))
-    expect(go).toHaveBeenLastCalledWith('#/new/describe')
-    fireEvent.click(screen.getByRole('button', { name: /^See the extensions/ }))
+    expect(go).toHaveBeenLastCalledWith('#/home', {})
+    fireEvent.click(screen.getByRole('button', { name: /^Find more extensions/ }))
     expect(go).toHaveBeenLastCalledWith('#/extensions/manage')
     expect(m.saved.has('tour.due')).toBe(false)
   })

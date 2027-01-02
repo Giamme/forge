@@ -1,4 +1,4 @@
-// The Harnesses panel (G3, board 8; the Home layout's right dock in short): forge's six agent CLIs on
+// The Harnesses panel (G3, board 8; the Home layout's right dock in short): forge's eleven agent CLIs on
 // this machine. One row each: its lamp, the version installed and "update ready" when its channel offers
 // a newer one, the models forge's registry runs on it, what uses it now, and its next key (Update,
 // Install, Link forge). Picking a row shows it in This harness. Check now asks the channels again; Scan
@@ -156,7 +156,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
             <EmptyIcon name="term" />
             <EmptyTitle>No harness on this machine</EmptyTitle>
             <EmptyDescription>
-              forge works with six agent CLIs, and none was found on PATH or in the usual folders. The Marketplace says what each offers, and installs one.
+              forge works with eleven agent CLIs, and none was found on PATH or in the usual folders. The Marketplace says what each offers, and installs one.
             </EmptyDescription>
             <EmptyContent>
               <Button onClick={() => commands.openPanel('marketplace')}>Open the Marketplace</Button>

@@ -110,6 +110,11 @@ Every harness has its own effort ladder:
 | openclaude | `low medium high xhigh max ultracode` |
 | antigravity | `low medium high` |
 | grok | `low medium high xhigh max` (grok-4.7 offers up to `xhigh`) |
+| pi | `low medium high xhigh max`; what each model has is in the registry |
+| kimi | `low medium high xhigh max` (Kimi K3 offers `low`, `high` and `max`) |
+| copilot | `low medium high xhigh max`; what each model has is in the registry |
+| qwen | `low medium high xhigh max` |
+| vibe | `low medium high xhigh max` (Mistral Large 4 offers up to `high`) |
 | opencode | provider-specific; forwarded verbatim |
 
 And support is more irregular than one ceiling per backend:
@@ -138,6 +143,8 @@ sandbox:
 | claude / openclaude / antigravity | `--dangerously-skip-permissions` |
 | opencode | `--auto` |
 | grok | `--always-approve` |
+| copilot | `--allow-all` |
+| pi, kimi, qwen, vibe | none: they never ask, so only the reviewer changes, which gets its edit tools back |
 
 Each flag applies to **one role only**, so `--yolo-dwarf` alone is the normal combination:
 the implementer gets a free hand, the reviewer stays fenced in and still can't edit the code
@@ -145,12 +152,45 @@ it's judging. (With [fixes in review](reviews.md#fixes-in-review-opt-in) it may 
 decides what to take from there.)
 
 You mostly don't need it. Without yolo the dwarf already edits files and runs tests on codex,
-claude, openclaude, opencode and grok, and qa reads and runs commands without its editing
-tools. Only codex puts a role in an OS sandbox: on claude, openclaude, opencode and grok a role
+claude, openclaude, opencode, grok, pi, kimi, copilot, qwen and vibe, and qa reads and runs commands without its editing
+tools. Only codex puts a role in an OS sandbox: on the others but antigravity a role
 with a shell can already install dependencies, write outside the repo and reach the network, and
 yolo adds only the tools and prompts the permission mode held back. On opencode the dwarf gets
 `--auto` either way, so `--yolo-dwarf` changes nothing there. [Safety](safety.md#what-each-role-can-do-per-harness)
 has the table of what each role can do on each harness.
+
+## Pi and Kimi Code
+
+**[Pi](https://pi.dev)** (`pi`) reaches most models through whichever provider you signed it in to:
+`opus:high:pi`, `sol:high:pi`, `gemini:high:pi`, `grok:high:pi`. The registry names the model and no
+provider, and pi takes the one that has it. Signed in to several that do, pi stops before it calls anything and says the name is
+ambiguous. Then say which: `anthropic/claude-opus-5-6:high:pi`. `forge models --scan` lists each under the name to type.
+
+**[Kimi Code](https://github.com/MoonshotAI/kimi-code)** (`kimi`) runs Kimi K3 on the plan you signed in to with
+`kimi login`. It is where the alias `kimi` runs when you name no harness: `kimi:high`. Before Kimi Code was a harness
+that was opencode; to stay there, write `kimi:high:opencode`.
+
+Neither asks before it edits or runs a command, and neither has a sandbox. A dwarf on them can do what
+your user account can, with `--yolo-dwarf` or without. Neither can continue a session, take a message while it runs, or
+use the fast tier. [The harness reference](../references/harnesses.md#pi) has the rest.
+
+## Copilot CLI, Qwen Code and Mistral Vibe
+
+**[Copilot CLI](https://github.com/github/copilot-cli)** (`copilot`) runs GPT, Claude and Grok models on your GitHub Copilot
+plan, signed in with `copilot login`: `opus:high:copilot`, `sol:high:copilot`, `grok:high:copilot`. Which of them you get depends on
+the plan.
+
+**[Qwen Code](https://github.com/QwenLM/qwen-code)** (`qwen`) runs Qwen's models with the account or key you gave it with
+`/auth` in a session. It is where the alias `qwen` runs when you name no harness: `qwen:high`. Before Qwen Code was a
+harness that was opencode; to stay there, write `qwen:high:opencode`.
+
+**[Mistral Vibe](https://github.com/mistralai/mistral-vibe)** (`vibe`) runs Mistral Large 4, set up with `vibe --setup`:
+`mistral:high`. A model that you added to vibe's own settings goes by its name there: `<name>:high:vibe`.
+
+The three ask nothing before they edit or run a command, and have no sandbox: a dwarf on them can do what your user
+account can, with `--yolo-dwarf` or without. None can continue a session, take a message while it runs, or use the
+fast tier, and none can list its models, so `forge models --scan` does not ask them.
+[The harness reference](../references/harnesses.md#copilot-cli) has the rest.
 
 > **Antigravity is the exception worth knowing.** Without yolo it cannot run *any* shell
 > command, and a single denied command **aborts the whole run** rather than degrading — a

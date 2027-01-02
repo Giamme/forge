@@ -10,8 +10,8 @@ import { useOnScreen } from './onscreen'
 import { usePrefsStore } from './prefs'
 import type { TerminalInfo } from './terminals'
 
-// forge's six harnesses, in forge's order (forge doctor's).
-export const HARNESS_IDS = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'] as const
+// forge's eleven harnesses, in forge's order (forge doctor's).
+export const HARNESS_IDS = ['codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe'] as const
 
 // ready: forge finds it (forge doctor's "found"); off-path: installed in a known folder, not on PATH.
 export type FoundState = 'ready' | 'off-path' | 'missing'

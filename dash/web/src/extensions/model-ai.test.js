@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
-import { CRAFT, toolsOf } from '../../../extensions/model/ai/tools.js'
+import { CRAFT, skillOf, toolsOf } from '../../../extensions/model/ai/tools.js'
 import { TOPICS } from '../../../extensions/model/ai/words.js'
 import { check } from '../../../extensions/model/doc/check.js'
 import { write } from '../../../extensions/model/doc/format.js'
@@ -12,6 +12,7 @@ import { readScene } from '../../../extensions/model/doc/scene.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { built, project, serve, slow, worker } from './model-kit.js'
+import { pngOf } from './model-picture-kit.js'
 
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
@@ -67,7 +68,7 @@ describe('the tools', () => {
   it('the guide has something to say of each of its topics, how it is done well among them', async () => {
     const { call } = desk()
     const { enum: topics } = manifest.tools.guide.input.properties.about
-    expect(topics).toEqual([...Object.keys(TOPICS), ...CRAFT])
+    expect(topics.toSorted()).toEqual([...Object.keys(TOPICS), ...CRAFT].toSorted())
     for (const about of topics) expect((await call('guide', { about })).length, about).toBeGreaterThan(200)
     expect(await call('guide')).toBe(await call('guide', { about: 'objects' }))
     expect(await call('guide', { about: 'build' })).toMatch(/^# Building a model\n/)
@@ -77,7 +78,7 @@ describe('the tools', () => {
 describe('an AI finds its way', () => {
   it('to the project’s models and its other 3D files', async () => {
     const empty = desk({})
-    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, or empty.')
+    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, crate, or empty.')
     await expect(empty.call('read')).rejects.toThrow('The project has no models yet: create makes one.')
     const { call, has } = desk({ ...ONE, 'models/desk-lamp/desk-lamp.glb': new Uint8Array(3000), 'models/odd/scene.json': '{', 'assets/chair.obj': 'v 0 0 0\n' })
     await has({ open: 'models/desk-lamp' })
@@ -171,7 +172,7 @@ describe('an AI builds', () => {
   it('and hears of all that is wrong at once, with nothing made', async () => {
     const { call, paths } = desk({})
     const wrong = [{ name: 'Lid', shape: 'box', sise: [1, 1, 1] }, { name: 'Row', shape: 'blob' }, { name: 'Dot', shape: 'sphere', radius: 'big' }, { name: 'Eye', camera: true, look: 'Nobody' }]
-    await expect(call('create', { name: 'x', objects: wrong })).rejects.toThrow(/Lid: a box has no sise: it has size, bevel.*; Row: there is no shape "blob".*; Dot: /)
+    await expect(call('create', { name: 'x', objects: wrong })).rejects.toThrow(/Lid: a box has no sise \(that is size.*; Row: there is no shape "blob".*; Dot: /)
     await expect(call('create', { name: 'x', objects: wrong.slice(3) })).rejects.toThrow('Eye looks at Nobody, and there is no object of that name')
     await expect(call('create', { name: 'x', objects: [], clips: { go: { length: 1, tracks: { Nobody: { position: [[0, [0, 0, 0]]] } } } } })).rejects.toThrow('the clip go moves Nobody, and there is no object of that name')
     await expect(call('create', { name: 'x', world: { colour: 'red' } })).rejects.toThrow(/has no colour/)
@@ -226,7 +227,7 @@ describe('an AI builds', () => {
     expect(await call('add', { model: 'desk-lamp', objects: [{ name: 'Mote', shape: 'sphere', radius: 0.01, position: [1, 1, 1] }] })).toMatch(/The check says:\n- Mote touches nothing else: .* m are between Mote and Shade, which is nearest\./)
     const told = await call('add', { model: 'desk-lamp', objects: [{ name: 'Pen', shape: 'capsule', radius: 0.004, height: 0.14, rotation: [0, 0, 90], position: [0.2, 0.004, 0] }] })
     expect(told).not.toContain('The check says')
-    expect(told).toContain('The check still finds 1 thing from before.')
+    expect(told).toContain('The check still finds 1 thing from before: "Mote touches nothing else')
   })
 })
 
@@ -241,6 +242,21 @@ describe('an AI changes what is there', () => {
     expect(scene('desk-lamp')).toEqual(before)
     expect(await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', radius: 0.1 }] })).toBe('Nothing changed: it was so already.')
     expect(await steps()).toHaveLength(1)
+  })
+
+  it('keeps what is not said of a form, as its strokes when only its value is, and takes one away that is null', async () => {
+    const { call, scene } = desk()
+    const forms = () => scene('desk-lamp').objects[0].forms
+    const bend = [{ kind: 'bend', angle: 20 }]
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { modifiers: bend }, blink: { value: 0.5, modifiers: bend } } }] })
+    const before = forms()
+    expect(before.smile.modifiers).toHaveLength(1)
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { smile: { value: 1 } } }] })
+    expect(forms()).toEqual({ ...before, smile: { ...before.smile, value: 1 } })
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: { blink: null } }] })
+    expect(Object.keys(forms())).toEqual(['smile'])
+    await call('change', { model: 'desk-lamp', objects: [{ name: 'Foot', forms: null }] })
+    expect(forms()).toBeUndefined()
   })
 
   it('and the keys of what moves go along with its place', async () => {
@@ -314,7 +330,7 @@ describe('an AI changes what is there', () => {
     expect(JSON.stringify(scene('desk-lamp').objects[1]).match(/"material":"[^"]*"/g)).toEqual(['"material":"Dark oak"'])
     await call('material', { name: 'brass', objects: ['Rod'] })
     expect(scene('desk-lamp').materials.brass).toMatchObject({ metalness: 1 })
-    await expect(call('material', { name: 'Red', set: { shine: 1 } })).rejects.toThrow('a material has no shine: it has color')
+    await expect(call('material', { name: 'Red', set: { shine: 1 } })).rejects.toThrow('a material has no shine (that is ')
   })
 
   it('a picture on a material, and hears when it is not there', async () => {
@@ -421,7 +437,7 @@ describe('an AI brings things in and out', () => {
     expect(await call('read', { model: 'cart.glb', as: 'json', objects: ['Bed'] })).toContain('"part": "Bed"')
     expect(await call('measure', { model: 'assets/cart.glb', objects: ['Bed', 'Wheel'] })).toContain('Bed: 2 x 0.2 x 1 m')
     // It stands where it likes: one that lies under the ground has nothing wrong with it.
-    expect(await call('check', { model: 'cart.glb' })).toBe('assets/cart.glb is fine: the check finds nothing. It does not see how it looks: look does.')
+    expect(await call('check', { model: 'cart.glb' })).toContain('The check finds nothing wrong with assets/cart.glb')
     await expect(call('change', { model: 'cart.glb', objects: [{ name: 'Bed', size: 1 }] })).rejects.toThrow('assets/cart.glb is a 3D file, which is not changed: look, read, measure and check take it as it is, create makes a model of it with from, and bring puts it into one.')
     await expect(call('read', { model: 'boat.glb' })).rejects.toThrow('There is no file boat.glb that Model reads. The project has assets/cart.glb.')
 
@@ -542,6 +558,8 @@ describe('an AI brings things in and out', () => {
     expect(await open.call('show', { objects: ['Head'], clip: 'Nod', view: 'right' })).toBe('The user has Head before them now, and nod plays.')
     expect(open.told).toMatchObject([{ topic: 'show', data: { title: 'shows Head', path: 'models/desk-lamp', names: ['Head'], clip: 'nod', view: { turn: 90, lift: 0 } } }])
     expect(open.opened).toEqual([])
+    await open.call('show', { view: 'Below' }) // as people call it too
+    expect(open.told.at(-1).data.view).toEqual({ turn: 0, lift: -90 })
     const shut = desk()
     expect(await shut.call('show')).toBe('The user has a key in the app that brings it before them.')
     expect(shut.opened).toEqual([{ panel: 'studio', document: 'models/desk-lamp', tab: false, context: { model: 'models/desk-lamp' } }])
@@ -549,16 +567,40 @@ describe('an AI brings things in and out', () => {
   })
 })
 
+const SCAR = pngOf(128, 64, (u, v) => 0.5 + Math.min(1, 6 * Math.min(u, 1 - u)) * (0.3 * Math.exp(-(((Math.abs(v - 0.5) - 0.16) / 0.07) ** 2)) - 0.45 * Math.exp(-(((v - 0.5) / 0.06) ** 2))))
 const skill = (path) => readFileSync(join(HERE, 'skills', path), 'utf8')
 const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, one]) => JSON.parse(one))
 
 describe('the skills', () => {
-  const parts = CRAFT.flatMap((name) => blocks(skill(`${name}/SKILL.md`))).map((one) => [one.name, one])
+  // A part is an object. A recipe is a list of calls, each { tool: what it takes }.
+  const taught = CRAFT.flatMap((name) => blocks(skill(`${skillOf(name)}/SKILL.md`)))
+  const parts = taught.filter((one) => !Array.isArray(one)).map((one) => [one.name, one])
+  const recipes = taught.filter(Array.isArray).map((calls) => [calls.find(({ add }) => add).add.objects[0].name, calls])
 
   it.each(parts)('teach parts that hold: %s', async (_, object) => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
-    expect(await call('check')).toMatch(/^part is fine/)
+    expect(await call('check')).toMatch(/^The check finds nothing wrong with part\./)
+  })
+
+  // The head that smiles takes longest by far: 105 seconds on a quick computer, and 135 on those of GitHub.
+  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 300_000 }, async (_, calls) => {
+    // The picture that one of them presses in is somebody's own.
+    const { call } = desk({ 'textures/scar.png': SCAR })
+    await call('create', { name: 'part', objects: [] })
+    // Its pictures are small ones here: how fine they are changes nothing of what is asked below, and takes a third of a minute.
+    const small = JSON.parse(JSON.stringify(calls), (key, value) => (key === 'size' && value === 2048 ? 256 : value))
+    for (const [tool, input] of small.flatMap(Object.entries)) {
+      const { properties } = manifest.tools[tool].input
+      for (const field of Object.keys(input)) expect(Object.keys(properties), `${tool} takes ${field}`).toContain(field)
+      const said = await call(tool, { ...input, ...(properties.look ? { look: false } : {}) })
+      // Nothing of a recipe is done in vain, or needs mending.
+      expect(said, tool).not.toMatch(/met nothing|more than fits|come out torn|comes out ragged|too far off the surface|moved nothing/)
+    }
+    // Nothing reads a picture where there is no page: of a baked one the check says that, and nothing else.
+    // What it still wants, such as a plan, is another matter.
+    const found = (await call('check')).split(/\nWhat it still wants|\nIt does not see/)[0].split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
+    expect(found).toEqual([])
   })
 
   it('and so does the readme, whose lamp is a whole file', async () => {
@@ -570,7 +612,7 @@ describe('the skills', () => {
 
   it('name tools that are there, with fields that they take', () => {
     const outside = skill('forge-model/SKILL.md')
-    const inside = ['agents/modeller.md', ...CRAFT.map((name) => `skills/${name}/SKILL.md`)].map((path) => readFileSync(join(HERE, path), 'utf8')).join('\n')
+    const inside = ['agents/modeller.md', ...CRAFT.map((name) => `skills/${skillOf(name)}/SKILL.md`)].map((path) => readFileSync(join(HERE, path), 'utf8')).join('\n')
     for (const [, name] of outside.matchAll(/model__([a-z_]+)/g)) expect(manifest.tools, name).toHaveProperty(name)
     const fields = (name) => Object.keys(manifest.tools[name].input?.properties ?? {})
     for (const [, name, rest] of outside.matchAll(/^forge dash ext call model__([a-z_]+)(.*)$/gm)) for (const [, field] of rest.matchAll(/ ([a-z_]+)=/g)) expect(fields(name), name).toContain(field)
@@ -588,7 +630,10 @@ describe('the skills', () => {
     const example = {
       forge_model: 1, title: 'The lamp of the harbour master', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
     } // prettier-ignore
-    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${await call('guide', { about: name })}\n`])))
+    // The Modeller has each craft as a skill. In a terminal there is one skill, and the others are its files.
+    const craftOf = (folder) => CRAFT.find((name) => skillOf(name) === folder)
+    const beside = (text) => text.replace(/(?:\b[Ss]kills? )?`model-([a-z]+)`/g, (_, folder) => `\`references/${craftOf(folder)}.md\``)
+    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${beside(await call('guide', { about: name }))}\n`])))
     files['format.md'] = await format(call, example)
     for (const [name, text] of Object.entries(files)) {
       const path = join(HERE, 'skills/forge-model/references', name)

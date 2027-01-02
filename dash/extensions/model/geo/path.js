@@ -1,6 +1,6 @@
 // path.js: outlines and curves: what an SVG path draws as lists of points, which of them are holes, corners made
 // round, an outline drawn in, and a smooth line through points. An outline here has y going up.
-import { clamp, distance } from './vec.js'
+import { clamp, distance, distance2, halfway, leftOf } from './vec.js'
 
 const NUMBERS = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
 
@@ -138,8 +138,6 @@ function arcCurves(from, [rx0, ry0, lean, large, sweep], to) {
   })
 }
 
-const distance2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
-
 // linesOf is a path as points, fine enough for its size: [{ points, closed }]. finer draws its curves in more parts.
 export function linesOf(data, finer = 1) {
   const curves = curvesOf(data)
@@ -151,10 +149,9 @@ export function linesOf(data, finer = 1) {
     const flatten = (a, b, c, d, depth) => {
       const off = Math.max(offLine(b, a, d), offLine(c, a, d))
       if (depth > 9 || (off < near && depth > 0)) return points.push(d)
-      const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
-      const [ab, bc, cd] = [m(a, b), m(b, c), m(c, d)]
-      const [abc, bcd] = [m(ab, bc), m(bc, cd)]
-      const mid = m(abc, bcd)
+      const [ab, bc, cd] = [halfway(a, b), halfway(b, c), halfway(c, d)]
+      const [abc, bcd] = [halfway(ab, bc), halfway(bc, cd)]
+      const mid = halfway(abc, bcd)
       flatten(a, ab, abc, mid, depth + 1)
       flatten(mid, bcd, cd, d, depth + 1)
     }
@@ -254,7 +251,6 @@ export function crossing(loops, touch = false) {
     }),
   )
   lines.sort((p, q) => p.low - q.low)
-  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
   for (let i = 0; i < lines.length; i++) {
     const p = lines[i]
     for (let j = i + 1; j < lines.length && lines[j].low <= p.high; j++) {
@@ -262,7 +258,7 @@ export function crossing(loops, touch = false) {
       if (p.l === q.l && (p.i === q.i || (p.i + 1) % p.n === q.i || (q.i + 1) % q.n === p.i)) continue
       if (Math.max(p.a[1], p.b[1]) < Math.min(q.a[1], q.b[1]) || Math.max(q.a[1], q.b[1]) < Math.min(p.a[1], p.b[1])) continue
       const least = touch && p.l !== q.l ? Number.MIN_VALUE : 0
-      if (side(p.a, p.b, q.a) * side(p.a, p.b, q.b) < least && side(q.a, q.b, p.a) * side(q.a, q.b, p.b) < least) return true
+      if (leftOf(p.a, p.b, q.a) * leftOf(p.a, p.b, q.b) < least && leftOf(q.a, q.b, p.a) * leftOf(q.a, q.b, p.b) < least) return true
     }
   }
   return false

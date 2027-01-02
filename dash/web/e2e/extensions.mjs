@@ -9,8 +9,10 @@
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
 // (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
-// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
-// read by Khronos's checker and shown by a plain three.js page.
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is OpenSpec (openspec.mjs), over a shop that
+// keeps its specs in files, with a stand-in for the command openspec. So is Model (model.mjs), whose 3D files are read by
+// Khronos's checker and shown by a plain three.js page. The skill that an extension brings for agents in a terminal goes
+// where its card says, and follows it (brought-skill.mjs).
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -26,6 +28,7 @@ import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
 import { heldBack, mine, pageOf, projectAt, remove, until, worksIn } from './asks.mjs'
+import { broughtSkill } from './brought-skill.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -37,6 +40,7 @@ import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
 import { openFolder } from './open-folder.mjs'
+import { openspec, openspecLocked } from './openspec.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 import { waysOut } from './ways-out.mjs'
@@ -95,6 +99,8 @@ const env = {
   FORGE_DASH_EXTENSIONS_INDEX: join(box, 'extension-index.json'),
 }
 for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
+// Where the harnesses have their skills on this machine: an extension's skill goes there, and here that is the home above.
+for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GROK_HOME']) delete env[name]
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 const dash = join(dirs.config, 'forge', 'dash')
 mkdirSync(join(dash, 'extensions'), { recursive: true })
@@ -744,9 +750,14 @@ try {
   // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
   // second window and by an AI, with a stand-in for ComfyUI.
   await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
+  // ---- OpenSpec (openspec.mjs), from the index too: the changes of a project that keeps its specs in files, read, handed to
+  // a run, followed through it and archived, with a stand-in for the command openspec.
+  await openspec({ page, app, step, fail, shots, bin, env, projectDir, config: dirs.config, programs: ghDir, runIn, install: installWhole, openFromPalette, manageExtension, axeIn, axe })
   // ---- A folder that no run was in (open-folder.mjs), opened as a project from an extension's header.
   await openFolder({ page, app, step, fail, shots, bin, env, home: dirs.home, shop: shop?.id })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
+  // ---- The skill an extension brings for agents in a terminal (brought-skill.mjs), into this pass's own home.
+  await broughtSkill({ page, step, fail, shots, bin, env, box, home: dirs.home, dash, install: installWhole, manageExtension, axeIn })
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
   // with the skill, a harness (the stand-in) opened there with the description typed in, unsent; its card
@@ -1399,6 +1410,8 @@ try {
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
 
   for (const error of errors) fail(error)
+  // To take a picture, Playwright looks into each page, which counts as a press there: the hostile one could open its link.
+  await Promise.all(pictures)
 
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
@@ -1442,6 +1455,7 @@ try {
   await speakLocked({ page, step, fail, bin, env, projectDir })
   await imagineLocked({ page, step, fail, bin, env, projectDir })
   await modelLocked({ page, step, fail, bin, env, projectDir })
+  await openspecLocked({ page, step, fail, bin, env, projectDir, config: dirs.config })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

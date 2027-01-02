@@ -119,7 +119,8 @@ describe('one look for one thing', () => {
 // The interface size is a zoom of the desk and of each popup, and browsers do not agree on what it does to a length that is
 // taken from elsewhere. In px, em, % and the spacing it is the same in all of them.
 describe('lengths go with the interface size', () => {
-  const tested = (path: string) => /\.test\.tsx?$/.test(path)
+  // What Tailwind has every page begin with is its own (theme/preflight.test.ts): a line's height is in it for a field of iOS.
+  const tested = (path: string) => /\.test\.tsx?$|\/preflight\.css$/.test(path)
   const said = (units: string) => new RegExp(`(?<![a-z\\d.])[\\d.]*\\d(?:${units})(?![a-z\\d])`, 'gi')
   const named = (names: string) => new RegExp(`(?<![\\w-])(?:${names})(?![\\w-])`, 'g')
 
@@ -134,15 +135,18 @@ describe('lengths go with the interface size', () => {
   })
 
   // What is taken from the window is not scaled in WebKitGTK 2.52, and what is taken from a container is scaled twice in 2.54. So
-  // that is for a length that may be a little more or less, as these may be: the most a picture takes of the window, the room
-  // over a page of the setup, and a scrim that is wider than any window. The width from which a mark has words is put right by
+  // that is for a length that may be a little more or less, as these may be: the most a picture or a goal takes of the window, the
+  // room over a page of the setup and over Home's composer, and a scrim that is wider than any window. The width from which a mark has words is put right by
   // hand (--fd-cqi). The room for a popup is measured (--available-width, --available-height), and a part of a row is in %.
   it('none that must be right is taken from the window or from a container', () => {
     expect(offenders(named('(?:min-|max-)?(?:w|h|size)-(?:screen|[dsl]v[wh])'), tested)).toEqual([])
     expect(offenders(said('cq(?:[whib]|min|max)|[dsl]?v(?:[whib]|min|max)'), tested).sort()).toEqual([
       'src/lib/container-rules.ts: 100cqi', // which asks what the browser makes of it
+      'src/panels/chat-messages.tsx: 60vh',
       'src/panels/chat-messages.tsx: 80vh',
       'src/panels/chat-messages.tsx: 80vh',
+      'src/panels/home.tsx: 21vh',
+      'src/panels/home.tsx: 9vh',
       'src/workbench/Pieces.tsx: 100cqi',
       'src/workbench/Pieces.tsx: 100cqi',
       'src/workbench/Setup.tsx: 9vh',

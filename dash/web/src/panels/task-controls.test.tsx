@@ -470,4 +470,15 @@ describe('Task', () => {
     expect(await dialogTitle("Keep pdf away from tests's reviewer?")).toBeInTheDocument()
     expect(bodies[1]).toEqual({ kind: 'control.skills', run: 'k1', task: 'tests', block: ['pdf'], role: 'qa' })
   })
+
+  it('gives its next try another extension of the app, or takes one away', async () => {
+    const one = { id: 'design', name: 'Design', about: 'Draws the screens', skill: 'forge-design', tools: 21 }
+    const extensions = { extensions: [one, { ...one, id: 'svg', name: 'SVG Studio' }], tasks: { tests: ['design'] }, first: [] }
+    const { bodies } = await panel('tests', controlsAnswer({ extensions }))
+    await settings()
+    const its = within(await screen.findByRole('list', { name: 'The extensions that tests works with' }))
+    await userEvent.click(its.getByRole('button', { name: 'Take Design away' }))
+    expect(await dialogTitle('Take Design away from tests?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.extensions', run: 'k1', task: 'tests', take: ['design'] }])
+  })
 })

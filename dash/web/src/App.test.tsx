@@ -49,6 +49,16 @@ describe('App', () => {
     expect(screen.getByRole('main', { name: 'Workbench' })).toBeInTheDocument()
   })
 
+  // index.css gives the parts of the frame their corner by it (--corner, on a Mac).
+  it('says on its frame whether the sidebar stands beside the page, and how wide the bar is', async () => {
+    await renderApp({ 'bar.labels': true }, '#/runs/all')
+    const shell = document.querySelector('[data-slot=shell]')!
+    expect(shell).toHaveAttribute('data-beside')
+    expect(shell).toHaveAttribute('data-labels')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    expect(shell).not.toHaveAttribute('data-beside')
+  })
+
   it('opens at the last address the user saw, else at Home', async () => {
     await renderApp({ 'nav.last': { address: '#/library/skills' } })
     await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
@@ -240,7 +250,7 @@ describe('App', () => {
     // No area to go to, and no page to name.
     expect(screen.queryByRole('navigation', { name: 'Areas' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'New run' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'New chat' })).toBeNull()
     // The app menu keeps the settings that need no forge, and which forge was looked for.
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(await screen.findByRole('menuitem', { name: 'Quit the app…' })).toBeInTheDocument()
@@ -297,7 +307,7 @@ describe('App', () => {
 
   it('keeps a goal half written on Home while Runs shows', async () => {
     await renderApp()
-    const goal = () => screen.findByRole('textbox', { name: 'Goal for a new run' })
+    const goal = () => screen.findByRole('textbox', { name: 'Your message' })
     const before = await goal()
     fireEvent.change(before, { target: { value: 'Add CSV' } })
     fireEvent.click(areaOn('Runs'))
@@ -371,7 +381,7 @@ describe('App', () => {
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
     fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Start' }))
-    fireEvent.click(await screen.findByRole('button', { name: /^See the extensions/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Find more extensions/ }))
     expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
     await waitFor(() => expect(areaOn('Extensions')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/extensions/manage')

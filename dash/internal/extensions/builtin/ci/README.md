@@ -19,7 +19,8 @@ Plain ES modules with no build step, on the kit (`~kit/`).
 
 `index.html` with `main.js` is the app's page, the tab on a run's page and the project's tab. `background.html` answers
 the tools, says what the app's own panels show of a run, and has the bell tell of runs that ended. `pieces.html` is the
-page of the pieces. `agents/` and `skills/` are the Mechanic's.
+page of the pieces. `agents/` and `skills/` are the Mechanic's, but for `skills/forge-ci`: that is for an AI in a terminal,
+and its references are the others: after a change of one, `UPDATE_SKILLS=1 go test ./skills` in `dash` writes them again.
 
 What holds it together:
 

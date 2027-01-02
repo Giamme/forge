@@ -19,6 +19,7 @@ export interface ToolCallMessage {
   input: Record<string, unknown>
   seconds: number
   by?: string
+  talk?: string // the key of the chat that it is in, for the agent of one
   changes?: boolean
 }
 
@@ -46,7 +47,7 @@ export async function answerCall(call: ToolCallMessage): Promise<ToolReply> {
     if (!frame) throw new BridgeError('unavailable', `${name} cannot answer: ${backgroundError(call.key).message}`)
     const answer = (await frame.host.ask(
       'tool.call',
-      { tool: call.tool, input: call.input, by: call.by ?? '', changes: !!call.changes },
+      { tool: call.tool, input: call.input, by: call.by ?? '', talk: call.talk ?? '', changes: !!call.changes },
       { timeout: Math.max(1000, until - Date.now()), scope: { project: call.project, reads: !call.changes } },
     )) as { content?: unknown } | null
     return { content: Array.isArray(answer?.content) ? answer.content : [] }

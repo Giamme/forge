@@ -24,7 +24,7 @@ import { useFollowEnd } from '@/lib/follow-end'
 import { useRun, useTopic } from '@/lib/live'
 import { useCameOnScreen, useOnScreen } from '@/lib/onscreen'
 import { useOpensAt, useStaysPut } from '@/lib/opens-at'
-import { harnessName, startsIn, terminalOf, useRunChat, type More, type RunChat, type RunChatLive, type RunSession } from '@/lib/run-chat'
+import { harnessName, startsIn, terminalOf, useRunChat, type More, type RunChat, type RunChatLive, type RunSession, type Start } from '@/lib/run-chat'
 import { UPDATES_ADDRESS } from '@/lib/settings'
 import { folderOf } from '@/lib/terminal-names'
 import { terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -84,13 +84,13 @@ function Shown({ run, around }: { run: string; around: RefObject<HTMLElement | n
     case 'hand':
       return (
         <NoChat title="No chat started this run" icon="term" keys={held && <GoTo terminal={held} />}>
-          Somebody did by hand: from New run, or with a command in a terminal.
+          Somebody did by hand: from a goal on Home, or with a command in a terminal.
         </NoChat>
       )
     case 'unknown':
       return (
         <NoChat title="No chat is known for this run">
-          It is from before Forge wrote down what starts a run, and no planning chat and no session of Claude Code, OpenClaude or Codex that Forge looked
+          It is from before Forge wrote down what starts a run, and no planning chat and no session of Claude Code, OpenClaude, Codex or Pi that Forge looked
           in names it.
         </NoChat>
       )
@@ -178,12 +178,15 @@ function Session({ run, chat, held, live }: { run: string; chat: RunSession; hel
   const works = !!chat.busy && !after
   const turn = useMemo(() => (works && last ? turnOf(last) : null), [works, last])
   const said = turn && turn.n === last?.n ? messages.slice(0, -1) : messages
-  const marks = useMemo(() => new Map([...startsIn({ starts })].map(([n, runs]) => [n, <RunMarks key="runs" runs={runs} here={run} />])), [starts, run])
+  const marks = useMemo(() => {
+    const marksOf = (starts: readonly Start[]) => starts.map(({ step, runs }) => ({ step, what: <RunMarks key="runs" runs={runs} here={run} /> }))
+    return new Map([...startsIn({ starts })].map(([n, starts]) => [n, marksOf(starts)]))
+  }, [starts, run])
   const began = starts.find((start) => start.run === run)?.message
   const there = messages.some((message) => message.n === began)
 
   const { log } = useFollowEnd(box, name, `${messages.length} ${last?.n} ${last?.steps?.length} ${last?.text.length} ${works}`, !after, !there)
-  useOpensAt(box, name, `[data-n="${began}"]`, there)
+  useOpensAt(box, name, there, `[data-n="${began}"]`, `[data-run-mark="${run}"]`)
   useStaysPut(box, messages[0]?.n)
 
   const who = harnessName(chat.harness)
@@ -218,9 +221,9 @@ function Session({ run, chat, held, live }: { run: string; chat: RunSession; hel
           )}
           {[
             ...said.map((message, i) => (
-              <Message key={message.n} message={message} chat={name} repo={null} newModel={message.model !== modelBefore(messages, i)} mark={marks.get(message.n)} />
+              <Message key={message.n} message={message} chat={name} repo={null} newModel={message.model !== modelBefore(messages, i)} marks={marks.get(message.n)} />
             )),
-            turn && <Message key={turn.n} n={turn.n} turn={turn} word={turn.text?.trim() ? 'Writing' : 'Thinking'} chat={name} repo={null} mark={marks.get(turn.n)} />,
+            turn && <Message key={turn.n} n={turn.n} turn={turn} word={turn.text?.trim() ? 'Writing' : 'Thinking'} chat={name} repo={null} marks={marks.get(turn.n)} />,
           ]}
           {after && <MoreKey what="later" more={after} box={box} />}
         </Talk>

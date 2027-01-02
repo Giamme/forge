@@ -81,6 +81,16 @@ describe('a box of an extension that is as high as its words', () => {
     expect(box.style.height).toBe('48px')
   })
 
+  it('is measured before a page is drawn that got another width, and not a frame later', async () => {
+    const [box, other] = [await put(), await put()]
+    write(box, 'A desk lamp that nod')
+    write(other, 'A desk lamp that nod')
+    other.style.height = '90px' // somebody pulled it
+    for (const one of [box, other]) widths.set(one, 100)
+    dispatchEvent(new Event('resize'))
+    expect([box.style.height, other.style.height]).toEqual(['48px', '90px'])
+  })
+
   it('waits with a box that nobody sees until it is shown', async () => {
     const box = document.createElement('textarea')
     widths.set(box, 0)

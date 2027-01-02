@@ -1,4 +1,4 @@
-// New run (E13, boards 1 and 4): the plans the app started with `forge run plan`, and what `forge run show`
+// Plans (E13, boards 1 and 4): the plans the app started with `forge run plan`, and what `forge run show`
 // says of a plan (GET /app/plans, GET /app/plans/<key>). forge plans in the background, so a plan
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
@@ -7,8 +7,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
 import type { Root } from './conversation'
-import { PlanGroup, PlanStage, repoName, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
-import { useFollow, useRead, useRuns, useTopic } from './live'
+import { PlanGroup, PlanStage, repoName, RunExtensions, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
+import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -66,6 +66,7 @@ export const Plan = obj('plan', {
   tasks: optional(arr(PlannedTask)),
   groups: optional(arr(PlanGroup)),
   later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
+  extensions: optional(nullable(RunExtensions)), // of the app, that its tasks can work with
   waves: optional(int),
   screens: optional(nullable(PlanScreens)), // how its reviews will see the pages that its tasks change; null: it changes none
   start: optional(CommandLine),
@@ -116,9 +117,9 @@ export function useUnlistedPlans(): Plan[] {
   return (plans.value ?? []).filter((plan) => plan.state !== 'started' && !listed.has(plan.key))
 }
 
-// planHref is the address of a plan in New run.
+// planHref is the address of a plan's own page.
 export function planHref(key: string): string {
-  return `#/new/plan?plan=${encodeURIComponent(key)}`
+  return `#/plans/${encodeURIComponent(key)}`
 }
 
 // LOG_LINES and PLANNER_EVENTS: how much of the planning one plan's view shows.
@@ -144,30 +145,16 @@ export function usePlan(key: string | null | undefined) {
   return live
 }
 
+// usePlanAgain reads one plan again at once, after something in it was changed.
+export function usePlanAgain(key: string): () => void {
+  const data = useForgeData()
+  return () => data.refresh(planPath(key)!, Date.now())
+}
+
 // usePlanNamed is one plan for its name alone: read once, and as the panels that follow it read it.
 export function usePlanNamed(key: string | null | undefined): Plan | undefined {
   const [live] = useRead(planPath(key), Plan)
   return live.value
-}
-
-// ---- the steps
-
-// stepOf is where a plan stands among New run's steps (Goal, Plan, Approve, Run, …), from 1: no plan yet
-// is the goal.
-export function stepOf(plan: Pick<Plan, 'state'> | null | undefined): number {
-  switch (plan?.state) {
-    case undefined:
-      return 1
-    case 'planning':
-    case 'failed':
-    case 'stopped':
-    case 'unknown':
-      return 2
-    case 'waiting':
-      return 3
-    case 'started':
-      return 4
-  }
 }
 
 // planTitle is a plan's goal, its first line, as a title.
@@ -302,6 +289,7 @@ export interface Draft {
   goal: string
   repo: string
   also: string[] // further repositories: one run may change several
+  folder: string // the folder in repo that it is about; '': all of it
   after: After | null
   chat: Of | null
   branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
@@ -315,7 +303,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', also: [], after: null, chat: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', also: [], folder: '', after: null, chat: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -336,6 +324,7 @@ export function readDraft(value: unknown): Draft {
     goal: text('goal'),
     repo: text('repo'),
     also: Array.isArray(v.also) ? v.also.filter(isText) : [],
+    folder: text('folder'),
     after:
       typeof after?.key === 'string' && typeof after.title === 'string'
         ? { key: after.key, title: after.title, ...(isText(at) || (Array.isArray(at) && at.every(isText)) ? { at } : {}) }
@@ -388,7 +377,7 @@ class DraftStore {
     // Work to go on from is in its own repository, the first, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
-    const whole = { ...this.draft, ...(moved ? { after: null } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
+    const whole = { ...this.draft, ...(moved ? { after: null, folder: '' } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
     const also = whole.also.filter((path, at) => !sameFolder(path, whole.repo) && whole.also.findIndex((one) => sameFolder(one, path)) === at)
     this.draft = { ...whole, also, after: next.after === undefined ? startsIn(whole.after, this.draft, [whole.repo, ...also]) : next.after }
     for (const listener of [...this.listeners]) listener()

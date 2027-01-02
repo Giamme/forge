@@ -1,15 +1,16 @@
 // field.js: how far a place is from a shape, less than nothing inside it. With such distances shapes run softly into
 // one another, as clay does: the joins that blend are made of them.
+import { areaOf, volumeOf, weld } from './body.js'
 import { finer, outlinesOf, walled } from './shapes.js'
 import { roundOff, through } from './path.js'
 import { RAD, aimed, boxAfter, boxCentre, boxJoin, boxOf, boxSize, clamp, inverse, length, moved } from './vec.js'
+import { closedUp, distanceOf } from './volume.js'
 
-// distanceTo is the distance of a shape in its own place, or an Error that says why there is none. Its edges are as
+// distanceTo is the distance of a shape in its own place, or null for one that is only known by its mesh. Its edges are as
 // round as `round` at least, so that a surface drawn with steps of about that size has clean ones.
 function distanceTo(kind, p, round) {
-  const make = SHAPES[kind]
-  if (!make) throw new Error(`a ${kind} cannot run softly into others: join it with no blend`)
-  return make({ ...p, bevel: Math.max(p.bevel ?? 0, round) })
+  if (!SHAPES[kind] || (kind === 'extrude' && (p.twist || p.taper !== 1))) return null
+  return SHAPES[kind]({ ...p, bevel: Math.max(p.bevel ?? 0, round) })
 }
 
 const ring = (part) => (part >= FULL - 1e-6 ? null : part)
@@ -63,7 +64,6 @@ const SHAPES = {
     return wedged(turned(back ? line.slice(0, -1) : p.wall > 0 ? walled(line, p.wall) : axisClosed(line)), ring(p.arc))
   },
   extrude: (p) => {
-    if (p.twist || p.taper !== 1) throw new Error('an outline that is twisted or tapered cannot run softly into others: join it with no blend')
     const flat = outline(outlinesOf(p.path, finer(p) * 0.4).flat())
     const b = Math.min(p.bevel, p.depth / 2)
     return (x, y, z) => sheet(flat(x, y) + b, Math.abs(z) - p.depth / 2 + b) - b
@@ -144,23 +144,49 @@ const shared = (a, b, k) => -soft(-a, -b, k)
 // fieldOf is the distance for a node of a join (see join.js), in the place of the join: { at, box, thin, leaves }.
 // at(x, y, z) is the distance, box is where it can be less than nothing, thin the width of its thinnest part, and
 // leaves the distances of its parts, for their colours.
-export function fieldOf(node, round = 0) {
-  const out = node.join ? joinedField(node, node.blend ?? 0, round) : leafField(node, round)
-  if (!node.matrix) return out
-  const back = inverse(node.matrix)
-  if (!back) throw new Error(`${node.name} has no size in one direction`)
+//
+// round is how long the steps are with which its surface is drawn, about, and reach how far beyond a part it has to be known.
+export function fieldOf(node, round = 0, reach = 0) {
   // A size that is not the same all ways makes distances wrong: the smallest of them keeps every one short enough.
-  const size = Math.min(...[[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => length(aimed(node.matrix, v)))) // prettier-ignore
+  const size = node.matrix ? Math.min(...[[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => length(aimed(node.matrix, v)))) : 1 // prettier-ignore
+  const back = node.matrix && inverse(node.matrix)
+  if (node.matrix && !back) throw new Error(`${node.name} has no size in one direction`)
+  const out = node.join ? joinedField(node, node.blend ?? 0, round, reach) : leafField(node, round, reach / size, size)
+  if (!node.matrix) return out
   const put = (of) => (x, y, z) => of(...moved(back, [x, y, z])) * size
   return { at: put(out.at), box: boxAfter(node.matrix, out.box), thin: out.thin * size, leaves: out.leaves.map((leaf) => ({ ...leaf, at: put(leaf.at) })) }
 }
 
-function leafField(node, round) {
-  const { kind, fields } = node.shape
-  if (node.changed) throw new Error(`${node.name} has modifiers, and those cannot run softly into others: join it with no blend`)
-  const at = distanceTo(kind, fields, round)
+function leafField(node, round, reach, size) {
+  const { kind, fields } = node.shape ?? {}
+  const at = node.changed ? null : distanceTo(kind, fields, round)
   const box = boxOf(node.mesh.positions)
+  if (!at) return meshField(node, box, round / size, reach)
   return { at, box, thin: thinOf(kind, fields, box), leaves: [{ at, node }] }
+}
+
+// meshField is the distance of a body that is known by its mesh alone: one that something was done to, or that somebody
+// drew. It is worked out when it is first asked for.
+const solids = new WeakMap()
+function meshField(node, box, step, reach) {
+  const { mesh } = node
+  if (!solids.has(mesh)) {
+    const { points, faces } = weld(mesh)
+    solids.set(mesh, { points, index: Uint32Array.from(faces.flat()), at: new Map(), area: areaOf(mesh), volume: Math.abs(volumeOf(mesh)) })
+  }
+  const solid = solids.get(mesh)
+  solid.gap ??= closedUp(solid.points, solid.index).gap
+  if (solid.gap > solid.area * 1e-5) throw new Error(`${node.name} is not closed, so it has no inside to join: give it a thickness, or a face where it is open`)
+  let far = null
+  const at = (x, y, z) => {
+    if (!far) {
+      const key = `${step} ${reach}`
+      if (!solid.at.has(key)) solid.at.set(key, distanceOf(solid.points, solid.index, step, reach))
+      far = solid.at.get(key)
+    }
+    return far(x, y, z)
+  }
+  return { at, box, thin: Math.max(Math.min(...boxSize(box), (solid.volume / solid.area) * 3), 1e-6), leaves: [{ at, node }] }
 }
 
 function thinOf(kind, p, box) {
@@ -171,8 +197,8 @@ function thinOf(kind, p, box) {
   return Math.max(wide, 1e-6)
 }
 
-function joinedField(node, k, round) {
-  const fields = node.children.map((child) => fieldOf(child, round))
+function joinedField(node, k, round, reach) {
+  const fields = node.children.map((child) => fieldOf(child, round, Math.max(reach, k)))
   if (!fields.length) throw new Error(`${node.name} has nothing in it to join`)
   const [first, ...rest] = fields
   const all = fields.map((one) => one.at)

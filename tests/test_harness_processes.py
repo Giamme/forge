@@ -9,6 +9,7 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -110,10 +111,11 @@ class UsersProgram:
 
 class HarnessCase(unittest.TestCase):
     def setUp(self):
-        # Windows deletes no file that a process which was just ended has not let go of yet
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name).resolve()
+        # Windows deletes no file that a process which was just ended has not let go of yet, and what a killed command left behind
+        # goes on for a second to write down in the data folder how its attempt ended.
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.root = Path(folder).resolve()
         self.repo, self.told, own = self.root / 'repo', self.root / 'told', self.root / 'bin'
         for folder in (self.repo, self.told, own):
             folder.mkdir()

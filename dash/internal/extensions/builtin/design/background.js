@@ -10,7 +10,7 @@ import { boardIn } from './doc/goal.js'
 
 const desk = new Desk(document.body)
 
-forge.tools.handle(toolsOf(desk, { picture: forge.picture, shown: showing(forge) }))
+forge.tools.handle(toolsOf(desk, { bridge: forge, picture: forge.picture, shown: showing(forge) }))
 
 const onRuns = (say) => async (runs, call) => {
   const boards = await boardsOf(call)
@@ -25,7 +25,7 @@ forge.pieces.handle({
   'run-entry': opens,
   frames: onRuns(({ title }) => ({ title: `Design: ${title}` })),
   boards: async (projects, call) => {
-    const { length } = await boardsOf(call)
+    const { length } = (await boardsOf(call)).filter((one) => !one.system)
     return projects.map(() => (length ? {} : null))
   },
 })

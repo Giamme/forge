@@ -11,6 +11,8 @@ happens to be installed. forge makes that visible and controllable:
 - **The marketplace** ([Giamme/forge-skills](https://github.com/Giamme/forge-skills)) indexes skills
   from their own repositories; `forge skills install` puts one where your harnesses load it, and
   `forge skills update` keeps it at the version the index pins.
+- **The dashboard app's extensions** each bring a skill of their own, which goes where your harnesses load it when you
+  turn the extension on, and follows it from then on.
 - **Named agents** (`forge agents`) group skills by job: a `ui` agent with the design skills, a
   strict reviewer with none.
 - **Agents in a run**: a decomposed plan names an agent for its dwarves and its reviewers, per role,
@@ -48,7 +50,8 @@ same name are two skills. Each skill has an id, its name and the start of its co
 
 ### Where each harness looks
 
-Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6);
+Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6, pi 1.12.0, kimi 2.12.0,
+copilot 1.0.129, qwen 0.35.1, vibe 3.2.10);
 antigravity and grok from their documentation.
 
 | Harness | Its own folders | A repository's | Notes |
@@ -59,6 +62,11 @@ antigravity and grok from their documentation.
 | opencode | `${XDG_CONFIG_HOME:-~/.config}/opencode/skills` (and `skill`), `~/.claude/skills`, `~/.agents/skills` | `.opencode/skills`, `.claude/skills`, `.agents/skills` | nested folders; needs a frontmatter `name`; `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` drop folders |
 | antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity/skills`, `~/.gemini/antigravity-cli/skills` | `.agents/skills` | loose skills in `~/.gemini/skills` are not loaded (the catalogue shows them as loaded by no harness); plugin skills are |
 | grok | `${GROK_HOME:-~/.grok}/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | `.grok/skills`, `.agents/skills`, `.claude/skills` | |
+| pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills`, `~/.agents/skills` | `.pi/skills`, `.agents/skills`, once you trust the project in pi (`/trust`) | nested folders, hidden ones skipped; needs a `description`; the name is the frontmatter `name`, else the folder |
+| kimi | `${KIMI_CODE_HOME:-~/.kimi-code}/skills`, `~/.agents/skills` | `.kimi-code/skills`, `.agents/skills` | nested folders; needs a `name` and a `description` |
+| copilot | `${COPILOT_HOME:-~/.copilot}/skills`, and `~/.agents/skills` unless `COPILOT_HOME` is set | `.github/skills`, `.agents/skills`, `.claude/skills` | nested folders, hidden ones skipped; the name is the frontmatter `name`, else the folder |
+| qwen | `${QWEN_HOME:-~/.qwen}/skills`, `~/.agents/skills` | `.qwen/skills`, `.agents/skills` | one level deep; needs a `name` and a `description` |
+| vibe | `${VIBE_HOME:-~/.vibe}/skills`, `~/.agents/skills` | `.vibe/skills`, `.agents/skills`, where vibe trusts the project, as it does in a run of forge's | one level deep; needs a `name` and a `description` |
 
 ## The marketplace
 
@@ -84,9 +92,9 @@ forge skills install pdf --harness claude --harness codex
 ```
 
 **Where a copy goes.** Without `--harness`, a skill is installed for every harness its entry lists that is
-on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all six, one in
-claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's and
-antigravity's. opencode and grok get a copy in their own folder when claude's is not among the targets or
+on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all eleven, one in
+claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's,
+antigravity's, pi's, kimi's, copilot's, qwen's and vibe's. opencode and grok get a copy in their own folder when claude's is not among the targets or
 they do not read it (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`). `--dry-run` shows the folders and who
 reads each.
 
@@ -111,6 +119,28 @@ forge's own update check it is silent offline, never fails a run, and is off in 
 copy and say so); the daily check keeps `skills-check.json` beside it. `FORGE_SKILLS_INDEX` reads another
 index (an https URL or a file, for a team's own marketplace in the same format) and `FORGE_SKILLS_RAW`
 another file host laid out as `<raw>/<owner>/<repo>/<commit>/<path>`.
+
+## The skills of the app's extensions
+
+An [extension of the dashboard app](extensions.md) offers tools to your agents, and brings a skill that tells them how to
+use those well. The app offers it on the card that turns the extension on, and installs, updates and removes it with these
+commands, which its log has. You need them in a terminal only for a single harness, or when an extension went without its
+skill:
+
+| Command | Does |
+|---|---|
+| `forge skills install --extension ID --from FOLDER... [--harness H]... [--in-repo ROOT] [--dry-run] [--yes] [--force] [--json]` | puts the skills in those folders where the harnesses load them, as copies of extension ID; `--dry-run` shows the folders, what holds each now, and what would be different there |
+| `forge skills update --extension ID --from FOLDER... [--in-repo ROOT]` | brings the copies that are there to what the folders hold now, and makes no new one |
+| `forge skills remove --extension ID [--in-repo ROOT] [--yes] [--force]` | deletes the copies that extension ID brought |
+
+`--in-repo` is for an extension that a repository carries: its skill goes into the repository's own skills folders, and nowhere
+if one of those is a link out of the repository. `--expect DIGEST`, with the digest that a dry run gave, refuses a skill that is
+another one by now.
+
+A copy goes to the same folders as one from the marketplace, and the same is never overwritten: a skill of that name that was
+put there by hand, came from the marketplace or belongs to another extension, a link, and a copy that was changed since. Its
+`.forge-skill.json` says which extension brought it and holds its files as installed, so the catalogue shows it as
+`extension ID`. `forge skills update` without `--extension`, and the daily check, leave these skills alone.
 
 ## Named agents: `forge agents`
 
@@ -177,7 +207,7 @@ table shows the agents under `agents and skills:`. An unknown agent or skill exi
 
 Before anything is paid for, `plan` checks every task against the harnesses its specs and pools can
 run on, and exits 3 when one cannot honour the task's agent or blocked skills: an isolated agent
-with `fallback: refuse` on openclaude, antigravity or grok, or a blocked skill there.
+with `fallback: refuse` on openclaude, antigravity, grok or copilot, or a blocked skill there.
 
 ### What an attempt gets
 
@@ -190,6 +220,11 @@ For each attempt that has an agent or skill changes, forge builds the attempt's 
 | openclaude | linked into its own skills folder, passed with `--add-dir` | cannot be hidden: refused, or additive with `fallback: additive` |
 | codex | a skill codex loads anyway stays; the rest are inlined into the prompt | turned off with `-c skills.config=[...]` and `-c skills.bundled.enabled=false` |
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` (merged with yours) | denied by skill permissions (`"*": "deny"`, the agent's allowed) |
+| pi | staged, one `--skill` for the folder | `--no-skills`: only the staged ones load |
+| kimi | a skills folder for the attempt, `--skills-dir`, which takes the place of its own | that folder holds only the agent's |
+| copilot | staged, the folder named in `COPILOT_SKILLS_DIRS` | cannot be hidden: refused, or additive with `fallback: additive` |
+| qwen | staged, the folder named in the run's settings (`skills.directories`) | turned off by name there, with the ones it came with and its extensions' |
+| vibe | staged, the folder named in `VIBE_SKILL_PATHS` | `VIBE_ENABLED_SKILLS` names the agent's, and no other loads |
 | antigravity, grok | inlined into the prompt | cannot be hidden: refused, or additive with `fallback: additive` |
 
 Inlined skills go at the top of the prompt in a `<forge-skills>` block, each `SKILL.md` in full with
@@ -220,7 +255,8 @@ qa:-browser      # only for the reviewer
 
 A block beats a force, and both beat the agent and the harness's own skills. Blocking a skill needs a
 harness that can hide skills (claude, codex, opencode); elsewhere `plan` refuses it. A forced skill
-must be in the catalogue when it is set.
+must be in the catalogue when it is set. An [extension of the app](extensions.md#in-a-run) that a task works with brings its own
+skill, for the implementer alone, and needs no line here.
 
 On a live run, or between runs, `forge control` changes a task's next attempt and logs the change in
 `control.log`:

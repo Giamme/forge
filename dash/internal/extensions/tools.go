@@ -71,8 +71,15 @@ type ToolInfo struct {
 	Problem string `json:"problem,omitempty"`
 }
 
+// ToolsInOne is how many tools an extension could have up to version 2 of the contract. The schema says how many it can have
+// now.
+const ToolsInOne = 32
+
 // toolProblems are the check's findings about tools.
 func toolProblems(m *Manifest, add func(field, problem, fix string)) {
+	if len(m.Tools) > ToolsInOne && m.Version < 3 {
+		add("/tools", fmt.Sprintf("it has %d tools, and a forge that takes no version after 2 of the extension contract stops at %d", len(m.Tools), ToolsInOne), `write "forge_dash_extension": 3, so that an older forge says that it needs a newer one`)
+	}
 	for _, name := range sortedKeys(m.Tools) {
 		t := m.Tools[name]
 		at := pointer("/tools", name)

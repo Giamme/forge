@@ -200,6 +200,11 @@ openclaude   found      /Users/you/.nvm/versions/node/v24.18.0/bin/openclaude
 opencode     found      /Users/you/.opencode/bin/opencode
 antigravity  MISSING    agy not on PATH
 grok         found      /Users/you/.grok/bin/grok
+pi           found      /Users/you/.pi/agent/bin/pi
+kimi         MISSING    kimi not on PATH
+copilot      found      /Users/you/.local/bin/copilot
+qwen         MISSING    qwen not on PATH
+vibe         MISSING    vibe not on PATH
 ```
 
 A `MISSING` harness is fine — forge only needs the ones you actually route models through.
@@ -230,13 +235,18 @@ with the listed check rather than trusting file placement.
 | opencode | **nothing** — it scans `~/.claude/` itself | `opencode debug skill` |
 | antigravity | `agy plugin install` of a generated wrapper | `agy --print='/forge'` |
 | grok | **nothing** — it lists `~/.claude/skills` itself | `skills` in a headless `init` line |
+| pi | symlink into `~/.pi/agent/skills/` | `/skill:forge` in a pi session |
+| kimi | symlink into `~/.kimi-code/skills/` | `/skill:forge` in a kimi session |
+| copilot | symlink into `~/.copilot/skills/` | `/skills` in a copilot session |
+| qwen | symlink into `~/.qwen/skills/` | `/skills` in a qwen session |
+| vibe | symlink into `~/.vibe/skills/` | `/forge` in a vibe session |
 
-A harness that is installed but has never made its skills folder (a fresh claude, openclaude or codex
-with no `~/.claude/skills`, `~/.openclaude/skills` or `~/.codex/skills` yet) gets the folder made, then
+A harness that is installed but has never made its skills folder (a fresh claude, openclaude,
+codex, pi, kimi, copilot, qwen or vibe) gets the folder made, then
 the link; a harness that is not installed is skipped.
 
 > **The one ongoing caveat:** `agy plugin install` *copies* the files instead of referencing
-> them. The other five track the source directory live, so an edit reaches them instantly —
+> them. The others track the source directory live, so an edit reaches them instantly —
 > antigravity keeps running whatever it copied. **Re-run `forge-install.sh` after any edit**,
 > or agy silently runs a stale version.
 
@@ -253,7 +263,7 @@ restrict: it never takes a tool away. The grant ends at your next message, so th
 after seeing the task table is asked for as usual.
 
 openclaude, built from Claude Code, is expected to read the field the same way. Codex, opencode,
-antigravity and grok are not known to read it, so there each command follows that harness's own approval
+antigravity, grok, pi, kimi, copilot, qwen and vibe are not known to read it, so there each command follows that harness's own approval
 settings. This has not been checked against every CLI's current version.
 
 ## Updating all harness installations

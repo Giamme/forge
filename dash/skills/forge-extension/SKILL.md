@@ -23,7 +23,8 @@ the person reads what the extension may do and decides.
 
 Either may also have these. Read the page before you use one:
 
-- **tools an AI calls, and a chat with an agent of its own**: [references/ai.md](references/ai.md)
+- **tools an AI calls, the skill that tells an AI how to use them well, and a chat with an agent of its own**:
+  [references/ai.md](references/ai.md)
 - **pieces**, which are keys, marks and sections inside forge's own panels:
   [references/pieces.md](references/pieces.md)
 - **a model that runs on the user's computer**: [references/models.md](references/models.md)
@@ -66,7 +67,7 @@ Either may also have these. Read the page before you use one:
    - An action that changes anything needs `changes: true`. The app then shows the person the exact
      command in its confirm dialog before it runs, and read-only mode refuses it. Add
      `destructive: true` to an action that deletes, closes, or force-pushes. The check knows the
-     commands of git, gh and glab that change something, and refuses such an action without
+     commands of git, gh, glab and openspec that change something, and refuses such an action without
      `changes: true`. An option whose name a field fills (`--{how}`) counts as one: write it out, with
      the field as its value (`--limit={count}`).
    - `permissions`: everything not listed is refused. That covers `runs` (true, "read" or
@@ -133,11 +134,14 @@ Either may also have these. Read the page before you use one:
    - A page loads only its own files and the kit. Remote scripts, styles, fonts, `eval` and
      `new Function` are blocked. It cannot use cookies, storage of the browser or `window.open`.
      Use `forge.store`, `forge.state` and `forge.ui.open_url` instead.
-6. **Check it:** `forge dash ext check <dir>`. Fix every problem. Each one names its file, the
+6. **Write its skill,** when it has tools: a folder `skills/<name>` with a `SKILL.md`, listed under `skills` in the
+   manifest. The tools say what an AI can do, the skill how to do it well. The card offers it to the person, who has it put
+   where their agents load skills. [references/ai.md](references/ai.md) says what belongs in it.
+7. **Check it:** `forge dash ext check <dir>`. Fix every problem. Each one names its file, the
    field and a fix. Fix every warning too: a method used without its permission, a permission not
    used, or a call the app would refuse. Check again until it says "an extension the app takes".
    `--json` gives the same as JSON. Exit 5 means problems.
-7. **Try it in the app,** when the app is running.
+8. **Try it in the app,** when the app is running.
    - Run `forge dash ext dev <dir>` in the background. It loads the folder, reloads its panels on
      every save, and prints `in the app: …` for what goes wrong there: read its output after a save.
    - The person accepts its card once, in the Extensions panel.
@@ -146,7 +150,7 @@ Either may also have these. Read the page before you use one:
      and calls the app refused, each with a fix. Fix them and check again.
    - Exit 4 means it could not look: the app is not running, no page of it is open, or the card is
      not accepted yet. Its words say which.
-8. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
+9. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
    to open the Extensions panel, read its card, and accept it. Stop `ext dev` first.
 
 ## What makes it good
@@ -184,13 +188,13 @@ your own.
   commits and tags. Its `tag` action (`git tag {name} {commit}`, `changes: true`) has a version
   field held to `^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$` and a commit field held to a hash. The app
   shows the exact command before it runs. The page handles `cancelled` and read-only mode. It also
-  offers `tags` and `tag` as tools for an AI.
+  offers `tags` and `tag` as tools for an AI, with a short skill for them.
 - [examples/ask-ollama](examples/ask-ollama) talks to a program that the person already runs. Its
   `local` names Ollama and three calls. A panel lists the models, shows an answer as one writes it, and
   has a key to stop it. It says what to do while Ollama does not run or has no model. Fetching a model
   is marked `changes`, so the app asks first.
 - `forge dash ext new NAME --template app` writes the example of an app: notes in Markdown, with undo,
-  four live tools, a chat with its agent and skill, and pieces on a run's row.
+  four live tools with a skill for agents in a terminal, a chat with its agent and skill, and pieces on a run's row.
 
 ## Commands
 

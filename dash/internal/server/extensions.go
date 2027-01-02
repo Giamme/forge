@@ -30,6 +30,10 @@ import (
 //	POST /app/extensions/update         {key, check}: looks for a newer commit of the ref an extension was
 //	                                    installed from (forge dash ext add owner/repo) and, unless check,
 //	                                    puts it in; one asking for more is off until its card is accepted
+//	GET  /app/extensions/skills?key=K[&project=DIR] the skills the extension brings for the person's agents: their
+//	                                    text, the folders they would go into and for which harnesses, what holds
+//	                                    each now, and the copies that are there. The commands skills.install,
+//	                                    skills.update and skills.remove change them (internal/command/library.go)
 //	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
 //	                                    when installed; kept an hour, and kept to answer when it cannot be read
 //	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins, or
@@ -268,8 +272,11 @@ func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
 	return true
 }
 
-// The most a call may carry: the bridge's message limit, and room for the rest.
-const maxCall = 1<<20 + 64<<10
+// MaxFields is the most the fields of a call may hold, all together: the bridge's message limit.
+const MaxFields = 1 << 20
+
+// The most a call may carry: that, and room for the rest.
+const maxCall = MaxFields + 64<<10
 
 func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
 	sent, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
@@ -490,6 +497,28 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) extensionSkills(w http.ResponseWriter, r *http.Request) {
+	project, ok := extensionProject(w, r.URL.Query().Get("project"))
+	if !ok {
+		return
+	}
+	// Neither 502 nor 503, by which the page takes forge's data server to be away for now, and waits.
+	if s.opts.Skills == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "unavailable", "detail": "forge was not found, and it is what installs skills"})
+		return
+	}
+	answer, err := s.opts.Skills(r.Context(), r.URL.Query().Get("key"), project)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, extensions.ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]string{"error": "the skill could not be looked at", "detail": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (s *Server) extensionIndex(w http.ResponseWriter, r *http.Request) {

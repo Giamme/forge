@@ -76,14 +76,14 @@ func TestTheMenuBarWaitsForTheDialog(t *testing.T) {
 	}
 	stand := func(menu string) string {
 		var on []string
-		for _, title := range []string{"New Run", "Open Folder…", "Open Recent", "Close", "Close Window"} {
+		for _, title := range []string{"New Chat", "Open Folder…", "Open Recent", "Close", "Close Window"} {
 			if bar.FindByLabel(menu).GetSubmenu().FindByLabel(title).Enabled() {
 				on = append(on, title)
 			}
 		}
 		return strings.Join(on, ", ")
 	}
-	all := "New Run, Open Folder…, Open Recent, Close, Close Window"
+	all := "New Chat, Open Folder…, Open Recent, Close, Close Window"
 	if on := stand("File"); on != all {
 		t.Errorf("before it: %s", on)
 	}

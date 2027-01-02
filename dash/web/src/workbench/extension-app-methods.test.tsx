@@ -77,6 +77,7 @@ function extension(capabilities = ['fullscreen', 'clipboard', 'pointer-lock']): 
 function fakeApi(id: string) {
   return {
     id,
+    isVisible: true,
     getParameters: () => ({}),
     updateParameters: vi.fn(),
     onDidVisibilityChange: () => ({ dispose() {} }),
@@ -814,7 +815,7 @@ describe('a program of this computer, from its page', () => {
 describe('the chats of an extension, from its page', () => {
   const place = chatPlace('draw', 'artist', '')
   afterEach(() => {
-    changeDesk(place, { text: '', send: null })
+    changeDesk(place, { text: '', send: null, chat: undefined })
     setAbout('draw', 'artist', [])
   })
 
@@ -837,10 +838,70 @@ describe('the chats of an extension, from its page', () => {
     p.close()
   })
 
+  it('stay behind what is in front for words that the page sends so, where they are on the page', async () => {
+    const p = page(canvas(), 'c2')
+    const open = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const has = vi.spyOn(h.store, 'hasPanel').mockReturnValue(true)
+    pressIn(canvas())
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const { focus } = deskAt(place)
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go', behind: true })).result).toEqual({})
+    expect([deskAt(place).send, deskAt(place).behind, deskAt(place).focus - focus, open.mock.calls.length]).toEqual(['Go', true, 0, 0])
+    has.mockReturnValue(false)
+    expect((await p.call('chat.send', { chat: 'artist', text: 'Go', behind: true })).result).toEqual({ opened: 'ext.draw.artist' })
+    expect([deskAt(place).behind, deskAt(place).focus - focus, open.mock.calls.length]).toEqual([false, 1, 1])
+    p.close()
+  })
+
+  it('turn to the talk that the page names, to a new one for null, and stay where they are for none', async () => {
+    const p = page(canvas(), 'c3')
+    vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    pressIn(canvas())
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const talks: unknown[] = []
+    for (const talk of [{ talk: 'c7' }, {}, { talk: null }, { talk: 'c8' }]) {
+      await p.call('chat.send', { chat: 'artist', text: 'Go', ...talk })
+      talks.push(deskAt(place).chat)
+    }
+    await p.call('chat.open', { chat: 'artist', talk: 'c7' })
+    talks.push(deskAt(place).chat)
+    expect(talks).toEqual(['c7', 'c7', null, 'c8', 'c7'])
+    for (const talk of ['', 7, 'x'.repeat(65)]) expect((await p.call('chat.send', { chat: 'artist', text: 'Go', talk })).error?.data.kind).toBe('invalid')
+
+    // What the page shows has a talk of its own. The chat turns to it when that is another than before.
+    const shows = (talk?: unknown) => p.call('chat.context', { chat: 'artist', items: [], ...(talk === undefined ? {} : { talk }) })
+    await shows('c9')
+    expect(deskAt(place).chat).toBe('c9')
+    changeDesk(place, { chat: 'c1' }) // the person opened another
+    await shows('c9')
+    expect(deskAt(place).chat).toBe('c1')
+    await shows(null)
+    expect(deskAt(place).chat).toBeNull()
+    p.close()
+  })
+
+  it('hear what their agent asks, with the answers to press', async () => {
+    const p = page(canvas(), 'c4')
+    const ask = { talk: 'c7', title: 'Which colour?', text: 'It has none.', options: [{ title: 'Blue', text: 'As the sea.' }, { title: 'Green' }] }
+    expect((await p.call('chat.context', { chat: 'artist', items: [], asks: [ask] })).result).toEqual({ running: false, talks: [] })
+    expect(aboutAt('draw', 'artist').asks).toEqual([{ ...ask, options: [ask.options[0], { title: 'Green', text: undefined }] }])
+    const bad = [[{ ...ask, talk: '' }], [{ ...ask, title: '' }], [{ ...ask, options: [{}] }], [{ ...ask, options: 'Blue' }], [{ ...ask, options: Array.from({ length: 9 }, (_, i) => ({ title: `${i}` })) }], Array.from({ length: 17 }, () => ask)]
+    for (const asks of bad) expect((await p.call('chat.context', { chat: 'artist', items: [], asks })).error?.data.kind).toBe('invalid')
+    await p.call('chat.context', { chat: 'artist', items: [] })
+    expect(aboutAt('draw', 'artist').asks).toEqual([])
+    p.close()
+  })
+
   it('are told what they are about, within bounds', async () => {
     const p = page(canvas(), 'c2')
     const items = [{ id: 'a', title: 'Circle', icon: 'circle', text: 'r=4' }]
-    expect((await p.call('chat.context', { chat: 'artist', items })).result).toEqual({ running: false })
+    expect((await p.call('chat.context', { chat: 'artist', items })).result).toEqual({ running: false, talks: [] })
     expect(carried(aboutAt('draw', 'artist'))).toMatchObject(items)
     for (const bad of [[{ id: 'a' }], [{ id: 'a', title: 'A', image: 'data:' }], Array.from({ length: 9 }, (_, i) => ({ id: `${i}`, title: 'A' }))]) {
       expect((await p.call('chat.context', { chat: 'artist', items: bad })).error?.data.kind).toBe('invalid')
@@ -971,11 +1032,11 @@ describe('an AI’s call of a live tool', () => {
     const p = page(background(), 'bg1')
     expect(p.hello.panel).toBe('background')
     p.answers.set('tool.call', (params) => {
-      expect(params).toEqual({ tool: 'add', input: { name: 'Login' }, by: 'Claude Code', changes: true })
+      expect(params).toEqual({ tool: 'add', input: { name: 'Login' }, by: 'Claude Code', talk: 'c7', changes: true })
       return { content: [{ type: 'text', text: 'Added Login.' }] }
     })
-    h.event('extension-tool-call', call())
-    h.event('extension-tool-call', call())
+    h.event('extension-tool-call', call({ talk: 'c7' }))
+    h.event('extension-tool-call', call({ talk: 'c7' }))
     await waitFor(() => expect(results()).toEqual([{ id: 'c1', content: [{ type: 'text', text: 'Added Login.' }] }]))
     p.close()
   })

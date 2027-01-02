@@ -1,8 +1,7 @@
 // film.js: a model that moves as a file that everybody can see: one turn of a clip, or the eye once round it. It is the
 // page's own painter that takes the pictures, one after the other, and out/film.js that makes a file of them.
-import { placeIn, poseAt } from '../anim/clip.js'
-import { filled } from '../doc/fields.js'
-import { CAMERA } from '../doc/scene.js'
+import { placeIn } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { clamp } from '../geo/vec.js'
 import { Film } from '../out/film.js'
 import { Eye, START, around, fitting, seenBy } from './eye.js'
@@ -17,7 +16,8 @@ const TASTED = 8 // pictures that the colours are taken from
 
 // momentsOf are the pictures of a clip, or of the way round a model where there is none: [{ time, turn, long }], with the
 // time in the clip, the degrees round the model, and for how many hundredths of a second each is seen. The last goes on
-// to the first.
+// to the first. Of one that goes there and back, seconds is how long it has gone on: what swings does not swing the same way
+// on the way back.
 export function momentsOf(clip) {
   const { length, play = 'loop' } = clip ?? { length: ROUND }
   const whole = play === 'swing' ? length * 2 : length
@@ -27,7 +27,7 @@ export function momentsOf(clip) {
     const long = Math.max(2, at(i + 1) - at(i))
     if (!clip) return { time: 0, turn: (360 * i) / count, long }
     if (play === 'once') return { time: (length * i) / (count - 1), turn: 0, long: i === count - 1 ? HOLDS * 100 : long }
-    return { time: placeIn(clip, (whole * i) / count), turn: 0, long }
+    return { time: placeIn(clip, (whole * i) / count), seconds: (whole * i) / count, turn: 0, long }
   })
 }
 
@@ -48,14 +48,14 @@ const breath = () =>
 export async function filmed({ painter, builder, pictures }, scene, { clip = null, from = {}, width, height, clear = false, mode = 'material', room = null, samples = painter.soft ? 5 : 24, drawn = () => true }) {
   const moves = clip === null ? null : scene.clips[clip]
   const moments = momentsOf(moves)
-  const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+  const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
   const eye = new Eye()
-  const pose = (time) => world.pose(moves && poseAt(moves, time))
+  const pose = (time) => world.pose(poseOf(scene, moves, time))
   try {
     world.show(scene, { mode })
     const state = standing(world, { moves, from, shape: width / height, pose })
-    const take = ({ time, turn }) => {
-      pose(time)
+    const take = ({ time, seconds = time, turn }) => {
+      pose(seconds)
       eye.state = state(turn)
       const worn = { ...painter.colours }
       Object.assign(painter.colours, room)
@@ -95,7 +95,7 @@ export async function filmed({ painter, builder, pictures }, scene, { clip = nul
 
 // standing says where the eye is for a picture: (turn) => a state.
 function standing(world, { moves, from, shape, pose }) {
-  if (typeof from === 'string') return () => seenBy(world.matrixOf(from), filled(CAMERA, world.objectOf(from)), 1)
+  if (typeof from === 'string') return () => seenBy(world.matrixOf(from), world.lensOf(from), 1)
   const state = { ...START, ...from }
   if (moves && from.target) return () => state
   // It holds the model as it is at every moment of the movement.

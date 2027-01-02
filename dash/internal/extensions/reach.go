@@ -34,6 +34,9 @@ func reaches(card json.RawMessage) ([]string, error) {
 		add("runs", RunsRead)
 		add("runs", may.Runs)
 	}
+	if may.Projects != "" {
+		add("projects", may.Projects)
+	}
 	if may.Notify {
 		add("notify")
 	}

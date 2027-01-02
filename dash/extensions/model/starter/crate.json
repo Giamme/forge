@@ -1,0 +1,340 @@
+{
+  "forge_model": 1,
+  "title": "Field crate",
+  "about": "A worn supply crate: one box, cut and bevelled, with screws, latches and letters, and paint that chips at its edges. drop lets it fall.",
+  "world": { "turn": -35, "strength": 0.9, "background": "#4a5058" },
+  "materials": {
+    "Paint": {
+      "color": "#8f9296", "metalness": 1, "roughness": 0.42,
+      "layers": [
+        { "kind": "noise", "scale": 0.03, "color": "#a9acb0", "color2": "#74777b", "roughness": 0.5, "height": 0 },
+        {
+          "kind": "fill", "color": "#c4601d", "roughness": 0.42, "metalness": 0, "height": 0.0004,
+          "mask": [
+            { "by": "edges", "ragged": 0.7, "invert": true },
+            { "by": "noise", "scale": 0.09, "from": 0.24, "to": 0.28 }
+          ]
+        },
+        {
+          "kind": "noise", "scale": 0.2, "color": "#a9a9a9", "opacity": 0.5, "blend": "multiply", "height": 0,
+          "mask": [{ "by": "relief", "from": 0.4, "to": 0.9 }]
+        },
+        {
+          "kind": "rust", "scale": 0.05, "amount": 0.75, "opacity": 0.6,
+          "mask": [
+            { "by": "relief", "from": 0.3, "to": 0.7, "invert": true },
+            { "by": "noise", "from": 0.42, "to": 0.55 }
+          ]
+        },
+        { "kind": "fill", "color": "#33302b", "opacity": 0.55, "roughness": 0.9, "mask": [{ "by": "hollows" }] },
+        {
+          "kind": "scratches", "scale": 0.08, "amount": 0.35, "width": 0.0006, "color": "#c4c8cb", "roughness": 0.4,
+          "metalness": 1
+        }
+      ],
+      "size": 1024
+    },
+    "Dark": {
+      "color": "#2b2e33", "roughness": 0.6,
+      "layers": [
+        {
+          "kind": "noise", "scale": 0.004, "color": "#31343a", "color2": "#26282d", "roughness": 0.6,
+          "roughness2": 0.75,
+          "height": 0.0002
+        },
+        {
+          "kind": "fill", "color": "#6d7178", "opacity": 0.8, "roughness": 0.4,
+          "mask": [{ "by": "edges", "width": 0.006, "ragged": 0.8 }]
+        },
+        { "kind": "scratches", "scale": 0.05, "amount": 0.3, "color": "#5b5f66", "height": -0.0002 }
+      ],
+      "size": 512
+    },
+    "Metal": {
+      "color": "#aeb2b6", "metalness": 1, "roughness": 0.28,
+      "layers": [
+        { "kind": "noise", "scale": 0.12, "roughness": 0.46, "roughness2": 0.24, "height": 0 },
+        {
+          "kind": "scratches", "scale": 0.05, "amount": 0.8, "width": 0.0006, "color": "#d9dcdf", "opacity": 0.7,
+          "roughness": 0.65
+        },
+        {
+          "kind": "scratches", "scale": 0.11, "amount": 0.5, "width": 0.0012, "color": "#7f8387", "opacity": 0.8,
+          "roughness": 0.55,
+          "seed": 5
+        },
+        { "kind": "fill", "color": "#d8dbde", "opacity": 0.8, "roughness": 0.2, "mask": [{ "by": "edges" }] },
+        {
+          "kind": "fill", "color": "#4b4a48", "opacity": 0.6, "roughness": 0.75, "metalness": 0.4,
+          "mask": [{ "by": "hollows" }]
+        }
+      ],
+      "size": 256
+    },
+    "Rubber": { "color": "#17181a", "roughness": 0.9 },
+    "Glow": { "color": "#0c2a30", "roughness": 0.3, "emissive": "#4fe3ff", "emissiveIntensity": 1.6 }
+  },
+  "objects": [
+    {
+      "name": "Crate", "position": [0, 0.234, 0.00466],
+      "children": [
+        {
+          "name": "Hull", "shape": "box", "size": [0.76, 0.42, 0.46], "position": [0, 0.006, -0.00466],
+          "modifiers": [
+            { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.03 },
+            { "kind": "loopcut", "near": [0.38, 0.0905, 0.2], "here": true },
+            { "kind": "loopcut", "near": [0.38, 0.0995, 0.2], "here": true },
+            { "kind": "extrude", "select": { "ring": [0.38, 0.095, 0.2] }, "by": -0.009, "swell": true },
+            { "kind": "tag", "select": { "tag": ["new", "around"] }, "name": "groove" },
+            {
+              "kind": "inset", "select": { "any": [{ "near": [0, -0.04, 0.23] }, { "near": [0, -0.04, -0.23] }] },
+              "by": 0.03,
+              "each": true
+            },
+            { "kind": "tag", "select": { "tag": "new" }, "name": "panels" },
+            { "kind": "extrude", "select": { "tag": "panels" }, "by": -0.01 },
+            {
+              "kind": "inset", "select": { "any": [{ "near": [0.38, -0.04, 0] }, { "near": [-0.38, -0.04, 0] }] },
+              "by": 0.03,
+              "each": true
+            },
+            { "kind": "extrude", "select": { "tag": "new" }, "by": -0.008 },
+            { "kind": "inset", "select": { "near": [0, 0.21, 0] }, "depth": 0.008 },
+            { "kind": "tag", "select": { "tag": "new" }, "name": "lid plate" },
+            { "kind": "boolean", "with": "Cutters" },
+            { "kind": "tag", "select": { "tag": "new" }, "name": "holes" },
+            { "kind": "bevel", "select": { "sharp": 35 }, "width": 0.0025 }
+          ],
+          "paint": {
+            "layers": [
+              {
+                "kind": "stripes", "scale": 0.034, "color": "#1b1c1e", "color2": "#e3ad27", "roughness": 0.5,
+                "metalness": 0,
+                "height": 0.0001, "turn": 45,
+                "mask": [
+                  {
+                    "by": "stroke", "points": [[0.155, 0.005, 0.221], [0.265, 0.005, 0.221]], "radius": 0.012,
+                    "soft": 0.05
+                  },
+                  { "by": "noise", "scale": 0.05, "from": 0.3, "to": 0.36 }
+                ]
+              },
+              {
+                "kind": "text", "text": "KX-07", "at": [0.03, -0.025, 0.221], "size": 0.042, "weight": 0.8,
+                "facing": "front",
+                "color": "#efe7d6", "metalness": 0, "mask": [{ "by": "noise", "scale": 0.03, "from": 0.3, "to": 0.38 }]
+              },
+              {
+                "kind": "text", "text": "FIELD SUPPLY", "at": [0.03, -0.066, 0.221], "size": 0.0115, "weight": 0.7,
+                "facing": "front",
+                "color": "#efe7d6", "metalness": 0
+              },
+              {
+                "kind": "text", "text": "07", "at": [0.1, 0.218, 0], "size": 0.085, "weight": 0.85, "facing": "up",
+                "color": "#efe7d6",
+                "metalness": 0, "mask": [{ "by": "noise", "scale": 0.05, "from": 0.32, "to": 0.4 }]
+              },
+              {
+                "kind": "text", "text": "HEAVY 24 KG", "at": [-0.17, 0.045, -0.221], "size": 0.026, "weight": 0.8,
+                "facing": "back",
+                "color": "#efe7d6", "metalness": 0
+              }
+            ],
+            "size": 1024
+          },
+          "material": "Paint"
+        },
+        {
+          "name": "Corner guards", "position": [0, -0.234, -0.00466], "mirror": ["x", "z"], "material": "Dark",
+          "children": [
+            {
+              "name": "Low guard", "shape": "box", "size": [0.12, 0.12, 0.12], "position": [0.329, 0.081, 0.179],
+              "modifiers": [
+                { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.026 },
+                { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.003 }
+              ]
+            },
+            {
+              "name": "High guard", "shape": "box", "size": [0.12, 0.1, 0.12], "position": [0.329, 0.409, 0.179],
+              "modifiers": [
+                { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.026 },
+                { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.003 }
+              ]
+            },
+            {
+              "name": "Screw A", "join": "subtract", "position": [0.329, 0.081, 0.241], "rotation": [90, 0, 0],
+              "material": "Metal",
+              "children": [
+                {
+                  "name": "Screw A head", "shape": "cylinder", "radius": 0.0095, "height": 0.007, "sides": 16,
+                  "bevel": 0.0015,
+                  "bevelSteps": 1
+                },
+                {
+                  "name": "Screw A socket", "shape": "cylinder", "radius": 0.0052, "height": 0.008, "sides": 6,
+                  "position": [0, 0.003, 0]
+                }
+              ]
+            },
+            {
+              "name": "Screw B", "join": "subtract", "position": [0.391, 0.081, 0.179], "rotation": [0, 0, -90],
+              "material": "Metal",
+              "children": [
+                {
+                  "name": "Screw B head", "shape": "cylinder", "radius": 0.0095, "height": 0.007, "sides": 16,
+                  "bevel": 0.0015,
+                  "bevelSteps": 1
+                },
+                {
+                  "name": "Screw B socket", "shape": "cylinder", "radius": 0.0052, "height": 0.008, "sides": 6,
+                  "position": [0, 0.003, 0]
+                }
+              ]
+            },
+            {
+              "name": "Screw C", "join": "subtract", "position": [0.329, 0.409, 0.241], "rotation": [90, 0, 0],
+              "material": "Metal",
+              "children": [
+                {
+                  "name": "Screw C head", "shape": "cylinder", "radius": 0.0095, "height": 0.007, "sides": 16,
+                  "bevel": 0.0015,
+                  "bevelSteps": 1
+                },
+                {
+                  "name": "Screw C socket", "shape": "cylinder", "radius": 0.0052, "height": 0.008, "sides": 6,
+                  "position": [0, 0.003, 0]
+                }
+              ]
+            },
+            {
+              "name": "Screw D", "join": "subtract", "position": [0.391, 0.409, 0.179], "rotation": [0, 0, -90],
+              "material": "Metal",
+              "children": [
+                {
+                  "name": "Screw D head", "shape": "cylinder", "radius": 0.0095, "height": 0.007, "sides": 16,
+                  "bevel": 0.0015,
+                  "bevelSteps": 1
+                },
+                {
+                  "name": "Screw D socket", "shape": "cylinder", "radius": 0.0052, "height": 0.008, "sides": 6,
+                  "position": [0, 0.003, 0]
+                }
+              ]
+            },
+            {
+              "name": "Screw E", "join": "subtract", "position": [0.329, 0.461, 0.179], "material": "Metal",
+              "children": [
+                {
+                  "name": "Screw E head", "shape": "cylinder", "radius": 0.0095, "height": 0.007, "sides": 16,
+                  "bevel": 0.0015,
+                  "bevelSteps": 1
+                },
+                {
+                  "name": "Screw E socket", "shape": "cylinder", "radius": 0.0052, "height": 0.008, "sides": 6,
+                  "position": [0, 0.003, 0]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Handles", "shape": "tube",
+          "points": [
+            [0.345, 0.2, -0.098], [0.372, 0.2, -0.078], [0.374, 0.2, 0], [0.372, 0.2, 0.078], [0.345, 0.2, 0.098]
+          ],
+          "radius": 0.009, "sides": 10, "position": [0, -0.234, -0.00466], "mirror": "x", "material": "Rubber"
+        },
+        {
+          "name": "Latches", "position": [0, -0.234, -0.00466], "mirror": "x", "material": "Metal",
+          "children": [
+            {
+              "name": "Latch plate", "shape": "box", "size": [0.07, 0.085, 0.012], "bevel": 0.004, "bevelSteps": 1,
+              "position": [0.16, 0.335, 0.235]
+            },
+            {
+              "name": "Latch lever", "shape": "box", "size": [0.05, 0.055, 0.012], "bevel": 0.004, "bevelSteps": 1,
+              "position": [0.16, 0.325, 0.245],
+              "rotation": [-7, 0, 0]
+            },
+            {
+              "name": "Latch pin", "shape": "cylinder", "radius": 0.006, "height": 0.078, "sides": 10,
+              "position": [0.16, 0.357, 0.245],
+              "rotation": [0, 0, 90]
+            }
+          ]
+        },
+        {
+          "name": "Screen", "shape": "box", "size": [0.17, 0.1, 0.004], "position": [-0.17, -0.034, 0.20634],
+          "paint": {
+            "layers": [
+              {
+                "kind": "text", "text": "CHARGE 87%", "at": [0, 0.022, 0.0025], "size": 0.016, "weight": 0.7,
+                "facing": "front",
+                "color": "#07343c", "glow": "#000000"
+              },
+              {
+                "kind": "text", "text": "SEALED", "at": [0, -0.018, 0.0025], "size": 0.024, "weight": 0.9,
+                "facing": "front",
+                "color": "#07343c", "glow": "#000000"
+              }
+            ],
+            "size": 512
+          },
+          "material": "Glow"
+        },
+        {
+          "name": "Status bar", "shape": "box", "size": [0.2, 0.008, 0.012], "bevel": 0.002, "bevelSteps": 1,
+          "position": [0, 0.166, 0.22234],
+          "material": "Glow"
+        },
+        {
+          "name": "Feet", "shape": "cylinder", "radius": 0.03, "height": 0.034, "top": 0.036, "sides": 14,
+          "bevel": 0.004,
+          "bevelSteps": 1, "position": [0.3, -0.217, 0.14534], "mirror": ["x", "z"], "material": "Rubber"
+        },
+        {
+          "name": "Lid bolts", "shape": "cylinder", "radius": 0.012, "height": 0.01, "sides": 6, "bevel": 0.002,
+          "bevelSteps": 1,
+          "position": [0.29, 0.226, 0.13534], "mirror": ["x", "z"], "material": "Metal"
+        },
+        {
+          "name": "Lid ribs", "shape": "box", "size": [0.03, 0.012, 0.26], "bevel": 0.004, "bevelSteps": 1,
+          "position": [-0.2, 0.228, -0.00466],
+          "repeat": { "count": 3, "offset": [0.2, 0, 0] }, "material": "Dark"
+        },
+        {
+          "name": "Cutters", "join": "union", "position": [0, -0.234, -0.00466], "hidden": true,
+          "children": [
+            {
+              "name": "Handle holes", "shape": "box", "size": [0.07, 0.085, 0.21], "bevel": 0.012, "bevelSteps": 2,
+              "position": [0.385, 0.2, 0],
+              "mirror": "x"
+            },
+            {
+              "name": "Vents", "shape": "box", "size": [0.12, 0.008, 0.05], "position": [0.2, 0.13, 0.225],
+              "repeat": { "count": 5, "offset": [0, 0.017, 0] }
+            },
+            {
+              "name": "Back vents", "shape": "box", "size": [0.4, 0.01, 0.05], "position": [0, 0.13, -0.225],
+              "repeat": { "count": 6, "offset": [0, 0.022, 0] }
+            },
+            {
+              "name": "Screen hole", "shape": "box", "size": [0.17, 0.1, 0.05], "bevel": 0.004, "bevelSteps": 1,
+              "position": [-0.17, 0.2, 0.232]
+            }
+          ]
+        }
+      ]
+    },
+    { "name": "Portrait", "camera": true, "fov": 24, "position": [1.15, 0.85, 1.75], "look": [0, 0.21, 0] }
+  ],
+  "clips": {
+    "drop": {
+      "length": 1.2,
+      "tracks": {
+        "Crate": { "position": [[0, [0, 0.634, 0.00466]], [1.2, [0, 0.234, 0.00466], "bounce"]] }
+      },
+      "play": "once"
+    }
+  }
+}

@@ -36,10 +36,10 @@ export function around(atlas, ids) {
 //   road, parts, one   what stays bright, as spotFor takes it
 //   flow, step   a flow, all of it or at one step, counted from 0
 //   felt     how far a change is felt (map/felt.js), which stays bright then, tinted and as high as it is near
-//   layers, lens, health, history   how the map is looked at
+//   layers, lens, health, history, covered   how the map is looked at
 //   solid    what the height of a part says, where the map is to stand up (heights.js)
 //   least    cut it to what is on it, but to no less than this, {width, height}: two parts need no large picture
-export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, felt = null, colours = readColours(), ground = '', least = null, ...lit }) {
+export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, covered = null, solid = '', flow = null, step = null, felt = null, colours = readColours(), ground = '', least = null, ...lit }) {
   const shown = only ? sketch(atlas, only) : atlas
   const painter = new (solid ? Solid : Painter)(canvas)
   const camera = cameraOf(solid ? standsFor(size.width / size.height) : {})
@@ -63,7 +63,7 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
         lit: only ? null : felt ? spotOfFelt(atlas, scene.atlas, felt) : spotFor(atlas, scene.atlas, { ...lit, flow, step: flow?.steps[step] }),
         wrong: changes ? wrongOf(changesOf(atlas)) : null,
         picked: only ? [] : (lit.parts ?? []).flatMap((id) => scene.atlas.standing(id)),
-        lens: felt ? lensOfFelt(felt, { colours }) : changes ? null : lensOf(atlas, lens, { colours, history }),
+        lens: felt ? lensOfFelt(felt, { colours }) : changes ? null : lensOf(atlas, lens, { colours, history, covered }),
         ...(health ? marksOf(scene.atlas, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
         flow: flow && { flow, step },
         heights: !solid ? null : felt ? heightsOfFelt(felt) : heightsOf(scene.atlas, changes ? 'changes' : solid, { history }),

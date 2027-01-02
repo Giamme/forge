@@ -239,7 +239,7 @@ describe('what a part asks', () => {
 
 describe('a run at work on Home', () => {
   it('has the part an agent works on, and not the task that waits for it', async () => {
-    const h = await renderPanel(<HomePanel />)
+    const h = await renderPanel(<HomePanel />, { values: { 'home.open': ['work'] } })
     h.send('runs', { runs: [runSummary({ counts: { MERGED: 1, RUNNING: 1 } })] })
     h.send('run:k1', atWork(code({ now: { role: 'dwarf', execution: 'code-1', attempt: 1, phase: 'model', phase_started: T0, started: T0 } }), tests()))
     const agents = await screen.findByRole('list', { name: /At work in/ })

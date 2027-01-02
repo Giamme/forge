@@ -6,6 +6,11 @@ harness and how forge called it:
 - grok `--output-format streaming-messages-json`, claude and openclaude `--output-format stream-json`: one
   message per line in Claude's shape (system, assistant, user, result);
 - opencode `--format json`: one event per line (text, reasoning, tool_use, step_finish, error);
+- pi `--mode json`: its session, each message once it is whole and each tool's end (forge-stream.py leaves out
+  what only repeats these);
+- copilot, qwen and vibe: claude's shape as well, which forge-stream.py gives what they say;
+- kimi `--output-format stream-json`: one message per line in the shape of a chat API (assistant with its tool
+  calls, tool), with the run's tokens as forge-stream.py adds them;
 - claude `--output-format json`: only the final result, with the session id; the conversation itself is
   then read from Claude's session file, `<config dir>/projects/<project>/<session id>.jsonl`;
 - anything else (agy, plain text runs): the log as it is.
@@ -25,7 +30,7 @@ An event is a dict with `kind` and the keys that kind uses:
 Every event may carry `t` (epoch seconds), `id` (the harness's own id for a tool call), `error` (true for a call
 that failed, false for one answered without an error) and, while the execution runs, `running` (a call not
 answered yet). A command, edit or tool call that was answered may carry `ended` (epoch seconds). Texts are capped.
-Times come from the harness when its lines carry them (claude, opencode); otherwise from `<role>.clock` beside the
+Times come from the harness when its lines carry them (claude, opencode, pi, copilot, vibe); otherwise from `<role>.clock` beside the
 log, which forge-dispatch.sh writes while the harness runs: `<epoch> <bytes>` each time the log grew, so a line is
 timed by the first sample that saw the log reach its end (to within the clock's one second).
 Nothing here opens any path but the log given, its clock and, for a Claude result, that one session file.
@@ -53,11 +58,14 @@ _ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 # quotes of both kinds in it, pieces of either beside each other
 _SHELL = re.compile(r'''(?:/\S+/)?(?:ba|z)?sh -l?c ((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+)''', re.S)
 _PIECE = re.compile(r'''\'([^']*)\'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)''', re.S)
+# how pi and kimi end what a failed command printed
+_PI_EXIT = re.compile(r'Command exited with code (\d+)\s*$')
+_KIMI_EXIT = re.compile(r'Command failed with exit code: (\d+)\.?\s*$')
 _DQ_ESCAPE = re.compile(r'\\([$`"\\\n])')
 _TARGETS = ('file_path', 'filePath', 'target_file', 'notebook_path', 'path', 'target_directory', 'pattern', 'query', 'url')
-_SHELL_TOOLS = frozenset(('bash', 'shell', 'run_terminal_command', 'run_shell_command', 'exec_command', 'terminal'))
+_SHELL_TOOLS = frozenset(('bash', 'shell', 'powershell', 'run_terminal_command', 'run_shell_command', 'exec_command', 'terminal'))
 _EDIT_TOOLS = frozenset(('edit', 'write', 'multiedit', 'notebookedit', 'search_replace', 'write_file', 'edit_file',
-                         'create_file', 'str_replace_editor', 'apply_patch', 'patch', 'replace', 'write_to_file'))
+                         'create_file', 'create', 'str_replace_editor', 'apply_patch', 'patch', 'replace', 'write_to_file'))
 _CACHE: dict = {}           # (path, size, mtime, ...) → (answer, session file it read); a live log is read again when it grew
 
 
@@ -138,7 +146,8 @@ def _tool_event(name, args, ident=None, t=None):
 def _patch(args):
     """An edit's arguments as -/+ lines: old and new strings (each edit of a multi-edit), or a written file's content."""
     def pair(a):
-        old, new = a.get('old_string', a.get('oldString')), a.get('new_string', a.get('newString'))
+        old, new = (next((a[k] for k in keys if k in a), None) for keys in
+                    (('old_string', 'oldString', 'oldText', 'old_str'), ('new_string', 'newString', 'newText', 'new_str')))
         if not isinstance(old, str) and not isinstance(new, str):
             return None
         return '\n'.join(['-' + line for line in (old or '').splitlines()] + ['+' + line for line in (new or '').splitlines()])
@@ -146,7 +155,7 @@ def _patch(args):
     parts = [part for part in parts if part]
     if parts:
         return '\n…\n'.join(parts)
-    content = args.get('content')
+    content = args.get('content', args.get('file_text'))
     return '\n'.join('+' + line for line in content.splitlines()) if isinstance(content, str) else None
 
 
@@ -209,7 +218,7 @@ def _lines(text):
 
 
 def detect(text):
-    """The log's format: codex, claude (Claude's message shape), claude-result, opencode, json or text."""
+    """The log's format: codex, claude (Claude's message shape), claude-result, opencode, pi, kimi, json or text."""
     seen = 0
     for value, _ in _lines(text[:200000]):
         if value is None:
@@ -220,6 +229,10 @@ def detect(text):
             return 'codex'
         if kind in ('step_start', 'step_finish', 'tool_use', 'text', 'reasoning') and ('part' in value or 'sessionID' in value):
             return 'opencode'
+        if kind in ('message_end', 'tool_execution_end', 'agent_start', 'agent_end') or (kind == 'session' and 'cwd' in value):
+            return 'pi'
+        if value.get('role') in ('assistant', 'tool', 'meta') and ('content' in value or 'tool_calls' in value or '.' in str(kind)):
+            return 'kimi'
         if kind in ('system', 'assistant', 'user') and ('message' in value or 'subtype' in value or 'session_id' in value):
             return 'claude'
         if kind == 'result' and seen == 1 and 'session_id' in value:
@@ -403,6 +416,8 @@ def parse_claude(text, session_file=False):
                     if code is not None and ev['kind'] == 'command':
                         ev['exit'] = code
                     ev['error'] = bool(block.get('is_error') or (ev['kind'] == 'command' and code not in (None, 0)))
+                    if block.get('is_error', False) is None:
+                        ev.pop('error')             # vibe does not say how a command ended: no light, not a clear one
                 elif bt == 'text' and not events:
                     # a session file starts with the task as the agent got it
                     events.append(_event('prompt', text=block.get('text'), t=t))
@@ -517,6 +532,121 @@ def parse_opencode(text):
     return events, tokens, meta
 
 
+def parse_pi(text):
+    events, by_id, tokens, meta, pending = [], {}, {}, {}, []
+    lines, mark, at = _Lines(text), 0, 0
+    for value, raw in lines:
+        _placed(events, mark, at)
+        mark, at = len(events), lines.end
+        if value is None:
+            pending.append(raw)
+            continue
+        _stderr(events, pending)
+        kind = value.get('type')
+        message = value.get('message') if isinstance(value.get('message'), dict) else {}
+        if kind == 'session':
+            meta['session'] = value.get('id')
+        elif kind == 'message_end' and message.get('role') == 'assistant':
+            t, usage = _when(message.get('timestamp')), message.get('usage')
+            if message.get('model'):
+                meta['model'] = '/'.join(str(part) for part in (message.get('provider'), message['model']) if part)
+            if isinstance(usage, dict):
+                # what it calls reasoning is part of its output
+                _tokens(tokens, {'input': usage.get('input'), 'output': usage.get('output'),
+                                 'cache': {'read': usage.get('cacheRead'), 'write': usage.get('cacheWrite')}})
+                cost = usage.get('cost').get('total') if isinstance(usage.get('cost'), dict) else None
+                if cost:
+                    meta['cost'] = (meta.get('cost') or 0) + cost
+            for block in _blocks(message.get('content')):
+                bt = block.get('type')
+                if bt == 'text' and block.get('text', '').strip():
+                    events.append(_event('message', text=block['text'], t=t))
+                elif bt == 'thinking' and block.get('thinking'):
+                    events.append(_event('reasoning', text=block['thinking'], t=t))
+                elif bt == 'toolCall':
+                    ev = _tool_event(block.get('name'), block.get('arguments'), block.get('id'), t)
+                    ev['running'] = True
+                    by_id[block.get('id')] = ev
+                    events.append(ev)
+            if message.get('stopReason') in ('error', 'aborted'):
+                events.append(_event('error', text=message.get('errorMessage') or message['stopReason'], t=t))
+        elif kind == 'tool_execution_end':
+            ev = by_id.get(value.get('toolCallId'))
+            if ev is None:
+                ev = _tool_event(value.get('toolName'), None, value.get('toolCallId'))
+                events.append(ev)
+            result = value.get('result') if isinstance(value.get('result'), dict) else {}
+            _call_ended(ev, lines.end, _payload(result.get('content'))[0], bool(value.get('isError')))
+        elif kind == 'extension_error':
+            events.append(_event('error', text=value.get('error')))
+    _placed(events, mark, at)
+    _stderr(events, pending)
+    return events, tokens, meta
+
+
+def parse_kimi(text):
+    events, by_id, tokens, meta, pending = [], {}, {}, {}, []
+    lines, mark, at = _Lines(text), 0, 0
+    for value, raw in lines:
+        _placed(events, mark, at)
+        mark, at = len(events), lines.end
+        if value is None:
+            pending.append(raw)
+            continue
+        _stderr(events, pending)
+        role, kind, content = value.get('role'), value.get('type'), value.get('content')
+        if role == 'assistant':
+            if isinstance(content, str) and content.strip():
+                events.append(_event('message', text=content))
+            for call in value.get('tool_calls') or []:
+                asked = call.get('function') if isinstance(call, dict) and isinstance(call.get('function'), dict) else {}
+                args = asked.get('arguments')
+                try:
+                    args = json.loads(args)
+                except (TypeError, ValueError, RecursionError):
+                    pass
+                ev = _tool_event(asked.get('name'), args, call.get('id') if isinstance(call, dict) else None)
+                ev['running'] = True
+                by_id[ev.get('id')] = ev
+                events.append(ev)
+        elif role == 'tool':
+            ev = by_id.get(value.get('tool_call_id'))
+            if ev is None:
+                ev = _event('tool', tool='result')
+                events.append(ev)
+            out = _payload(content)[0]
+            # A call that failed is told from the others by its words alone.
+            code = _KIMI_EXIT.search(out) if isinstance(out, str) and ev['kind'] == 'command' else None
+            failed = isinstance(out, str) and out.startswith('<system>ERROR')
+            _call_ended(ev, lines.end, out, failed or bool(code), int(code.group(1)) if code else None)
+            if not failed and ev['kind'] != 'command':
+                ev.pop('error')                         # so it may have failed: no light, not a clear one
+        elif kind == 'session.resume_hint':
+            meta['session'] = value.get('session_id')
+        elif kind == 'forge.usage' and isinstance(value.get('usage'), dict):
+            usage = value['usage']
+            _tokens(tokens, {'input': usage.get('inputOther'), 'output': usage.get('output'),
+                             'cache': {'read': usage.get('inputCacheRead'), 'write': usage.get('inputCacheCreation')}})
+        elif kind == 'forge.error':
+            events.append(_event('error', text=content or 'kimi ended without saying why'))
+    _placed(events, mark, at)
+    _stderr(events, pending)
+    return events, tokens, meta
+
+
+def _call_ended(ev, end, output, failed, code=None):
+    """The answer to pi's or kimi's tool call: neither says when it came."""
+    ev.pop('running', None)
+    _answered(ev, end, None)
+    _put(ev, 'output', output, OUTPUT_CAP)
+    if ev['kind'] == 'command' and code is None:
+        said = _PI_EXIT.search(output) if failed and isinstance(output, str) else None
+        code = int(said.group(1)) if said else None if failed else 0
+    if ev['kind'] == 'command' and code is not None:
+        ev['exit'] = code
+    ev['error'] = failed
+
+
 def parse_json(text):
     """JSON lines of a shape not known here (agy's stream, say): each shown as it is, text kept readable."""
     events = []
@@ -562,7 +692,8 @@ def parse_text(text):
     return ([_event('text', text=_ANSI.sub('', text).strip())] if text.strip() else []), {}, {}
 
 
-PARSERS = {'codex': parse_codex, 'claude': parse_claude, 'opencode': parse_opencode, 'json': parse_json, 'text': parse_text}
+PARSERS = {'codex': parse_codex, 'claude': parse_claude, 'opencode': parse_opencode, 'pi': parse_pi, 'kimi': parse_kimi,
+           'json': parse_json, 'text': parse_text}
 
 
 # ---------- a Claude session file ----------
@@ -790,7 +921,7 @@ def live(log, harness=None):
     text = data.decode('utf-8', 'replace')
     fmt = detect(text)
     call = None
-    if fmt in ('codex', 'claude', 'opencode'):
+    if fmt in ('codex', 'claude', 'opencode', 'pi', 'kimi'):
         events = PARSERS[fmt](text)[0]
         running = next((ev for ev in reversed(events) if ev.get('running')), None)
         if running is not None:

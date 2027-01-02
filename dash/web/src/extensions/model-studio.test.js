@@ -3,20 +3,21 @@
 // they went.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { create, remove, rename } from '../../../extensions/model/doc/acts.js'
-import { change } from '../../../extensions/model/doc/edit.js'
+import { change, resized } from '../../../extensions/model/doc/edit.js'
 import { Library } from '../../../extensions/model/doc/library.js'
-import { readScene } from '../../../extensions/model/doc/scene.js'
+import { find, readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
 import { boxAround, placed } from '../../../extensions/model/geo/build.js'
 import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
-import { canUnpack, unpackPicked } from '../../../extensions/model/view/commands.js'
+import { canUnpack, command, lined, unpackPicked } from '../../../extensions/model/view/commands.js'
 import { listed } from '../../../extensions/model/view/carried.js'
 import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu, removeModels } from '../../../extensions/model/view/files.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
 import { render } from '../../../internal/extensions/kit/html.js'
+import { opened as openedInView } from './model-hand-kit.js'
 import { built, project, serve, slow, worker } from './model-kit.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
@@ -599,4 +600,48 @@ it('what somebody wishes to have shown is looked up, and passed over where it is
   studio.show({ view: 'Eye' })
   expect(stage.lookThrough).toHaveBeenCalledWith('Eye')
   expect(stage.fit).toHaveBeenCalledTimes(1)
+})
+
+describe('a thing that is worked on by its handles', () => {
+  it('has the size that it is given, whatever its form says its size with, beside what bones and forms call a strength', async () => {
+    const { studio } = await opened({
+      'models/mast/scene.json': text([
+        { name: 'Mast', shape: 'cylinder', radius: 0.1, height: 2 },
+        { name: 'Face', shape: 'sphere', forms: { smile: { value: 0.2, moves: [] } } },
+      ]),
+    })
+    await studio.open('models/mast')
+    const mast = (scene) => find(scene, 'Mast').object
+    const taller = studio.placed(studio.scene, 'Mast', { position: [0, 1, 0], ...resized(mast(studio.scene), [1, 1.5, 1]) })
+    expect(mast(taller)).toMatchObject({ height: 3, radius: 0.1, position: [0, 1, 0] })
+    expect(find(studio.placed(taller, 'Face', { 'form smile': 0.7 }), 'Face').object.forms.smile.value).toBe(0.7)
+  })
+
+  it('stands on the ground with its lowest point, and lies in line by where it ends, however it is turned', async () => {
+    const leant = { shape: 'cylinder', radius: 0.5, height: 0.1, rotation: [0, 0, 45] } // the corners of its box reach lower than it does
+    const { studio, rest } = await openedInView([{ name: 'Coin', ...leant, position: [0, 2, 0] }, { name: 'Ball', shape: 'icosphere', detail: 5, radius: 0.25, rotation: [30, 40, 50], position: [1, 1, 0] }])
+    const end = async (name, side, axis) => (await studio.builder.ready(studio.scene), boxAround(placed(studio.scene, studio.builder).filter(({ object }) => object.name === name))[side][axis])
+    studio.pick(['Coin', 'Ball'])
+    await command('ground').run(studio)
+    await rest()
+    expect([await end('Coin', 'min', 1), await end('Ball', 'min', 1)]).toEqual([expect.closeTo(0, 4), expect.closeTo(0, 4)])
+    lined(studio, 0, -1)
+    expect(await end('Coin', 'min', 0)).toBeCloseTo(await end('Ball', 'min', 0), 4)
+  })
+
+  it('keeps the materials of its parts when it becomes one body, and takes that of the first when it is cut from it', async () => {
+    const wood = { wood: { color: '#aa7744' }, iron: { color: '#777777' } }
+    const { studio } = await openedInView([{ name: 'Plate', shape: 'box', material: 'wood' }, { name: 'Boss', shape: 'sphere', material: 'iron' }, { name: 'Peg', shape: 'box', material: 'wood' }], { materials: wood })
+    const joined = (names, how) => {
+      studio.pick(names)
+      command(how).run(studio)
+      return find(studio.scene, studio.picked[0]).object
+    }
+    const all = joined(['Plate', 'Boss'], 'union')
+    expect([all.join, all.material, ...all.children.map(({ material }) => material)]).toEqual(['union', undefined, 'wood', 'iron'])
+    await studio.back()
+    expect(joined(['Plate', 'Peg'], 'union').material).toBe('wood')
+    await studio.back()
+    expect(joined(['Plate', 'Boss'], 'subtract').material).toBe('wood')
+  })
 })

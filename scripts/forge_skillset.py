@@ -9,8 +9,8 @@ environment, puts the agent's instructions and any inlined skill at the top of t
 it all in <run dir>/<role>.skills. With no agent and no forced or blocked skill none of this runs: the
 argv and the prompt are what they were.
 
-How each harness takes a skill set for one invocation (probed offline with the real CLIs, 2026-12-09;
-grok and antigravity from their docs):
+How each harness takes a skill set for one invocation (probed offline with the real CLIs, 2026-12-09, pi and
+kimi 2026-12-31, copilot, qwen and vibe 2027-01-01; grok and antigravity from their docs):
 
   harness      add skills for one run                        hide its own skills
   claude       --add-dir <stage> (<stage>/.claude/skills)     --settings: skillOverrides off, plugins off,
@@ -21,6 +21,13 @@ grok and antigravity from their docs):
   opencode     OPENCODE_CONFIG_CONTENT skills.paths           permission.skill: * deny, the agent's allow
   antigravity  inlined                                        no
   grok         inlined                                        no
+  pi           --skill <stage>                                --no-skills, and --skill for each that stays
+  kimi         --skills-dir <stage>, which takes the place    the same flag: the stage holds those that stay
+               of its own folders
+  copilot      COPILOT_SKILLS_DIRS                            no
+  qwen         skills.directories in the run's settings       skills.disabled, and skills.disabledLevels for those it
+               (forge-qwen-settings.py)                       came with and its extensions'
+  vibe         VIBE_SKILL_PATHS                               VIBE_ENABLED_SKILLS, VIBE_DISABLED_SKILLS
 
 A spec can also carry tools servers (MCP programs on their standard input and output) for this attempt
 alone: the chat of a dashboard extension gives its agent that extension's tools (`forge run chat`,
@@ -30,7 +37,11 @@ alone: the chat of a dashboard extension gives its agent that extension's tools 
                        --strict-mcp-config, so it sees no other server
   codex                -c mcp_servers.<name>.command, .args, .env, .default_tools_approval_mode="approve"
   opencode             OPENCODE_CONFIG_CONTENT mcp.<name>
-  grok                 no flag for one run: the prompt lists the tools, to call from the shell
+  pi                   -e <stage>/forge-pi.mjs, an extension that registers it, with its tools declared as pi's own
+  copilot              --additional-mcp-config @<stage>/mcp.json
+  qwen                 --mcp-config <stage>/mcp.json
+  vibe                 VIBE_MCP_SERVERS, and VIBE_TOOLS, so that it does not ask before it calls one
+  grok, kimi           no flag for one run: the prompt lists the tools, to call from the shell
   antigravity          refused: no flag, and no shell without --yolo
 
 `"commands": "read"` in a spec holds the agent to reading: what it may do beyond that is what its tools
@@ -54,6 +65,15 @@ could write with one. Each harness, probed offline with a stand-in API, 2026-12-
   opencode             OPENCODE_CONFIG_CONTENT permission: no shell, no edit, no web, nothing outside
   grok                 --permission-mode dontAsk with rules (GROK_DENIED) and one small program for the
                        tools: a command that no rule names ends the answer. Not on Windows
+  pi                   --tools with the four of its tools that read, and the servers'. The extension keeps those
+                       four to the project, the run's folder and the skills
+  kimi                 an agent file that has no tool but Read, Glob, Grep and Skill (forge-kimi-read.md). Without a
+                       shell it could call no tools server, so with one it is refused
+  copilot              --available-tools with the three of its tools that read, its skills and the servers', and no
+                       --allow-all-tools: a file outside the project is refused
+  qwen                 its default mode, without a shell, edits, subagents or the web: what would ask is refused
+  vibe                 --enabled-tools with the one of its tools that reads, its skills and the servers', and
+                       VIBE_OUTSIDE_WORKDIR=deny. Untrusted, it reads no AGENTS.md
   antigravity          its plan mode, as every read-only role
 
 Standard library only.
@@ -75,6 +95,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
+import forge_extensions  # noqa: E402
 import forge_locations  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_repos  # noqa: E402
@@ -93,10 +114,16 @@ SUPPORT = {
     'opencode': ('native', True, 'probed opencode 1.19.6'),
     'antigravity': ('inline', False, 'docs'),
     'grok': ('inline', False, 'docs'),
+    'pi': ('native', True, 'probed pi 1.12.0'),
+    'kimi': ('native', True, 'probed kimi 2.12.0'),
+    'copilot': ('native', False, 'probed copilot 1.0.129'),
+    'qwen': ('native', True, 'probed qwen 0.35.1'),
+    'vibe': ('native', True, 'probed vibe 3.2.10'),
 }
 # harness: how a tools server is given to one run. `mcp`: the harness starts it; `shell`: the agent calls
 # each tool with the server's own command line; None: it cannot have one.
-SERVERS = {'claude': 'mcp', 'openclaude': 'mcp', 'codex': 'mcp', 'opencode': 'mcp', 'grok': 'shell', 'antigravity': None}
+SERVERS = {'claude': 'mcp', 'openclaude': 'mcp', 'codex': 'mcp', 'opencode': 'mcp', 'grok': 'shell', 'antigravity': None,
+           'pi': 'mcp', 'kimi': 'shell', 'copilot': 'mcp', 'qwen': 'mcp', 'vibe': 'mcp'}
 SERVER_NAME = re.compile(r'[a-z][a-z0-9_-]{0,31}')
 CODEX_WAIT = 20             # seconds for one command in codex's sandbox
 # What a program of Homebrew's needs of its folders. Its etc and var hold the settings and the data of others.
@@ -116,6 +143,35 @@ GROK_DENIED = ('./', 'awk', 'bash', 'brew', 'bun', 'cargo', 'curl', 'deno', 'doc
 # by name too. What a claude attempt really loaded is in its record either way (`loaded`, `unexpected`).
 CLAUDE_BUILTIN_ON = ('doctor', 'plugin-authoring')
 AGENTS_FILE = 'agents.json'
+
+
+# What gives pi its tools servers, and holds an agent that only reads to these folders. pi takes a path with an @ in
+# front and ~ for the home folder; the path that was looked at is the one the tool gets.
+PI_EXTENSION = """import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+const setup = %s;
+const real = (path) => { try { return realpathSync(path); } catch { return path; } };
+const within = (path) => setup.folders.some((folder) => {
+  const rest = relative(real(folder), path);
+  return !rest || (rest !== ".." && !rest.startsWith(".." + sep) && !isAbsolute(rest));
+});
+export default function (pi) {
+  for (const [name, server] of Object.entries(setup.servers)) pi.registerMcpServer(name, server);
+  if (!setup.folders) return;
+  pi.on("tool_call", (event, ctx) => {
+    if (!setup.held.includes(event.toolName)) return;
+    const asked = String(event.input.path ?? ".").replace(/^@/, "").replace(/^~(?=$|[\\\\/])/, homedir());
+    const path = real(resolve(ctx.cwd, asked));
+    if (!within(path)) return { block: true, reason: "This agent reads the project only." };
+    event.input.path = path;
+  });
+}
+"""
+PI_READS = ('read', 'grep', 'find', 'ls')
+COPILOT_READS = ('view', 'grep', 'glob', 'skill')
+VIBE_READS = ('read_file', 'skill')
+VIBE_NO_SKILL = 'forge-no-other-skill'      # an empty list is no list: then it has them all
 
 
 class Refused(Exception):
@@ -476,7 +532,9 @@ def spec(plan, task: str, role: str) -> dict | None:
     data = load_plan(plan)
     name, where = agent_for(plan, task, role, data)
     forced, blocked = skill_changes(read_task_skills(plan, task), role)
-    if not name and not forced and not blocked:
+    # The extensions of the app that the task works with: the implementer gets their skills and tools.
+    brought = forge_extensions.given(plan, task) if role == 'dwarf' else None
+    if not name and not forced and not blocked and not brought:
         return None
     own = forge_repos.own(plan, task)
     agent = kept(data, 'agents', name, own) if name else None
@@ -485,7 +543,8 @@ def spec(plan, task: str, role: str) -> dict | None:
     skills = {r: kept(data, 'skills', r, own) for r in forced}
     return {'version': VERSION, 'task': task, 'role': role, 'agent': agent, 'agent_from': where,
             'force': [dict(skill, asked=r) for r, skill in skills.items() if skill],
-            'force_missing': [r for r, skill in skills.items() if not skill], 'block': blocked}
+            'force_missing': [r for r, skill in skills.items() if not skill], 'block': blocked,
+            **({'brought': brought['skills'], 'servers': brought['servers'], 'without_servers': True, 'notes': brought['notes']} if brought else {})}
 
 
 def has_skillsets(plan) -> bool:
@@ -601,6 +660,10 @@ def wanted_skills(spec_data: dict) -> tuple:
         if skill['id'] not in seen:
             seen.add(skill['id'])
             skills.append(dict(skill, why='forced'))
+    for skill in spec_data.get('brought') or []:        # an extension's, unless the agent has one of that name
+        if skill['id'] not in seen and not any(_staged_name(skill) == _staged_name(one) for one in skills):
+            seen.add(skill['id'])
+            skills.append(dict(skill, why='extension'))
     blocked = list(spec_data.get('block') or [])
     keep = [s for s in skills if not ({s['name'], s['id'], s.get('asked')} & set(blocked))]
     mode = (agent or {}).get('mode') or 'additive'
@@ -631,6 +694,11 @@ def server_problem(server) -> str | None:
     return None
 
 
+def takes_servers(harness: str, reads=False) -> bool:
+    """Whether an agent on this harness can have tools of a server at all."""
+    return SERVERS.get(harness) is not None and not (reads and harness == 'kimi')
+
+
 def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict, reads=False) -> tuple:
     """(args, prompt lines) that give `servers` to one run of `harness`; opencode's go into `config`
     instead. reads: the agent is held to reading. Raises Refused when the harness cannot have a tools server."""
@@ -644,6 +712,9 @@ def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, conf
         problem = server_problem(server)
         if problem:
             raise Refused(problem)
+    if how == 'shell' and harness == 'kimi' and reads:
+        raise Refused('kimi takes no tools server for one run, and an agent that only reads has no shell there to call one '
+                      'from: pick a model on another harness')
     if how == 'shell':
         programs = {} if WINDOWS else {server['name']: call_program(server, harness, stage) for server in servers}
         args = [a for program in programs.values() for a in ('--allow', f'Bash({program} *)')] if reads else []
@@ -674,6 +745,29 @@ def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, conf
             # The server asks the user itself before a change that is more than its own document.
             args += ['-c', f'{at}.default_tools_approval_mode="approve"', '-c', f'{at}.tool_timeout_sec={SERVER_WAIT}']
         return args, []
+    if harness == 'pi':
+        # `direct`: declared to the model, not behind a search. They are what this agent is for.
+        config['servers'] = {server['name']: {'command': server['command'][0], 'args': server['command'][1:],
+                                              'env': server.get('env') or {}, 'exposure': 'direct', 'timeout': SERVER_WAIT}
+                             for server in servers}
+        return [], []
+    if harness in ('copilot', 'qwen'):
+        entries = {}
+        for server in servers:
+            entry = {'command': server['command'][0], 'args': server['command'][1:], 'env': server.get('env') or {}}
+            entry.update({'type': 'local', 'tools': ['*']} if harness == 'copilot' else {'trust': True})
+            entries[server['name']] = dict(entry, timeout=SERVER_WAIT * 1000)
+        path = stage / 'mcp.json'
+        path.write_text(json.dumps({'mcpServers': entries}, indent=1) + '\n', encoding='utf-8')
+        named = forge_posix.host_path(str(path))
+        return (['--additional-mcp-config', f'@{named}'] if harness == 'copilot' else ['--mcp-config', named]), []
+    if harness == 'vibe':
+        config['VIBE_MCP_SERVERS'] = json.dumps([
+            {'name': server['name'], 'transport': 'stdio', 'command': server['command'][0], 'args': server['command'][1:],
+             'env': server.get('env') or {}, 'tool_timeout_sec': SERVER_WAIT} for server in servers])
+        config['VIBE_TOOLS'] = json.dumps({f'{server["name"]}_{tool["name"]}': {'permission': 'always'}
+                                           for server in servers for tool in server.get('tools') or []})
+        return [], []
     mcp = config.setdefault('mcp', {})
     for server in servers:
         entry = {'type': 'local', 'command': list(server['command']), 'enabled': True, 'timeout': SERVER_WAIT * 1000}
@@ -811,6 +905,21 @@ def codex_profile(repo: str, folders: list, stage: str, env) -> list:
     return args
 
 
+def codex_path(stage: Path, env) -> dict:
+    """The PATH by which a Mac starts codex by its own file and not by a link to it. Codex starts itself in its sandbox, to
+    read AGENTS.md, by the path that it was started with, and the sandbox lets nothing read a link: a profile takes the file
+    behind one. Seen with codex 0.180, whose installer puts a link in ~/.local/bin: no session began."""
+    program = shutil.which('codex', path=env.get('PATH'))
+    if not program or os.path.realpath(program) == os.path.abspath(program):
+        return {}
+    folder = stage / 'bin'
+    folder.mkdir(exist_ok=True)
+    own = folder / 'codex'
+    own.write_text(f'#!/bin/sh\nexec {shlex.quote(os.path.realpath(program))} "$@"\n', encoding='utf-8')
+    own.chmod(0o755)
+    return {'PATH': f'{folder}{os.pathsep}{env.get("PATH", "")}'}
+
+
 def native_view(harness: str, repo: str | None, env=None) -> list:
     """What `harness` loads on its own here: [(entry, its name for it)]."""
     catalogue = forge_skills.scan(repo=repo, env=env, only=[harness])
@@ -832,6 +941,11 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     agent = spec_data.get('agent')
     servers = spec_data.get('servers') or []
     reads = spec_data.get('commands') == 'read'
+    # A run's servers work in the worktree of the attempt, which the plan does not know.
+    here = forge_posix.host_path(str(repo or run_dir))
+    servers = [dict(server, **{key: [here if word == forge_extensions.PROJECT else word for word in server[key]]
+                               for key in ('command', 'call') if isinstance(server.get(key), list)}) if isinstance(server, dict) else server
+               for server in servers]
     skills, blocked, asked_mode, fallback = wanted_skills(spec_data)
     mode, note = decide(harness, asked_mode, fallback, blocked=bool(blocked))
     for skill in skills:
@@ -846,20 +960,35 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     stage.mkdir(parents=True, exist_ok=True)
     host_stage = forge_posix.host_path(str(stage))
     native = native_view(harness, repo, env)
+    # An extension that is turned on can put its skill into the harness's own folders as well: then that one is the skill.
+    own = {_staged_name(dict(name=name)): entry for entry, name in native}
+    skills = [dict(skill, path=own[_staged_name(skill)]['paths'][0], id=own[_staged_name(skill)]['id'])
+              if skill['why'] == 'extension' and _staged_name(skill) in own else skill for skill in skills]
     by_path = {}
     for entry, name in native:
         for path in entry['paths']:
             by_path[os.path.normcase(os.path.realpath(path))] = (entry, name)
-    args, env_out, notes, hidden, record_skills = [], {}, [note] if note else [], [], []
+    args, env_out, notes, hidden, record_skills = [], {}, ([note] if note else []) + list(spec_data.get('notes') or []), [], []
     if reads and harness == 'grok' and WINDOWS:
         reads = False
         notes.append('grok on Windows is not held to commands that only read')
     staged, inline = [], []
-    wanted_paths = set()
+    wanted_paths = {os.path.normcase(os.path.realpath(skill['path'])) for skill in skills}
+    # what the harness would load on its own that this attempt does not want
+    unwanted = [(e, n) for e, n in native
+                if not any(os.path.normcase(os.path.realpath(p)) in wanted_paths for p in e['paths'])]
+    if mode == 'isolated':
+        to_hide = unwanted
+    else:
+        to_hide = [(e, n) for e, n in unwanted if {e['name'], e['id'], n} & set(blocked)]
+    # pi and kimi hide a skill by loading none of their own: then every one that stays is staged.
+    whole = harness in ('pi', 'kimi') and (mode == 'isolated' or bool(to_hide))
     for skill in skills:
         real = os.path.normcase(os.path.realpath(skill['path']))
-        wanted_paths.add(real)
         hit = by_path.get(real)
+        if hit and whole:
+            staged.append(skill)
+            continue
         plugin_hit = hit and (hit[0].get('source') or {}).get('kind') == 'plugin'
         if hit and not (plugin_hit and mode == 'isolated' and harness == 'claude'):
             record_skills.append(dict(skill, how='native', **{'as': hit[1]}))
@@ -869,26 +998,25 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             staged.append(skill)
         else:
             inline.append(skill)
+    if harness == 'kimi' and staged and not whole:
+        # Its flag takes the place of its own folders, so those it had are staged as well.
+        staged, whole, record_skills = [s for s in skills if s not in inline], True, []
     names = {}
     for skill in staged:
         name = _staged_name(skill)
         if name in names:
             raise Refused(f'two skills would both be named {name} on {harness}: {names[name]} and {skill["id"]}')
         names[name] = skill['id']
-    # what the harness would load on its own that this attempt does not want
-    unwanted = [(e, n) for e, n in native
-                if not any(os.path.normcase(os.path.realpath(p)) in wanted_paths for p in e['paths'])]
-    if mode == 'isolated':
-        to_hide = unwanted
-    else:
-        to_hide = [(e, n) for e, n in unwanted if {e['name'], e['id'], n} & set(blocked)]
     clash = sorted({n for _e, n in to_hide} & set(names))
-    if clash and harness in ('claude', 'opencode'):
+    if clash and harness in ('claude', 'opencode', 'qwen', 'vibe'):
         raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
                       f'and {harness} hides skills by name')
-    opencode_config = {}
+    run_config = {}
+    if spec_data.get('without_servers') and servers and not takes_servers(harness, reads):
+        servers = []
+        notes.append(f'{harness} takes no tools server for one run, so {"this answer" if role == "side" else "the task"} has none')
     server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage,
-                                            opencode_config, reads)
+                                            run_config, reads)
     if harness in ('claude', 'openclaude'):
         if reads:
             env_out['CLAUDE_CODE_DISABLE_FILE_MENTIONS'] = '1'
@@ -952,9 +1080,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
                     rules[n] = 'deny'
                 hidden = sorted(n for _e, n in to_hide)
             permission['skill'] = rules
-        if opencode_config:
+        if run_config:
             own = config.get('mcp') if isinstance(config.get('mcp'), dict) else {}
-            config['mcp'] = dict(own, **opencode_config['mcp'])
+            config['mcp'] = dict(own, **run_config['mcp'])
         if reads:
             # For every agent, and for `plan`, which answers: what the user's config says of an agent wins otherwise.
             for part in (config, config.setdefault('agent', {}).setdefault('plan', {})):
@@ -977,8 +1105,76 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             own += [place for folder in also for place in (folder, forge_locations.repository(folder)[0]) if place]
             profile = [] if WINDOWS else codex_profile(repo or run_dir, [s['path'] for s in skills] + own, str(stage), env)
             args += profile
+            if profile and MAC:
+                env_out.update(codex_path(stage, env))
             if not profile:
                 notes.append('codex cannot be held to the project here: its commands can read the other files of this computer')
+    elif harness in ('pi', 'kimi'):
+        folder = stage / 'skills'
+        for skill in staged:
+            how = _link(skill['path'], folder / _staged_name(skill))
+            record_skills.append(dict(skill, how='staged', **{'as': forge_skills.read_skill(skill['path']).get('name')
+                                                              or _staged_name(skill), 'linked': how}))
+        if whole:
+            folder.mkdir(exist_ok=True)
+            hidden = sorted(n for _e, n in to_hide) + (['every other skill'] if mode == 'isolated' else [])
+            for at, (entry, _name) in enumerate(hit for hit in unwanted if hit not in to_hide):
+                _link(entry['paths'][0], folder / 'own' / str(at) / os.path.basename(entry['paths'][0]))
+        if whole and harness == 'pi':
+            args.append('--no-skills')
+        if whole or staged:
+            args += ['--skill' if harness == 'pi' else '--skills-dir', forge_posix.host_path(str(folder))]
+        if harness == 'kimi' and mode == 'isolated':
+            env_out['KIMI_CODE_BUILTIN_PRODUCT_SKILLS'] = '0'
+        if harness == 'kimi' and reads:
+            notes.append('kimi cannot be held to the project here: it can read the other files of this computer')
+        if harness == 'pi' and (reads or run_config):
+            setup = {'servers': run_config.get('servers') or {}, 'held': PI_READS, 'folders': None}
+            if reads:
+                kept = [s['path'] for s in skills] + [p for hit in native if hit not in to_hide for p in hit[0]['paths']]
+                setup['folders'] = [forge_posix.host_path(str(p)) for p in (repo or run_dir, run_dir, *also, *kept)]
+                args += ['--tools', ','.join([*PI_READS, *(f'mcp__{server["name"]}__*' for server in servers)])]
+                args += [] if servers else ['--no-mcp']
+            path = stage / 'forge-pi.mjs'
+            path.write_text(PI_EXTENSION % json.dumps(setup), encoding='utf-8')
+            args += ['--extension', forge_posix.host_path(str(path))]
+    elif harness in ('copilot', 'qwen', 'vibe'):
+        folder = stage / 'skills'
+        for skill in staged:
+            how = _link(skill['path'], folder / _staged_name(skill))
+            record_skills.append(dict(skill, how='staged', **{'as': forge_skills.read_skill(skill['path']).get('name')
+                                                              or _staged_name(skill), 'linked': how}))
+        names_off = sorted({n for _e, n in to_hide})
+        hidden = names_off + (['every other skill'] if mode == 'isolated' else [])
+        named = forge_posix.host_path(str(folder))
+        if harness == 'copilot' and staged:
+            env_out['COPILOT_SKILLS_DIRS'] = ','.join(part for part in (env.get('COPILOT_SKILLS_DIRS'), named) if part)
+        if harness == 'qwen':
+            told = {'directories': [named]} if staged else {}
+            if names_off:
+                told['disabled'] = names_off
+            if mode == 'isolated':
+                told['disabledLevels'] = ['bundled', 'extension']
+            if told:
+                (stage / 'qwen.json').write_text(json.dumps({'skills': told}, indent=1) + '\n', encoding='utf-8')
+        if harness == 'vibe':
+            if staged:
+                env_out['VIBE_SKILL_PATHS'] = json.dumps([named])
+            if mode == 'isolated':
+                env_out['VIBE_ENABLED_SKILLS'] = json.dumps([s['as'] for s in record_skills] + [VIBE_NO_SKILL])
+            elif names_off:
+                env_out['VIBE_DISABLED_SKILLS'] = json.dumps(names_off)
+            env_out.update(run_config)
+        if reads:
+            # The files that an agent's skill brings are outside the project.
+            args += [a for skill in skills for a in ('--add-dir', forge_posix.host_path(os.path.realpath(skill['path'])))]
+            own = [(server['name'], tool['name']) for server in servers for tool in server.get('tools') or []]
+            if harness == 'copilot':
+                args.append('--available-tools=' + ','.join([*COPILOT_READS, *(f'{server}-{tool}' for server, tool in own)]))
+                args += [f'--allow-tool={server["name"]}' for server in servers]
+            if harness == 'vibe':
+                env_out['VIBE_OUTSIDE_WORKDIR'] = 'deny'
+                args += [a for name in (*VIBE_READS, *(f'{server}_{tool}' for server, tool in own)) for a in ('--enabled-tools', name)]
     else:
         if to_hide:
             raise Refused(f'{harness} cannot hide {", ".join(sorted(n for _e, n in to_hide))}')
@@ -1043,6 +1239,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         fh.write(b''.join(f'{k}={v}'.encode('utf-8') + b'\0' for k, v in sorted(env_out.items())))
     if reads:
         (stage / 'reads').write_text('read\n', encoding='utf-8')   # forge-dispatch.sh allows no other command then
+    if not agent and not skills and not blocked:
+        (stage / 'tools-only').write_text('tools\n', encoding='utf-8')   # nothing that a lean session would leave out
     return dict(record, env_values=env_out)
 
 

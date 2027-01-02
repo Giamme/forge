@@ -9,7 +9,7 @@
 // it answers unavailable.
 
 // The permissions a method can need, as the manifest's permissions name them.
-export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal' | 'local' | 'secrets'
+export type Permission = '' | 'runs' | 'control' | 'projects' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal' | 'local' | 'secrets'
 
 export interface MethodDef {
   name: string
@@ -47,8 +47,11 @@ export const METHODS: MethodDef[] = [
   { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted" },
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them, but for the chat that started one, which is the person's own. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. One that works in several repositories names them in repos and is told as the page's project has it: repo_root, repo, repo_branch and landed are then of its repository there" },
   { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. One in several repositories is told as in runs.list, integration too; repo of a task is the name of the one that it works in' },
+  { name: 'runs.pictures', permission: 'runs', answers: 'page', about: 'The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages' },
+  { name: 'runs.picture', permission: 'runs', answers: 'page', about: 'One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
   { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
+  { name: 'projects.list', permission: 'projects', answers: 'page', about: 'All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it, for the user who just did in the extension: {run, task}' },
   {
@@ -89,7 +92,7 @@ export const METHODS: MethodDef[] = [
     about:
       "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page",
   },
-  { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is" },
+  { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Home with the goal of a run written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. Where the chat beside the page came from Forge, it goes back to that chat instead, with the goal in its composer, unless the goal says after or branch. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is" },
   { name: 'ui.open_url', permission: '', answers: 'page', click: true, about: 'Opens an http or https address in the browser: {url}' },
   { name: 'ui.copy', permission: '', answers: 'page', click: true, about: 'Copies text: {text}' },
   {
@@ -200,7 +203,7 @@ export const METHODS: MethodDef[] = [
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those, and after, a path, only what comes after it, to go on where a listing was truncated. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
@@ -267,14 +270,14 @@ export const METHODS: MethodDef[] = [
     name: 'chat.open',
     permission: '',
     answers: 'page',
-    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask",
+    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text, talk}. They have an Undo for what they were writing there. With talk it turns to that one of the talks in it: its key, or null for a new one. Offered where ui.open is, but only a panel may ask",
   },
   {
     name: 'chat.send',
     permission: '',
     answers: 'page',
     click: true,
-    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer",
+    about: "Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text, talk}, talk as in chat.open. The chat's context goes with them; while its agent still answers, they wait in its composer. With behind: true the chat stays where it is, and comes only where they cannot go out",
   },
   {
     name: 'chat.context',
@@ -282,7 +285,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['chat.changed'],
     about:
-      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends",
+      "What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. talk is the key of the talk that belongs to what the page shows, null for none yet: the chat turns to it when the page names another than before. asks is what the agent waits for, each with answers to press at the end of its talk: [{talk, title, text, options: [{title, text}]}], 16 at most with 8 options each; a press sends the title of the question with that of the answer. Answers {running, talks}, the keys of the talks that are being answered, and chat.changed tells when the agent starts and ends",
   },
   {
     name: 'pieces.changed',
@@ -341,7 +344,7 @@ export const EVENTS: EventDef[] = [
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
   { name: 'sound.over', permission: '', about: 'A sound of sound.play has ended, or was stopped: {id}' },
-  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
+  { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, talk, running, at, project}; talk is the key of the talk, at when it was, to the second, in ms, and project the root of the project it works in. One that works already as the page opens is told of too, and of a short answer, over before the app saw it, both come at once: the first then with the time at which something was last written there before" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}. Of a run in several repositories, project is that of the first, here and in every event of the run; in one of a task it is that of the repository the task works in' },
   { name: 'task.status', permission: 'runs', about: "The status of a task changed, or of a part of one: data {run, project, task, status, before}" },
@@ -361,7 +364,7 @@ export const REQUESTS: RequestDef[] = [
   {
     name: 'tool.call',
     about:
-      'An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in',
+      'An AI calls one of the live tools (handler page): {tool, input, by, talk, changes}; by is who asks, talk the key of the talk that it asks in, when that is one of the extension’s chats. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in',
   },
   {
     name: 'piece.state',
@@ -426,7 +429,7 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>',
     '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
     '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
-    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */',
+    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. With the permission projects it reads in every project of projects.list. */',
     "  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>",
     '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
     '  worker(path: string, options?: { name?: string }): Worker',
@@ -549,7 +552,7 @@ export function kitTypesText(): string {
     'export interface Picture { type: \'image\'; mime: string; data: string }',
     'export type ToolAnswer = string | object | { content: (string | { type: \'text\'; text: string } | Picture)[] } | null | undefined | void',
     '/** The bridge, for the project the AI works in, and what is known of its call. */',
-    'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; changes: boolean; signal: AbortSignal }',
+    'export type ToolCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { by: string; talk: string; changes: boolean; signal: AbortSignal }',
     '/** A slot\'s context, one per row: project, run, status ... as the slot gives them; empty when there is none. */',
     'export type Row = Record<string, string>',
     'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',

@@ -126,7 +126,7 @@ type Scan struct {
 	NPM string `json:"npm,omitempty"`
 }
 
-// Discover looks for forge's six harnesses. It reads files, runs each harness's version flag and forge doctor, and may ask npm where
+// Discover looks for forge's eleven harnesses. It reads files, runs each harness's version flag and forge doctor, and may ask npm where
 // it installs; it calls no model and sends nothing anywhere.
 func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 	if sys.Getenv == nil {
@@ -268,7 +268,9 @@ func resolveBinary(sys System, id, binary string) string {
 			join(appData, "npm", "opencode.cmd"), join(appData, "npm", "opencode")}
 	case "claude":
 		candidates = []string{join(profile, ".local", "bin", "claude.exe"), join(sys.Home, ".local", "bin", "claude.exe")}
-	case "openclaude", "codex":
+	case "vibe":
+		candidates = []string{join(profile, ".local", "bin", "vibe.exe"), join(sys.Home, ".local", "bin", "vibe.exe")}
+	case "openclaude", "codex", "pi", "kimi", "copilot", "qwen":
 		candidates = []string{join(appData, "npm", binary+".cmd"), join(appData, "npm", binary)}
 	}
 	for _, path := range candidates {
@@ -371,10 +373,13 @@ func knownFolders(sys System) []folder {
 		add(join(local, "agy", "bin"), join(local, "agy", "bin"))
 		add(join(local, "Microsoft", "WinGet", "Links"), join(local, "Microsoft", "WinGet", "Links"))
 		add(join(home, ".grok", "bin"), join(home, ".grok", "bin"))
+		add(join(home, ".pi", "agent", "bin"), join(home, ".pi", "agent", "bin"))
+		add(join(home, ".kimi-code", "bin"), join(home, ".kimi-code", "bin"))
+		add(join(local, "qwen-code", "bin"), join(local, "qwen-code", "bin"))
 		return dirs
 	}
 	if home != "" {
-		for _, sub := range [][]string{{".local", "bin"}, {".opencode", "bin"}, {".grok", "bin"}, {".npm-global", "bin"}, {"bin"}} {
+		for _, sub := range [][]string{{".local", "bin"}, {".opencode", "bin"}, {".grok", "bin"}, {".pi", "agent", "bin"}, {".kimi-code", "bin"}, {".npm-global", "bin"}, {"bin"}} {
 			add(filepath.Join(append([]string{home}, sub...)...), filepath.Join(append([]string{home}, sub...)...))
 		}
 		for _, node := range forgefind.NvmNodes(home) { // the newest node first, as a guess

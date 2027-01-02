@@ -1,4 +1,4 @@
-// The Marketplace (G5, board 9): forge's six harnesses, installed or not. A card for each, as the skills have: what it
+// The Marketplace (G5, board 9): forge's eleven harnesses, installed or not. A card for each, as the skills have: what it
 // is best at, who makes it and under which licence, how many of forge's models run on it and its efforts, and Manage or
 // Install. A press anywhere on the card shows it in This harness, as Manage does; Install asks for it too, with the
 // exact lines. Below, side by side, what each does with forge. Every claim links to the page it was read from (the
@@ -159,7 +159,7 @@ function SideBySide({ entries }: { entries: CatalogueEntry[] }) {
   return (
     <section aria-label="Side by side" className="flex flex-col">
       <h2 className="m-0 border-b border-rule px-3.5 py-2 label-small text-muted-foreground">Side by side, with forge</h2>
-      <Table className="min-w-[720px]">
+      <Table className="min-w-[1120px]">
         <TableHeader>
           <TableRow>
             <TableHead className="w-[28%] pl-3.5">With forge</TableHead>

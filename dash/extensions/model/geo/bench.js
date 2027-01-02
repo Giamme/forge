@@ -1,11 +1,13 @@
-// bench.js: has bodies joined beside the page (worker.js), one after the other. While a hand moves a part, a newer
+// bench.js: has bodies joined and made beside the page (worker.js), one after the other. While a hand moves a part, a newer
 // order for the same object takes the place of one that has not begun: what is on its way is always the last that counts.
 import { materialsIn } from './build.js'
 import { linear, PLAIN } from '../doc/looks.js'
 
-const LONGEST = 45_000 // ms one join may take before the others go on without it
+// ms that one of them may take before the others go on without it: a body of a million faces with many changes takes a minute on
+// a slow machine.
+const LONGEST = 240_000
 
-const dropped = () => Object.assign(new Error('a newer one took its place'), { name: 'AbortError' })
+export const dropped = () => Object.assign(new Error('a newer one took its place'), { name: 'AbortError' })
 
 export class Bench {
   // start gives a worker that runs worker.js.
@@ -19,35 +21,55 @@ export class Bench {
 
   // join makes a tree one mesh: see join.js. materials are the scene's.
   join(tree, materials = {}) {
+    const colours = { '': linear(PLAIN.color) }
+    for (const name of materialsIn(tree)) colours[name] = linear(materials[name]?.color ?? PLAIN.color)
+    return this.ask(tree.name, { tree, colours }, 'this join takes too long: give its parts less detail, or make it of fewer')
+  }
+
+  // make makes a body with all that is done to it: see make.js. name is the object it is of.
+  make(name, order) {
+    return this.ask(`${name}\n`, { order }, 'what is done to it takes too long: have it work on fewer faces')
+  }
+
+  // measure says how good a light mesh is over its sculpt, as flow/measure.js has it: light is its body, packed, parts the bodies
+  // of the sculpt as a change gets them (packedIn in build.js), and mirror the axes that its other side was made across.
+  measure(name, { light, parts, mirror }) {
+    return this.ask(`${name}\nmeasured`, { light, parts, mirror }, 'its sculpt takes too long to look at')
+  }
+
+  ask(name, order, late) {
+    this.drop((one) => one.name === name)
+    return new Promise((done, wrong) => {
+      this.orders.set(++this.last, { name, order, late, done, wrong })
+      if (this.orders.size === 1) this.next()
+    })
+  }
+
+  // drop gives up those orders that are asked for, of all that have not begun.
+  drop(isThat) {
     for (const [id, one] of [...this.orders].slice(1)) {
-      if (one.name !== tree.name) continue
+      if (!isThat(one)) continue
       this.orders.delete(id)
       one.wrong(dropped())
     }
-    const colours = { '': linear(PLAIN.color) }
-    for (const name of materialsIn(tree)) colours[name] = linear(materials[name]?.color ?? PLAIN.color)
-    return new Promise((done, wrong) => {
-      this.orders.set(++this.last, { name: tree.name, order: { tree, colours }, done, wrong })
-      if (this.orders.size === 1) this.next()
-    })
   }
 
   next() {
     clearTimeout(this.timer)
     if (!this.orders.size) return
-    const [[id, { order }]] = this.orders
+    const [[id, { order, late }]] = this.orders
     this.worker ??= this.begin()
     this.worker.postMessage({ id, ...order })
-    this.timer = setTimeout(() => this.end(id, new Error('this join takes too long: give its parts less detail, or make it of fewer')), LONGEST)
+    this.timer = setTimeout(() => this.end(id, Object.assign(new Error(late), { late: true })), LONGEST)
   }
 
   begin() {
     const worker = this.start()
-    worker.onmessage = ({ data: { id, mesh, wrong } }) => {
+    worker.onmessage = ({ data: { id, mesh, made, wrong } }) => {
       const one = this.orders.get(id)
       if (!one) return
       this.orders.delete(id)
-      if (wrong === undefined) one.done(mesh)
+      if (wrong === undefined) one.done(made ?? mesh)
       else one.wrong(new Error(wrong))
       this.next()
     }

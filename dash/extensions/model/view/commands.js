@@ -4,10 +4,16 @@ import { chord } from '../~kit/controls.js'
 import { listed } from '../ai/words.js'
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
-import { addClip, change, duplicate, group, insert, remove, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
+import { addClip, change, duplicate, group, insert, outermost, ownLooks, repivot, separate, setKey, setLength, track, unite, withClip } from '../doc/edit.js'
+import { needsOf } from '../doc/pair.js'
+import { saidIn } from '../doc/refs.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
+import { FLOW_COMMANDS } from './flow-start.js'
+import { PAIR_COMMANDS, removed, ungroupedHere } from './pairing.js'
+import { openStanding } from './standing.js'
+import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
 
 // ---- to the objects
@@ -18,7 +24,7 @@ export function removePicked(studio) {
   const names = studio.tops
   // What is picked from then on is what holds them, so that the hand stays where it was.
   const up = find(studio.scene, names[0])?.path.at(-1)
-  studio.commit(remove(studio.doc.scene, names), `Delete ${studio.called(names)}`, { pick: up ? [up.name] : [] })
+  return removed(studio, names, `Delete ${studio.called(names)}`, { pick: up ? [up.name] : [] })
 }
 
 // aside is how far a copy lies from what it is of, so that it can be seen.
@@ -43,28 +49,19 @@ export function groupPicked(studio, fields = {}, title = 'Group') {
   return name
 }
 
-export function ungroupPicked(studio) {
-  let { scene } = studio.doc
-  const pick = []
-  for (const { name, children } of studio.objects) {
-    if (!children?.length) continue
-    const made = ungroup(scene, name)
-    scene = made.scene
-    pick.push(...made.names)
-  }
-  studio.commit(scene, `Ungroup ${studio.called()}`, { pick })
-}
+export const ungroupPicked = (studio) => ungroupedHere(studio, studio.objects.filter(({ children }) => children?.length).map(({ name }) => name), `Ungroup ${studio.called()}`)
 
 const NAMED = { union: 'Joined', subtract: 'Cut', intersect: 'Shared', hull: 'Wrapped' }
 
 // joinPicked makes one body of what is picked: a group joins what is in it, several objects get a group. The first of
-// them is what the others are cut from.
+// them is what the others are cut from. Joined on to one another they keep their own materials, where they have several.
 export function joinPicked(studio, join) {
   const { tops, objects } = studio
   const word = { union: 'Join', subtract: 'Cut', intersect: 'Keep what is shared by', hull: 'Wrap' }[join]
-  if (tops.length === 1 && objects[0].children) return studio.edit(join ? `${word} ${tops[0]}` : `Take ${tops[0]} apart`, (scene) => change(scene, tops[0], { join }))
+  if (tops.length === 1 && objects[0].children) return studio.edit(join ? `${word} ${tops[0]}` : `Take ${tops[0]} apart`, (scene) => unite(scene, tops[0], { join }))
   if (!join) return undefined
-  const { material } = find(studio.scene, tops[0]).object
+  const all = tops.map((name) => find(studio.scene, name).object)
+  const material = join === 'union' && ownLooks(all).length > 1 ? null : all[0].material
   return groupPicked(studio, { join, name: NAMED[join], ...(material ? { material } : {}) }, word)
 }
 
@@ -136,12 +133,12 @@ export function canUnpack({ shelf }, { shape, file, part, alone }) {
 export async function unpackPicked(studio) {
   const { doc, picked: [name] } = studio // prettier-ignore
   const before = doc.scene
-  const { scene, clips, looks, left } = await unpack(studio.shelf, before, name)
+  const { scene, clips, looks, files, left } = await unpack(studio.shelf, before, name, doc.folder)
   // Somebody may have gone on meanwhile: then it is for them to ask again.
   if (doc !== studio.doc || doc.scene !== before) return
   // The list shows what came of it, down to where it parts.
   for (let { object: one } = find(scene, name); one?.children; one = one.children.length === 1 ? one.children[0] : null) studio.open_.add(one.name)
-  studio.commit(scene, `Take ${name} apart`, { pick: [name] })
+  studio.commit(scene, `Take ${name} apart`, { pick: [name], files })
   const brought = [clips.length ? `the movement${clips.length === 1 ? '' : 's'} ${listed(clips)}` : '', looks.length ? (looks.length === 1 ? `the material ${looks[0]}` : `${looks.length} materials`) : ''].filter(Boolean)
   const more = [brought.length ? `It brought ${brought.join(' and ')}.` : '', left.length ? `Left out: ${listed(left)}.` : ''].filter(Boolean)
   studio.say(`${name} is a group of its parts now`, more.join(' ') || undefined)
@@ -275,19 +272,20 @@ export function copyClip(studio) {
 
 const MARK = 'forge_model_part'
 
-// copied is what is picked as a text: the objects with the materials they need and the way they move.
+// copied is what is picked as a text: the objects with the materials they need and the way they move. of is the model that they are from,
+// and needs are the sculpts that light bodies among them have their form or their looks from: another model needs these too (paste in
+// files.js).
 export function copied(studio, names = studio.tops) {
   const { scene } = studio
   const objects = names.map((name) => find(scene, name).object)
+  const needs = outermost(scene, Object.values(needsOf(scene, names, { looks: true })).flat()).map((name) => find(scene, name).object)
   const looks = new Set()
   const inside = new Set()
-  walk({ objects }, (one) => {
-    inside.add(one.name)
-    if (one.material) looks.add(one.material)
-  })
+  walk({ objects }, (one) => void inside.add(one.name))
+  walk({ objects: [...objects, ...needs] }, (one) => saidIn(one, 'material').forEach((name) => looks.add(name)))
   const materials = Object.fromEntries([...looks].filter((name) => scene.materials[name]).map((name) => [name, scene.materials[name]]))
   const clips = Object.fromEntries(Object.entries(scene.clips).map(([name, { length, tracks }]) => [name, { length, tracks: Object.fromEntries(Object.entries(tracks).filter(([one]) => inside.has(one))) }]).filter(([, { tracks }]) => Object.keys(tracks).length))
-  return JSON.stringify({ [MARK]: 1, objects, materials, ...(Object.keys(clips).length ? { clips } : {}) }, null, 2)
+  return JSON.stringify({ [MARK]: 1, objects, materials, ...(Object.keys(clips).length ? { clips } : {}), ...(needs.length ? { of: studio.doc.folder, needs } : {}) }, null, 2)
 }
 export const isPart = (text) => text.trimStart().startsWith('{') && text.includes(MARK)
 
@@ -309,7 +307,7 @@ const toggle = (name) => (s) => {
   s.draw()
 }
 const cycle = (s) => {
-  const all = Object.keys(MODES)
+  const all = Object.keys(MODES).filter((mode) => !MODES[mode].apart)
   s.mode = all[(all.indexOf(s.mode) + 1) % all.length]
   s.stage.update()
   s.draw()
@@ -317,6 +315,8 @@ const cycle = (s) => {
 const look = (name) => (s) => s.stage.view(name)
 
 export const COMMANDS = [
+  // Where they cannot be, Tab goes on through the page.
+  ...GOES,
   { id: 'copy', title: 'Copy', icon: 'copy', keys: 'Ctrl C', native: true, when: on.any, run: (s) => s.bridge.ui.copy({ text: copied(s) }) },
   { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: async (s) => (await s.bridge.ui.copy({ text: copied(s) }), removePicked(s)) },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicatePicked },
@@ -324,9 +324,8 @@ export const COMMANDS = [
   { id: 'all', title: 'Pick all beside it', keys: 'Ctrl A', when: on.doc, run: pickAll },
   { id: 'none', title: 'Pick what holds it, then nothing', keys: 'Escape', also: 'Shift Enter', when: (s) => on.any(s) || s.keys.length > 0, run: up },
   { id: 'into', title: 'Go into it', keys: 'Enter', when: (s) => !!s.doc && s.objects.length < 2, run: into },
-  // With nothing picked Tab goes on through the page.
-  { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.any, run: next(1) },
-  { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.any, run: next(-1) },
+  { id: 'next', title: 'Pick the next one', keys: 'N', when: on.any, run: next(1) },
+  { id: 'before', title: 'Pick the one before', keys: 'Shift N', when: on.any, run: next(-1) },
   { id: 'box', title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', when: on.doc, run: (s) => s.stage.hands?.boxes() },
   { id: 'alike', title: 'Pick all of this material', icon: 'palette', when: on.one, run: alike },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: (s) => groupPicked(s) },
@@ -340,6 +339,10 @@ export const COMMANDS = [
   { id: 'separate', title: 'Make its copies objects', icon: 'layers', when: writes((s) => on.one(s) && !!(s.objects[0].repeat || s.objects[0].mirror)), run: apart },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'H', when: writes(on.any), run: (s) => toggleFlag(s, 'hidden') },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Shift H', when: writes(on.any), run: (s) => toggleFlag(s, 'locked') },
+  ...PAIR_COMMANDS,
+  ...FLOW_COMMANDS,
+  { id: 'set', title: 'Set on what is under the pointer', icon: 'magnet', keys: 'T', when: writes((s) => on.any(s) && !s.ways?.on), run: (s) => s.stage.hands?.grab('set') },
+  { id: 'set-many', title: 'Set on a side, in a pattern…', icon: 'layout-grid', when: writes((s) => on.any(s) && !s.ways?.on), run: (s) => openStanding(s) },
   { id: 'ground', title: 'Put on the ground', icon: 'to-ground', keys: 'End', when: writes(on.any), run: onGround },
   { id: 'pivot', title: 'Turn about its middle', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(false) },
   { id: 'pivot-foot', title: 'Turn about its foot', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(true) },
@@ -388,6 +391,27 @@ export function press(studio, event) {
   if (stage.hands?.key(event)) return true
   const keys = chord(event)
   const run = (work) => (studio.attempt(work), true)
+  // In another way to work the keys of the objects do nothing: who presses Delete there does not mean the whole thing.
+  const { ways } = studio
+  if (ways?.on) {
+    // What is still pressed in of a stroke that is done is done at once; Escape takes it back.
+    if (keys !== 'Escape') ways.hurry()
+    if (ways.busy) {
+      if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
+      return true
+    }
+    if (keys === 'Escape' && (ways.hand.open ?? ways.hand.tool)) return ways.hand.stop(), true
+    if (pressIn(studio, keys)) return true
+    if (ways.way === 'mesh' && (keys === 'V' || TOOL_KEYS[keys])) {
+      studio.tool = TOOL_KEYS[keys] ?? 'select'
+      if (keys !== 'V') stage.hands?.grab(studio.tool)
+      studio.draw()
+      return true
+    }
+    const found = byKeys.get(keys)
+    if ((found?.view || found?.time || found?.goes) && found.when(studio)) return run(() => found.run(studio))
+    return arrow(studio, event) ? (turnBy(stage, event), true) : false
+  }
   if (keys === 'V') return (studio.tool = 'select'), studio.draw(), true
   if (TOOL_KEYS[keys] && !studio.readOnly) {
     studio.tool = TOOL_KEYS[keys]
@@ -401,9 +425,13 @@ export function press(studio, event) {
   if (!by) return false
   if (studio.keys.length && !studio.readOnly && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return run(() => studio.shiftKeys?.((event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 0.25 : 0.05)))
   if (studio.picked.length && !studio.readOnly) return run(() => nudge(studio, by))
-  const [dx, dy] = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[event.key] ?? [0, 0]
-  stage.turn(dx, dy)
+  turnBy(stage, event)
   return true
+}
+
+function turnBy(stage, { key }) {
+  const [dx, dy] = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[key] ?? [0, 0]
+  stage.turn(dx, dy)
 }
 
 // put adds objects, already read, where the view looks, as one step.

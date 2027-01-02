@@ -10,13 +10,20 @@
 //     notes:   {'base..head': {title, text, by}}        what a change does, in words
 //     aliases: {start of an import: folder},  hidden: [path],  accepted: {finding: why} }
 //
+// What is said of a system, several repositories on one map, is the same in a file of its own, system.json, in the one of
+// them that keeps it. There the first step of each path is a repository, and it says which ones they are:
+//
+//   { forge_system: 1, title, about,
+//     members: [{id, repo, ref}]                        id: its folder on the map, repo: github.com/tea/shop, ref: the
+//                                                       branch it is shown at, else the one its others start from
+//     names:   {service: id},  parts, layers, rules, links, flows, notes, accepted }
+//
 // Every change is a list of edits, [[key, key], value], so two who write at once keep both, and a step can be undone.
 import { fileName } from '../~kit/names.js'
 
 export const FOLDER = 'docs/architecture'
 export const FILE = 'map.json'
-const AT = { folder: FOLDER, path: FILE }
-const STEPS = { key: 'steps', scope: 'project' }
+export const SYSTEM = 'system.json'
 const MOST_STEPS = 60
 
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -29,11 +36,18 @@ const without = ({ list, at }, count) => ({ list: list.slice(count), at: Math.ma
 const isStep = (one, other) => one?.when === other.when && one.title === other.title
 const mapped = (value, make) => (isMap(value) ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, make(one)]).filter(([, one]) => one !== null)) : {})
 
+// A repository's folder on the map: one step of a path.
+const ID = /^[^\s/][^/\n]*$/
+
 // tidy reads what the file holds and keeps what makes sense: somebody may have written it by hand.
 export function tidy(raw) {
   const said = isMap(raw) ? raw : {}
   return {
+    title: text(said.title, 80),
     about: text(said.about),
+    members: listed(said.members, (one) => (ID.test(text(one.id, 80)) && text(one.repo, 400) ? clean({ id: text(one.id, 80), repo: text(one.repo, 400), ref: text(one.ref, 250) }) : null)).filter(({ id }, i, all) => all.findIndex((one) => one.id === id) === i),
+    specs: mapped(said.specs, (one) => (Array.isArray(one) ? one.map((ref) => text(ref, 1000)).filter(Boolean).slice(0, 60) : null)),
+    names: mapped(said.names, (one) => (typeof one === 'string' ? one.trim() : null)),
     parts: mapped(said.parts, (one) => (isMap(one) ? clean({ title: text(one.title, 80), about: text(one.about), icon: text(one.icon, 40), layer: text(one.layer, 60) }) : null)),
     layers: listed(said.layers, (one) => (text(one.id, 60) ? clean({ id: text(one.id, 60), title: text(one.title, 80) || text(one.id, 60), about: text(one.about) }) : null)),
     rules: listed(said.rules, (one) => {
@@ -62,10 +76,14 @@ export function tidy(raw) {
 }
 
 // written is the file's text: always in the same order, so its diffs are small.
-export function written(book) {
+export function written(book, file = FILE) {
   const sorted = (map) => Object.fromEntries(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : 1)))
   const out = clean({
+    title: book.title,
     about: book.about,
+    members: book.members,
+    names: sorted(book.names),
+    specs: sorted(book.specs),
     layers: book.layers,
     parts: sorted(clean(book.parts)),
     rules: book.rules,
@@ -76,7 +94,7 @@ export function written(book) {
     hidden: [...book.hidden].sort(),
     accepted: sorted(book.accepted),
   })
-  return `${JSON.stringify({ forge_architecture: 1, ...out }, null, 2)}\n`
+  return `${JSON.stringify({ ...(file === SYSTEM ? { forge_system: 1 } : { forge_architecture: 1 }), ...out }, null, 2)}\n`
 }
 
 // put carries edits out on a book, and answers the edits that take them back: [keys, value, place]. A key of a list is the
@@ -112,8 +130,12 @@ export function put(book, edits) {
 }
 
 export class Book {
-  constructor(bridge) {
+  // file: which of the two it is, map.json or system.json
+  constructor(bridge, { file = FILE } = {}) {
     this.bridge = bridge
+    this.file = file
+    this.at = { folder: FOLDER, path: file }
+    this.kept = { key: file === SYSTEM ? 'system steps' : 'steps', scope: 'project' }
     this.data = tidy({})
     this.there = false // whether the project has the file
     this.version = '' // of the file as it was read last, '' where there is none
@@ -138,13 +160,13 @@ export class Book {
     let said = null
     this.version = ''
     try {
-      const { text = null, version } = await this.bridge.files.read(AT)
+      const { text = null, version } = await this.bridge.files.read(this.at)
       said = text
       this.version = version
     } catch (error) {
       if (error.kind !== 'unavailable') throw error
     }
-    this.steps = stepsIn((await this.bridge.store.get(STEPS)).value)
+    this.steps = stepsIn((await this.bridge.store.get(this.kept)).value)
     if (said === this.text) return false
     this.text = said
     this.there = said !== null
@@ -182,12 +204,12 @@ export class Book {
   }
 
   async save(data) {
-    if (this.broken) throw Object.assign(new Error(`${FOLDER}/${FILE} is not valid JSON: ${this.broken}. Mend it first, so nothing is lost`), { kind: 'invalid' })
-    const text = written(data)
+    if (this.broken) throw Object.assign(new Error(`${FOLDER}/${this.file} is not valid JSON: ${this.broken}. Mend it first, so nothing is lost`), { kind: 'invalid' })
+    const text = written(data, this.file)
     // A project of which nothing is said has no file: with the first word taken back it is as it was before.
-    const there = text !== written(tidy({}))
-    if (there) this.version = (await this.bridge.files.write({ ...AT, text, version: this.version })).version
-    else if (this.there) await this.bridge.files.remove(AT)
+    const there = text !== written(tidy({}), this.file)
+    if (there) this.version = (await this.bridge.files.write({ ...this.at, text, version: this.version })).version
+    else if (this.there) await this.bridge.files.remove(this.at)
     Object.assign(this, { data, there, text: there ? text : null })
   }
 
@@ -210,7 +232,7 @@ export class Book {
   async keep(change) {
     for (let less = 0, all = 0; ; less += Math.ceil((all - less) / 2)) {
       try {
-        this.steps = await this.bridge.store.update(STEPS, (value) => {
+        this.steps = await this.bridge.store.update(this.kept, (value) => {
           let steps = change(stepsIn(value))
           while (JSON.stringify(steps).length > 600_000 && steps.list.length > 1) steps = without(steps, 1)
           all = steps.list.length

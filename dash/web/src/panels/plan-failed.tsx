@@ -1,4 +1,4 @@
-// What New run shows where no plan came of a goal: why, in a sentence, what helps, what the planner said instead, and
+// What a plan's page shows where no plan came of a goal: why, in a sentence, what helps, what the planner said instead, and
 // Plan again, which takes the place of the planning that failed. Below it, what the planner did until then.
 import { useState } from 'react'
 import { Clamp } from '@/components/clamp'

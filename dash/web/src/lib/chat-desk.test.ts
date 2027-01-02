@@ -2,7 +2,7 @@
 // that did not go out, back on its desk.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
-import { attachTo, changeDesk, clearDesk, deskAt, goalWith, MAX_CONTEXT, sendFrom, type ContextItem } from './chat-desk'
+import { attachTo, changeDesk, clearDesk, deskAt, goalWith, MAX_CONTEXT, sendFrom, showChat, type ContextItem } from './chat-desk'
 
 const HERE = 'a desk'
 const item = (id: string, text?: string): ContextItem => ({ id, title: `Item ${id}`, text })
@@ -75,5 +75,52 @@ describe('a message', () => {
     expect(await sendFrom(HERE, { text: 'Look at this', to: null, model: 'opus:high', project: '/src/api' })).toBeNull()
     expect(deskAt(HERE)).toMatchObject({ text: 'Look at this', sending: null, problem: 'The chat could not start: no model answers' })
     expect(ids()).toEqual(['a'])
+  })
+})
+
+describe('a desk that turns to another of its chats', () => {
+  const PICTURE = { id: 1, name: 'shot.png', url: 'data:image/png;base64,AA==' }
+  beforeEach(() => {
+    for (const chat of ['c1', 'c2', null]) {
+      showChat(HERE, chat)
+      changeDesk(HERE, { text: '', attached: [], pictures: [] })
+    }
+    showChat(HERE, 'c1')
+  })
+
+  it('leaves what was being written with the one that it was for', () => {
+    changeDesk(HERE, { text: 'Make it', model: 'sonnet:low', also: ['/src/api'], pictures: [PICTURE], problem: 'The last one failed' })
+    attachTo(HERE, [item('a')])
+    showChat(HERE, 'c2')
+    expect(deskAt(HERE)).toMatchObject({ chat: 'c2', text: '', attached: [], pictures: [], model: null, also: null, problem: null })
+    changeDesk(HERE, { text: 'And this' })
+    showChat(HERE, 'c1')
+    expect(deskAt(HERE)).toMatchObject({ text: 'Make it', pictures: [PICTURE] })
+    expect(ids()).toEqual(['a'])
+    showChat(HERE, 'c1') // to where it is
+    expect(deskAt(HERE).text).toBe('Make it')
+    changeDesk(HERE, { text: '', attached: [], pictures: [] }) // it went out
+    showChat(HERE, 'c2')
+    expect(deskAt(HERE).text).toBe('And this')
+    showChat(HERE, 'c1')
+    expect(deskAt(HERE)).toMatchObject({ text: '', attached: [], pictures: [] })
+  })
+
+  it('keeps a message that does not go out for when it comes back, and not in the other one', async () => {
+    let refuse = () => {}
+    stubFetch({ 'POST /app/chats/c1/say': () => new Promise<Response>((done) => (refuse = () => done(new Response(JSON.stringify({ error: 'no model answers' }), { status: 503 })))) })
+    changeDesk(HERE, { text: 'Look at this' })
+    const sent = sendFrom(HERE, { text: 'Look at this', to: { key: 'c1', model: 'opus:high' } as never, model: 'opus:high', project: '/src/api' })
+    await vi.waitFor(() => expect(deskAt(HERE).sending).toMatchObject({ to: 'c1' }))
+    await Promise.resolve()
+    showChat(HERE, 'c2')
+    changeDesk(HERE, { text: 'Another thing' })
+    await vi.waitFor(() => {
+      refuse()
+      return sent
+    })
+    expect(deskAt(HERE)).toMatchObject({ chat: 'c2', text: 'Another thing', sending: null, problem: 'The message was not sent: no model answers' })
+    showChat(HERE, 'c1')
+    expect(deskAt(HERE).text).toBe('Look at this')
   })
 })

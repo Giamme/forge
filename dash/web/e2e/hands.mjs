@@ -211,6 +211,9 @@ export async function tipOver(page, target) {
       const tips = [...el.ownerDocument.querySelectorAll('[data-slot=tooltip-content][data-open], .fd-tip:popover-open')]
       return { says: tips.map((tip) => [...tip.children].map((part) => part.textContent).join(' ')).join(' and '), left: el.closest('[title]:not([title=""])')?.title, title: el.getAttribute('title') }
     })
+  // What the pointer was over before may have a tip too, which comes late on a busy machine: that one goes first.
+  await page.mouse.move(0, 0, { steps: 8 })
+  await until(async () => !(await look()).says)
   await isOver(page, thing)
   const over = await until(async () => {
     const now = await look()

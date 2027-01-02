@@ -57,7 +57,7 @@ export interface Ask {
   // closed and it never ran (cancelled, refused, or read-only).
   onEnd?: (state: CommandState | undefined) => void
   // closeOnDone: the dialog closes once the command ended with exit 0, for a change whose outcome the
-  // panel shows itself (New run shows the plan forge made); a failure stays, with its output.
+  // panel shows itself (its page shows the plan forge made); a failure stays, with its output.
   closeOnDone?: boolean
   // answered: what such a panel shows itself of a command that ended with another exit code, as why no page opened. The
   // dialog closes then too.

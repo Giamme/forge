@@ -52,6 +52,30 @@ describe('a number field', () => {
     expect(field.value).toBe(24)
   })
 
+  it('turns a length in another unit into its own', () => {
+    number({ label: 'Radius', unit: 'm', value: '0.5', step: '0.01', digits: '3' })
+    for (const text of ['30 cm', '25mm', '1 m + 20 cm', '2*15cm', '10 in', '0,4']) type(text)
+    expect(heard.mock.calls.flat()).toEqual([0.3, 0.025, 1.2, 0.3, 0.254, 0.4])
+    // One that has no room to show its unit says which it is.
+    number({ label: 'X', in: 'm', value: '0', digits: '3' })
+    type('-12 cm')
+    expect(heard).toHaveBeenLastCalledWith(-0.12)
+    // What is no length has none of them.
+    number({ label: 'W', unit: 'px', value: '320' })
+    type('30 cm')
+    expect(field.value).toBe(320)
+  })
+
+  it('shows for a moment that it did not take what was typed', () => {
+    vi.useFakeTimers()
+    number({ label: 'W', value: '390' })
+    type('wide')
+    expect([input.value, field.hasAttribute('data-refused'), input.getAttribute('aria-invalid')]).toEqual(['390', true, 'true'])
+    vi.advanceTimersByTime(1500)
+    expect([field.hasAttribute('data-refused'), input.getAttribute('aria-invalid')]).toEqual([false, null])
+    vi.useRealTimers()
+  })
+
   it('has the same limits in any unit', () => {
     number({ label: 'W', unit: 'px', units: '%', value: '320', min: '0' })
     type('-50%')
@@ -87,6 +111,18 @@ describe('a control that cannot be used', () => {
     expect([one.hasAttribute('disabled'), usable()]).toEqual([false, true])
     one.disabled = true
     expect([one.hasAttribute('disabled'), usable()]).toEqual([true, false])
+  })
+})
+
+describe('a few choices in a row', () => {
+  it('say what stands behind each, such as how many there are', () => {
+    document.body.innerHTML = '<fd-segmented label="What to list"></fd-segmented>'
+    const one = document.querySelector('fd-segmented')
+    const read = () => [...one.querySelectorAll('button')].map((button) => button.textContent)
+    one.options = [{ value: 'open', title: 'Open', note: '6' }, { value: 'old', title: 'Archive', note: 0 }, { value: 'specs', title: 'Specs' }]
+    expect(read()).toEqual(['Open 6', 'Archive 0', 'Specs'])
+    one.options = [{ value: 'open', title: 'Open', note: '5' }, { value: 'old', title: 'Archive', note: 1 }, { value: 'specs', title: 'Specs' }]
+    expect(read()).toEqual(['Open 5', 'Archive 1', 'Specs'])
   })
 })
 
@@ -138,6 +174,22 @@ describe('a colour field', () => {
     type('nothing')
     expect(heard).toHaveBeenCalledTimes(3)
     expect(input.value).toBe('accent')
+  })
+
+  it('names a token that holds the numbers of a colour, where a function stands around it', () => {
+    const color = colored(['--accent'])
+    color.swatches = [{ value: 'hsl(var(--bare))', title: 'bare', token: '--bare' }]
+    color.value = 'hsl(var(--bare))'
+    expect(input.value).toBe('bare')
+  })
+
+  it('shows what a token stands for by now', () => {
+    const color = colored(['--accent'])
+    color.value = 'var(--accent)'
+    const chip = color.querySelector('button')
+    expect(chip.style.getPropertyValue('--of')).toBe('#2e6b4f')
+    color.resolve = () => '#88ddaa' // in the dark
+    expect(chip.style.getPropertyValue('--of')).toBe('#88ddaa')
   })
 
   it('lists the tokens with their names, and finds one where they are many', () => {
@@ -424,6 +476,31 @@ describe('a tree', () => {
     expect(ids()).toBe('b,c,a')
     el.hovered = 'c'
     expect(ids()).toBe('b,c,a')
+  })
+
+  it('shows the pictures of a row in rows that have room for them, and tells which was pressed', () => {
+    const el = tree()
+    el.setAttribute('tall', '')
+    const told = []
+    for (const type of ['picture', 'select']) el.addEventListener(type, ({ detail }) => told.push([type, detail.id, detail.picture]))
+    el.rows = [{ id: 'a', title: 'Rust', pictures: [{ id: 'layer', src: 'data:,', title: 'Rust' }, { id: 'mask', src: null, title: 'Where it is', on: true }] }, { id: 'b', title: 'Steel' }]
+    expect(row(el, 'b').style.top).toBe('40px')
+    expect(['a', 'b'].map((id) => row(el, id).getAttribute('aria-label'))).toEqual(['Rust', null])
+    const [layer, mask] = row(el, 'a').querySelectorAll('.fd-shot')
+    expect([layer.querySelector('img').getAttribute('src'), mask.querySelector('img'), mask.getAttribute('aria-pressed')]).toEqual(['data:,', null, 'true'])
+    mask.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
+    mask.dispatchEvent(new MouseEvent('click', { button: 0, detail: 1, bubbles: true }))
+    expect(told).toEqual([['select', 'a', undefined], ['picture', 'a', 'mask']])
+  })
+
+  it('marks where something from another pane would go, and says it as a move does', () => {
+    const el = tree()
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 100 })
+    expect(el.land(20, 5)).toEqual({ to: 'a', where: 'before' })
+    expect(el.land(20, 50)).toEqual({ to: 'b', where: 'after' })
+    const [line, ...others] = el.querySelectorAll('.fd-drop')
+    expect([others.length, line.style.top]).toEqual([0, '56px'])
+    expect([el.land(), el.querySelector('.fd-drop')]).toEqual([null, null])
   })
 
   it.each([['ContextMenu', false], ['F10', true]])('asks for the menu of the picked row at %s', (key, shiftKey) => {

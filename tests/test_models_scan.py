@@ -71,7 +71,7 @@ class ModelsScan(unittest.TestCase):
         # opus's first harness (claude) is not here: its spec names opencode, which has no effort dial
         opus = models['opus']
         self.assertEqual((opus['harness'], opus['spec'], opus['efforts']), ('opencode', 'opus:medium:opencode', []))
-        self.assertEqual([r['here'] for r in opus['runs_on']], [False, False, True])
+        self.assertEqual([r['here'] for r in opus['runs_on']], [False, False, True, False, False])
         # only antigravity serves gpt-oss
         self.assertEqual((models['gpt-oss']['usable'], models['gpt-oss']['spec']), (False, None))
         self.assertTrue(models['sol-6.1']['older'])
@@ -222,6 +222,31 @@ class AskingTheHarnesses(unittest.TestCase):
         result = json.loads(done.stdout)
         self.assertEqual(result['harnesses']['codex']['listed']['count'], 3)
         self.assertRegex(result['problems'][-1], 'what the harnesses answered was not kept in .*: .+')
+
+    def test_pi_names_a_model_without_its_provider_while_only_one_has_it(self):
+        rows = ['provider  model  context', 'anthropic  claude-opus-5-6  1M', 'openai  gpt-6.2-sol  1M']
+        self.fake('pi', 'import sys\nassert sys.argv[1:] == ["--list-models"]\nprint("\\n".join(%r))\n' % rows)
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertEqual([m['id'] for m in listed['pi']['models']], ['anthropic/claude-opus-5-6', 'openai/gpt-6.2-sol'])
+        found = {r['key']: r for r in scan.scan(self.env, listed=listed)['catalog']}
+        self.assertEqual((found['claude-opus-5-6@pi']['alias'], found['claude-opus-5-6@pi']['listed']), ('opus', True))
+        # with two, pi stops at the bare name: each is offered under its provider's
+        self.fake('pi', 'print("\\n".join(%r))\n' % (rows + ['openrouter  claude-opus-5-6  1M']))
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        found = {r['key']: r for r in scan.scan(self.env, listed=listed)['catalog']}
+        self.assertFalse(found['claude-opus-5-6@pi']['listed'])
+        self.assertEqual(found['openrouter/claude-opus-5-6@pi']['spec'], 'openrouter/claude-opus-5-6:medium:pi')
+
+    def test_kimi_lists_its_models_and_none_of_its_keys(self):
+        answer = {'providers': {'p': {'apiKey': 'sk-SECRET'}},
+                  'models': {'kimi-code/k3': {'displayName': 'Kimi K3', 'supportEfforts': ['low', 'high', 'max']}, 'odd': 7}}
+        self.fake('kimi', 'import json, sys\nassert sys.argv[1:] == ["provider", "list", "--json"]\nprint(json.dumps(%r))\n' % answer)
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertEqual([(m['id'], m['name'], m['efforts']) for m in listed['kimi']['models']],
+                         [('kimi-code/k3', 'Kimi K3', ['low', 'high', 'max']), ('odd', None, [])])
+        self.assertNotIn('SECRET', json.dumps(listed))
+        self.fake('kimi', 'print("[]")\n')
+        self.assertFalse(scan.ask(scan.found_harnesses(self.env), self.env)['kimi']['ok'])
 
     def test_a_harness_that_fails_is_a_problem_and_the_rest_still_answer(self):
         self.fake('codex', 'import sys\nsys.stderr.write("not signed in\\n")\nsys.exit(1)\n')

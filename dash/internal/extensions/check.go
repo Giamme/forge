@@ -30,7 +30,7 @@ const ManifestName = "forge-extension.json"
 // Version is the newest version of the extension contract that the app takes; it takes the older ones too. A release that
 // gives extensions something new raises it once, so that an extension which needs it says so and no older app puts it in.
 // docs/extensions.md says what each version brought.
-const Version = 2
+const Version = 3
 
 // MaxManifest is the largest manifest the app reads.
 const MaxManifest = 256 << 10
@@ -97,6 +97,10 @@ type Manifest struct {
 	Models       []Model            `json:"models,omitempty"`
 	Local        []Local            `json:"local,omitempty"`
 	Skills       []string           `json:"skills,omitempty"`
+	// Planning are its tools that forge may call by itself while a run is talked over (planning.go): they only read.
+	Planning []string `json:"planning,omitempty"`
+	// Tasks are its tools that the agent of a task gets, when a run's plan has the task use this extension (tasks.go).
+	Tasks []string `json:"tasks,omitempty"`
 }
 
 // Panel is one panel of an extension; its id in the workbench is ext.<extension>.<panel>.
@@ -187,6 +191,8 @@ func (r *Runs) UnmarshalJSON(data []byte) error {
 type Permissions struct {
 	Runs     Runs     `json:"runs,omitempty"`
 	Controls []string `json:"controls,omitempty"`
+	// Projects is "read" for one that may read the projects that are not picked too.
+	Projects string   `json:"projects,omitempty"`
 	Notify   bool     `json:"notify,omitempty"`
 	Terminal bool     `json:"terminal,omitempty"`
 	Programs []string `json:"programs,omitempty"`
@@ -445,6 +451,24 @@ func (m *Manifest) rules(ask asker) []Problem {
 		at := pointer("/skills", i)
 		if problem := ask(question{name: path.Join(name, "SKILL.md")}); problem != "" {
 			add(at, fmt.Sprintf("the skill folder %q has no SKILL.md", name), "a skill is a folder with SKILL.md in it")
+		}
+	}
+	for i, name := range m.Planning {
+		tool, ok := m.Tools[name]
+		switch {
+		case !ok:
+			add(pointer("/planning", i), fmt.Sprintf("there is no tool %q", name), "name one of its tools")
+		case tool.Changes != "" || m.Actions[tool.Action].Changes:
+			add(pointer("/planning", i), fmt.Sprintf("the tool %q changes something, and forge calls these without being asked to", name), "name tools that only read")
+		}
+	}
+	for i, name := range m.Tasks {
+		tool, ok := m.Tools[name]
+		switch {
+		case !ok:
+			add(pointer("/tasks", i), fmt.Sprintf("there is no tool %q", name), "name one of its tools")
+		case tool.Handler != HandlerPage:
+			add(pointer("/tasks", i), fmt.Sprintf("the tool %q runs an action, which asks the person each time, and nobody sits in front of a task", name), "name tools that the background page answers")
 		}
 	}
 	programs := map[string]bool{}

@@ -54,7 +54,9 @@ commands:
                      --template app: an app of its own, with a page, a document in the project, an AI
                      beside it and tools for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
-                     pages' code (a method whose permission is not asked for, a permission not used);
+                     pages' code (a method whose permission is not asked for, a permission not used)
+                     and their skills (tools and no skill, or one that names a tool or a field which
+                     is not there);
                      --live: also load its pages in the running app and report what they met (exit 4
                      when it could not)
   ext dev PATH       load the folder in the running app, reload its panels on every save and print what
@@ -69,9 +71,13 @@ commands:
   ext update [ID]    put in the newest commit of the ref an extension was added from (every one with
                      no ID; --ref REF: another ref; --check: only say which have one); one that asks
                      for more than before is off until its card is accepted again
-  ext list           the extensions, their state and key (--project DIR: with that project's own)
+  ext list           the extensions, their state and key (--project DIR: with that project's own);
+                     --for-planning: what each is for and when to use it, in a line, those that are not
+                     turned on too, for an agent that plans work in this project; --for-tasks: what the
+                     agent of a run's task gets of each that is on, where the plan has it use one
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
-  ext rm ID          delete an extension of the extensions folder, and its consent
+  ext rm ID          delete an extension of the extensions folder, its consent, and the skill it brought
+                     for your agents, unless you changed that
   ext models         the models that the extensions that are on bring, and what of each is here; you
                      get and delete them in the app
   ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
@@ -85,14 +91,29 @@ commands:
                      the kit's elements and icons as one JSON text (--types: the kit's types instead,
                      for an extension written in TypeScript)
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
-                     board.json, one frame, tokens.css, components.css, comments.json
+                     board.json, one frame, tokens.css, components.css, comments.json; it uses the
+                     project's design system where there is one
+  board new --system [NAME]
+                     write a starter design system in design/system (--in DIR: in DIR): the tokens and
+                     the components that every board of the project may use
   board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that
-                     loads something from the network or links to no frame, and warnings
+                     loads something from the network or links to no frame, and warnings (--strict: exit 5
+                     for those too). --full has Design's own check go over the pages as the browser of shot
+                     draws them, offline: contrast, sizes, names, tokens, in the light and the dark, each
+                     component as its variants (--system-only: held to the design system); exit 4 when there
+                     is no browser
   board shot PATH FRAME
                      draw a frame of the board to a PNG at its size, with no network, using the
                      browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
-                     --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
-  board schema       print the schemas of board.json and comments.json as one JSON text
+                     --scale N: pixels per CSS pixel, 1 by default; --scheme light|dark; --mode
+                     GROUP=NAME,…: modes of the tokens, else those that board.json says of the frame);
+                     exit 4 when there is no browser
+  board shot PATH --pdf [FRAME…]
+                     print frames of the board, or all, into one PDF, a sheet of its size for each, with
+                     their words as words (--out FILE, else the board's .shots; --out - gives the PDF
+                     itself; --frames A,B names them as well; --looks JSON shows some in
+                     the dark, or with a class or data- attribute at their root)
+  board schema       print the schemas of board.json, comments.json and components.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
                      and output (--project DIR, else the folder it starts in; --extension ID and
                      --tools A,B offer only those): claude mcp add forge-dash -- forge dash mcp

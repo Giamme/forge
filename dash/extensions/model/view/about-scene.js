@@ -1,40 +1,43 @@
 // about-scene.js: what the whole model has: its light, its ground, what is behind it, how large it is, and what is
 // wrong in it. It shows when nothing is picked.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, nothing } from '../~kit/html.js'
 import { changeWorld, worded } from '../doc/edit.js'
-import { filled } from '../doc/fields.js'
-import { WORLD, walk } from '../doc/scene.js'
+import { lacksOf } from '../doc/lacks.js'
+import { WORLD, walk, aroundOf } from '../doc/scene.js'
 import { round } from '../geo/vec.js'
+import { AboutPlan } from './about-plan.js'
 import { choice, control, labelOf, row, text } from './fields.js'
 import { exportInto, sized } from './files.js'
+import { SKIES } from './skies.js'
 
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
-const LIGHTS = { studio: 'Studio', soft: 'Soft', day: 'Day', sunset: 'Sunset', night: 'Night', none: 'None' }
 
 export class AboutScene {
   constructor(studio) {
     this.studio = studio
+    this.plan = new AboutPlan(studio)
   }
 
   page() {
     const { studio } = this
     const { scene, readOnly, stage } = studio
-    const has = filled(WORLD, scene.world)
+    const has = aroundOf(scene.world)
     const set = (key) => (value, now) => studio.edit(labelOf(key), (one) => changeWorld(one, { [key]: value }), { live: now })
     const line = (key) => row(labelOf(key), control(WORLD[key], { name: key, value: has[key], disabled: readOnly, of: 'world', set: set(key) }), WORLD[key].about)
     const behind = ['plain', 'sky', 'clear'].includes(has.background) ? has.background : 'colour'
     return html`<section class="fd-section"><h3>Light</h3>
-        <div class="skies" role="radiogroup" aria-label="The light all around">${Object.entries(LIGHTS).map(([id, title]) => html`<button type="button" role="radio" aria-checked=${has.light === id} data-sky=${id} ?disabled=${readOnly} @click=${() => studio.attempt(() => set('light')(id))}><i></i><span>${title}</span></button>`)}</div>
+        <div class="skies" role="radiogroup" aria-label="The light all around">${Object.entries(SKIES).map(([id, { label: title }]) => html`<button type="button" role="radio" aria-checked=${has.light === id} data-sky=${id} ?disabled=${readOnly} @click=${() => studio.attempt(() => set('light')(id))}><i></i><span>${title}</span></button>`)}</div>
         ${has.light === 'none' ? nothing : html`${line('strength')}${line('turn')}`}
         ${line('exposure')}
       </section>
       <section class="fd-section"><h3>Around it</h3>
-        ${row('Ground', html`<fd-segmented class="wide-choice" label="Ground" ?disabled=${readOnly} .options=${[{ value: 'shadow', title: 'Shadow' }, { value: 'floor', title: 'Floor' }, { value: 'none', title: 'None' }]} .value=${live(has.ground)} @change=${({ detail }) => set('ground')(detail.value)}></fd-segmented>`, WORLD.ground.about)}
+        ${row('Ground', choice({ label: 'Ground', disabled: readOnly, value: has.ground, options: [{ value: 'shadow', title: 'Only shadows' }, { value: 'floor', title: 'A floor' }, { value: 'concrete', title: 'Concrete' }, { value: 'none', title: 'Nothing' }], set: set('ground') }), WORLD.ground.about)}
         ${row('Behind it', choice({ label: 'Behind it', disabled: readOnly, value: behind, options: [{ value: 'plain', title: 'The page' }, { value: 'sky', title: 'The sky' }, { value: 'colour', title: 'A colour' }, { value: 'clear', title: 'Nothing' }], set: (value) => set('background')(value === 'colour' ? '#dfe6ea' : value) }), WORLD.background.about)}
         ${behind === 'colour' ? row('Colour', control({ kind: 'colour' }, { name: 'background', value: has.background, disabled: readOnly, of: 'world', set: set('background') })) : nothing}
       </section>
       ${this.wrong()}
       ${this.facts(stage)}
+      ${this.plan.page()}
       ${readOnly && !scene.about ? nothing : html`<section class="fd-section last"><h3>Note</h3>${text({ area: true, label: 'Note', value: scene.about, of: 'scene note', disabled: readOnly, placeholder: 'What the model is for, for you and your AI', set: (about) => studio.edit('Note on the model', (now) => worded(now, { about })) })}</section>`}`
   }
 
@@ -47,7 +50,9 @@ export class AboutScene {
       const { name } = object
       const made = object.shape || object.join ? studio.builder.of(object, studio.scene) : null
       const message = made?.error ?? made?.note
-      if (message) list.push({ where: name, message: message.replace(`${name}: `, ''), show: nodes.has(name) && (() => studio.pick([name])) })
+      const show = nodes.has(name) && (() => studio.pick([name]))
+      if (message) list.push({ where: name, message: message.replace(`${name}: `, ''), show })
+      for (const { say } of lacksOf(object, made)) list.push({ where: name, message: `${say}.`, show })
     })
     for (const { name, why } of studio.pictures.missing(studio.scene)) list.push({ where: name, message: `It shows without its picture: ${why}`, show: () => studio.openLook(name) })
     if (!list.length) return nothing

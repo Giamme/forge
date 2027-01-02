@@ -100,17 +100,25 @@ if (typeof document !== 'undefined') watchTips(window, { show: showTip, hide: ()
 
 // ---- number
 
-// sum reads what a person types in a number field: a number, a unit after it, + - * / and brackets.
+// How many metres one of each is.
+const LENGTHS = { mm: 0.001, cm: 0.01, dm: 0.1, m: 1, km: 1000, in: 0.0254, ft: 0.3048 }
+
+// sum reads what a person types in a number field: a number, a unit after it, + - * / and brackets. Where the field holds a
+// length, which its own unit says, any other unit of length is turned into that: 30 cm is 0.3 where it is in metres.
 // null is anything else.
-export function sum(text) {
+export function sum(text, own) {
   let at = 0
-  const source = text.replace(/,/g, '.').replace(/\s+/g, '').replace(/(px|%|em|rem|deg|ms|s)(?=$|[+\-*/)])/gi, '')
+  const source = text.replace(/,/g, '.').replace(/\s+/g, '').replace(/(px|%|em|rem|deg|°|ms|s)(?=$|[+\-*/)])/gi, '')
   const peek = () => source[at]
   const number = () => {
     const match = /^\d*\.?\d+(e[+-]?\d+)?|^\d+\.?/.exec(source.slice(at))
     if (!match) return NaN
     at += match[0].length
-    return Number(match[0])
+    const [unit] = (LENGTHS[own] && /^(mm|cm|dm|km|m|in|ft)(?=$|[+\-*/)])/i.exec(source.slice(at))) || []
+    if (!unit) return Number(match[0])
+    at += unit.length
+    // What a thousandth is in binary adds its own crumbs to a number.
+    return Number(((Number(match[0]) * LENGTHS[unit.toLowerCase()]) / LENGTHS[own]).toPrecision(12))
   }
   const part = () => {
     if (peek() === '-') {
@@ -244,7 +252,7 @@ define(
           this.input.blur()
         } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault()
-          const typed = sum(this.input.value) ?? this.now ?? 0
+          const typed = this.sum(this.input.value) ?? this.now ?? 0
           this.move(typed + (event.key === 'ArrowUp' ? 1 : -1) * this.stepOf(event), 'input')
           this.moved = true
           this.input.select()
@@ -286,6 +294,9 @@ define(
         this.grip.addEventListener('pointercancel', up)
       })
     }
+    sum(text) {
+      return sum(text, this.getAttribute('in') ?? this.getAttribute('unit'))
+    }
     stepOf(event) {
       const step = Number(this.getAttribute('step')) || 1
       return event.shiftKey ? step * 10 : event.altKey ? step / 10 : step
@@ -313,9 +324,10 @@ define(
       }
       const [n, unit] = this.other(text) ?? []
       const word = this.words.find((w) => w === text.toLowerCase()) ?? (unit && `${this.fit(n)}${unit}`)
-      const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
+      const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : this.sum(text))
       if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
         this.draw(true)
+        if (text) this.refuse()
         return
       }
       const next = typeof typed === 'number' ? this.fit(typed) : typed
@@ -323,6 +335,16 @@ define(
       this._value = next
       this.draw(true)
       if (changed) this.tell('change', next)
+    }
+    // refuse shows for a moment that what was typed is no number: it stands as it was before, and nobody would know why.
+    refuse() {
+      clearTimeout(this.refusing)
+      this.toggleAttribute('data-refused', true)
+      this.input.setAttribute('aria-invalid', 'true')
+      this.refusing = setTimeout(() => {
+        this.removeAttribute('data-refused')
+        this.input.removeAttribute('aria-invalid')
+      }, 1200)
     }
     shown() {
       return this.value === null ? '' : String(this.value)
@@ -551,6 +573,11 @@ define(
           button.dataset.tip = option.title ?? option.value
           if (option.keys) button.dataset.keys = option.keys
         } else button.textContent = option.title ?? option.value
+        if (option.note !== undefined) {
+          const note = make('small')
+          note.textContent = option.note
+          button.append(' ', note)
+        }
         button.disabled = this.hasAttribute('disabled')
         button.addEventListener('click', () => this.pick(option.value))
         button.addEventListener('keydown', (event) => {
@@ -899,7 +926,7 @@ define(
           const read = /^[0-9a-f]{3,8}$/i.test(text) ? `#${text}` : text
           if (text === '' && this.hasAttribute('clearable')) this.set(null, 'change')
           else if (token) this.set(token.value, 'change', { token: token.token })
-          else if (/^var\(--/.test(read) ? this.knows(read) : rgba(read)) this.set(read, 'change')
+          else if (/^var\(--/.test(read) ? this.knows(read) : rgba(read) && this.knows(read)) this.set(read, 'change')
           else this.draw(true)
           return undefined
         }
@@ -931,7 +958,16 @@ define(
       this._value = value || null
       if (this.chip) this.draw()
     }
-    // shows is the colour a var(--token) stands for, when the page knows it (el.resolve).
+    // resolve is how the page reads a value with a var(--token) in it. The same token may stand for another colour by now, as
+    // in the dark: the chip shows that one.
+    get resolve() {
+      return this._resolve
+    }
+    set resolve(read) {
+      this._resolve = read
+      if (this.chip) this.tint()
+    }
+    // shows is the colour a var(--token) stands for, when the page knows it.
     get shows() {
       const value = this.value
       return value ? (this.resolve?.(value) ?? value) : null
@@ -962,13 +998,17 @@ define(
       const value = this.value
       if (!value) return ''
       const token = this.swatches.find((s) => s.value === value || s.token === value)
-      if (token?.title && value.startsWith('var(')) return token.title
+      if (token?.title && value.includes('var(')) return token.title
       return value.startsWith('#') ? value.slice(1).toUpperCase() : value
+    }
+    tint() {
+      const { shows } = this
+      this.chip.style.setProperty('--of', shows ?? 'transparent')
+      this.chip.toggleAttribute('data-none', !shows)
     }
     draw(force) {
       const label = this.getAttribute('label') ?? 'Colour'
-      this.chip.style.setProperty('--of', this.shows ?? 'transparent')
-      this.chip.toggleAttribute('data-none', !this.shows)
+      this.tint()
       this.chip.toggleAttribute('data-mixed', !this.shows && this.getAttribute('placeholder') === 'Mixed')
       this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
       this.off(this.chip, this.input)
@@ -1278,7 +1318,8 @@ define(
 
 // ---- tree
 
-const ROW = 28
+const ROW = 28 // px that a row is high
+const TALL = 40 // and with the attribute tall, which has room for pictures
 const STEP = 14 // px that a row stands in for each depth
 
 // fd-tree draws rows given flat, in order: {id, depth, title, icon, open (true or false for one with
@@ -1291,11 +1332,16 @@ const STEP = 14 // px that a row stands in for each depth
 //   action {id, action}        one of the row's own keys
 //   move {ids, to, where}      a drop: where is before, after or into, with the attribute moves. Below the last row of
 //                              one that is open, the pointer says how far out it goes, by the depth it is at
+//   picture {id, picture}      a press on one of the pictures that a row has: pictures: [{id, src, title, on}], of which
+//                              each picks its row as well. One without a src is still being drawn
 //   hover {id}                 the row under the pointer, or null
 //   menu {id, x, y}            a right click, or the menu key
 define(
   'fd-tree',
   class extends HTMLElement {
+    get high() {
+      return this.hasAttribute('tall') ? TALL : ROW
+    }
     connectedCallback() {
       if (!this.space) {
         this.space = make('div', 'fd-tree-space')
@@ -1349,9 +1395,9 @@ define(
     show(id) {
       const at = this.rows.findIndex((row) => row.id === id)
       if (at < 0) return
-      const top = at * ROW
+      const top = at * this.high
       if (top < this.scrollTop) this.scrollTop = top
-      else if (top + ROW > this.scrollTop + this.clientHeight) this.scrollTop = top + ROW - this.clientHeight
+      else if (top + this.high > this.scrollTop + this.clientHeight) this.scrollTop = top + this.high - this.clientHeight
     }
     rename(id) {
       this._renaming = id
@@ -1378,9 +1424,9 @@ define(
     draw() {
       if (!this.space || this._drawing) return
       const rows = this.rows
-      this.space.style.height = `${rows.length * ROW}px`
-      const first = Math.max(0, Math.floor(this.scrollTop / ROW) - 4)
-      const last = Math.min(rows.length, Math.ceil((this.scrollTop + (this.clientHeight || 600)) / ROW) + 4)
+      this.space.style.height = `${rows.length * this.high}px`
+      const first = Math.max(0, Math.floor(this.scrollTop / this.high) - 4)
+      const last = Math.min(rows.length, Math.ceil((this.scrollTop + (this.clientHeight || 600)) / this.high) + 4)
       const drawn = new Map([...this.space.children].map((node) => [node.dataset.id, node]))
       const nodes = []
       for (let i = first; i < last; i++) nodes.push(this.row(rows[i], i, drawn.get(String(rows[i].id))))
@@ -1410,7 +1456,7 @@ define(
       if (old && old.mark === mark) return old
       // The row whose name is being typed keeps its field, whatever is picked or pointed at meanwhile.
       if (renaming && old?.querySelector('.fd-rename')) {
-        old.style.top = `${at * ROW}px`
+        old.style.top = `${at * this.high}px`
         return old
       }
       const node = make('div', 'fd-row', {
@@ -1422,9 +1468,11 @@ define(
         'aria-setsize': String(among),
         'aria-selected': String(chosen),
         'aria-expanded': row.open === undefined ? undefined : String(row.open),
+        // It is read as what it is called, and not as its pictures, which stand before that.
+        'aria-label': row.pictures?.length ? [row.title, row.note].filter(Boolean).join(', ') : undefined,
       })
       node.mark = mark
-      node.style.top = `${at * ROW}px`
+      node.style.top = `${at * this.high}px`
       node.style.paddingLeft = `${6 + (row.depth ?? 0) * STEP}px`
       node.toggleAttribute('data-dim', !!row.dim)
       node.toggleAttribute('data-hovered', this._hovered === row.id)
@@ -1441,6 +1489,14 @@ define(
       node.append(arrow)
       if (row.lamp) node.append(make('fd-lamp', '', { state: row.lamp, decorative: '' }))
       if (row.icon) node.append(icon(row.icon, 14))
+      for (const { id, src, title, on } of row.pictures ?? []) {
+        const picture = make('button', 'fd-shot', { type: 'button', tabindex: '-1', 'aria-label': title, 'data-tip': title, 'aria-pressed': String(!!on) })
+        if (src) picture.append(make('img', '', { src, alt: '', draggable: 'false' }))
+        picture.dataset.picture = id
+        // The press of a pointer is told with the row's own, which draws the row anew: no click would come after it.
+        picture.addEventListener('click', ({ detail }) => detail || this.tell('picture', { id: row.id, picture: id }))
+        node.append(picture)
+      }
       if (renaming) {
         const input = make('input', 'fd-rename', { 'aria-label': 'Name' })
         input.value = row.title
@@ -1467,7 +1523,7 @@ define(
         if (row.note) {
           const note = make('span', 'fd-note')
           note.textContent = row.note
-          node.append(note)
+          node.append(' ', note) // two words, for whoever hears them
         }
       }
       for (const action of row.actions ?? []) {
@@ -1486,7 +1542,9 @@ define(
         if (event.button !== 0 || this._renaming === row.id) return
         this.focus({ preventScroll: true })
         const add = event.ctrlKey || event.metaKey
+        const picture = event.target.closest('.fd-shot')?.dataset.picture
         if (!chosen || add || event.shiftKey) this.pick(row.id, { add, range: event.shiftKey })
+        if (picture !== undefined) this.tell('picture', { id: row.id, picture })
         if (this.hasAttribute('moves')) this.drag(event, row, chosen && !add && !event.shiftKey)
       })
       node.addEventListener('dblclick', (event) => {
@@ -1505,14 +1563,14 @@ define(
     dropAt(x, y) {
       const { rows } = this
       const box = this.getBoundingClientRect()
-      const down = (y - box.top + this.scrollTop) / ROW
+      const down = (y - box.top + this.scrollTop) / this.high
       const at = clamp(Math.floor(down), 0, rows.length - 1)
       const over = rows[at]
       const part = down - at
       const { depth = 0 } = over
-      if ((over.open !== undefined || over.takes) && part > 0.25 && part < 0.75) return { to: over.id, where: 'into', top: at * ROW, depth }
-      if (part < 0.5) return { to: over.id, where: 'before', top: at * ROW, depth }
-      const top = (at + 1) * ROW
+      if ((over.open !== undefined || over.takes) && part > 0.25 && part < 0.75) return { to: over.id, where: 'into', top: at * this.high, depth }
+      if (part < 0.5) return { to: over.id, where: 'before', top: at * this.high, depth }
+      const top = (at + 1) * this.high
       const next = rows[at + 1]
       // Below one that is open is its first place.
       if ((next?.depth ?? 0) > depth) return { to: next.id, where: 'before', top, depth: next.depth }
@@ -1521,17 +1579,26 @@ define(
       const to = rows.findLast((row, i) => i <= at && (row.depth ?? 0) === out)
       return { to: to.id, where: 'after', top, depth: out }
     }
+    // land marks where something that a page drags over the tree would go, such as a file or a part out of another pane, and
+    // answers that as move tells it: {to, where}. Without a place the mark goes.
+    land(x, y) {
+      if (x === undefined || !this.rows.length) {
+        this._line?.remove()
+        this._line = null
+        return null
+      }
+      const { top, depth, ...found } = this.dropAt(x, y)
+      this._line ??= this.space.appendChild(make('div', 'fd-drop'))
+      this._line.dataset.where = found.where
+      this._line.style.top = `${top}px`
+      this._line.style.left = `${6 + depth * STEP}px`
+      return found
+    }
     drag(start, row, wasChosen) {
       let drop = null
       let last = start
       let frame = 0
-      const place = () => {
-        const { top, depth, ...found } = this.dropAt(last.clientX, last.clientY)
-        drop = found
-        this._line.dataset.where = found.where
-        this._line.style.top = `${top}px`
-        this._line.style.left = `${6 + depth * STEP}px`
-      }
+      const place = () => (drop = this.land(last.clientX, last.clientY))
       // At an edge the rows go on by themselves.
       const scroll = () => {
         const box = this.getBoundingClientRect()
@@ -1545,7 +1612,6 @@ define(
         last = event
         if (!this._line) {
           if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return
-          this._line = this.space.appendChild(make('div', 'fd-drop'))
           this.toggleAttribute('data-dragging', true)
           frame = requestAnimationFrame(scroll)
         }
@@ -1584,7 +1650,7 @@ define(
       const here = rows.findIndex((row) => row.id === this._at)
       const at = here < 0 ? rows.findLastIndex((row) => this.selected.has(row.id)) : here
       const row = rows[at]
-      const page = Math.max(1, Math.floor(this.clientHeight / ROW) - 1)
+      const page = Math.max(1, Math.floor(this.clientHeight / this.high) - 1)
       const go = (i) => {
         const next = rows[clamp(i, 0, rows.length - 1)]
         if (!next) return

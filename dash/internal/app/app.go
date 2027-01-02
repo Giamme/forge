@@ -251,7 +251,7 @@ func Run(ctx context.Context, cfg Config) error {
 		recent: func() { hub.Publish(command.RecentTopic, commandLog.Recent()) },
 	})
 
-	// What the app knows about forge's six agent harnesses: how each is installed, updated and linked.
+	// What the app knows about forge's eleven agent harnesses: how each is installed, updated and linked.
 	catalogue, err := harness.LoadCatalogue()
 	if err != nil {
 		return err
@@ -390,6 +390,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
 		Extensions: installed,
+		Skills:     skillsReader(found, installed),
 		Names:      word,
 	})
 	httpServer := &http.Server{
@@ -399,7 +400,16 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(8)
+	running.Add(9)
+	go func() {
+		defer running.Done()
+		if skills, ok := SkillsOf(found); ok {
+			skillKeeper{m: installed, skills: skills, runner: commands, logger: logger, every: 200 * time.Millisecond,
+				readOnly: func() bool { return cfg.ReadOnly || locked() },
+				tell:     func(id, name, key, title, meta string) { center.ExtensionNote(id, name, key, title, meta, nil) },
+			}.follow(ctx)
+		}
+	}()
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
@@ -522,7 +532,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
+		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), told(program(), os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned, Chats: talks,
 		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Looks: looksFolder(stateDir), Extensions: acts,
@@ -576,6 +586,15 @@ func (x extensionActs) AllowControl(key, kind string) (string, error) {
 		return "", &command.Invalid{Detail: cerr.Message}
 	}
 	return id, nil
+}
+
+// Skills are those an extension brings, for the commands that install them.
+func (x extensionActs) Skills(key, project string) (command.BroughtSkills, error) {
+	brought, err := x.m.Skills(key, project)
+	if errors.Is(err, extensions.ErrNotFound) {
+		return command.BroughtSkills{}, &command.Invalid{Detail: err.Error()}
+	}
+	return command.BroughtSkills{ID: brought.Extension.ID, On: brought.Extension.On(), Folders: brought.Folders, Repo: brought.Repo}, err
 }
 
 // openNotes opens the notifications, in the state folder (in memory alone without one), and sends the

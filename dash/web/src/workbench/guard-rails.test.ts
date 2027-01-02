@@ -90,9 +90,9 @@ describe('Undo (Z26)', () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
     await settled()
-    m.store.openPanel('chats')
+    m.store.openPanel('runs')
     await settled()
-    expect(m.store.undoLabel()).toBe('Added Chats')
+    expect(m.store.undoLabel()).toBe('Added Runs')
     expect(add).not.toHaveBeenCalled()
     m.store.addFromHeader('worktrees')
     await settled()
@@ -100,7 +100,7 @@ describe('Undo (Z26)', () => {
     expect(notice.title).toBe('Added Worktrees')
     notice.actionProps.onClick()
     expect(m.store.hasPanel('worktrees')).toBe(false)
-    expect(m.store.hasPanel('chats')).toBe(true)
+    expect(m.store.hasPanel('runs')).toBe(true)
   })
 
   // The notice shown last: its title, what else it says, and its Undo.
@@ -436,7 +436,7 @@ describe('Undo (Z26)', () => {
     await settled()
     m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
     await settled()
-    m.store.openPanel('chats')
+    m.store.openPanel('runs')
     await settled()
     expect(close).toHaveBeenCalledOnce()
     // That of a close brings back what was closed and nothing else, so it stays.

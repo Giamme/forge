@@ -6,12 +6,15 @@ import { grow as measure } from '../../../internal/extensions/kit/grows.js'
 
 const grow = measure as (box: HTMLTextAreaElement) => void
 
-// useGrows is the box that grows with text, which is what stands in it.
-export function useGrows(text: string): RefObject<HTMLTextAreaElement | null> {
-  const box = useRef<HTMLTextAreaElement>(null)
+type Box = RefObject<HTMLTextAreaElement | null>
+
+// useGrows is the box that grows with text, which is what stands in it: one of its own, or the given one.
+export function useGrows(text: string, given?: Box): Box {
+  const own = useRef<HTMLTextAreaElement>(null)
+  const box = given ?? own
   useLayoutEffect(() => {
     if (box.current) grow(box.current)
-  }, [text])
+  }, [box, text])
   // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
   useEffect(() => {
     const element = box.current
@@ -24,6 +27,6 @@ export function useGrows(text: string): RefObject<HTMLTextAreaElement | null> {
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [box])
   return box
 }

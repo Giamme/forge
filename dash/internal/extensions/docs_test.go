@@ -83,7 +83,7 @@ func TestTheShownCodeNamesWhatTheKitHas(t *testing.T) {
 	}
 	_, forge, _ := strings.Cut(string(types), "export interface Forge {")
 	forge, _, _ = strings.Cut(forge, "\n}\n")
-	known, group := map[string]bool{"by": true, "signal": true, "changes": true}, ""
+	known, group := map[string]bool{"by": true, "talk": true, "signal": true, "changes": true}, ""
 	for _, line := range strings.Split(forge, "\n") {
 		if m := member.FindStringSubmatch(line); m != nil {
 			if m[1] == "  " {

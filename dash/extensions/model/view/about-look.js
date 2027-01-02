@@ -4,23 +4,29 @@ import { html, nothing } from '../~kit/html.js'
 import { made, paint, relook, removeLook, renameLook, usersOf } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
-import { GROUPS, MATERIAL, PLAIN } from '../doc/looks.js'
+import { EVEN, MATERIAL, PLAIN } from '../doc/looks.js'
 import { find, freshName } from '../doc/scene.js'
 import { elsewhere } from './elsewhere.js'
 import { control, labelOf, row } from './fields.js'
+import { Layers } from './layers.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
-const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'] }
+const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'], 'Back and holes': ['doubleSided', 'cutout'] }
+
+const LAID = ['scale', 'tile', 'occlusion'] // of one that has a texture of layers
+const OFFERED = 30 // materials of the scene that a menu has at the most
 
 export class AboutLook {
   constructor(studio, balls) {
     this.studio = studio
     this.balls = balls
+    this.layers = new Layers(studio)
     this.shown = new Map() // which groups of fields a person has opened or closed
   }
 
-  ball = (look, size = 22) => {
-    const picture = this.balls.of(look)
+  // ball is a material as a small picture, or a spot of its colour: until that is drawn, and for as long as it is not wanted.
+  ball = (look, size = 22, wanted = true) => {
+    const picture = wanted ? this.balls.of(look) : null
     return picture ? html`<img class="ball" src=${picture} width=${size} height=${size} alt="" draggable="false" />` : html`<i class="ball" style=${`width: ${size}px; height: ${size}px; background: ${look.color ?? PLAIN.color}`}></i>`
   }
 
@@ -77,16 +83,18 @@ export class AboutLook {
     return html`<ul class="brought">${looks.slice(0, 24).map(([name, look]) => html`<li>${this.ball(look, 18)}<span>${name}</span></li>`)}</ul>${looks.length > 24 ? html`<p class="quiet">And ${looks.length - 24} more</p>` : nothing}`
   }
 
-  // menu offers the materials of the scene, and the ready ones.
+  // menu offers the materials of the scene, and the plain ones that are ready. A menu of the app has a hundred entries at most, and there are
+  // more of them than that: those with a texture are known by how they look anyway, which the pane of materials shows.
   menu(names, now, brings) {
     const { studio } = this
     const give = (value, title) => () => studio.attempt(() => studio.edit(`${title} on ${studio.called(names)}`, (scene) => paint(scene, names, value)))
     const own = Object.keys(studio.scene.materials)
     return [
       { title: brings ? 'As in the file' : 'None, as its group', checked: !now, run: give(null, 'No material') },
-      ...(own.length ? [null, ...own.slice(0, 40).map((name) => ({ title: name, checked: name === now, run: give(name, name) }))] : []),
+      { title: 'All of them, with pictures', icon: 'layout-grid', run: () => studio.shows('materials') },
+      ...(own.length ? [null, ...own.slice(0, OFFERED).map((name) => ({ title: name, checked: name === now, run: give(name, name) }))] : []),
       null,
-      ...Object.entries(GROUPS).map(([title, list]) => ({ title, items: list.map((name) => ({ title: name, run: give(name, name) })) })),
+      ...Object.entries(EVEN).map(([title, list]) => ({ title, items: list.map((name) => ({ title: name, run: give(name, name) })) })),
     ]
   }
 
@@ -105,6 +113,9 @@ export class AboutLook {
     if (this.of !== of) for (const [title, is] of this.shown) if (!is) this.shown.delete(title)
     this.of = of
     return html`${FIRST.map(line)}
+      ${this.studio.readOnly && !look.layers?.length ? nothing : html`<details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
+        ${this.studio.ways?.way === 'paint' ? nothing : this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
+        ${look.layers?.length ? LAID.map(line) : nothing}</details>`}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`
   }
@@ -115,7 +126,7 @@ export class AboutLook {
     const put = (path) => () => studio.attempt(() => set({ map: path }, false))
     const pick = async ({ currentTarget: at }) => {
       const [ways] = await Promise.all([elsewhere(studio, called, map), studio.attempt(() => studio.findImages())])
-      const images = (studio.images ?? []).slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
+      const images = studio.photos.slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
       return studio.bridge.menu(at, [{ title: 'None', checked: !map, run: put(null) }, null, ...(images.length ? images : [{ title: 'No .png, .jpg or .webp in the project', disabled: true }]), ...ways])
     }
     const why = studio.pictures.wrong.get(map)
@@ -161,11 +172,12 @@ export class AboutLook {
 // give puts a material on objects: one of the scene, or a ready one.
 export const give = (studio, name, names) => studio.edit(`${name} on ${studio.called(names)}`, (scene) => paint(scene, names, name))
 
-// adopt puts a ready material, or a new one, among those of the scene, and picks it.
-export function adopt(studio, name = null) {
+// adopt puts a ready material by its name, one written out, or a new one among those of the scene, and picks it.
+export function adopt(studio, value = null) {
   const { scene } = studio.doc
-  const to = name && !scene.materials[name] ? made(scene, name) : { scene: made(scene, { color: '#7f97c9', name: freshName(new Set(Object.keys(scene.materials)), 'Material') }).scene }
-  const label = name && !scene.materials[name] ? to.name : Object.keys(to.scene.materials).at(-1)
+  if (scene.materials[value]) return (studio.look = value), studio.draw()
+  const to = made(scene, value ?? { color: '#7f97c9', name: freshName(new Set(Object.keys(scene.materials)), 'Material') })
+  const label = to.name
   studio.look = label
   studio.commit(to.scene, `New material: ${label}`)
 }

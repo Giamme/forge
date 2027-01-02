@@ -19,7 +19,7 @@
   const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const strings = v => list(v).filter(x => typeof x === 'string' && x);
   const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;                          // scripts/forge_agents.py NAME
-  const HARNESSES = ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok'];
+  const HARNESSES = ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe'];
   const CANNOT_HIDE = ['openclaude', 'antigravity', 'grok'];          // scripts/forge_skillset.py SUPPORT: no hiding
   const MAX_DESCRIPTION = 300, MAX_INSTRUCTIONS = 32000, MAX_SKILLS = 64;   // forge_ui/skillsctl.py
   const ROLE_LABEL = { dwarf: 'implementer', qa: 'reviewer' };

@@ -5,6 +5,7 @@ package extensions
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,6 +44,42 @@ func TestTheCheckReadsTools(t *testing.T) {
 	} {
 		if !strings.Contains(all, w) {
 			t.Errorf("no %q in\n%s", w, all)
+		}
+	}
+}
+
+func TestAnExtensionHasNinetySixToolsAndSaysThatItNeedsTheForgeThatTakesThem(t *testing.T) {
+	said := func(tools, version int) string {
+		var m map[string]any
+		_ = json.Unmarshal([]byte(good), &m)
+		m["forge_dash_extension"] = version
+		all := map[string]any{}
+		for i := range tools {
+			all[fmt.Sprintf("tool%d", i)] = map[string]any{"action": "pr-view", "description": "x", "fields": map[string]any{"number": "n"}}
+		}
+		m["tools"] = all
+		data, _ := json.Marshal(m)
+		dir := filepath.Join(t.TempDir(), "github")
+		writeExtension(t, dir, string(data), goodFiles...)
+		_, problems := CheckDir(dir)
+		var out []string
+		for _, p := range problems {
+			out = append(out, p.Field+": "+p.Problem)
+		}
+		return strings.Join(out, "\n")
+	}
+	for _, c := range []struct {
+		tools, version int
+		want           string
+	}{
+		{32, 1, ""},
+		{33, 2, "/tools: it has 33 tools, and a forge that takes no version after 2 of the extension contract stops at 32"},
+		{33, 3, ""},
+		{96, 3, ""},
+		{97, 3, "/tools: "},
+	} {
+		if got := said(c.tools, c.version); (c.want == "") != (got == "") || !strings.HasPrefix(got, c.want) {
+			t.Errorf("%d tools in version %d: %q, want %q", c.tools, c.version, got, c.want)
 		}
 	}
 }

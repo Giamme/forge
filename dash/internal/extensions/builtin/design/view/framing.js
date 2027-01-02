@@ -3,8 +3,9 @@
 import { contentHeight, hold, setSizing, sizing } from '../doc/box.js'
 import { setHeight } from '../doc/edit.js'
 import { narrowed, outermost, roomFor } from '../doc/fitting.js'
-import { fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
+import { aloneIn, fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf, WIDER } from '../doc/framing.js'
 import { rootOf } from '../doc/home.js'
+import { shownIn } from '../doc/modes.js'
 import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
 import { checkFrame } from './check.js'
@@ -80,16 +81,17 @@ export function giveWay(draft, board, frame, view, wide, keeps = () => false) {
 // showAll gives a frame that a draft puts on the board for a page at another size, by its id, the height that shows all of it.
 // Where it is narrower than was, what has too little room there gives way first. It answers the names of the components that did.
 const spares = [] // where a page is drawn that no frame shows
-export function showAll({ board, scheme }, draft, id, was) {
+export function showAll({ board, scheme, modes }, draft, id, was) {
   const frame = draft.data.frames.find((one) => one.id === id)
+  const look = shownIn(frame, { scheme, modes })
   if (isHome(frame) || sheetOf(frame)) return []
   const { over } = board
   const [view, wide] = [0, 1].map((i) => (spares[i] ??= spareView()))
   view.reaches = () => reachOf(draft, frame)
   const draw = () => {
     board.show(draft)
-    view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme })
-    if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, scheme })
+    view.draw(board, frame.file, { width: frame.width, height: frame.height, ...look })
+    if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, ...look })
   }
   draw()
   const names = new Set()
@@ -109,20 +111,46 @@ export function showAll({ board, scheme }, draft, id, was) {
 
 // showOwn gives a frame that a draft puts on the board for a component, by its id, the size that this has by itself. wider are
 // widths to try where it has no room at that of the frame.
-export function showOwn({ board, scheme }, draft, id, wider = []) {
+export function showOwn({ board, scheme, modes }, draft, id, wider = []) {
   const frame = draft.data.frames.find((one) => one.id === id)
   const { over } = board
   const view = (spares[0] ??= spareView())
   let size = null
   board.show(draft)
   for (const width of [frame.width, ...wider.filter((one) => one > frame.width)]) {
-    view.draw(board, frame.file, { width, height: frame.height, scheme })
+    view.draw(board, frame.file, { width, height: frame.height, ...shownIn(frame, { scheme, modes }) })
     size = ownSize({ ...frame, width }, view)
     if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
   }
   view.stop()
   board.show(over)
   if (size) draft.set(id, size)
+}
+
+// sizeParts measures the components of a design system that has given them no frames yet, for those that show them to be as
+// large as they are by themselves: all of them, or with changed those whose files, or a sheet, say something else now.
+const ONCE = 60 // components: past these a page would be slow to open, and they get the size of any
+export function sizeParts({ scheme, modes }, board, changed = null) {
+  if (!board.isBare) return
+  const isSame = ({ file }) => changed && board.sizes.has(file) && !changed.has(file) && ![...changed].some((path) => path.endsWith('.css'))
+  const list = board.frames.filter((frame) => !isSame(frame)).slice(0, ONCE)
+  if (!list.length) return
+  const sizes = new Map(board.sizes)
+  const view = (spares[0] ??= spareView())
+  for (const frame of list) {
+    const node = rootOf(board.page(frame.file))
+    if (!node) continue
+    let size = null
+    for (const width of [aloneIn(board, node), ...WIDER]) {
+      if (size && width <= size.width) continue
+      view.draw(board, frame.file, { width, height: frame.height, scheme, modes })
+      size = ownSize({ ...frame, width }, view)
+      if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
+    }
+    if (size) sizes.set(frame.file, size)
+  }
+  view.stop()
+  board.sizes = sizes
 }
 
 // partOf is the component that a frame shows the page of, as what a change of it starts from; null for a frame of a page.

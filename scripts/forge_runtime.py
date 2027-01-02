@@ -88,8 +88,8 @@ class _ClockStop(Exception):
 
 def clock(log: str, out: str, every: str | None = None) -> None:
     """When the harness log grew: one `<epoch seconds> <bytes>` line in `out` for each sample that saw a new
-    size, the first at the start. codex's and grok's events carry no time of their own, so forge-ui times them
-    from this. Runs beside the harness until `<out>.stop` exists (dispatch creates it once the harness exited),
+    size, the first at the start. codex's, grok's and kimi's events carry no time of their own, so forge-ui times
+    them from this. Runs beside the harness until `<out>.stop` exists (dispatch creates it once the harness exited),
     a TERM, or the dispatch that started it is gone, and ends with one last sample. A stop file, unlike a
     signal, cannot arrive before the sampler is ready: one that starts late still records the log's final
     size (#84). Advisory: nothing reads its exit."""
@@ -135,7 +135,9 @@ def token_count(value: object) -> int | None:
 
 
 # Harnesses whose log is a stream of JSON events rather than the answer itself.
-STRUCTURED = ('codex', 'claude', 'openclaude', 'grok', 'opencode')
+STRUCTURED = ('codex', 'claude', 'openclaude', 'grok', 'opencode', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')
+# Those of them whose events are claude's, `result` at the end: forge-stream.py makes the last three so.
+CLAUDE_SHAPED = ('claude', 'openclaude', 'grok', 'copilot', 'qwen', 'vibe')
 
 
 def _opencode_final(events: list) -> str:
@@ -154,10 +156,38 @@ def _opencode_final(events: list) -> str:
     return final
 
 
+def _pi_messages(events: list) -> list:
+    """What pi's model said, turn by turn (forge-stream.py keeps the one event that ends each message)."""
+    messages = [e.get('message') for e in events if e.get('type') == 'message_end']
+    return [m for m in messages if isinstance(m, dict) and m.get('role') == 'assistant']
+
+
+def _pi_text(message: dict) -> str:
+    content = message.get('content') if isinstance(message.get('content'), list) else []
+    return '\n'.join(b['text'] for b in content if isinstance(b, dict) and b.get('type') == 'text' and isinstance(b.get('text'), str))
+
+
+def _spoken_final(events: list, harness: str) -> str:
+    """pi's or kimi's answer: the text of the last message that has any."""
+    if harness == 'pi':
+        said = [_pi_text(m) for m in _pi_messages(events)]
+    else:
+        said = [e['content'] for e in events if e.get('role') == 'assistant' and isinstance(e.get('content'), str)]
+    return next((text for text in reversed(said) if text.strip()), '')
+
+
+def _spoken_errors(events: list, harness: str) -> list:
+    """What pi or kimi ended on when it ended in an error: one that a retry got over is none."""
+    if harness == 'pi':
+        last = (_pi_messages(events) or [{}])[-1]
+        return [str(last.get('errorMessage') or last['stopReason'])] if last.get('stopReason') in ('error', 'aborted') else []
+    return [e['content'] for e in events if e.get('type') == 'forge.error' and isinstance(e.get('content'), str)]
+
+
 def output_cutoff(events: list, harness: str) -> str | None:
     """Why the model stopped mid-answer when it hit its output limit (#277), else None: opencode's
-    last `step_finish` has reason `length`; claude's (and its kin's) last result has stop_reason
-    `max_tokens`. The model was working, so this is its attempt running out of room, not
+    last `step_finish` has reason `length`, as has pi's last message; claude's (and its kin's) last result
+    has stop_reason `max_tokens`. kimi, copilot and qwen do not say. The model was working, so this is its attempt running out of room, not
     infrastructure."""
     if harness == 'opencode':
         steps = [e for e in events if e.get('type') == 'step_finish']
@@ -168,7 +198,10 @@ def output_cutoff(events: list, harness: str) -> str | None:
         out = token_count(tokens.get('output'))
         return ('opencode stopped its last step at the output limit%s before it replied'
                 % (' (%d output tokens)' % out if out is not None else ''))
-    if harness in ('claude', 'openclaude', 'grok'):
+    if harness == 'pi':
+        last = (_pi_messages(events) or [{}])[-1]
+        return 'pi stopped at the output limit before it replied' if last.get('stopReason') == 'length' else None
+    if harness in CLAUDE_SHAPED:
         results = [e for e in events if e.get('type') == 'result']
         if results and results[-1].get('stop_reason') == 'max_tokens':
             return '%s stopped at the output limit (stop_reason max_tokens) before it replied' % harness
@@ -194,6 +227,20 @@ def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
                 if counts and all(v is not None for v in counts):
                     usage[key] = (usage[key] or 0) + sum(counts)
         return _opencode_final(events) or None, usage
+    if harness in ('pi', 'kimi'):
+        events = _events(log)[0]
+        if harness == 'pi':
+            counts = [m.get('usage') for m in _pi_messages(events)]
+            keys = (('input', 'cacheRead', 'cacheWrite'), ('cacheRead',), ('output',))
+        else:
+            counts = [e.get('usage') for e in events if e.get('type') == 'forge.usage']
+            keys = (('inputOther', 'inputCacheRead', 'inputCacheCreation'), ('inputCacheRead',), ('output',))
+        for count in counts:
+            for key, parts in zip(usage, keys):
+                values = [token_count(count.get(part)) for part in parts] if isinstance(count, dict) else [None]
+                if all(v is not None for v in values):
+                    usage[key] = (usage[key] or 0) + sum(values)
+        return _spoken_final(events, harness) or None, usage
     for line in log.splitlines():
         try:
             event = json.loads(line)
@@ -216,7 +263,7 @@ def extract(log: str, harness: str) -> tuple[str | None, dict[str, int | None]]:
                     final = item['text']
         # claude's and openclaude's stream-json and grok's streaming-messages-json end in the same
         # `result` event, token buckets included.
-        if harness in ('claude', 'openclaude', 'grok') and event.get('type') == 'result':
+        if harness in CLAUDE_SHAPED and event.get('type') == 'result':
             if isinstance(event.get('result'), str):
                 final = event['result']
             # Claude reports uncached, cache-read and cache-creation separately.
@@ -244,7 +291,7 @@ def role_reply(text: str, harness: str, role: str, final: str | None) -> tuple[s
     """(reply, note): `final` unless the role must return a marked reply, `final` lacks the marker and
     an earlier result of the session has it; the note says so."""
     what, marker = REPLY_MARKERS.get(role, (None, None))
-    if marker is None or harness not in ('claude', 'openclaude', 'grok') or final is None or marker.search(final):
+    if marker is None or harness not in CLAUDE_SHAPED or final is None or marker.search(final):
         return final, None
     results = [e['result'] for e in _events(text)[0] if e.get('type') == 'result' and isinstance(e.get('result'), str)]
     for body in reversed(results[:-1]):
@@ -475,6 +522,8 @@ INFRA_PATTERNS = (
         _P(r"\bAuthenticateToken\b"),
         _P(r"\b(?:oauth |access |auth |refresh |api )?token (?:has |is |was )?(?:expired|revoked)\b|\bexpired (?:oauth |access |auth )?token\b", re.I),
         _P(r"\b(?:no|missing) api[ _-]?key\b|\bcould not resolve authentication method\b", re.I),
+        # as copilot, qwen and vibe say it when nobody has signed in
+        _P(r"\bno authentication information found\b|\bno auth type is selected\b|\bmissing [A-Z0-9_]+_API_KEY\b", re.I),
         _P(_HTTP_CODE % '40[13]' + r"|\b40[13]\b\W{0,3}(?:unauthori[sz]ed|forbidden)\b", re.I),
     )),
     # Order is priority: the first class with a matching phrase wins (auth > usage_limit > budget >
@@ -704,6 +753,11 @@ _CODEX_NETWORK = _P(r"\bworkspace routing discovery (?:failed|timed out)\b|\berr
 _CODEX_RECONNECTS_SPENT = _P(r"\bReconnecting\.\.\. (\d+)/\1\b")
 
 
+# In the error that pi, kimi and the three after them ended on.
+_SPOKEN_STATUS = _P(r"(?:^|: )([45]\d\d)\b")
+_SPOKEN_NETWORK = _P(r"\bconnection[ _]error\b|\bcould not connect\b", re.I)
+
+
 def _codex_network(pending: list, now: float | None = None):
     """A network stop when codex stopped on its own network wording, or after using up its
     reconnect loop whatever it said next. None otherwise."""
@@ -785,7 +839,21 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
             return hit or ('empty', None, 'opencode finished with exit 0 but produced no final message')
         return classify_text('\n'.join(errors + [_tail(stray)]), now=now)
 
-    results = [e for e in events if e.get('type') == 'result'] if harness in ('claude', 'openclaude', 'grok') else []
+    if harness in ('pi', 'kimi') and events:
+        errors = _spoken_errors(events, harness)
+        if rc != 0:
+            # Both put the provider's HTTP status in front of its words: "429: ...", "provider.api_error: 402 ...".
+            text = '\n'.join(errors)
+            status = _SPOKEN_STATUS.search(text)
+            hit = classify_text('\n'.join(errors + [_tail(stray)]), int(status.group(1)) if status else None, now)
+            if hit or not _SPOKEN_NETWORK.search(text):
+                return hit
+            return 'network', retry_after(text, now), _one_line(text)
+        if _spoken_final(events, harness).strip() or (role == 'dwarf' and output_cutoff(events, harness)):
+            return None
+        return 'empty', None, '%s finished with exit 0 but produced no final message' % harness
+
+    results = [e for e in events if e.get('type') == 'result'] if harness in CLAUDE_SHAPED else []
     if results:
         event = results[-1]
         body = event.get('result')
@@ -795,6 +863,8 @@ def classify(log: str, harness: str, rc: object, last: str = '', role: str = '',
             body = '\n'.join(str(e) for e in event['errors'])
         if event.get('is_error') is True:
             hit = classify_text(body, event.get('api_error_status'), now)
+            if not hit and harness in ('copilot', 'qwen', 'vibe') and _SPOKEN_NETWORK.search(body):
+                return 'network', retry_after(body, now), _one_line(body)
             if hit or harness != 'grok' or event.get('stop_reason') != 'cancelled':
                 return hit
             # Headless grok cancels the whole session when a tool call needs approval it

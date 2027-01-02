@@ -208,6 +208,12 @@ be changed for free, and it is handed to QA as the *intended* approach — so a 
 finally say "this works, but it abandons the planned shape" rather than only judging against
 the objective.
 
+With the [dashboard app](dashboard.md) installed, the planner also hears which of its extensions are on. It names one for a
+task that cannot do well without it, such as SVG Studio for an icon or Design for a screen that has a board, and the table has
+a line for it. `forge control extensions <plan-dir> <task> +ID -ID` changes that before you approve.
+[Extensions in a run](extensions.md#in-a-run) says what the task's agent then gets, and what is committed first.
+`FORGE_EXTENSIONS=off` leaves them out.
+
 ## Plan, run, integrate
 
 ```bash
@@ -406,6 +412,7 @@ forge control set <plan-dir> escalate-effort on           # the effort step befo
 forge control set <plan-dir> timeout|escalate-after|verify-retries <n>
 forge control pin <plan-dir> <task> sol:high:codex        # the model the next full retry uses, once
 forge control unpin <plan-dir> <task>
+forge control extensions <plan-dir> <task> +design -ci    # the app's extensions that its next attempt works with
 ```
 
 And to steer the scheduler itself. `retry` and `accept` also work once the run stopped, as above; the others need a
@@ -628,6 +635,10 @@ browser (`listen EPERM` on `127.0.0.1`).
 - **Reference images**: in the `## Screens` section, `- reference: design/board.png — the mockup` or a
   Markdown image `![phone mockup](phone.jpg)`. The path is read from the task dir
   (`tasks/<id>/phone.jpg`) or from the repository at the task's base. PNG and JPEG only.
+- **Frames of a design board**: where the task's brief, or the run's goal, names a [design
+  board](extensions.md#design-and-its-boards), the reviewer gets its frames of those pages drawn beside the pictures, and is
+  told to compare structure, words, spacing and the colours of the board's tokens. This needs the [dashboard
+  app](dashboard.md) on this computer; without it nothing changes.
 - **The implementer** can ask to look once per attempt, when its brief has the section. A claude or openclaude
   implementer is told it may end its reply with a line like `FORGE_CAPTURE: / at 390, press "Start night"`. forge then
   opens its working tree and continues the same session once with the pictures and what stood out. Harnesses that cannot
@@ -862,7 +873,7 @@ or into none. Name each repository with a `--repo` of its own:
 forge run plan --repo ~/dev/shop-api --repo ~/dev/shop-web --goal-file goal.md
 ```
 
-In [the dashboard app](dashboard.md#new-run), press **+** beside the repository, in New run or in a planning chat. In
+In [the dashboard app](dashboard.md#start-on-home), press **+** beside the repository, on Home or in a chat with Forge. In
 your agent's session, name them in the request: `/forge "gift cards, in ~/dev/shop-api and ~/dev/shop-web" --decompose-level medium`.
 
 The planner reads all of them and divides the goal into tasks. **A task changes one repository**, and the table says which:

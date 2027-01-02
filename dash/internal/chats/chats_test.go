@@ -116,16 +116,17 @@ func TestRequestsAreCheckedBeforeForgeRuns(t *testing.T) {
 	newFails := func(message Message) error { _, err := m.New(ctx, []string{repo}, "sol", message); return err }
 	var bad *Invalid
 	for name, err := range map[string]error{
-		"relative repo": func() error { _, err := m.New(ctx, []string{"shop"}, "sol", Message{}); return err }(),
-		"no repo":       func() error { _, err := m.New(ctx, nil, "sol", Message{}); return err }(),
-		"no model":      func() error { _, err := m.New(ctx, []string{repo}, "", Message{}); return err }(),
-		"bad model":     func() error { _, err := m.New(ctx, []string{repo}, "sol; rm -rf /", Message{}); return err }(),
-		"long text":     newFails(Message{Text: strings.Repeat("x", MaxText+1)}),
-		"long context":  newFails(Message{Text: "hi", Context: []Item{{Title: "a", Text: strings.Repeat("x", MaxContext+1)}}}),
-		"nameless item": newFails(Message{Text: "hi", Context: []Item{{Text: "a"}}}),
-		"many items":    newFails(Message{Text: "hi", Context: make([]Item, MaxItems+1)}),
-		"many pictures": newFails(Message{Text: "hi", Pictures: make([]Picture, MaxPictures+1)}),
-		"no picture":    newFails(Message{Text: "hi", Pictures: []Picture{{}}}),
+		"relative repo":            func() error { _, err := m.New(ctx, []string{"shop"}, "sol", Message{}); return err }(),
+		"no repo":                  func() error { _, err := m.New(ctx, nil, "sol", Message{}); return err }(),
+		"no model":                 func() error { _, err := m.New(ctx, []string{repo}, "", Message{}); return err }(),
+		"bad model":                func() error { _, err := m.New(ctx, []string{repo}, "sol; rm -rf /", Message{}); return err }(),
+		"long text":                newFails(Message{Text: strings.Repeat("x", MaxText+1)}),
+		"long context":             newFails(Message{Text: "hi", Context: []Item{{Title: "a", Text: strings.Repeat("x", MaxContext+1)}}}),
+		"nameless item":            newFails(Message{Text: "hi", Context: []Item{{Text: "a"}}}),
+		"a folder that is no path": newFails(Message{Text: "hi", Reads: []Read{{Name: "api", Path: "src/api"}}}),
+		"many items":               newFails(Message{Text: "hi", Context: make([]Item, MaxItems+1)}),
+		"many pictures":            newFails(Message{Text: "hi", Pictures: make([]Picture, MaxPictures+1)}),
+		"no picture":               newFails(Message{Text: "hi", Pictures: []Picture{{}}}),
 	} {
 		if !errors.As(err, &bad) {
 			t.Errorf("%s: %v", name, err)

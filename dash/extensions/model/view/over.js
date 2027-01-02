@@ -2,14 +2,15 @@
 // that says how the eye stands, and what a hand is just doing in numbers. It is drawn with each picture.
 import { html, nothing, render, repeat, svg } from '../~kit/html.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
+import { CAMERA, LIGHT, find, kindOf, walk } from '../doc/scene.js'
 import { RAD, add, dot, moved, mul } from '../geo/vec.js'
-import { AXES, around, pivotOf, sidesOf } from './gesture.js'
+import { AXES, around, freeOf, pivotOf, sidesOf } from './gesture.js'
 import { signOf } from './signs.js'
 import { newSize } from './spot.js'
 import { VIEWS, seenFrom } from './eye.js'
 
 const LONG = 86 // px of a handle
+const SOON = 700 // ms after which the view says that a texture is on its way
 const RING = 78
 const line = (points) => `M${points.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`
 const SIDES = [
@@ -37,6 +38,17 @@ export function spread(list, room = 26) {
   return list
 }
 
+// lateIn are the names of the objects that do not show their texture yet, not even a small one of it.
+function lateIn(scene, coats) {
+  if (!coats?.waiting.size || !scene) return []
+  const names = []
+  walk(scene, (object) => {
+    const plan = coats.plans.get(object)?.plan
+    if (plan && coats.waiting.has(plan.key) && !coats.known.has(plan.small) && !coats.pads.has(object.name)) names.push(object.name)
+  })
+  return names
+}
+
 export class Over {
   constructor(stage, studio) {
     this.stage = stage
@@ -51,31 +63,55 @@ export class Over {
     const { stage, studio } = this
     const { gesture, playing } = studio
     render(
-      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}</svg>
-        ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}`,
+      html`${studio.ways?.clothes() ?? nothing}<svg class="lines" aria-hidden="true" ?data-front=${Boolean(studio.ways?.front)}>${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}${studio.ways?.over() ?? nothing}</svg>
+        ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}${this.making()}`,
       this.el,
     )
   }
 
+  // making says whose texture is on its way, once that takes longer than a moment: until a small one is there, the body
+  // shows what it wore before.
+  making() {
+    const names = lateIn(this.stage.world.scene, this.studio.coats)
+    if (!names.length) {
+      clearTimeout(this.waits)
+      this.since = this.waits = null
+      return nothing
+    }
+    this.since ??= performance.now()
+    const left = this.since + SOON - performance.now()
+    if (left > 0) {
+      this.waits ??= setTimeout(() => ((this.waits = null), this.draw()), left)
+      return nothing
+    }
+    return html`<p class="making">Making the texture of ${names.length > 1 ? `${names.length} objects` : names[0]}…</p>`
+  }
+
   // ---- handles
+
+  // held is where the handles stand and how they lie: { pivot, sides, several }, or null where there is nothing to take.
+  held() {
+    const { stage, studio } = this
+    if (studio.ways?.on) return studio.ways.handles()
+    const names = studio.tops
+    if (!names.length || stage.through === names[0]) return null
+    const free = freeOf(stage, studio)
+    return free.length ? { pivot: pivotOf(stage, free), sides: sidesOf(stage, studio, free), several: free.length > 1 } : null
+  }
 
   handles() {
     const { stage, studio } = this
     const { gesture } = studio
     const { tool } = studio
-    const names = studio.tops
-    if (studio.readOnly || gesture?.loose || !names.length || tool === 'select' || stage.through === names[0]) return nothing
-    const free = names.filter((name) => !stage.world.isLocked(name))
-    if (!free.length) return nothing
-    const pivot = pivotOf(stage, free)
-    const spot = stage.spot(pivot)
+    const held = studio.readOnly || gesture?.loose || tool === 'select' ? null : this.held()
+    const spot = held && stage.spot(held.pivot)
     if (!spot) return nothing
+    const { pivot, sides, several } = held
     this.pivot = pivot
     this.at = spot
-    const sides = sidesOf(stage, studio, free, tool)
     const k = stage.pixel(pivot)
     const on = gesture ? [gesture.kind, ...(gesture.axes ?? [])].join('-') : null
-    const parts = tool === 'turn' ? this.rings(pivot, sides, k) : tool === 'size' ? this.sizes(pivot, sides, k, free.length > 1) : this.arrows(pivot, sides, k)
+    const parts = tool === 'turn' ? this.rings(pivot, sides, k) : tool === 'size' ? this.sizes(pivot, sides, k, several) : this.arrows(pivot, sides, k)
     return parts.filter((part) => !on || part.id === on).map(({ id, tone, shape, title }) => svg`<g data-handle=${id} class=${tone} ?data-on=${id === on}><title>${title}</title>${shape}</g>`)
   }
 

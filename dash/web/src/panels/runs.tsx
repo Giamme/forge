@@ -66,7 +66,7 @@ export default function RunsPanel() {
           <Empty className="min-h-full">
             <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>
-            <EmptyDescription>Start one with New run, or from your agent with forge run.</EmptyDescription>
+            <EmptyDescription>Start one on Home, or from your agent with forge run.</EmptyDescription>
           </Empty>
         ) : !list.length ? (
           <Empty className="min-h-full">

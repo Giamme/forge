@@ -22,6 +22,7 @@ area: none
 </table>
 <pre><span class="c"># Debian and Ubuntu: what the window needs</span>
 <span class="p">$ </span>sudo apt install libgtk-4-1 libwebkitgtk-6.0-4</pre>
+<p>On Linux the graphics card draws the window, an Nvidia card too. Should the card not manage, the window closes once by itself, comes back a second later without it, and remembers that. To leave the card out yourself, start the app with <code>WEBKIT_DISABLE_COMPOSITING_MODE=1</code>.</p>
 <p>Where its own window cannot open, the app takes a window of Chrome, Edge, Brave or Chromium, and a browser tab when there is none of them. On some Windows 11 computers Smart App Control blocks the app: <a href="troubleshooting.html">When something goes wrong</a> says what to do.</p>
 
 <h2>Open it</h2>
@@ -36,12 +37,13 @@ forge dash icon            <span class="c"># put the icon there again; --remove 
 <p>There is one app for each user. Closing the window leaves the app and its terminals running. <strong>Quit the app</strong> ends it, and first lists what would end with it. Your runs go on either way, as they run outside the app.</p>
 
 <h2>The first launch</h2>
-<p>Four steps come before the workbench. <strong>Skip setup</strong> ends them at any point, and nothing is installed or changed before you confirm its command.</p>
+<p>Five steps come before the workbench. <strong>Skip setup</strong> ends them at any point, and nothing is installed or changed before you confirm its command.</p>
 <ol class="steps">
   <li><strong>Look</strong>A theme, and light or dark, put on as you pick them.</li>
   <li><strong>Harnesses</strong>The agent CLIs on this computer, with what each still needs. <strong>Link forge</strong> puts forge's skill into them, and <strong>Install</strong> gets one that you do not have yet.</li>
   <li><strong>Models</strong>Which models write, check and plan. When a profile names a model that you cannot run, <strong>Make one that does</strong> starts a profile from those you can.</li>
-  <li><strong>Start</strong>What to do first: describe a change, open a terminal, or look at the extensions.</li>
+  <li><strong>Extensions</strong>The five that come with Forge, and what each is for. <strong>Turn on</strong> shows what one asks for, and it comes on once you allow that.</li>
+  <li><strong>Start</strong>What to do first: describe a change, open a terminal, or find more extensions.</li>
 </ol>
 <p>A short tour then points at the main parts. Settings, About shows both again.</p>
 

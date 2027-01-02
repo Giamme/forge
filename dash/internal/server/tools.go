@@ -81,7 +81,8 @@ type ToolCall struct {
 	Project string         `json:"project"`
 	Input   map[string]any `json:"input"`
 	Seconds int            `json:"seconds"`
-	By      string         `json:"by,omitempty"` // who calls, as it names itself: a harness, a chat's agent
+	By      string         `json:"by,omitempty"`   // who calls, as it names itself: a harness, a chat's agent
+	Talk    string         `json:"talk,omitempty"` // the key of that chat, when it is one of the app's
 	Changes bool           `json:"changes,omitempty"`
 }
 
@@ -232,6 +233,9 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 		Project string         `json:"project"`
 		Fields  map[string]any `json:"fields"`
 		By      string         `json:"by"`
+		Talk    string         `json:"talk"`
+		// Planning says that forge itself calls, in a chat that it answers.
+		Planning bool `json:"planning"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
 	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Name == "" {
@@ -242,8 +246,12 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if refused := s.handsOver(sent.Planning, sent.Name, project); refused != nil {
+		writeJSON(w, http.StatusOK, ToolAnswer{Tool: sent.Name, Changes: true, Error: refused})
+		return
+	}
 	if tool, ok := s.opts.Extensions.FindTool(sent.Name, project); ok && tool.Page {
-		writeJSON(w, http.StatusOK, s.callPage(r.Context(), tool, project, sent.Fields, callerName(sent.By)))
+		writeJSON(w, http.StatusOK, s.callPage(r.Context(), tool, project, sent.Fields, caller{by: callerName(sent.By), talk: talkKey(sent.Talk)}))
 		return
 	}
 	tool, act, cerr := s.opts.Extensions.PrepareTool(sent.Name, project, sent.Fields)
@@ -308,15 +316,42 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
+// handsOver refuses forge a change that an extension's own AI would make. Forge can find such a tool by the skill that the person
+// gave to their agents, and what it makes then grows out of sight, for the chat does not move to the extension's page.
+func (s *Server) handsOver(planning bool, name, project string) *extensions.CallError {
+	tool, ok := s.opts.Extensions.FindTool(name, project)
+	if !planning || !ok || !tool.Changes && !tool.Document {
+		return nil
+	}
+	for _, u := range s.opts.Extensions.Useful(project) {
+		if u.ID == tool.Extension && u.Chat != "" {
+			return &extensions.CallError{Kind: extensions.KindPermission, Message: fmt.Sprintf("nothing was changed: %s makes this itself, on its own page in the "+
+				"user's sight, once it has this conversation. End your answer with a forge-suggest block for `%s`, and put all that it has to do into its ask", u.Name, u.ID)}
+		}
+	}
+	return nil
+}
+
+// caller is who calls a tool: how it names itself, and the key of the chat of the app's that it is in, or "".
+type caller struct{ by, talk string }
+
+// talkKey is a chat's key as a call gives it, or "" for what is none.
+func talkKey(key string) string {
+	if !planKey(key) {
+		return ""
+	}
+	return key
+}
+
 // callPage hands a live tool's call to the extension's background page and waits for its answer.
-func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project string, input map[string]any, by string) ToolAnswer {
+func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project string, input map[string]any, from caller) ToolAnswer {
 	answer := ToolAnswer{Tool: tool.Name, Changes: tool.Changes}
 	if answer.Error = s.opts.Extensions.PreparePageTool(tool, project, input, s.readOnly()); answer.Error != nil {
 		return answer
 	}
 	started := time.Now()
 	defer func() {
-		call := extensions.ToolCallRecord{At: started.UnixMilli(), Tool: tool.Tool, Title: tool.Title, By: by, Changes: tool.Changes, Millis: time.Since(started).Milliseconds()}
+		call := extensions.ToolCallRecord{At: started.UnixMilli(), Tool: tool.Tool, Title: tool.Title, By: from.by, Changes: tool.Changes, Millis: time.Since(started).Milliseconds()}
 		if answer.Error != nil {
 			call.Problem = answer.Error.Message
 		}
@@ -329,7 +364,7 @@ func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project
 	id := toolCallID()
 	waiting := s.tools.open(id, nil)
 	defer s.tools.close(id)
-	call := ToolCall{ID: id, Key: tool.Key, Tool: tool.Tool, Title: tool.Title, Project: project, Input: input, Seconds: tool.Seconds, By: by, Changes: tool.Changes}
+	call := ToolCall{ID: id, Key: tool.Key, Tool: tool.Tool, Title: tool.Title, Project: project, Input: input, Seconds: tool.Seconds, By: from.by, Talk: from.talk, Changes: tool.Changes}
 	if call.Input == nil {
 		call.Input = map[string]any{}
 	}

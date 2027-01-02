@@ -24,7 +24,7 @@ const names = (part) => part.replace(/:has\(.*/s, '').match(/[.#][\w-]+/g) ?? [/
 
 it('reads the sheets of every extension, and tells the elements of a selector apart', () => {
   const read = extensions.filter(({ rules }) => rules.length).map(({ name }) => name)
-  expect(read).toEqual(expect.arrayContaining(['app', 'architecture', 'ci', 'design', 'github', 'imagine', 'speak', 'svg']))
+  expect(read).toEqual(expect.arrayContaining(['app', 'architecture', 'ci', 'design', 'github', 'imagine', 'openspec', 'speak', 'svg']))
   const selector = '#middle:has(> .ruler) > .rows:not(:has([aria-selected="true"]))::after'
   expect(parts(selector).map((part) => part.trim())).toEqual(['#middle:has(> .ruler)', '.rows:not(:has([aria-selected="true"]))::after'])
   expect(parts(selector).map(names)).toEqual([['#middle'], ['.rows']])

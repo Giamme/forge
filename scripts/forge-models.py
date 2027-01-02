@@ -9,7 +9,7 @@ on another, and `id:medium:harness` for a model only its harness knows. The effo
 accepts for that pairing (forge-dispatch.sh's ladders and the registry's effort column).
 
 --scan asks each harness here that can list its models (codex through its app-server, `opencode
-models`, `grok models`, `agy models`) and keeps the answers in <config>/forge/models.json, which later
+models`, `grok models`, `agy models`, `pi --list-models`, `kimi provider list`) and keeps the answers in <config>/forge/models.json, which later
 calls read; --refresh also has opencode update its list from models.dev first. A model its harness was
 asked about and did not list is marked so. opencode's own config (opencode.json, a local Ollama say)
 is read every time. Each model has a family and a version read from its id; --latest keeps only the
@@ -40,7 +40,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_models  # noqa: E402
 
-HARNESSES = ('codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok')  # forge doctor's order
+HARNESSES = ('codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')  # forge doctor's order
 BINARIES = {'antigravity': 'agy'}
 DISPATCH = Path(_SCRIPTS) / 'forge-dispatch.sh'
 DEFAULT_EFFORT = 'medium'  # forge-dispatch.sh's default
@@ -122,35 +122,6 @@ def registry_models(found: dict, rows=None, ladder=None) -> list:
 
 # --- opencode's own providers ------------------------------------------------------------
 
-def _strip_jsonc(text: str) -> str:
-    """JSON with comments and trailing commas (opencode.jsonc) as plain JSON."""
-    out, i, n, string = [], 0, len(text), False
-    while i < n:
-        c = text[i]
-        if string:
-            out.append(c)
-            if c == '\\' and i + 1 < n:
-                out.append(text[i + 1])
-                i += 1
-            elif c == '"':
-                string = False
-        elif c == '"':
-            string = True
-            out.append(c)
-        elif text.startswith('//', i):
-            while i < n and text[i] != '\n':
-                i += 1
-            continue
-        elif text.startswith('/*', i):
-            end = text.find('*/', i + 2)
-            i = n if end < 0 else end + 2
-            continue
-        else:
-            out.append(c)
-        i += 1
-    return re.sub(r',(\s*[}\]])', r'\1', ''.join(out))
-
-
 def opencode_config(env=None) -> Path | None:
     env = os.environ if env is None else env
     base = Path(env['XDG_CONFIG_HOME']).expanduser() if env.get('XDG_CONFIG_HOME') else Path(env.get('HOME') or Path.home()) / '.config'
@@ -168,7 +139,7 @@ def opencode_models(found: dict, env=None) -> tuple:
         return [], None
     try:
         text = path.read_text(encoding='utf-8', errors='replace')
-        data = json.loads(_strip_jsonc(text))
+        data = json.loads(forge_models.plain_json(text))
     except (OSError, ValueError) as exc:
         return [], '%s could not be read: %s' % (path, exc)
     providers = data.get('provider') if isinstance(data, dict) else None
@@ -191,8 +162,8 @@ def opencode_models(found: dict, env=None) -> tuple:
 # <config>/forge/models.json, so the next `forge models` (and the app) read it without asking again.
 # Listing starts no session and calls no model; a harness may fetch its list from its provider.
 
-ASKED = ('codex', 'opencode', 'grok', 'antigravity')  # the harnesses with a way to list their models
-ASK_TIMEOUT = {'codex': 25, 'opencode': 90, 'grok': 25, 'antigravity': 25}
+ASKED = ('codex', 'opencode', 'grok', 'antigravity', 'pi', 'kimi')  # the harnesses with a way to list their models
+ASK_TIMEOUT = {'codex': 25, 'opencode': 90, 'grok': 25, 'antigravity': 25, 'pi': 25, 'kimi': 25}
 CACHE_VERSION = 1
 
 
@@ -392,6 +363,31 @@ def ask_plain(path: str, timeout: float, env=None) -> list:
     return [{'id': i} for i in ids_in(_run(path, ['models'], timeout, env))]
 
 
+def ask_pi(path: str, timeout: float, env=None) -> list:
+    """`pi --list-models`: a table whose first two columns are the provider and the model, for each provider
+    that pi is signed in to."""
+    rows = [line.split() for line in _COLOURS.sub('', _run(path, ['--list-models'], timeout, env)).splitlines()]
+    return [{'id': '%s/%s' % (row[0], row[1])} for row in rows if len(row) > 2 and row[:2] != ['provider', 'model']
+            and _ID.match(row[0]) and _ID.match(row[1])]
+
+
+def ask_kimi(path: str, timeout: float, env=None) -> list:
+    """`kimi provider list --json`: the models of its config.toml, by the name that --model takes. The answer
+    has the providers' keys in it as well; nothing but the models is read."""
+    try:
+        models = json.loads(_run(path, ['provider', 'list', '--json'], timeout, env)).get('models')
+        out = []
+        for ident, info in models.items():
+            info = info if isinstance(info, dict) else {}
+            efforts = info.get('supportEfforts') if isinstance(info.get('supportEfforts'), list) else []
+            name = info.get('displayName')
+            out.append({'id': ident, 'name': name if isinstance(name, str) and name else None,
+                        'efforts': [e for e in efforts if isinstance(e, str)]})
+        return out
+    except (AttributeError, ValueError):
+        raise RuntimeError(_UNREAD) from None
+
+
 def ask(found: dict, env=None, refresh=False, only=None) -> dict:
     """Ask every harness here that can list its models: {harness: {ok, error, models, at}}. They are asked
     side by side, so it takes as long as the slowest."""
@@ -404,6 +400,8 @@ def ask(found: dict, env=None, refresh=False, only=None) -> dict:
                 models = ask_codex(path, timeout, env)
             elif harness == 'opencode':
                 models = ask_opencode(path, timeout, env, refresh)
+            elif harness in ('pi', 'kimi'):
+                models = (ask_pi if harness == 'pi' else ask_kimi)(path, timeout, env)
             else:
                 models = ask_plain(path, timeout, env)
             if not models:
@@ -467,7 +465,7 @@ def family_version(model: str) -> tuple:
     """A model's family and version, from its id: claude-opus-5-5 is claude-opus 5.5,
     github-copilot/gemini-3.1-pro-preview is gemini-pro 3.1, qwen3.8-max is qwen-max 3.8, gpt-4o is gpt-o 4.
     Sizes (120b) stay in the family; a snapshot date (20251101) only orders one version's ids."""
-    base = model.rsplit('/', 1)[-1].lower()
+    base = forge_models.bare_name(model)
     family, version, snapshot = [], [], ''
     joined = True  # the next number still belongs to the version
     for token in re.split(r'[-_:\s]+', base):
@@ -540,6 +538,14 @@ def _nameable(ident: str) -> bool:
     return not re.search(r'[:,\s]', ident) and not ident.startswith('-')
 
 
+def _pi_row(model: str, listed: list, index: dict) -> str:
+    """The row that a model of pi's list belongs to. The registry names some without a provider, and pi then takes
+    the one it is signed in to that has it. With several it stops and asks which, so each keeps a row of its own."""
+    bare = model.partition('/')[2]
+    alike = sum(1 for item in listed if isinstance(item.get('id'), str) and item['id'].partition('/')[2] == bare)
+    return bare if alike == 1 and ('pi', bare) in index else model
+
+
 def catalog(found: dict, entries: list, oc_config: list, listed: dict, ladder: dict) -> list:
     """Every model a profile could name, one row per model and harness: forge's registry, what the
     harnesses here listed, and opencode's config. A row the registry knows is named by its alias; any
@@ -580,6 +586,8 @@ def catalog(found: dict, entries: list, oc_config: list, listed: dict, ladder: d
             model = item.get('id')
             if not isinstance(model, str) or not model:
                 continue
+            if harness == 'pi':
+                model = _pi_row(model, answer['models'], index)
             said = [e for e in item.get('efforts') or [] if e in ladder_here]
             efforts = said or list(ladder_here)
             spec = None

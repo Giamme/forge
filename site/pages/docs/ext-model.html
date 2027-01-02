@@ -1,16 +1,16 @@
 <!--
 title: Model
-description: Model, an extension of Forge's dashboard app: build 3D models from shapes, by hand and with your AI, give them materials, light and motion, and take them out as a .glb.
+description: Model, an extension of Forge's dashboard app: build, sculpt, texture, rig and animate 3D models by hand and with your AI, and take them out as a .glb.
 source: dash/extensions/model/README.md
 area: extensions
 side: Model, from the index
 -->
 <h1>Model</h1>
-<p class="lede">Build 3D models by hand and with your AI: a lamp, a robot, a game's props, a logo as a sign. Take them out as a <code>.glb</code> that browsers, game engines and Blender open.</p>
+<p class="lede">Build, sculpt, paint and animate 3D models by hand and with your AI: a lamp, a creature, a game's props, a character that walks. Take them out as a <code>.glb</code> that browsers, game engines and Blender open.</p>
 <figure class="shot module">
-  <img class="in-dark" src="../assets/app/ext-model.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
-  <img class="in-light" src="../assets/app/ext-model-light.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
-  <figcaption><b>A small robot</b><span>Every part is a shape with a size and a material.</span></figcaption>
+  <img class="in-dark" src="../assets/app/ext-model.webp" width="1240" height="775" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right.">
+  <img class="in-light" src="../assets/app/ext-model-light.webp" width="1240" height="775" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right.">
+  <figcaption><b>A small dragon</b><span>Its body is sculpted, and its scales, moss and horns are layers of one texture.</span></figcaption>
 </figure>
 
 <h2>Get it</h2>
@@ -21,16 +21,49 @@ side: Model, from the index
 <dl class="terms">
   <dt>Begin</dt><dd>Say what to build, open a starter, or bring a <code>.glb</code>, <code>.gltf</code>, <code>.obj</code> or <code>.svg</code>.</dd>
   <dt>Build</dt><dd>Put shapes together, round their edges, bend and hollow them, join them, or cut one out of another. Each keeps its parts, so you can still move the hole.</dd>
-  <dt>Give it a look</dt><dd>44 ready materials, from walnut to neon, six kinds of light all around, and lamps of your own.</dd>
-  <dt>Have it move</dt><dd>Ten ready movements such as nod, spin and bounce, or your own keys in a timeline.</dd>
-  <dt>Take it out</dt><dd>As <code>.glb</code>, as <code>.stl</code> for a printer, as a picture, or as a picture that moves for a README.</dd>
+  <dt>Take what is ready</dt><dd>76 parts on the shelf, such as latches, hinges, bolts, vents and screens. Drag one onto a body, and it lies on the face under your hand. Letters, labels, signs and barcodes too.</dd>
+  <dt>Edit the mesh</dt><dd>Pull faces out, inset and bevel them, cut loops, bridge, fill, thicken, mirror, or cut one body with another. On shapes, on joined bodies and on files you bring.</dd>
+  <dt>Sculpt</dt><dd>Sixteen brushes that raise, smooth, crease and pull, with a mirror and finer mesh where you work, up to a million faces. Press a picture of yours in as a scar, letters or a row of stitches. When the skin is done and the nose is wrong, shape the form beneath: the fine detail stays on top. Bend a body with a cage or along a line, press it onto another, or let cloth fall over it.</dd>
+  <dt>Give it a look</dt><dd>112 ready materials, 65 of them with a texture, from oak to paint that is chipped where its body has edges. Or make your own in the Texture workspace, with the body beside its flat texture: layers in groups, masks that find worn edges, brushes with tips and stencils, clone and smudge, and each map to look at alone.</dd>
+  <dt>Keep it on the shelf</dt><dd>Smart materials and masks with sliders of their own, for this project or for all of yours. Ask for one in the chat: "old brass with green in the hollows, and let me turn the green".</dd>
+  <dt>Make somebody</dt><dd>A head, a figure or a hand with sliders for age, build, more than a hundred features, what the face does, folds and moles. Eyes, teeth and skins come with it. Turn them far enough and it is an elf, an ogre or a goblin.</dd>
+  <dt>Have it move</dt><dd>Fit a skeleton into a body and have it walk, run, sit or wave. Faces that change, hands that reach, tails that swing. Or your own keys in a timeline.</dd>
+  <dt>Take it out</dt><dd>As <code>.glb</code>, as textures for Unity, Unreal, Godot or the web, as <code>.stl</code> for a printer, as a picture, as a sheet of several views, or as a picture that moves for a README.</dd>
 </dl>
 
+<h2>From a sculpt to a game</h2>
+<p>A game wants few triangles, and a sculpt has hundreds of thousands. <strong>Make the light version…</strong> gives it a twin with as many as you say, which wears the bumps, the colours and the hollows of the sculpt as pictures. Look at the one, the other, or the edges of the light one over the sculpt.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-model-sculpt.webp" width="1240" height="775" loading="lazy" alt="Model: an old diving helmet of hammered brass with green in its hollows. Over the sculpt lie the edges of its light version, in rings round the windows. On the right is which of the two shows, the triangles of the sculpt and the budget of the light one.">
+  <img class="in-light" src="../assets/app/ext-model-sculpt-light.webp" width="1240" height="775" loading="lazy" alt="Model: an old diving helmet of hammered brass with green in its hollows. Over the sculpt lie the edges of its light version, in rings round the windows. On the right is which of the two shows, the triangles of the sculpt and the budget of the light one.">
+  <figcaption><b>A sculpt and its light version</b><span>675,958 triangles, and the edges of the 3,474 that a game gets.</span></figcaption>
+</figure>
+<ul>
+  <li><strong>Change the sculpt</strong>, and Model says that the pictures are old. <strong>Bake again</strong> is one press.</li>
+  <li><strong>Export</strong> has the light one alone. The sculpt stays in the model.</li>
+  <li><strong>For what bends</strong>, a face or an elbow, <strong>Draw the edge flow…</strong> has you drag lines over the sculpt where the edges have to run, or your AI says them. A mesh with faces of four corners follows along those lines, and both sides are the same when you want that.</li>
+  <li><strong>Not sure how many triangles?</strong> The Modeller knows what a crate, a weapon in the hand or a hero may have, on a computer and on a phone.</li>
+</ul>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-model-flow.webp" width="1240" height="775" loading="lazy" alt="Model: a head that can smile. Over its sculpt lies a mesh of four-cornered faces, in rings round the eyes and the lips. The line round the lips is picked and shows its dots. On the right are the lines, and how good the mesh is.">
+  <img class="in-light" src="../assets/app/ext-model-flow-light.webp" width="1240" height="775" loading="lazy" alt="Model: a head that can smile. Over its sculpt lies a mesh of four-cornered faces, in rings round the eyes and the lips. The line round the lips is picked and shows its dots. On the right are the lines, and how good the mesh is.">
+  <figcaption><b>Edges where a face moves</b><span>Seven lines and places, and 1,950 faces with four corners that follow them.</span></figcaption>
+</figure>
+
 <h2>A model is a file you can read</h2>
-<p><code>models/&lt;name&gt;/scene.json</code> says "a cylinder, 7.5 cm wide, red", and not a million numbers. Change its radius next week, see that in a diff, and take it back. A run's page shows the models that it changed, before and after.</p>
+<p><code>models/&lt;name&gt;/scene.json</code> says "a cylinder, 7.5 cm wide, red", and not a million numbers. A stroke of a brush and a cut in a mesh are a line in it as well. Change one next week, see that in a diff, and take it back. A run's page shows the models that it changed, before and after.</p>
 
 <h2>With the Modeller</h2>
-<p>The Modeller has your means, in 25 tools, and knows what you have picked: "make this one of brass" is enough. It takes pictures of its work from any side, and is told what hangs in the air.</p>
+<p>The Modeller has your means, in 41 tools, and knows what you have picked: "make this one of brass" is enough. It says what it means in words, such as "the faces that look up", and sees them lit up before it changes them. It takes pictures of its work from any side, from near and cut open, lays them beside a picture of yours, and is told what hangs in the air, has a hole or runs through itself. Any other AI that works in the project has the same tools.</p>
+<p>It plans first: what the real thing consists of, its parts, details, materials and marks. The plan stands beside the objects, where you may change it, and Model says what of it is still missing. Then the Modeller looks at its work from afar, in clay and from near, and mends what a strict eye would name.</p>
+<figure class="shot module">
+  <img src="../assets/app/ext-model-crate.webp" width="1240" height="827" loading="lazy" alt="A white medical crate with dark guards at its corners, two latches, a lit screen, a keypad and lettering. Its paint is chipped along the edges and at two places that were struck.">
+  <figcaption><b>Out of one sentence</b><span>"Make me a sci-fi medical supply crate for my game." Afterwards only the struck places in its paint were changed by hand, and its materials were brought up to what Model has now.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img src="../assets/app/ext-model-goblin.webp" width="1240" height="827" loading="lazy" alt="A goblin's head on a turned wooden foot with a brass plate: wrinkled green skin that is redder at the ears and the nose, yellow eyes under a heavy brow with a scar, a crooked smile with pointed teeth, and two rings in an ear that lacks a piece.">
+  <figcaption><b>And another</b><span>"Sculpt me a goblin's head." Every form is as the AI made it. Afterwards its skin was made lighter, and its materials were brought up to what Model has now.</span></figcaption>
+</figure>
 
 <h2>What it does not do</h2>
-<p>It has no brush to sculpt with, does not move single corners of a mesh, and has no bones. Those are for Blender, which opens the <code>.glb</code>.</p>
+<p>It makes no model out of a photo: your AI builds it, as you would. Its films are short and silent. For long ones, with cuts and sound, open the <code>.glb</code> in Blender.</p>

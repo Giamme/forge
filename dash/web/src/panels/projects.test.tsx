@@ -262,7 +262,7 @@ describe('Findings', () => {
     expect(await screen.findByText('No project yet. Open a folder, or start a run in a repository.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Open a folder' }))
     expect(h.store.openingFolder).toBe(true)
-    expect(screen.getByRole('button', { name: 'New run' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start a run' })).toBeInTheDocument()
   })
 
   it('shows the open findings first, and every state on request', async () => {

@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { TextLink } from './home-parts'
 import { Bar, Choices, Foot } from './library-parts'
 
-const HARNESS_ORDER = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok']
+const HARNESS_ORDER = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe']
 
 export function AvailableModels({ models, compact, picked, onPick }: { models: ModelsState; compact?: boolean; picked?: string; onPick?: (name: string) => void }) {
   const { scan, error, busy, failed, scanNow } = models

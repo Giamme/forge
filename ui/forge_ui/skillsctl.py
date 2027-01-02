@@ -25,7 +25,7 @@ from pathlib import Path
 
 from forge_ui import control as C
 
-HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok')
+HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe')
 MARKET_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 AGENT_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 # A skill as the catalogue names it: its name, a plugin's `plugin:skill`, or an id (`pdf#1a2b3c4d`).

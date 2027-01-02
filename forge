@@ -36,7 +36,7 @@ usage() {
     '  issues    file the review findings a run left open as GitHub issues (plain gh)' \
     '  findings  every review finding of a repository: show, mark, tag, triage' \
     '  memory    a repository'"'"'s project memory: show, learnings --json (each learning and its state), prune, forget' \
-    '  screens   how the reviews see this project'"'"'s pages: on, auto, off; try opens them now' \
+    '  screens   how the reviews see this project'"'"'s pages: on, auto, off; try opens them now, capture takes them for a board' \
     '  pr        a draft pull-request description for a finished run (--create opens it with gh)' \
     '  ui        forge-ui, the run viewer: open [DIR], status, stop' \
     '  dash      the dashboard app: open [DIR], status, stop; install fetches it (asks first)' \

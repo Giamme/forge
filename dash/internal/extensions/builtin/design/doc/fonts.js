@@ -12,15 +12,20 @@ const bare = (family) => family?.trim().replace(/^["']|["']$/g, '') ?? ''
 // firstOf is the typeface that a style asks for first.
 export const firstOf = (value) => bare(value?.split(',')[0])
 
+// facesSaid are the faces that the items of a stylesheet say: {family, addresses, weight, style}.
+export const facesSaid = (items) =>
+  facesIn(items).flatMap((face) => {
+    const family = bare(said(face, 'font-family'))
+    const addresses = [...(said(face, 'src') ?? '').matchAll(/url\(\s*["']?([^"')]+)/g)].map(([, address]) => address)
+    return family ? [{ family, addresses, weight: said(face, 'font-weight') ?? '400', style: said(face, 'font-style') ?? 'normal' }] : []
+  })
+
 // fontsIn are the typefaces that the items of a stylesheet, a file, bring: name -> {family, faces: [{path, weight, style}]}. path is
 // a file of the board; null for a face that loads nothing from it. found is what others brought.
 export function fontsIn(items, file, found = new Map()) {
-  for (const face of facesIn(items)) {
-    const family = bare(said(face, 'font-family'))
-    if (!family) continue
-    const address = /url\(\s*["']?([^"')]+)/.exec(said(face, 'src') ?? '')?.[1]
+  for (const { family, addresses: [address], weight, style } of facesSaid(items)) {
     const font = found.get(family) ?? { family, faces: [] }
-    font.faces.push({ path: address ? within(file, address) : null, weight: said(face, 'font-weight') ?? '400', style: said(face, 'font-style') ?? 'normal' })
+    font.faces.push({ path: address ? within(file, address) : null, weight, style })
     found.set(family, font)
   }
   return found
@@ -37,7 +42,7 @@ export function fontsOf(board) {
 // page can use them yet. They come as fontsOf has them.
 export function looseFonts(board) {
   const said = new Set(fontsOf(board).flatMap(({ faces }) => faces.map(({ path }) => path)))
-  const files = board.assets.filter(({ path }) => FONT.test(path) && !said.has(path) && !path.split('/').some((part) => part.startsWith('.')))
+  const files = board.assets.filter(({ path }) => FONT.test(path) && !said.has(path) && !/(^|\/)\.(?!\.\/)/.test(path))
   const read = files.map(({ path }) => ({ path, ...faceOf(path.split('/').at(-1)) }))
   return [...Map.groupBy(read, ({ family }) => family)].map(([family, faces]) => ({ family, faces }))
 }
@@ -57,6 +62,8 @@ export const isFontUsed = (board, family) => [...board.texts].some(([file, text]
 // SYSTEMS are the typefaces that come with one system or another: a style lists some of them to take what a computer has.
 const SYSTEMS =
   /^(system-ui|-apple-system|blinkmacsystemfont|ui-[\w-]+|(sans-)?serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert(-layer)?|segoe .+|san francisco|sf .+|new york|helvetica.*|arial.*|roboto.*|noto .+|georgia|times.*|courier.*|verdana|tahoma|trebuchet ms|palatino.*|book antiqua|garamond|baskerville|didot|futura|gill sans.*|optima|avenir.*|menlo|monaco|consolas|cascadia .+|lucida .+|calibri|cambria|candara|constantia|corbel|impact|charter|ubuntu.*|cantarell|oxygen.*|dejavu .+|liberation .+|apple .+)$/i
+
+export const isSystemFont = (family) => SYSTEMS.test(family)
 
 // stylesIn are the styles that a page says itself.
 const styles = new WeakMap() // page -> [text]
@@ -94,6 +101,8 @@ export function facesSay({ faces }) {
 // ---- adding one
 
 export const FONT = /\.(woff2?|ttf|otf)$/i
+// fontName is what a font file is called in the board's folder: as it was, for its name says which weight and style it holds.
+export const fontName = (file) => file.replace(/^(.*)(\.\w+)$/, (_, stem, ending) => (stem.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'font') + ending.toLowerCase())
 const FORMATS = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' }
 const WEIGHTS = [[/^(thin|hairline)$/, 100], [/^(extra|ultra)light$/, 200], [/^light$/, 300], [/^(regular|normal|book|roman|upright)$/, 400], [/^medium$/, 500], [/^(semi|demi)(bold)?$/, 600], [/^(extra|ultra)bold$/, 800], [/^bold$/, 700], [/^(black|heavy)$/, 900], [/^[1-9]00$/, null]]
 const SLANTED = /^(italic|oblique)$/

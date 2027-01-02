@@ -10,9 +10,11 @@ import { extensionBySlug, manageAddress, useInstalledExtensions, type Extension 
 import { extensionsOff } from '@/lib/extensions-off'
 import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
+import { turn } from './frame-turns'
 import { PanelBoundary } from './PanelFrame'
 import { extensionOf, isExtensionPanel, useComplete, usePanel } from './registry'
 import { Renewed } from './Renewed'
+import { sideOf, useLocation } from './use-location'
 
 // GONE is why an extension that is here shows no such panel, by its state, and what its page is opened for.
 const GONE: Record<Extension['state'], { is: string; why: string; go: string }> = {
@@ -55,21 +57,27 @@ function Missing({ id }: { id: string }) {
   )
 }
 
-// OnceSeen has a document that waits behind other tabs load its page only once it is in front.
-function OnceSeen({ api, children }: { api: DockviewPanelApi; children: ReactNode }) {
-  const [seen, setSeen] = useState(api.isVisible)
+// InTurn has a panel that waits behind other tabs load its page once it is in front, or when there is time for it
+// (frame-turns.ts): its title, badge and keys come from that page. A document's waits until it is in front.
+function InTurn({ api, document, children }: { api: DockviewPanelApi; document: boolean; children: ReactNode }) {
+  const [comes, setComes] = useState(api.isVisible)
   useEffect(() => {
-    if (seen) return
-    const shown = api.onDidVisibilityChange(({ isVisible }) => isVisible && setSeen(true))
-    return () => shown.dispose()
-  }, [api, seen])
-  return seen && children
+    if (comes) return
+    const shown = api.onDidVisibilityChange(({ isVisible }) => isVisible && setComes(true))
+    const callOff = document ? undefined : turn(() => setComes(true))
+    return () => {
+      shown.dispose()
+      callOff?.()
+    }
+  }, [api, comes, document])
+  return comes && children
 }
 
 export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
   const named = extensionOf(api.id)
+  const side = useLocation(api, sideOf)
   // Before the extensions are read, its name may be here from the last start, not its page (kept-extensions.ts).
   const here = isExtensionPanel(def) && (def.src || def.chat)
   if (!here && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
@@ -77,7 +85,9 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   if (isExtensionPanel(def) && def.chat) {
     return (
       <PanelBoundary def={def}>
-        <ExtensionChat def={{ ...def, chat: def.chat }} />
+        <div className="h-full" data-dock={side}>
+          <ExtensionChat def={{ ...def, chat: def.chat }} />
+        </div>
       </PanelBoundary>
     )
   }
@@ -99,5 +109,9 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
       </div>
     </PanelBoundary>
   )
-  return def.instances ? <OnceSeen api={api}>{panel}</OnceSeen> : panel
+  return (
+    <InTurn api={api} document={!!def.instances}>
+      {panel}
+    </InTurn>
+  )
 }

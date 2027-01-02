@@ -65,34 +65,38 @@ export async function changedBy(runDir, { app, env, dir, begins, makes }) {
   return { project, run: key, back: () => own.forEach(([path, file]) => (file ? writeFileSync(path, file) : rmSync(path, { force: true }))) }
 }
 
-// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so. The section grows
-// as its page draws, and a picture is read only once one sees its place: so this goes on scrolling to it.
+// sectionOf is what an extension shows in a page of the app's own, once it is there, ready says so, and its section is as high
+// as it wants to be. The section grows as its page draws, and a picture is read only once one sees its place: so this goes on
+// scrolling to it. It takes less room only a moment later, and its keys move: a press on one of them came to the key above it.
+// The app waits with that for a pointer on the section, but a driven browser does not tell the app of one that is in the page.
 export async function sectionOf(page, piece, ready) {
   const section = page.locator(`[data-slot=piece-section][data-piece="${piece}"]`)
   const inSight = () => section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   await inSight()
   const frame = await (await section.locator('iframe').elementHandle()).contentFrame()
   const isReady = () => frame.waitForFunction(ready, null, { timeout: 1000, polling: 100 })
-  for (let tries = 1; tries < 30; tries++) {
-    if (await isReady().catch(() => null)) return frame
-    await inSight()
-  }
+  for (let tries = 1; tries < 30 && !(await isReady().catch(() => null)); tries++) await inSight()
   await isReady()
+  await page.mouse.move(0, 0) // off the section, if the app last heard of it there
+  await until(() => frame.evaluate(asHigh))
   return frame
 }
 
-// attachFrom opens what an extension offers for a message, as a person does: by its key over the message, or in the menu
-// of the one key that more than a few of them are. It answers the list to pick from.
+// asHigh says in a section's page whether the section is as high as the page wants it: from 24 to 320 pixels (PieceSections.tsx).
+function asHigh() {
+  const { marginTop, marginBottom } = getComputedStyle(document.body)
+  const wanted = document.body.getBoundingClientRect().height + parseFloat(marginTop) + parseFloat(marginBottom)
+  return Math.abs(innerHeight - Math.min(Math.max(wanted, 24), 320)) < 2
+}
+
+// attachFrom opens what an extension offers for a message, as a person does: in the list behind the "@" key of the composer.
+// It answers the page to pick from.
 export async function attachFrom(composer, piece) {
   const page = composer.page()
-  const key = composer.locator(`[data-piece="${piece}"]`)
-  const all = composer.getByRole('button', { name: 'Attach from an extension', exact: true })
-  if (!(await until(async () => (await key.isVisible()) || all.isVisible()))) throw new Error(`nothing over the message offers ${piece}`)
-  if (await key.isVisible()) await key.click()
-  else {
-    await all.click()
-    await page.getByRole('menu').locator(`[data-piece="${piece}"]`).click()
-  }
+  const row = page.locator(`[data-slot=point-list] [data-piece="${piece}"]`)
+  await composer.getByRole('button', { name: /^Point at / }).click()
+  if (!(await until(async () => row.count()))) throw new Error(`nothing behind "@" offers ${piece}`)
+  await row.click()
   return page.frameLocator(`iframe[data-piece="${piece}"]`)
 }
 
@@ -106,15 +110,21 @@ export async function toProject({ page, app }, project) {
 }
 
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
-// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment.
+// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment,
+// and the page that one comes from can hold a panel with the same title, which goes while this waits for it.
 export async function pageOf(page, extension, title, ready) {
   const element = page.locator(`iframe[data-extension=${extension}][title="${title}"]`)
-  await element.waitFor({ timeout: 15_000 })
-  const frame = await until(async () => (await element.elementHandle())?.contentFrame(), 15)
-  if (!frame) throw new Error(`${title} has no page`)
-  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
-  await onScreen(element)
-  return frame
+  for (let tries = 1; ; tries++) {
+    const frame = await until(async () => (await element.count()) === 1 && (await element.elementHandle())?.contentFrame(), 15)
+    if (!frame) throw new Error(`${title} has no page`)
+    try {
+      await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+      await onScreen(element)
+      return frame
+    } catch (error) {
+      if (tries === 3 || !frame.isDetached()) throw error
+    }
+  }
 }
 
 // openIn has the app as it runs now show the page of an extension (`key`, its `panel` and that one's `title`) in the

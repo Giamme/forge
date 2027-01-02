@@ -6,9 +6,9 @@ import { watchTheme } from '@/lib/bridge-theme'
 import { keysStay } from '@/lib/keys-stay'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
-import { useWorkbench } from './context'
+import { usePageKey, useWorkbench } from './context'
 import { DeskClicks } from './DeskClicks'
-import { detailOver, useDetailOver } from './detail-over'
+import { useDetailOver } from './detail-over'
 import { dragPictures } from './drag-picture'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
@@ -112,10 +112,12 @@ function useEdgesFollowThePointer() {
 
 // dockview takes a new size of its box a frame late, so the first frame of a page drew its panels at the
 // size of the page before: from Home, which has no sidebar and no tabs, a run's came out past the window's
-// edge. Here the dock takes it in the frame that draws it.
+// edge. Here the dock takes it in the frame that draws it. Each page looks anew: its dock was given the size that it had
+// there last (store.roomFor), and where that is no longer its box's, nobody else says so.
 function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
   const store = useWorkbench()
-  useEffect(() => {
+  const page = usePageKey()
+  useLayoutEffect(() => {
     const dock = root.current?.querySelector('.dv-shell')
     if (!dock) return
     const observer = new ResizeObserver(([{ contentRect }]) => {
@@ -124,7 +126,7 @@ function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
     })
     observer.observe(dock)
     return () => observer.disconnect()
-  }, [store, root])
+  }, [store, root, page])
 }
 
 export function Workbench() {
@@ -154,8 +156,7 @@ export function Workbench() {
   // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()
-  useDetailOver(store, root)
-  const over = detailOver(store)
+  const over = useDetailOver(store, root)
   const theme = useDockTheme()
   return (
     <DeskClicks

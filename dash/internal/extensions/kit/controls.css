@@ -409,6 +409,10 @@ fd-color {
 :is(fd-number, fd-select, fd-search, fd-color):focus-within {
   border-color: var(--fd-route);
 }
+/* What was typed was no number: it stands as it was before, and says for a moment that it did not take it. */
+fd-number[data-refused] {
+  border-color: var(--fd-lamp-red);
+}
 /* The soft ring goes around the whole, not a second time around the field in it. */
 :is(fd-number, fd-select, fd-search, fd-color):has(> :is(input, select):focus-visible) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--fd-route) 20%, transparent);
@@ -642,6 +646,13 @@ fd-segmented > button[aria-checked="true"] {
   background: var(--fd-key);
   color: var(--fd-ink-strong);
   box-shadow: var(--fd-shadow-key);
+}
+/* A count beside a choice. */
+fd-segmented > button > small {
+  margin-left: 6px;
+  color: var(--fd-muted);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
 }
 /* The same tile, gliding from choice to choice (glide.js, and forge-kit.css where it is placed). */
 fd-segmented[data-glide]::before {
@@ -1083,6 +1094,31 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   width: 13px;
   color: var(--fd-muted);
 }
+fd-tree[tall] .fd-row {
+  height: 39px;
+}
+.fd-row > .fd-shot {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 1px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  cursor: inherit;
+}
+.fd-row > .fd-shot[aria-pressed="true"] {
+  border-color: var(--fd-route);
+  outline: 1px solid var(--fd-route);
+}
+.fd-shot > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  object-fit: cover;
+  pointer-events: none;
+}
 .fd-row > .fd-title {
   flex: 1;
   min-width: 0;
@@ -1142,6 +1178,9 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   background: var(--fd-route);
   pointer-events: none;
 }
+fd-tree[tall] .fd-drop[data-where="into"] {
+  height: 40px;
+}
 .fd-drop[data-where="into"] {
   height: 28px;
   margin: 0;
@@ -1168,6 +1207,7 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: stretch; /* WebKit begins the things in a key at its left, each as wide as it needs to be */
   min-width: 0;
   padding: 0;
   overflow: hidden;

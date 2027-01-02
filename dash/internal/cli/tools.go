@@ -95,10 +95,10 @@ func listToolsOf(ctx context.Context, app *launcher.State, project string) (tool
 	return list, nil
 }
 
-func callToolOf(ctx context.Context, app *launcher.State, project, name string, fields map[string]any, by string) (toolAnswer, error) {
+func callToolOf(ctx context.Context, app *launcher.State, name string, fields map[string]any, how toolCall) (toolAnswer, error) {
 	var answer toolAnswer
 	status, err := launcher.RequestContext(ctx, app, http.MethodPost, "/app/extensions/tool",
-		map[string]any{"name": name, "project": project, "fields": fields, "by": by}, &answer)
+		map[string]any{"name": name, "project": how.project, "fields": fields, "by": how.by, "talk": how.talk, "planning": how.planning}, &answer)
 	if err != nil {
 		return answer, fmt.Errorf("the app did not answer: %w", err)
 	}
@@ -150,19 +150,26 @@ func (c *extCmd) tools(ctx context.Context, project string) int {
 }
 
 // toolCall is how one call is made: its fields as a JSON object (- reads it from the standard input),
-// the project it is for, and who the user is told is calling.
-type toolCall struct{ fields, project, by string }
+// the project it is for, who the user is told is calling, and the chat they are in, when it is one of the app's. planning says
+// that forge itself calls, from a shell in a chat that it answers.
+type toolCall struct {
+	fields, project, by, talk string
+	planning                  bool
+}
+
+// planningVariable is what scripts/forge_chat.py gives to everything that forge starts while it answers in a chat itself.
+const planningVariable = "FORGE_PLANNING_CHAT"
 
 // call is `ext call TOOL [FIELD=VALUE…]`: a value of - is read from the standard input. A value of a live
 // tool may be a number, true or false: it is sent as the tool's input schema has it.
 func (c *extCmd) call(ctx context.Context, name string, pairs []string, how toolCall, stdin io.Reader) int {
 	fields := map[string]any{}
 	if how.fields == "-" {
-		data, err := io.ReadAll(io.LimitReader(stdin, extensions.MaxStdin+1))
+		text, err := piped(stdin)
 		if err != nil {
-			return c.fail(exitRefused, "reading the standard input: %v", err)
+			return c.fail(exitRefused, "%v", err)
 		}
-		if how.fields = strings.TrimSpace(string(data)); how.fields == "" {
+		if how.fields = strings.TrimSpace(text); how.fields == "" {
 			how.fields = "{}"
 		}
 	}
@@ -177,11 +184,11 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 			return usageError(c.stderr, "ext call takes the tool's fields as FIELD=VALUE, not %q", pair)
 		}
 		if value == "-" {
-			data, err := io.ReadAll(io.LimitReader(stdin, extensions.MaxStdin+1))
+			text, err := piped(stdin)
 			if err != nil {
-				return c.fail(exitRefused, "reading the standard input: %v", err)
+				return c.fail(exitRefused, "%v", err)
 			}
-			value = string(data)
+			value = text
 		}
 		fields[field] = value
 	}
@@ -207,7 +214,8 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 			}
 		}
 	}
-	answer, err := callToolOf(ctx, app, root, name, fields, how.by)
+	how.project, how.planning = root, os.Getenv(planningVariable) != ""
+	answer, err := callToolOf(ctx, app, name, fields, how)
 	if err != nil {
 		return c.fail(exitRefused, "%v", err)
 	}
@@ -242,6 +250,19 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 		return exitToolFailed
 	}
 	return launcher.ExitOK
+}
+
+// piped is what the standard input holds: as much as the app takes in one call. More is refused here, as
+// what is cut short would read as a mistake of whoever wrote it.
+func piped(stdin io.Reader) (string, error) {
+	data, err := io.ReadAll(io.LimitReader(stdin, server.MaxFields+1))
+	if err != nil {
+		return "", fmt.Errorf("reading the standard input: %w", err)
+	}
+	if len(data) > server.MaxFields {
+		return "", fmt.Errorf("the standard input holds more than %d KB, the most that one call takes: send it in parts, or as a file that the tool reads", server.MaxFields>>10)
+	}
+	return string(data), nil
 }
 
 // savedPicture puts a picture a tool answers with in a file, for whoever called from a shell to look at,

@@ -52,6 +52,7 @@ export function StatusBar({ connection, status, working, waiting, address = true
   return (
     <footer
       data-slot="status-bar"
+      data-quiet="30 .22"
       className="flex min-h-status flex-wrap items-center gap-x-4 gap-y-0.5 bg-desk px-3.5 mono-meta text-muted-foreground box-border"
     >
       <span className="inline-flex items-center gap-1.5" title={well ? 'This window hears the app, and the app reads forge.' : undefined}>

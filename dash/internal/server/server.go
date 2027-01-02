@@ -122,6 +122,9 @@ type Options struct {
 	// Extensions serves /app/extensions (extensions.go): the extensions found, their state and consent.
 	// The list goes out on the "extensions" topic.
 	Extensions *extensions.Manager
+	// Skills answers what the extension with key brings for the person's agents, and where that would go; nil without a
+	// forge, which installs skills.
+	Skills func(ctx context.Context, key, project string) (any, error)
 	// Names is the word of ListenNames, which the list of extensions carries too: "" when their pages have no names of
 	// their own (names.go).
 	Names string
@@ -140,6 +143,7 @@ type Server struct {
 	words    enterWords   // those that a page gets the token for (enter.go)
 	probes   atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
 	tools    toolAsks     // tools' changes waiting for the user (tools.go)
+	places   placeLists   // files of the projects that a message points into (places.go)
 	prefsOut sync.Mutex   // held while the settings are read and sent, so the last event is how they are
 }
 
@@ -164,6 +168,7 @@ func New(opts Options) *Server {
 	s.mux.HandleFunc("GET /app/status", s.json(opts.Status))
 	s.mux.HandleFunc("POST /app/shutdown", s.shutdown)
 	s.mux.HandleFunc("GET /app/folders", s.listFolders)
+	s.mux.HandleFunc("GET /app/places", s.findPlaces)
 	if opts.OpenURL != nil {
 		s.mux.HandleFunc("POST /app/open-url", s.openURL)
 	}
@@ -184,6 +189,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/disable", s.changeExtension("disable"))
 		s.mux.HandleFunc("POST /app/extensions/remove", s.removeExtension)
 		s.mux.HandleFunc("POST /app/extensions/update", s.updateExtension)
+		s.mux.HandleFunc("GET /app/extensions/skills", s.extensionSkills)
 		s.mux.HandleFunc("GET /app/extensions/index", s.extensionIndex)
 		s.mux.HandleFunc("POST /app/extensions/install", s.installExtension)
 		s.mux.HandleFunc("POST /app/extensions/settings", s.extensionSettings)
@@ -287,6 +293,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
 		s.mux.HandleFunc("POST /app/chats/{key}/retry", s.chatAction("retry"))
+		s.mux.HandleFunc("POST /app/chats/{key}/hand", s.chatAction("hand"))
 		s.mux.HandleFunc("POST /app/chats/{key}/stop", s.chatAction("stop"))
 		s.mux.HandleFunc("DELETE /app/chats/{key}", s.chatAction("rm"))
 	}

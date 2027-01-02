@@ -19,7 +19,7 @@
   {
     "title": "File",
     "items": [
-      { "title": "New Run", "keys": "Cmd+N", "command": { "kind": "new-run" }, "opens": true },
+      { "title": "New Chat", "keys": "Cmd+N", "command": { "kind": "new-chat" }, "opens": true },
       { "title": "New Terminal", "keys": "Cmd+T", "command": { "kind": "terminal" }, "opens": true },
       { "title": "Open Folder…", "keys": "Cmd+O", "command": { "kind": "open-folder" }, "opens": true },
       { "title": "Open Recent", "role": "recent" },

@@ -9,13 +9,19 @@ import { LEVEL_TITLES, acceptedOf, findingsOf } from '../map/health.js'
 import { many, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { doorsWords, flowWords, groupWords, insideRows, pastWords, reachWords, thingWords } from '../map/tales.js'
+import { specsBetween } from '../map/specs.js'
 import { noteKey } from '../map/told.js'
-import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
+import { bareOf, changeWords, digestWords, foundWords, isKey, keyFor, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { known } from '../view/pictures.js'
 import { compares, cut, nameOfAI, placeFor, plainly, quoted } from './answer.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn } from './ask.js'
 import { begins, endOf, feltFrom, feltOf, insideOf, lifeOf, meantBy, telling, wayFrom } from './code.js'
+import { bareWords, ranFor } from './ran.js'
 import { seeingOf } from './see.js'
+import { againstWords, specsFor } from './specs.js'
+import { standWords, systemsFor } from './systems.js'
+import { talksFor } from './talks.js'
+import { workFor } from './work.js'
 
 // The history says what a step does, "Describe 4 parts", and the line over the open map who did it: "described 4 parts".
 const DID = { Accept: 'accepted', Change: 'changed', Delete: 'deleted', Describe: 'described', Drop: 'dropped', Explain: 'explained', Make: 'made', Set: 'set', Take: 'took', Write: 'wrote' }
@@ -27,7 +33,9 @@ const did = (title) => title.replace(/^\w+/, (word) => DID[word] ?? word)
 export function toolsOf(desks, { picture, shown }) {
   // write makes one step of some edits in the AI's name, and answers what the map says then.
   async function write(desk, project, call, title, edits, where = null) {
+    if (desk.locked) throw new Error(desk.locked)
     const by = nameOfAI(call)
+    if (desk.system) where = { ...where, system: true }
     if (!(await desk.book.change({ title, by, edits }))) return null
     call.bus.send({ topic: 'done', data: { project: project.id, by, title: did(title), where } }).catch(() => {}) // no page is open
     return atlasAt(desk, project)
@@ -47,6 +55,11 @@ export function toolsOf(desks, { picture, shown }) {
 
   const tools = {
     ...seeingOf(desks, { picture, shown }),
+    ...ranFor(desks),
+    ...systemsFor(desks),
+    ...specsFor(desks, { write }),
+    ...workFor(desks),
+    ...talksFor(desks, { shown }),
 
     // ---- reading
 
@@ -56,7 +69,7 @@ export function toolsOf(desks, { picture, shown }) {
         if (!atlas.root.files) return 'There is no code to map here yet. The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more.'
         const now = !ref || ref === 'now'
         const { branch, files = [] } = now ? (desk.last ?? {}) : {}
-        const at = now ? `This is the project as it stands on the disk${branch ? `, on ${branch}` : ''}${files.length ? `, with ${many(files.length, 'file')} not committed` : ''}.` : `This is the project at ${ref}.`
+        const at = desk.system ? standWords(desk, ref) : now ? `This is the project as it stands on the disk${branch ? `, on ${branch}` : ''}${files.length ? `, with ${many(files.length, 'file')} not committed` : ''}.` : `This is the project at ${ref}.`
         const of = partOf(atlas, path)
         return cut(`${overviewWords(atlas, { of, depth, together: groupWords(atlas, of) })}\n\n${at}`, 'Ask for one folder, by path.')
       }),
@@ -112,7 +125,9 @@ export function toolsOf(desks, { picture, shown }) {
       desks.at(call, async (desk, project) => {
         const pair = await pairOf(desk, call, asked)
         const { atlas, compare } = await comparisonOf(desk, project, pair)
-        return cut(changeWords(atlas, compare), 'Compare one task of it, or read one part of it.')
+        const bare = await desk.bare(atlas, compare).catch(() => null) // the rest is worth telling without
+        const specs = compare.plan ? null : specsBetween(atlas, ...(await Promise.all([compare.before, compare.after].map((state) => desk.specs(state).catch(() => null)))))
+        return cut([changeWords(atlas, compare), bare && bareWords(bare), specs && againstWords(specs)].filter(Boolean).join('\n\n'), 'Compare one task of it, or read one part of it.')
       }),
 
     follow: ({ from, ref }, call) =>
@@ -158,7 +173,8 @@ export function toolsOf(desks, { picture, shown }) {
         }
         const quiet = acceptedOf(atlas, await desk.history()).filter(({ one }) => one && (!kind || one.kind === kind))
         if (!out.length) out.push(`Nothing${kind ? ' of that kind' : ''} to mend.`)
-        if (quiet.length) out.push(`## Accepted\n${quiet.map(({ one, why }) => `- ${wordsOf(atlas, one.say)}: ${why || 'no reason given'} (${one.id})`).join('\n')}`)
+        if (desk.system) out.push('This is what lies between the repositories. Without system it tells what is worth mending in this project itself.')
+        if (quiet.length) out.push(`## Accepted\n${quiet.map(({ one, why }) => `- ${wordsOf(atlas, one.say)}: ${why || 'no reason given'} (${keyFor(one.id)})`).join('\n')}`)
         return cut(out.join('\n\n'), 'Ask for one kind.')
       }),
 
@@ -334,15 +350,16 @@ export function toolsOf(desks, { picture, shown }) {
         const atlas = await atlasAt(desk, project)
         const { accepted } = desk.book.data
         if (remove) {
-          if (!(finding in accepted)) throw new Error(`${finding} is not among those that were accepted: ${Object.keys(accepted).join('; ') || 'there are none'}.`)
-          await write(desk, project, call, 'Take back an accepted finding', [[['accepted', finding], undefined]])
+          const id = Object.keys(accepted).find((one) => isKey(one, finding))
+          if (!id) throw new Error(`${finding} is not among those that were accepted: ${Object.keys(accepted).map(keyFor).join('; ') || 'there are none'}.`)
+          await write(desk, project, call, 'Take back an accepted finding', [[['accepted', id], undefined]])
           return 'It is told again from now on.'
         }
         const all = findingsOf(atlas, await desk.history())
-        const one = all.find(({ id }) => id === finding)
-        if (!one) throw new Error(`There is no finding ${finding}. Their keys are: ${list(all.map(({ id }) => id), 12) || 'none, all is well'}.`)
+        const one = all.find(({ id }) => isKey(id, finding))
+        if (!one) throw new Error(`There is no finding ${finding}. Their keys are: ${list(all.map(({ id }) => keyFor(id)), 12) || 'none, all is well'}.`)
         if (!why?.trim()) throw new Error('Say why it may stay as it is: who reads the map later needs the reason.')
-        await write(desk, project, call, 'Accept a finding', [[['accepted', finding], why]])
+        await write(desk, project, call, 'Accept a finding', [[['accepted', one.id], why]])
         return `Accepted, with your reason: ${wordsOf(atlas, one.say)}. It is not told again.`
       }),
 
@@ -363,5 +380,7 @@ export function toolsOf(desks, { picture, shown }) {
         return `Taken back: ${done.map(quoted).join(', ')}.`
       }),
   }
-  return Object.fromEntries(Object.entries(tools).map(([name, run]) => [name, plainly(run)]))
+  // With system a tool is asked of all repositories of the system that the project belongs to.
+  const wide = (run) => ({ system, ...input } = {}, call) => run(input, system ? Object.assign(Object.create(call), { system }) : call)
+  return Object.fromEntries(Object.entries(tools).map(([name, run]) => [name, plainly(wide(run))]))
 }

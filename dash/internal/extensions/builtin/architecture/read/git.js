@@ -73,15 +73,15 @@ export class Git {
   }
 
   // ask runs an action once it has a place, and once more when the extension's other pages took them all.
-  async ask(name, fields = {}, { codes = [0] } = {}) {
+  async ask(name, fields = {}, { codes = [0], base64 = false } = {}) {
     if (this.running >= AT_ONCE) await new Promise((resolve) => this.line.push(resolve))
     this.running++
     try {
       for (let turn = 0; ; turn++) {
         try {
-          const { stdout, stderr, code, truncated } = await this.forge.act(name, fields)
+          const { stdout, stderr, code, truncated, data } = await this.forge.act(name, fields, ...(base64 ? [{ base64 }] : []))
           if (truncated) throw new GitError('git answered with more than the app takes', 'too_large')
-          if (codes.includes(code)) return stdout
+          if (codes.includes(code)) return base64 ? data : stdout
           throw refusal(String(stderr).trim(), code)
         } catch (error) {
           if (error.kind !== 'busy' || turn > 60) throw error
@@ -234,6 +234,28 @@ export class Git {
     let text = null
     await this.blobs([{ blob: id, size: 0 }], (_, said) => (text = said))
     return text
+  }
+
+  // codes finds names such as SHOP-ORD-001 in the files of a commit, or of the disk for null, given what they begin with:
+  // [{path, line, code}]. What is written of them in papers is left out.
+  async codes(commit, starts) {
+    const out = await this.ask(commit ? 'codes' : 'codes-now', { starts: starts.join('|'), ...(commit && { commit }) }, { codes: [0, 1] })
+    return out.split('\n').flatMap((row) => {
+      const [path, line, code] = fields0(row)
+      const [found] = /[A-Z][A-Z0-9-]*-\d+/.exec(code ?? '') ?? []
+      return found ? [{ path: commit ? path.slice(commit.length + 1) : path, line: Number(line), code: found }] : []
+    })
+  }
+
+  // reports are the files with a name that coverage reports have (read/coverage.js), those that git ignores too; report is
+  // one of them as it stands on the disk.
+  async reports() {
+    const all = await Promise.all(['reports', 'reports-ignored'].map((name) => this.ask(name)))
+    return [...new Set(all.flatMap(fields0).filter(Boolean))]
+  }
+  async report(path) {
+    const data = await this.ask('report', { path }, { codes: [0, 1], base64: true })
+    return data ? new TextDecoder().decode(Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))) : ''
   }
 
   // base is the last commit two have in common; null when they share none.

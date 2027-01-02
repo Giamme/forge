@@ -33,6 +33,12 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says that it reads the projects that are not picked', () => {
+    const [line, ...others] = cardLines({ permissions: { projects: 'read' } })
+    expect([line.kind, line.text, others]).toEqual(['projects', 'Read your other projects in the app too, not only the picked one: with the actions below that change nothing, and in the folders listed here', []])
+    expect(cardDiff({ permissions: {} }, { permissions: { projects: 'read' } }).map(({ kind, change }) => [kind, change])).toEqual([['projects', 'new']])
+  })
+
   it('says which program of this computer it talks to, each call, and which of them ask first', () => {
     const lines = cardLines({
       permissions: {},
@@ -96,6 +102,16 @@ describe('the consent card', () => {
       ['app', 'Have an icon of its own on the bar and a page that fills the window', ''],
       ['app', 'Be offered where the app shows a .svg file, to open it', ''],
     ])
+  })
+
+  it('says that it reads the project’s stylesheets and token files, and which those are', () => {
+    const lines = (read: string[]) => cardLines({ permissions: { files: { read } } }).map((l) => [l.text, l.code])
+    expect(lines(['png', 'css', 'scss', 'tokens'])).toEqual([
+      ['Read every .png file of the picked project, wherever it is', '*.png'],
+      ['Read the stylesheets and token files of the picked project, wherever they are', '*.css *.scss *.tokens *.tokens.json tokens.json theme.json *.resolver.json tailwind.config.*'],
+    ])
+    expect(lines(['less'])).toEqual([['Read the stylesheets of the picked project, wherever they are', '*.less']])
+    expect(lines(['tokens'])[0][0]).toBe('Read the token files of the picked project, wherever they are')
   })
 
   it('is empty for an extension that asks for nothing', () => {

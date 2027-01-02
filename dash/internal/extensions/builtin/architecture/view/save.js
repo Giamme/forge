@@ -4,10 +4,12 @@ import { toBlob } from '../~kit/picture.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { wordsOf } from '../map/compare.js'
+import { paperOf } from '../map/talks.js'
 import { markdownOf } from '../map/told.js'
 import { flowText } from './flows.js'
 import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
+import { paperName } from './talk.js'
 import { Solid } from './solid.js'
 
 const slug = (words) => fileName(words, 60) || 'architecture'
@@ -21,11 +23,12 @@ export async function save(studio, what) {
 }
 
 async function fileOf(studio, what) {
-  const { atlas, map, project } = studio
-  if (what === 'text') return { name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) }
+  const { atlas, map } = studio
+  if (what === 'text') return { name: `${slug(studio.title)}-architecture.md`, text: architectureOf(studio) }
   if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book, felt: studio.felt }) }
+  if (what === 'talk') return { name: `${paperName(studio.talks.talk)}.md`, text: paperOf(studio.talks.talk) }
   if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
-  const name = slug(`${project.name} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
+  const name = slug(`${studio.title} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
   if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }
   const picture = document.createElement('canvas')
   shoot(studio, picture, 2)
@@ -98,9 +101,9 @@ export function mermaidOf(studio, folder = '') {
 
 // architectureOf writes the project's architecture as a document: what is on the map, in words.
 export function architectureOf(studio) {
-  const { atlas, book, project } = studio
+  const { atlas, book } = studio
   const { root } = atlas
-  const out = [`# Architecture of ${project.name}`, '']
+  const out = [`# Architecture of ${studio.title}`, '']
   const { text } = aboutOf(atlas, '')
   if (text) out.push(text, '')
   out.push(`${root.files.toLocaleString('en')} files, ${root.lines.toLocaleString('en')} lines. ${studio.state?.commit ? `Read at commit \`${studio.state.commit.slice(0, 10)}\`${studio.state.now ? ', with what was not committed yet' : ''}.` : ''}`, '', mermaidOf(studio, ''), '## Parts', '')

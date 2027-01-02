@@ -30,6 +30,7 @@ test('where a skill came from is worded as forge skills list words it', () => {
   assert.equal(S.sourceText(entry().source, HOME), 'marketplace anthropics/skills 1.2.0');
   assert.equal(S.sourceText({ kind: 'marketplace', repo: 'acme/skills', commit: 'abcdef0123456789' }), 'marketplace acme/skills abcdef012345');
   assert.equal(S.sourceText({ kind: 'plugin', plugin: 'acme@market', version: '2.0' }), 'plugin acme@market 2.0');
+  assert.equal(S.sourceText({ kind: 'extension', extension: 'design' }), 'extension design');
   assert.equal(S.sourceText({ kind: 'link', target: HOME + '/src/pdf' }, HOME), 'link -> ~/src/pdf');
   assert.equal(S.sourceText({ kind: 'folder', path: HOME + '/.codex/skills/pdf' }, HOME), 'folder ~/.codex/skills/pdf');
   assert.equal(S.sourceText(null), '');
@@ -47,7 +48,7 @@ test('a cell of the matrix is yes, skip or -, as the CLI\'s matrix, with what th
   assert.equal(S.clashes(e), true);
   assert.equal(S.clashes(entry({ clash: ['pdf#2'] })), true);
   assert.equal(S.clashes(entry()), false);
-  assert.deepEqual(S.HARNESSES, ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok']);
+  assert.deepEqual(S.HARNESSES, ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi', 'copilot', 'qwen', 'vibe']);
 });
 
 test('an installed copy has an update when the marketplace pins another commit for its name', () => {

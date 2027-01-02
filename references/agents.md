@@ -66,7 +66,8 @@ when updates exist: relay it as is.
 - Live, only on the user's word: `forge control agent <plan> <task> NAME|none|inherit [--role qa]`,
   `forge control agents <plan> low|medium|high [--dwarf NAME] [--qa NAME]` (every task of that difficulty
   not started yet) and `forge control skills <plan> <task> +S -S =S [--role qa] [--clear]`. They apply from
-  the task's next attempt and are logged in `control.log`; `forge control show` lists them. forge-ui's
+  the task's next attempt and are logged in `control.log`; `forge control show` lists them. An [extension of the
+  app](extensions.md#inside-a-run) that a task works with brings its skill by itself. forge-ui's
   Agents and Skills screens and a plan's Controls do the same from the page.
 
 ## Reporting
@@ -86,6 +87,11 @@ task that stopped as `ERROR` before its harness started has the reason in `tasks
 | openclaude | its own skills folder (`--add-dir`) | no: refused, or additive with `fallback: additive` |
 | codex | what codex loads anyway, the rest inlined into the prompt | yes: `-c skills.config`, bundled skills off |
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` | yes: skill permissions |
+| pi | `--skill` for each | yes: `--no-skills`, and only the agent's given |
+| kimi | a skills folder for the attempt (`--skills-dir`) in place of its own | yes: that folder holds only the agent's |
+| copilot | a skills folder for the attempt (`COPILOT_SKILLS_DIRS`) | no: refused, or additive with `fallback: additive` |
+| qwen | a skills folder in the settings of the run | yes: the rest turned off there |
+| vibe | a skills folder for the attempt (`VIBE_SKILL_PATHS`) | yes: `VIBE_ENABLED_SKILLS` |
 | antigravity, grok | inlined into the prompt (from their docs) | no: refused, or additive with `fallback: additive` |
 
 Inlined skills are capped at 48 KB together (`FORGE_SKILLS_INLINE_MAX`); over it the attempt is

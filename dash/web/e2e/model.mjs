@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { attachFrom, caller, openIn, pageOf, projectAt, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
@@ -41,6 +42,25 @@ const CRATE = `o crate\n${CORNERS.map((at) => `v ${at.map((n) => n * 0.25).join(
 const PAINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR42mO45mrgtSCMQTvp5Kf9+gAl/wXCG+oDXAAAAABJRU5ErkJggg==', 'base64')
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const ANCHOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#1b3a57" d="M22 14h4v22c5-1 9-4 10-9l3 3 3-5-9-3 1 4c-1 3-4 5-8 6V20h6v-4h-6v-2z"/><circle cx="24" cy="9" r="5" fill="#c4312b"/></svg>\n'
+
+// RING is a picture of heights to stamp with: a light ring on a black ground, 96 dots wide, one byte for each.
+const RING = (() => {
+  const wide = 96
+  const rows = Buffer.alloc((wide + 1) * wide) // each row begins with a 0: it is written as it is
+  for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) rows[y * (wide + 1) + x + 1] = Math.round(255 * Math.min(1, Math.max(0, 4 - Math.abs(Math.hypot(x - 47.5, y - 47.5) - 32) / 2)))
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind, 'latin1'), data])
+    const [long, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    long.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([long, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(wide, 0)
+  head.writeUInt32BE(wide, 4)
+  head[8] = 8 // bits
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+})()
 
 // PIECES are crates as other programs write them, in files that belong together: a .gltf with its numbers in a .bin, and an
 // .obj with its colours in an .mtl. Either has PAINT on each of its sides.
@@ -382,7 +402,7 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
   if (!sized) fail(`sized by its cube: ${read(mine)}`)
   // A material from the pane, a second thing, the two as a group with a name, and a ready movement for it.
   const left = frame.locator('#left')
-  await left.getByRole('radio', { name: 'Materials', exact: true }).or(left.getByRole('button', { name: 'Materials', exact: true })).first().click()
+  await left.getByRole('radio', { name: 'Shelf', exact: true }).or(left.getByRole('button', { name: 'Shelf', exact: true })).first().click()
   await frame.locator('#materials').getByRole('button', { name: 'brass', exact: true }).click()
   const brass = await settled((got) => got.objects[0].material === 'brass' && got.materials?.brass)
   await picture('model-materials')
@@ -443,6 +463,310 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
   else step(`by hand: ${name} is added, moved with the keys, turned and sized by its handles, made of brass, grouped with a sphere of another colour, named, and it bobs; undo takes all ${back} steps back, to the byte, and brings them again`)
 }
 
+// onOneBody works on one thing in the three ways that are for that: on its mesh, with a brush, with paint. Each time the
+// hand lets go there is one change more in the file, and undo takes all of them back, to the byte.
+async function onOneBody({ page, step, fail, picture, read, frame, studio, view, keys, drag, corner }) {
+  const file = 'models/buoy/scene.json'
+  const before = read(file)
+  await studio(() => window.model.studio.open('models/buoy'))
+  await studio(() => window.model.studio.pick(['Body']))
+  await view.focus()
+  const body = () => JSON.parse(read(file)).objects.find((one) => one.name === 'Body')
+  const settled = (fits) => until(() => fits(body()) && body(), 20)
+  // ready is once a hand can work on what the body is made of now.
+  const ready = (way) => frame.waitForFunction((way) => { const { ways, builder } = window.model.studio; return ways.way === way && !builder.waiting.size && ways.held?.ready(true) }, way, { polling: 50, timeout: 20_000 })
+  const middle = async () => {
+    const [x, y] = await corner()
+    const [u, v] = await studio(() => {
+      const { stage } = window.model
+      const { left, top } = document.querySelector('#view').getBoundingClientRect()
+      const [a, b] = stage.spot(stage.world.middleOf('Body'))
+      return [left + a, top + b]
+    })
+    return [x + u, y + v]
+  }
+  await keys('Tab')
+  await ready('mesh')
+  await drawn(frame)
+  const [x, y] = await middle()
+  await page.mouse.click(x, y)
+  const picked = await until(() => studio(() => window.model.studio.ways.hand.picked.size === 1))
+  await picture('model-mesh')
+  await keys('KeyE', 'Period', 'Digit0', 'Digit5', 'Enter')
+  const pulled = await settled((one) => one.modifiers?.at(-1).kind === 'extrude')
+  if (!picked || pulled?.modifiers[0].by !== 0.05) fail(`a face pulled out by hand: ${JSON.stringify({ picked: !!picked, modifiers: body().modifiers })}`)
+  // Its mesh is too coarse for a brush: one key makes it finer.
+  await keys('KeyC')
+  await ready('sculpt')
+  await keys('Shift+KeyR')
+  const finer = await settled((one) => one.modifiers?.at(-1).kind === 'remesh')
+  await ready('sculpt')
+  await drag([x - 40, y - 10], [80, 30], 16)
+  const brushed = await settled((one) => one.modifiers?.at(-1).kind === 'sculpt')
+  await ready('sculpt')
+  await drawn(frame)
+  await picture('model-sculpt')
+  const strokes = brushed?.modifiers.at(-1).strokes
+  if (!finer || strokes?.length !== 1 || !strokes[0].path) fail(`a stroke of a brush: ${JSON.stringify(body().modifiers)}`)
+  await keys('KeyP')
+  await ready('paint')
+  // The view has made room for the flat texture.
+  await drawn(frame)
+  const [u, v] = await middle()
+  await drag([u - 20, v + 10], [40, -10], 16)
+  const painted = await settled((one) => one.paint?.layers.length === 1)
+  await until(() => studio(() => !window.model.studio.ways.hand.coats.length), 20) // the texture has it
+  await drawn(frame)
+  await picture('model-paint')
+  if (painted?.paint.layers[0].strokes?.length !== 1) fail(`a stroke of paint: ${JSON.stringify(body().paint)}`)
+  await keys('Escape')
+  const out = await studio(() => window.model.studio.ways.way)
+  await keys('Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ')
+  const back = await until(() => read(file) === before, 20)
+  if (out !== 'objects' || !back) fail(`after four steps back: ${out}, ${read(file)}`)
+  else step('one body is worked on by hand: a face pulled out, a brush, paint, each one step that can be read and taken back')
+}
+
+// onItsTexture paints on a body and on its flat texture, and works with its layers as whoever knows a painting program would:
+// the one shows at once what was done on the other, a mask is rubbed out by hand, layers go into a group, a material is
+// dragged off the shelf between two of them. Undo takes all of it back, to the byte.
+async function onItsTexture({ page, step, fail, picture, bin, env, read, dir, axe, frame, studio, view, keys, drag, corner }) {
+  const file = 'models/buoy/scene.json'
+  const before = read(file)
+  await studio(() => window.model.studio.open('models/buoy'))
+  await studio(() => window.model.studio.pick(['Body']))
+  await view.focus()
+  const paint = () => JSON.parse(read(file)).objects.find((one) => one.name === 'Body').paint
+  const settled = (fits) => until(() => fits(paint()) && paint(), 20)
+  const [x0, y0] = await corner()
+  // on is a place of the page: over the body, or over the flat texture where that has the same place.
+  const on = async (half) => {
+    const [x, y] = await studio((half) => {
+      const { stage, studio } = window.model
+      const { left, top } = document.querySelector(half).getBoundingClientRect()
+      const [a, b] = half === '#view' ? stage.spot(stage.world.middleOf('Body')) : studio.flat.spot(studio.flat.to([0, 0, 0.3]))
+      return [left + a, top + b]
+    }, half)
+    return [x0 + x, y0 + y]
+  }
+  // ready is once the texture itself is under the brush, and the flat half knows the body.
+  const ready = async (half = '#view') => {
+    const [x, y] = await on(half)
+    await page.mouse.move(x, y)
+    await frame.waitForFunction(() => window.model.studio.ways.hand?.pads?.now?.pad, null, { polling: 50, timeout: 30_000 })
+    return [x, y]
+  }
+  // greenAt says whether the flat texture shows the paint at a place of the body.
+  const greenAt = (place) => studio((place) => {
+    const { flat } = window.model.studio
+    const { picture } = flat
+    const [u, v] = flat.to(place)
+    const [r, g] = picture.getContext('2d').getImageData(Math.floor(u * picture.width), Math.floor((1 - v) * picture.height), 1, 1).data
+    return r < 60 && g > 120
+  }, place)
+  await keys('KeyP')
+  await frame.waitForFunction(() => { const { studio } = window.model; return studio.ways.held?.ready(true) && studio.flat.flat }, null, { polling: 50, timeout: 20_000 })
+  await studio(() => window.model.studio.ways.change({ color: '#1f9d55', sides: 'both' }))
+  await drawn(frame)
+  const [x, y] = await ready()
+  await drag([x - 30, y], [60, 6], 14)
+  const first = await settled((one) => one?.layers?.[0].strokes?.length === 1)
+  const echoed = first && (await until(() => greenAt(first.layers[0].strokes[0].points[0]), 10))
+  const [u, v] = await ready('#flat')
+  await drag([u - 10, v - 24], [20, 0], 8)
+  const second = await settled((one) => one.layers[0].strokes.length === 2)
+  const near = second?.layers[0].strokes[1].points.every((p) => Math.abs(Math.hypot(...p) - 0.3) < 0.02)
+  await drawn(frame)
+  await picture('model-texture')
+  if (!first || !echoed || !near) fail(`paint on both halves: ${JSON.stringify({ first: !!first, echoed: !!echoed, near, paint: paint() })}`)
+  else step('paint on a body shows on its flat texture at once, and what is painted there lies on the body')
+
+  // Its mask is rubbed out by hand, then the layer is copied and both go into a group.
+  const tree = frame.getByRole('tree', { name: /^Layers of the texture/ })
+  await tree.getByRole('treeitem', { name: /^Brush strokes/ }).click()
+  await view.focus()
+  await keys('KeyM', 'KeyE')
+  await ready()
+  await drag([x - 6, y - 30], [12, 60], 10)
+  const masked = await settled((one) => one.layers[0].mask?.[0].strokes?.[0].erase)
+  await keys('Control+KeyD', 'Control+KeyG')
+  const grouped = await settled((one) => one.layers.length === 2 && one.layers[1].kind === 'group')
+  const wood = frame.locator('#materials').getByRole('button', { name: 'oak wood', exact: true })
+  await wood.scrollIntoViewIfNeeded()
+  await wood.dragTo(tree.getByRole('treeitem', { name: /^Group/ }), { targetPosition: { x: 60, y: 3 } })
+  const wooden = await settled((one) => one.layers.at(-1).name === 'oak wood')
+  await frame.locator('#materials').getByRole('radio', { name: 'Masks' }).click()
+  await frame.locator('#materials').getByRole('button', { name: 'worn edges', exact: true }).dragTo(tree.getByRole('treeitem', { name: /^oak wood/ }))
+  const worn = await settled((one) => one.layers.at(-1).mask?.[0].from === 'worn edges')
+  await drawn(frame)
+  await picture('model-layers')
+  if (!masked?.layers[0].mask[0].full || !grouped || !wooden || !worn) fail(`the layers of a texture: ${JSON.stringify({ masked: !!masked, grouped: !!grouped, wooden: !!wooden, worn: !!worn, paint: paint() })}`)
+  else step('a mask is rubbed out by hand, layers are copied and grouped by keys, a material is dragged off the shelf over them, and a mask onto that')
+  // The brush takes a tip and a stencil off the shelf; what it looks like then is kept there for all models of the project.
+  await frame.getByRole('radio', { name: 'The layer', exact: true }).click() // and not its mask, which is picked since it came
+  const shelf = frame.locator('#materials')
+  for (const [kind, name] of [['Tips', 'chalk'], ['Stencils', 'dots']]) {
+    await shelf.getByRole('radio', { name: kind }).click()
+    await shelf.getByRole('button', { name, exact: true }).click()
+  }
+  await ready()
+  await drag([x - 30, y + 14], [60, 6], 14)
+  const printed = await settled((one) => one.layers.find((layer) => layer.stencil?.kind === 'dots')?.strokes[0].tip?.form === 'chalk')
+  await shelf.getByRole('radio', { name: 'Materials' }).click()
+  await tree.getByRole('treeitem', { name: /^red/ }).click()
+  await shelf.getByRole('button', { name: 'Save to the shelf' }).click()
+  await page.getByRole('menuitem', { name: /project’s shelf/ }).click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('buoy red')
+  await keys('Enter')
+  const kept = await until(() => existsSync(join(dir, 'models/shelf/materials/buoy-red.json')) && JSON.parse(read('models/shelf/materials/buoy-red.json')).material.color, 10)
+  await shelf.getByRole('button', { name: 'Undo', exact: true }).click()
+  const gone = await until(() => !existsSync(join(dir, 'models/shelf/materials/buoy-red.json')), 10)
+  if (!printed || !kept || !gone) fail(`the shelf beside whoever paints: ${JSON.stringify({ printed: !!printed, kept: !!kept, gone: !!gone, paint: paint() })}`)
+  else step('a tip and a stencil come off the shelf into the brush, and a material goes on it and off again')
+  // Its looks go to another program as pictures that are called and packed as that wants them.
+  await page.getByRole('button', { name: /^Export/ }).click()
+  await page.getByRole('menuitem', { name: /^Textures for/ }).click()
+  const dialog = frame.getByRole('dialog', { name: 'Textures for another program' })
+  await dialog.getByRole('radio', { name: 'Unreal', exact: true }).click()
+  const found = await serious(frame, axe)
+  await dialog.getByRole('button', { name: 'Make them' }).click()
+  await dialog.getByRole('button', { name: 'Done' }).waitFor({ timeout: 60_000 })
+  await picture('model-textures')
+  // The .glb has the body that is picked alone, and says so in its name.
+  const unreal = ['T_Body_BaseColor.png', 'T_Body_ORM.png', 'buoy-body.glb'].filter((name) => !existsSync(join(dir, 'models/buoy/textures/unreal', name)))
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await view.focus()
+  await keys('Control+KeyZ')
+  const taken = await until(() => !existsSync(join(dir, 'models/buoy/textures/unreal/buoy-body.glb')), 20)
+  if (unreal.length || found.length || !taken) fail(`textures for Unreal: not there ${unreal}; axe ${found}; undo takes them away ${!!taken}`)
+  else step('its textures go to Unreal, packed as that wants them, with a .glb that has the places for them; undo takes all of it away')
+  await studio(() => window.model.studio.showMap('roughness'))
+  await drawn(frame)
+  await picture('model-roughness')
+  await studio(() => window.model.studio.showMap(null))
+  await view.focus()
+  await keys('Escape', ...Array(8).fill('Control+KeyZ'))
+  if (!(await until(() => read(file) === before, 20))) fail(`after all steps back the buoy is ${read(file).slice(0, 600)}`)
+
+  // An AI is in the same place: what it keeps on the shelf lies there at once, it opens a texture, and knows what is picked.
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  await studio(() => window.model.studio.pick([]))
+  const saved = await call('shelf', { do: 'save', kind: 'material', name: 'salty red', about: 'red paint with salt on its edges', thing: { color: '#c2402a', layers: [{ kind: 'fill', name: 'Salt', color: '#e9e6df', mask: { by: 'edges' } }] }, parameters: { Salt: { sets: 'Salt/opacity' } }, look: false })
+  const brought = await call('show', { model: 'buoy', objects: ['Body'], material: 'red', map: 'roughness' })
+  const row = await tree.locator('[aria-selected=true]').innerText({ timeout: 10_000 }).catch(() => '')
+  const tile = await until(() => shelf.getByRole('button', { name: 'salty red', exact: true }).count(), 10)
+  const told = await until(async () => /They are painting on Body/.test((await call('selection', {})).text), 10)
+  const off = await call('shelf', { do: 'remove', kind: 'material', name: 'salty red' })
+  const bare = await until(async () => !(await shelf.getByRole('button', { name: 'salty red', exact: true }).count()), 10)
+  if ([saved, brought, off].some(({ code }) => code) || !/^red/.test(row) || !tile || !told || !bare || read(file) !== before) fail(`an AI beside whoever paints: ${JSON.stringify({ saved, brought, off, row, tile: !!tile, told: !!told, bare: !!bare })}`)
+  else step('what an AI keeps on the shelf lies there at once, it opens the texture of a body on one map, and is told what is picked in it')
+  await studio(() => (window.model.studio.showMap(null), window.model.studio.ways.go('objects')))
+}
+
+// intoAGame takes a fine sculpt to what a game can have, by hand: a picture is stamped into it, its form is moved and the stamp
+// stays on top as it was; its light version is made in the dialog, with the bumps as pictures; and over another one the edges
+// follow a ring that is drawn round the neck. An AI can go on with each, and undo takes all of it back.
+async function intoAGame({ page, step, fail, picture, bin, env, dir, at, read, write, frame, studio, view, keys, drag, corner }) {
+  const file = 'models/figurehead/scene.json'
+  const parts = [{ name: 'Skull', shape: 'sphere', radius: 0.2, position: [0, 0.5, 0] }, { name: 'Neck', shape: 'capsule', radius: 0.08, height: 0.5, position: [0, 0.22, 0] }]
+  write(file, scene('Figurehead', [{ name: 'Head high', high: true, join: 'union', blend: 0.05, children: parts, material: 'oak', modifiers: [{ kind: 'remesh', edge: 0.012 }] }], { materials: { oak: { color: '#8a6a45', roughness: 0.6 } } }))
+  write('textures/ring.png', RING)
+  const before = read(file)
+  const all = () => JSON.parse(read(file)).objects
+  const one = (name) => all().find((object) => object.name === name)
+  const settled = (name, fits, seconds = 20) => until(() => one(name) && fits(one(name)) && one(name), seconds)
+  await studio(() => window.model.studio.open('models/figurehead'))
+  await studio(() => window.model.studio.pick(['Head high']))
+  await view.focus()
+  const ready = (way) => frame.waitForFunction((way) => { const { ways, builder } = window.model.studio; return ways.way === way && !builder.waiting.size && ways.held?.ready(true) }, way, { polling: 50, timeout: 30_000 })
+  // spotOf is where a place of the scene is seen, as one of the page.
+  const spotOf = async (place) => {
+    const [x, y] = await corner()
+    const [u, v] = await studio((place) => {
+      const { left, top } = document.querySelector('#view').getBoundingClientRect()
+      const [a, b] = window.model.stage.spot(place)
+      return [left + a, top + b]
+    }, place)
+    return [x + u, y + v]
+  }
+
+  await keys('KeyC')
+  await ready('sculpt')
+  await frame.getByRole('button', { name: 'Stamp', exact: true }).click()
+  await frame.getByRole('button', { name: /^(Choose a picture|Picture) to stamp/ }).click()
+  await pressOn(page, page.locator('[role^=menuitem]').filter({ hasText: 'textures/ring.png' }))
+  await until(() => studio(() => window.model.studio.ways.hand.picture), 20)
+  await drawn(frame)
+  await page.mouse.click(...(await spotOf([0, 0.5, 0])))
+  const stamped = await settled('Head high', ({ modifiers }) => modifiers.at(-1).strokes?.at(-1).brush === 'stamp')
+  await ready('sculpt')
+  // Once up from all there is: a brush then works on the form beneath the ring.
+  await frame.getByRole('button', { name: 'Grab', exact: true }).click()
+  await view.focus()
+  await keys('PageUp')
+  await ready('sculpt')
+  await drag(await spotOf([0, 0.5, 0]), [30, -12], 10)
+  const moved = await settled('Head high', ({ modifiers }) => modifiers.at(-1).strokes?.at(-1).brush === 'grab')
+  const [print, grab] = [stamped, moved].map((object) => object?.modifiers.at(-1).strokes.at(-1))
+  await ready('sculpt')
+  await drawn(frame)
+  await picture('model-stamp')
+  if (!print?.file?.endsWith('ring.png') || print.path || !(grab?.keep > 0)) fail(`a stamp, and the form beneath it moved: ${JSON.stringify(one('Head high').modifiers)}`)
+  else step('a picture is stamped into a sculpt, and stays on top as it was while a brush moves the form beneath it')
+
+  // Its light version, in the dialog: one step, of which the game gets the light body with its pictures.
+  const sculpted = read(file)
+  await view.focus()
+  await keys('Escape')
+  await frame.getByRole('button', { name: 'Make the light version…', exact: true }).click()
+  const dialog = frame.getByRole('dialog', { name: 'The light version' })
+  await dialog.getByRole('radio', { name: '1,500', exact: true }).click()
+  await dialog.getByRole('button', { name: /^Make/ }).click()
+  await dialog.waitFor({ state: 'detached', timeout: 120_000 })
+  const light = one('Head')
+  await studio(async () => { const { builder, pictures, scene } = window.model.studio; await builder.ready(scene); await pictures.ready(scene) })
+  await drawn(frame)
+  await picture('model-light')
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  const heavy = await studio(() => { const { builder, scene } = window.model.studio; return ['Head', 'Head high'].map((name) => builder.of(scene.objects.find((object) => object.name === name), scene).mesh.index.length / 3) })
+  const pictures = light?.baked && readdirSync(at('models/figurehead/textures')).filter((name) => name.endsWith('.png'))
+  const out = await call('export', { model: 'figurehead' })
+  if (light?.looksOf?.join() !== 'Head high' || !one('Head high').hidden || !(heavy[0] <= 1500) || !(heavy[1] > 10_000) || !(pictures?.length > 0) || !/Left out, as it is high-poly: Head high/.test(out.text)) {
+    fail(`a light version by hand: ${JSON.stringify({ light, heavy, pictures, out: out.text.slice(0, 400) })}`)
+  } else step(`its light version is made in the dialog: ${heavy[0]} triangles for ${heavy[1]}, with its bumps as pictures, and the game gets that one alone`)
+
+  // The edges of another one follow what a hand draws.
+  await view.focus()
+  await keys('Control+KeyZ') // what was written out
+  await until(() => !existsSync(at('models/figurehead/figurehead.glb')), 20)
+  await keys('Control+KeyZ')
+  const alone = await until(() => read(file) === sculpted, 20)
+  await studio(() => window.model.studio.pick(['Head high']))
+  await frame.getByRole('button', { name: 'Draw the edge flow…', exact: true }).click()
+  const flowOf = (object) => object?.modifiers?.find(({ kind }) => kind === 'flow')
+  const begun = await settled('Head', flowOf, 60)
+  await ready('mesh')
+  await view.focus()
+  await keys('KeyO')
+  const neck = await spotOf([0, 0.14, 0])
+  await page.mouse.move(...neck)
+  await drawn(frame)
+  await page.mouse.click(...neck)
+  const drawnOn = await settled('Head', (object) => flowOf(object)?.lines?.length === 1, 30)
+  await ready('mesh')
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await drawn(frame)
+  await picture('model-flow')
+  const told = await studio(() => window.model.studio.ways.hand.of.told.find(({ kind }) => kind === 'flow').flow)
+  const [ring] = flowOf(drawnOn)?.lines ?? []
+  const check = await call('check', { model: 'figurehead' })
+  if (!alone || !begun || !(Math.abs(ring?.ring?.[1] - 0.17) < 0.1) || told.wrong?.length || !(told.lines?.[0] > 3) || check.code) fail(`edges along a ring that is drawn: ${JSON.stringify({ alone, begun: !!begun, ring, told, check: check.text.slice(0, 300) })}`)
+  else step(`a light mesh of four-cornered faces lies over the sculpt, and ${told.lines[0]} of its edges follow the ring that is drawn round the neck`)
+  await view.focus()
+  await keys('Escape', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ')
+  if (!(await until(() => read(file) === before, 20))) fail(`after all steps back the figurehead is ${read(file).slice(0, 600)}`)
+}
+
 // fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
 // (the stand-in claude, which calls the tools as the real one does) make it, and others open the .glb of it.
 async function fromWords({ page, step, fail, shots, picture, harnessDir, at, read, frame, studio, wall, view, keys }) {
@@ -451,7 +775,8 @@ async function fromWords({ page, step, fail, shots, picture, harnessDir, at, rea
   const say = wall.getByRole('textbox', { name: 'Say what to build', exact: true })
   await say.fill(SENTENCE)
   await say.press('Enter')
-  const answered = await shown(page.locator('main'), /the \.glb of it is beside its scene/, 60)
+  // Five calls of the AI, each of which draws the lamp: without a graphics card that is one minute or more on a slow machine.
+  const answered = await shown(page.locator('main'), /the \.glb of it is beside its scene/, 150)
   const [scene, glb] = ['models/desk-lamp/scene.json', 'models/desk-lamp/desk-lamp.glb']
   const made = await until(() => existsSync(at(glb)) && readFileSync(at(glb)), 20)
   const open = await until(() => studio(() => window.model.studio.doc?.name === 'desk-lamp' && window.model.studio.scene.clips.nod && window.model.studio.doc.name))
@@ -467,15 +792,17 @@ async function fromWords({ page, step, fail, shots, picture, harnessDir, at, rea
     fail(`the lamp's .glb elsewhere: ${JSON.stringify({ issues, ...seen, picture: undefined })}`)
   } else step(`"${SENTENCE}", said on the wall: the AI builds it with the tools, Khronos's checker finds nothing wrong with its .glb, and a plain three.js viewer opens it, where the head nods by ${down} degrees`)
 
-  // Each call of the AI is a step of its own, which the person takes back and brings again.
+  // Each call of the AI is a step of its own, which the person takes back and brings again. A step waits for the one before
+  // it, and each has the model drawn anew: on a slow machine without a graphics card that is longer than 6 seconds.
+  const SLOWLY = 300
   const last = read(scene)
   await view.focus()
   await keys('Control+KeyZ')
-  const unexported = await until(() => !existsSync(at(glb)))
+  const unexported = await until(() => !existsSync(at(glb)), SLOWLY)
   await keys('Control+KeyZ')
-  const still = await until(() => !JSON.parse(read(scene)).clips?.nod)
+  const still = await until(() => !JSON.parse(read(scene)).clips?.nod, SLOWLY)
   await keys('Control+Shift+KeyZ', 'Control+Shift+KeyZ')
-  const again = await until(() => read(scene) === last && existsSync(at(glb)) && readFileSync(at(glb)).equals(made))
+  const again = await until(() => read(scene) === last && existsSync(at(glb)) && readFileSync(at(glb)).equals(made), SLOWLY)
   if (!unexported || !still || !again) fail(`the AI's steps taken back: its .glb ${!!unexported}, its movement ${!!still}, both again ${!!again}`)
   else step('what the AI did is taken back step by step, and comes again to the byte')
   return undefined
@@ -862,6 +1189,70 @@ async function inPieces({ page, step, fail, picture, at, read, write, frame, stu
   remove(...[own, 'models/parcel', 'assets/painted-crate', 'assets/box'].map((path) => at(path)))
 }
 
+// ofReadyThings has what is ready made go into a model by hand: a part off the shelf onto a face, a head of a person that gets a smile, and a
+// sheet of all sides as a picture in the project.
+async function ofReadyThings({ page, step, fail, picture, at, read, write, frame, studio, view, corner }) {
+  const mine = 'models/case/scene.json'
+  write(mine, scene('Case', [{ name: 'Shell', shape: 'box', size: [0.6, 0.4, 0.4], bevel: 0.02, position: [0, 0.2, 0] }]))
+  await until(() => studio(() => !!window.model.studio.library.model('models/case')), 20)
+  await studio(() => window.model.studio.open('models/case'))
+  await drawn(frame)
+  const objects = () => JSON.parse(read(mine)).objects
+  const add = async (name) => {
+    await frame.getByRole('button', { name: /^Add/ }).first().click()
+    await frame.locator('fd-popover.add .line', { hasText: name }).first().click()
+  }
+  await add('Ready part')
+  const latch = frame.locator('#materials .look', { hasText: 'Toggle latch' }).first()
+  await latch.scrollIntoViewIfNeeded()
+  const from = await latch.boundingBox()
+  const [x, y] = await corner()
+  const [u, v] = await view.evaluate((el) => {
+    const { left, top } = el.getBoundingClientRect()
+    const [a, b] = window.model.stage.spot([0.05, 0.2, 0.2])
+    return [left + a, top + b]
+  })
+  await page.mouse.move(from.x + from.width / 2, from.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + 25, { steps: 3 })
+  await page.mouse.move(x + u, y + v, { steps: 8 })
+  await frame.waitForTimeout(300)
+  await page.mouse.up()
+  const part = await until(() => objects().flatMap((one) => [one, ...(one.children ?? [])]).find((one) => one.shape === 'part'), 20)
+  await drawn(frame)
+  await picture('model-part')
+  if (part?.part !== 'toggle latch' || Math.abs(part.position?.[2] - 0.2) > 0.03) fail(`a part off the shelf, onto the front of a box: ${JSON.stringify(objects())}`)
+  else step('a latch comes off the shelf of parts onto the face under the hand, and stands on it')
+
+  await add('Head')
+  const head = () => objects().find((one) => one.shape === 'person')
+  const there = await until(head, 30)
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await frame.getByRole('button', { name: 'Add to face' }).click()
+  await page.getByRole('menuitem', { name: 'Smile', exact: true }).first().click()
+  const smiles = await until(() => head()?.face?.smile > 0, 20)
+  await studio(() => window.model.studio.builder.ready(window.model.studio.scene))
+  await picture('model-person')
+  if (!there || !smiles) fail(`a head of a person that smiles: ${JSON.stringify(objects())}`)
+  else step('a head of a person is put in, and smiles')
+
+  await page.getByRole('button', { name: /^Export/ }).first().click()
+  await page.getByRole('menuitem', { name: /^Sheet of several views/ }).click()
+  const showing = frame.locator('.showing')
+  const isDrawn = () => frame.waitForFunction(() => document.querySelector('.showing figure')?.getAttribute('aria-busy') === 'false', null, { timeout: 90_000, polling: 100 })
+  await isDrawn()
+  await picture('model-sheet')
+  step('a sheet shows the model from all its sides')
+  // Two sides are enough where no graphics card draws them, and the page answers nobody while it does.
+  await showing.getByRole('button', { name: 'Right', exact: true }).click({ timeout: 90_000 })
+  await isDrawn()
+  await showing.getByRole('button', { name: 'Into the project' }).click({ timeout: 90_000 })
+  const sheet = await until(() => existsSync(at('models/case/case-sheet.png')) && readFileSync(at('models/case/case-sheet.png')).length > 50_000, 90)
+  await page.keyboard.press('Escape')
+  if (!sheet) fail('the sheet of several views did not come into the project')
+  else step('all its sides come as one picture into the project')
+}
+
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
 async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) {
   const crane = () => window.model.studio.open('models/crane')
@@ -870,7 +1261,12 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
     'a model': [crane, () => (window.model.studio.showClip(null), window.model.studio.pick([]))],
     'an object of it': [() => window.model.studio.pick(['Jib'])],
     'its movement': [() => window.model.studio.showClip('turn')],
-    'the materials': [() => ((window.model.studio.pane = 'materials'), window.model.studio.draw())],
+    'its mesh': [() => (window.model.studio.pick(['Tower']), window.model.studio.ways.go('mesh'))],
+    'a brush on it': [() => window.model.studio.ways.go('sculpt')],
+    'paint on it': [() => window.model.studio.ways.go('paint')],
+    'a layer of its texture': [() => { const { texturing } = window.model.studio; texturing.addPaint({ kind: 'fill', name: 'Dust', mask: { by: 'edges' } }, 'Dust') }],
+    'its mask, and the shelf at stencils': [() => { const { studio } = window.model; studio.texturing.pick([studio.texturing.one], { masks: true }); document.querySelector('.shelf-kinds [role=radio]:last-of-type')?.click() }],
+    'the materials': [() => window.model.studio.back(), () => window.model.studio.ways.go('objects'), () => ((window.model.studio.pane = 'materials'), window.model.studio.draw())],
     'what can be added': [() => ((window.model.studio.pane = 'objects'), window.model.studio.draw()), 'Shift+KeyA'],
     'the help': ['Escape', '?'],
     'a model that does not read': ['Escape', () => window.model.studio.open('models/broken')],
@@ -956,11 +1352,11 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   if (!first || !shown || ofProject.axed.length) fail(`a project's models: ${JSON.stringify({ names: ofProject.names, axed: ofProject.axed })}, opened ${shown}`)
   else step(`a project shows its ${ofProject.names.length} models, the one that changed last first, and a press opens it`)
 
-  await goTo('#/new')
-  const newRun = page.getByRole('group', { name: 'Start a run' })
+  await goTo('#/home')
+  const newRun = page.locator('[data-slot=home]')
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
-  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'dockyard', exact: true }).click()
+  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('option', { name: 'dockyard', exact: true }).click()
   const picks = await attachFrom(newRun, 'model/attach')
   await pressOn(page, picks.getByRole('button', { name: 'Crane', exact: true }))
   await picture('model-attach')
@@ -1033,11 +1429,13 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await shows('another name', 'Model,Buoy,crate.obj,Harbour crane*')
   check('its folder', existsSync(at('models/harbour-crane/scene.json')), true)
 
-  // They are there when the app's page loads anew. What waits behind another loads once it shows.
+  // They are there when the app's page loads anew: the wall behind it a moment later, and what else waits once it shows.
   await page.reload()
   await its('Harbour crane')
   await shows('after a reload', 'Model,Buoy,crate.obj,Harbour crane*')
-  check('pages that loaded', await page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; ')), 'Harbour crane, Model; Model')
+  const loaded = () => page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; '))
+  await until(async () => (await loaded()).endsWith('; Model'))
+  check('pages that loaded', await loaded(), 'Harbour crane, Model; Model')
   await tab('Buoy').click()
   check('the one that waited', await (await its('Buoy')).evaluate(() => window.model.studio.doc.folder), 'models/buoy')
 
@@ -1065,7 +1463,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
+const PARTS = { byKeys, byHand, onOneBody, onItsTexture, intoAGame, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, ofReadyThings, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 
@@ -1103,11 +1501,14 @@ export async function modelLocked({ page, step, fail, bin, env, projectDir }) {
   await frame.locator('#view').focus()
   for (const keys of ['ControlOrMeta+KeyA', 'Delete', 'KeyG', 'KeyX', 'Digit1', 'Enter', 'Shift+KeyA']) await page.keyboard.press(keys)
   const left = await frame.evaluate(() => ({ picked: window.model.studio.picked.length, adds: document.querySelector('fd-popover.add').opened, fields: document.querySelectorAll('#right :is(input, textarea):not([readonly], [disabled])').length }))
+  await frame.evaluate(() => window.model.studio.pick(['Tower']))
+  for (const keys of ['KeyC', 'KeyP']) await page.keyboard.press(keys)
+  const way = await frame.evaluate(() => window.model.studio.ways.way)
   const call = caller({ bin, env, projectDir: dir, extension: 'model' })
   const read = await call('read', { model: 'crane' })
   const wrote = await call('change', { model: 'crane', objects: [{ name: 'Tower', material: 'steel' }], look: false })
   const same = readFileSync(file, 'utf8') === was
-  if (begins || !left.picked || left.adds || left.fields || read.code !== 0 || !read.text.includes('Tower') || wrote.code === 0 || !same) {
-    fail(`Model, to look only: ${JSON.stringify({ begins, ...left, same })}; read ${read.code} ${read.text.slice(0, 200)}; wrote ${wrote.code} ${wrote.text.slice(0, 200)}`)
+  if (begins || !left.picked || left.adds || left.fields || way !== 'objects' || read.code !== 0 || !read.text.includes('Tower') || wrote.code === 0 || !same) {
+    fail(`Model, to look only: ${JSON.stringify({ begins, ...left, way, same })}; read ${read.code} ${read.text.slice(0, 200)}; wrote ${wrote.code} ${wrote.text.slice(0, 200)}`)
   } else step(`started to look only, the models are there to see, and neither a hand nor an AI changes one (${wrote.text.trim().split('\n').pop()})`)
 }

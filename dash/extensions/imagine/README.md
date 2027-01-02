@@ -64,6 +64,10 @@ again. Any other AI that works in the project can use the same tools: `forge das
 ext call imagine__draw words="A harbor at dawn" shape=banner` runs one. Every answer with a picture in it shows the
 picture, so an AI looks at what it drew. What it keeps or makes lighter is one step in its name, which you can take back.
 
+For an AI in a terminal it brings a skill, [`forge-imagine`](skills/forge-imagine/SKILL.md), which tells it how to work with
+the tools: the card that turns Imagine on offers it. Its reference is the Art director's own skill: after a change of that,
+`UPDATE_SKILLS=1 go test ./skills` in `dash` writes it again.
+
 A task of a run may say "a calm picture for the top of the page, as `public/hero.webp`, under 150 KB", and the file is
 there when the run ends.
 

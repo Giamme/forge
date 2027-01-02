@@ -8,7 +8,7 @@
   "required": ["forge_dash_extension", "id", "name"],
   "properties": {
     "$schema": { "type": "string", "maxLength": 256 },
-    "forge_dash_extension": { "description": "The version of the contract that it needs: 1, or 2 for what came with it.", "enum": [1, 2] },
+    "forge_dash_extension": { "description": "The version of the contract that it needs: 1, or a later one for what came with it.", "enum": [1, 2, 3] },
     "id": { "description": "Unique among installed extensions. Panel ids become ext.<id>.<panel>.", "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 60 },
     "about": { "description": "One paragraph, shown as plain text on the consent card.", "type": "string", "maxLength": 600 },
@@ -109,7 +109,7 @@
           },
           "stdin": { "description": "A field piped in as text, 64 KB at most.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
           "cwd": { "enum": ["project", "none"] },
-          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
+          "changes": { "description": "It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh, glab and openspec that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so.", "type": "boolean" },
           "destructive": { "type": "boolean" },
           "timeout": { "description": "Seconds.", "type": "integer", "minimum": 1, "maximum": 600 }
         }
@@ -122,6 +122,7 @@
       "properties": {
         "runs": { "description": "Forge's runs, the picked project, the selection and the run events: true or \"read\" to read them, \"control\" to also ask for the commands listed in controls.", "enum": [true, false, "read", "control"] },
         "controls": { "description": "With runs: \"control\", forge's control commands the extension may ask for; each goes through the app's confirm dialog.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^(control\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*|handoff\\.note)$" } },
+        "projects": { "description": "Also the projects that are not picked: \"read\" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there.", "enum": ["read"] },
         "notify": { "type": "boolean" },
         "terminal": { "type": "boolean" },
         "programs": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } },
@@ -132,7 +133,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "bin", "obj", "mtl", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
+            "read": { "description": "Kinds it reads. The stylesheets, css, scss, sass and less, and tokens, which are the token files by their names (*.tokens, *.tokens.json, tokens.json, theme.json, *.resolver.json, tailwind.config.*), are what a program is built from: files.read gives their text, they have no address, and one that git ignores is refused.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "bin", "obj", "mtl", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt", "css", "scss", "sass", "less", "tokens"] } },
             "write": { "description": "Kinds it reads and changes. An .svg it writes brings no script.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf"] } }
           }
         }
@@ -196,7 +197,7 @@
     "tools": {
       "description": "Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps.",
       "type": "object",
-      "maxProperties": 32,
+      "maxProperties": 96,
       "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
       "additionalProperties": {
         "type": "object",
@@ -234,7 +235,7 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
           "about": { "description": "What it is good at, in a sentence.", "type": "string", "maxLength": 200 },
           "file": { "description": "Its instructions, a Markdown file.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.md$", "maxLength": 200 },
-          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
+          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 12, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
         }
       }
     },
@@ -251,8 +252,10 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
           "icon": { "description": "A name from the app's icon set.", "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
           "agent": { "description": "One of its agents.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-          "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+          "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 96, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
           "hello": { "description": "What an empty chat says it is for.", "type": "string", "maxLength": 300 },
+          "start": { "description": "What one would pick it for on Home, in a few words: Draw a screen. Its title when left out.", "type": "string", "minLength": 1, "maxLength": 32 },
+          "hint": { "description": "What the empty composer asks for once it is picked: Say what to draw: a screen, a flow.", "type": "string", "minLength": 1, "maxLength": 120 },
           "starters": { "description": "First messages to pick from.", "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
         }
       }
@@ -362,6 +365,8 @@
         }
       }
     },
+    "planning": { "description": "Tools that forge calls by itself while a run is talked over, to answer a small question: ones that only read, a few of them.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+    "tasks": { "description": "Tools that the agent of a run's task gets, when the plan has the task use this extension: ones that the background page answers, which need nobody's yes. Left out, it gets all of those but `show`, `selection`, `ask` and `tell`.", "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
     "skills": { "description": "Skill folders, offered for install through forge's skills commands.", "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
   }
 }

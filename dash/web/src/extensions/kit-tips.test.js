@@ -98,6 +98,12 @@ describe('a tip', () => {
     box(600, 500)
     rest('#a')
     expect([says.at(-1).box.x, says.at(-1).box.bottom]).toEqual([300, 220])
+    go('p')
+    vi.advanceTimersByTime(1000)
+    at('#a').dataset.tipSide = 'left' // at that end of it, however wide it is
+    box(600, 28)
+    rest('#a')
+    expect([says.at(-1).box.x, says.at(-1).box.width]).toEqual([10, 600])
   })
 })
 
@@ -187,6 +193,20 @@ describe('which tip', () => {
     expect(rest('button')).toBe('Its name') // a label's field is the first in it
     expect(rest('input:not([type])')).toBe(null)
   })
+  it('of a row that names a control is the control’s too, in place of its name', () => {
+    lay('<div id="row" data-tip="How far one is from the next" data-tip-side="left" data-tip-within><span>Spacing</span><b id="n" data-tip="Spacing"><input></b><button id="x" data-tip="Take it off"></button></div>')
+    for (const what of ['#row', 'span', 'input', '#n']) {
+      expect([what, rest(what)]).toEqual([what, 'How far one is from the next'])
+      go(document.body)
+      vi.advanceTimersByTime(1000)
+    }
+    expect(rest('#x')).toBe('Take it off') // which says something else
+    stop()
+    lay('<div data-tip="How far one is from the next"><span>Spacing</span><input></div>') // and nothing of the kind without the word
+    stop = watchTips(window, { show: (tip) => says.push(tip), hide: () => says.push(null) })
+    says = []
+    expect(rest('input')).toBe(null)
+  })
   it('is none where the app shows its own, or a menu is open', () => {
     lay('<div title="A row"><button data-own title="Close"><i></i></button><button id="menu" title="More" aria-haspopup="menu" aria-expanded="true"></button></div>')
     expect(rest('i')).toBe(null)
@@ -209,6 +229,8 @@ describe('which tip', () => {
     expect(focus('b')).toBe('/home/me/shop')
     at('b').blur()
     expect(shown()).toBe(null)
+    lay('<div data-tip="How far one is from the next" data-tip-within><span>Spacing</span><b data-tip="Spacing"><input></b></div>')
+    expect(focus('input')).toBe('How far one is from the next')
   })
 })
 

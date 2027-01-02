@@ -38,7 +38,9 @@ import type { Shape } from '@/lib/shape'
 import type { Socket } from '@/lib/socket'
 import { takeGoal, type Goal } from '@/panels/take-goal'
 import { appMethods, askedOf, goTo, pickFor, projectFor, resultOf, rootOf } from './extension-app-methods'
+import { backWith, chatBeside } from './chat-ways'
 import { contextOf, openedWith } from './extension-frames'
+import { pictureMethods } from './extension-pictures'
 import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
@@ -92,6 +94,8 @@ export interface FrameEnv {
   projectRoot?: () => string
   // projectAt is the project with that root folder, for a call that works in another than the picked one.
   projectAt?: (root: string) => FrameProject | null
+  // projects are all that the app knows; undefined until it has read them.
+  projects?: () => FrameProject[] | undefined
   // lookAgain has forge look again whether the projects' folders are there, and ends when that is known; onProject tells
   // what changed.
   lookAgain?: () => Promise<unknown>
@@ -337,6 +341,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     'runs.get': async (params, call) => detailFor(await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal), rootOf(env, call)),
 
+    ...pictureMethods(env.data, async (params, call) => ({ run: await live(env.data, `run:${runKey(params)}`, RunDetail, call.signal), project: rootOf(env, call) })),
+
     'runs.follow': (params, call: CallContext) => {
       const run = params.run === undefined || params.run === null ? null : runKey(params)
       const on = flag(params, 'on', true)
@@ -378,6 +384,11 @@ export function frameMethods(env: FrameEnv): PageMethods {
       )
       if (env.project()?.missing) void env.lookAgain?.() // its folder may be back
       return env.project()
+    },
+
+    'projects.list': async () => {
+      if (!env.projects?.()) await env.lookAgain?.()
+      return { projects: env.projects?.() ?? [] }
     },
 
     'selection.get': (_params, call) => {
@@ -556,8 +567,14 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.start_run': async (params, call) => {
       const next = { goal: text(params, 'goal', 10_000), ...(await startOf(params, call)) }
       return goTo(env, call, 'start-run', 'A goal for a new run is ready', () => {
-        takeGoal(env.prefs, next)
-        env.store.openPanel('start-run')
+        const begin = () => {
+          takeGoal(env.prefs, next)
+          env.store.begin()
+        }
+        // A chat that stands beside the page and came from Forge goes back to it, with the goal in its composer.
+        const chat = next.after || next.branch ? undefined : chatBeside(env.store, env.id, next.repo ?? '')
+        if (chat) void backWith(env.store, chat, next.goal).then((went) => went || begin())
+        else begin()
       })
     },
 

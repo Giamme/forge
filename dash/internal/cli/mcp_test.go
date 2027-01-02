@@ -55,6 +55,8 @@ const taggerManifest = `{
 const drawerManifest = `{
   "forge_dash_extension": 1, "id": "drawer", "name": "Drawer", "background": "index.html",
   "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "agents": {"designer": {"title": "Designer", "about": "Draws shapes", "file": "designer.md"}},
+  "chats": [{"id": "draw", "title": "Draw with AI", "agent": "designer"}],
   "tools": {
     "look": {"handler": "page", "description": "A picture of the drawing.", "input": {"type": "object", "properties": {"zoom": {"type": "number"}}}},
     "draw": {"handler": "page", "description": "Draw a shape.", "changes": "document",
@@ -78,6 +80,10 @@ func (a acts) PrepareAct(key, project string, params json.RawMessage) (command.E
 }
 
 func (acts) AllowControl(string, string) (string, error) { return "", errors.New("no controls here") }
+
+func (acts) Skills(string, string) (command.BroughtSkills, error) {
+	return command.BroughtSkills{}, errors.New("no skills here")
+}
 
 // toolLab is a running app with the tagger extension allowed, and a project with one commit.
 type toolLab struct {
@@ -123,6 +129,9 @@ func newToolLab(t *testing.T) *toolLab {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "designer.md"), []byte("You draw shapes."), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,6 +213,7 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	conn.SetReadLimit(4 << 20) // a browser has none, and this library 32 KB
 	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": topics})
 	if err := conn.Write(ctx, websocket.MessageText, subscribe); err != nil {
 		l.t.Fatal(err)
@@ -591,7 +601,14 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	if r := h.call("drawer__draw", map[string]any{"shape": "circle", "size": 40}); r.IsError || r.Content[0].Text != "drawn" {
 		t.Fatalf("a change: %+v", r)
 	}
-	if c := <-calls; !c.Changes {
+	if c := <-calls; !c.Changes || c.Talk != "" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	// The agent of a chat of the app's says which chat it is in.
+	if r := startHarness(t, l.project, "--extension", "drawer", "--by", "Designer", "--talk", "0a1b2c3d4e5f").call("drawer__look", nil); r.IsError {
+		t.Fatalf("a look from a chat: %+v", r)
+	}
+	if c := <-calls; c.By != "Designer" || c.Talk != "0a1b2c3d4e5f" {
 		t.Fatalf("the page was asked %+v", c)
 	}
 	if r := h.call("drawer__draw", map[string]any{"shape": "hexagon"}); !r.IsError || !strings.Contains(r.Content[0].Text, "circle or square") {
@@ -620,6 +637,18 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 			t.Fatalf("%v: %+v", input, r)
 		}
 	}
+	// Forge itself may look from a chat that it answers, and hands over what the extension's own AI makes.
+	t.Setenv(planningVariable, "1")
+	if code, _, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "--project", l.project); code != exitRefused || !strings.Contains(errOut, "nothing was changed: Drawer makes this itself") || !strings.Contains(errOut, "forge-suggest block for `drawer`") {
+		t.Fatalf("forge drew by itself: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "call", "drawer__look", "--project", l.project); code != 0 {
+		t.Fatalf("forge may not look: %d %q", code, errOut)
+	}
+	if c := <-calls; c.Tool != "look" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	t.Setenv(planningVariable, "")
 	// From the command line, with the values typed by the schema.
 	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "size=12", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
 		t.Fatalf("ext call: %d %q %q", code, out, errOut)
@@ -630,11 +659,24 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	// As an agent whose harness takes no tools server calls it: the whole input on the standard input,
 	// under the agent's name, and a picture in a file it can look at.
 	withStdin(t, `{"shape": "square", "size": 7}`)
-	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--by", "Designer", "--talk", "../0a1b", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
 		t.Fatalf("ext call --fields -: %d %q %q", code, out, errOut)
 	}
-	if c := <-calls; c.By != "Designer" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" {
+	if c := <-calls; c.By != "Designer" || c.Talk != "" || c.Input["shape"] != "square" || fmt.Sprint(c.Input["size"]) != "7" { // no chat has such a key
 		t.Fatalf("the page was asked %+v", c)
+	}
+	// A large one comes through whole, and one that is too large is told of as that.
+	long := strings.Repeat("x", 300<<10)
+	withStdin(t, `{"shape": "`+long+`"}`)
+	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
+		t.Fatalf("ext call --fields - of 300 KB: %d %q %q", code, out, errOut)
+	}
+	if c := <-calls; c.Input["shape"] != long {
+		t.Fatalf("the page was asked with %d bytes of %d", len(fmt.Sprint(c.Input["shape"])), len(long))
+	}
+	withStdin(t, `{"shape": "`+strings.Repeat("x", server.MaxFields)+`"}`)
+	if code, _, errOut := runCLI("ext", "call", "drawer__draw", "--fields", "-", "--project", l.project); code == 0 || !strings.Contains(errOut, "more than 1024 KB") {
+		t.Fatalf("ext call --fields - of more than a call takes: %d %q", code, errOut)
 	}
 	withStdin(t, "")
 	code, out, errOut := runCLI("ext", "call", "drawer__look", "--fields", "-", "--project", l.project)

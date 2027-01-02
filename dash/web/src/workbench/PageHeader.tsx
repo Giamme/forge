@@ -9,6 +9,7 @@
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
 import { Fragment, useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { EffectsKey } from '@/backdrop/EffectsKey'
 import { Icon } from '@/components/icons'
 import { NameForm } from '@/components/name-form'
 import { useTabRow } from '@/components/tab-row'
@@ -47,7 +48,6 @@ import { address, format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { SHORT, useHeadRoom, WORDS } from './head-room'
-import { NewRunSteps } from './NewRunSteps'
 import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
 import { NameDialog, WorkspaceItems, WorkspaceShows, type Naming } from './WorkspaceHeader'
@@ -100,7 +100,7 @@ export function PageHeader() {
   const names = trail.map((crumb) => crumb.label).join('\n')
   useEffect(() => titlePage(names ? names.split('\n') : []), [names])
   return (
-    <header data-slot="page-header" className="flex-none bg-desk">
+    <header data-slot="page-header" data-quiet="50 .22" className="flex-none bg-desk">
       <div
         ref={row}
         data-window-drag
@@ -160,6 +160,7 @@ export function PageHeader() {
             </Tip>
           </span>
         )}
+        {r?.page.id === 'home' && <EffectsKey />}
         <Tip label="Search or go to" shortcut={shortcut({ kind: 'palette' })}>
           <button
             type="button"
@@ -252,9 +253,7 @@ export function PageHeader() {
       </div>
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
-      {r?.page.id === 'new' ? (
-        <NewRunSteps store={store} added={<AddedTabs store={store} />} />
-      ) : r?.page.tiles ? (
+      {r?.page.tiles ? (
         <TerminalViewTabs store={store} />
       ) : r?.page.id === 'workspaces' ? null : (
         <PageTabs store={store} />
@@ -460,26 +459,6 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
-// AddedTabs are the tabs of the panels the user added to New run, whose header draws its steps in place
-// of the page's tabs, and the actions of the one in front.
-function AddedTabs({ store }: { store: WorkbenchStore }) {
-  const added = store.addedTabs()
-  if (!added.length) return null
-  const front = added.find((panel) => store.shows(panel.id))
-  return (
-    <div className="flex min-w-0 items-center">
-      <span aria-hidden="true" className="mr-1.5 h-4 flex-none border-l border-rule-2" />
-      <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-hidden p-0.5">
-        <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
-        {added.map((panel) => (
-          <PageTabKey key={panel.id} store={store} panelId={panel.id} def={undefined} current={panel === front} />
-        ))}
-      </div>
-      {front && <PanelActions panel={front} tabsHere={false} />}
-    </div>
-  )
-}
-
 // addressOf is the address of a tab: of one of the page's own, or of a document that is open in it.
 const addressOf = (store: WorkbenchStore, panelId: string, def: PageTab | undefined) => (def ? store.tabAddress(def.id) : store.documentAddress(panelId))
 
@@ -585,9 +564,9 @@ function useItemName(store: WorkbenchStore): string | null {
   const chats = useChats()
   const extensions = useExtensions()
   const a = store.address()
-  const planned = r?.page.id === 'new' ? runs.value?.runs.find((x) => x.key === a.query.plan) : undefined
+  const planned = r?.page.id === 'runs/plan' ? runs.value?.runs.find((x) => x.key === r.params.plan) : undefined
   // forge's run list does not hold a plan before it is made: it names itself.
-  const plan = usePlanNamed(r?.page.id === 'new' && !planned ? a.query.plan : null)
+  const plan = usePlanNamed(r?.page.id === 'runs/plan' && !planned ? r.params.plan : null)
   if (!r) return null
   switch (r.page.id) {
     case 'runs/run': {
@@ -609,13 +588,11 @@ function useItemName(store: WorkbenchStore): string | null {
       if (!extensions) return isExtensionPanel(named) ? (named.extensionName ?? null) : null
       return extensions.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
     }
-    case 'new': {
-      if (a.query.plan) return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
-      if (a.query.chat) {
-        const chat = chats.value?.find((c) => c.key === a.query.chat)
-        return chat ? chatTitle(chat) : null
-      }
-      return null
+    case 'runs/plan':
+      return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
+    case 'chats/chat': {
+      const chat = chats.value?.find((c) => c.key === r.params.chat)
+      return chat ? chatTitle(chat) : null
     }
     default:
       return null

@@ -6,6 +6,7 @@ import { Balls } from '../../../extensions/model/view/balls.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { project, serve } from './model-kit.js'
 import { render } from '../../../internal/extensions/kit/html.js'
+import { menuItems } from '../lib/extension-menu'
 import { Texture } from '../../../extensions/model/vendor/three.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
@@ -76,7 +77,7 @@ it('shows on the small ball of its material as soon as it is there, before all o
     const what = map?.uuid ?? `#${color.getHexString()}`
     return drawn.push(what), { toDataURL: () => what } // prettier-ignore
   }
-  const balls = new Balls({ studio: { pictures }, painter: { colours: {}, patch() {}, picture } }, () => {})
+  const balls = new Balls({ studio: { pictures, builder: {} }, painter: { colours: {}, patch() {}, picture } }, () => {})
   const plain = ['#112233', '#445566'].map((color) => ({ color }))
   const shows = (...looks) => looks.map(balls.of)
   expect(shows(...plain, oak)).toEqual([null, null, null])
@@ -131,4 +132,25 @@ it('is there also in an app that cannot say who else is', async () => {
   const { lines, said } = await opened({ there: () => Promise.reject(new Error('no such method')) })
   expect(titles(await lines())).toEqual(['✓ None', null, 'art/oak.png'])
   expect(said).toEqual([])
+})
+
+// The app refuses a menu of more than a hundred entries, those of its submenus counted as well, and nothing opens then.
+const sent = (entries) => entries.map((one, i) => (one ? { ...one, id: `${i}`, items: one.items && sent(one.items) } : { separator: true }))
+
+it('has a menu of materials that the app takes, however many a model has, and a way to all of them', async () => {
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`Paint ${i}`, { color: '#8a5a33' }]))
+  const { studio, el } = await opened({ object: 'Crate' })
+  await studio.edit('More paints', (scene) => ({ ...scene, materials: { ...scene.materials, ...many } }))
+  studio.now()
+  const menus = []
+  studio.bridge.menu = async (at, items) => void menus.push(items)
+  studio.shows = vi.fn()
+  el.querySelector('.pick-look').click()
+  const [items] = menus
+  expect(menuItems(sent(items))).toHaveLength(items.length)
+  expect(titles(items)).toContain('✓ Old oak')
+  await items.find((one) => one?.title === 'All of them, with pictures').run()
+  expect(studio.shows).toHaveBeenCalledWith('materials')
+  await items.find((one) => one?.title === 'Metal').items.find(({ title }) => title === 'brass').run()
+  await vi.waitFor(() => expect(studio.scene.objects[0].material).toBe('brass'))
 })

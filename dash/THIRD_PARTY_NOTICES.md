@@ -31,7 +31,7 @@ package the page ships is missing here or carries a licence outside the allowed 
 - `internal/extensions/kit/lucide.json`: all the icons of Lucide 1.94.0 with the words they are
   found by, for the pages that Design draws and the drawings of the SVG studio. The same licenses.
 - `internal/extensions/kit/html.js`: lit-html as one module (`web/scripts/kit.mjs` writes it from the
-  package below), for the extensions' pages. https://lit.dev, BSD-3-Clause.
+  package below, with one line of it mended), for the extensions' pages. https://lit.dev, BSD-3-Clause.
 - `internal/extensions/builtin/svg/geo/path-bool.js`: path-bool as one module, with what it takes
   of gl-matrix, written the same way, for the shapes that the SVG studio joins.
   https://github.com/r-flash/PathBool.js, MIT.

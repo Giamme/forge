@@ -5,7 +5,8 @@ package extensions
 // under the folder "." (Everywhere): only files of the kinds the manifest names are listed, read, served and
 // written there, and a listing leaves out what git ignores. The schema says which kinds there are. One that a
 // program runs, builds from or takes as instructions is not among them, or only to read, and an .svg written
-// this way brings no code: what draws pictures cannot leave a script in a repository.
+// this way brings no code: what draws pictures cannot leave a script in a repository. Those that a program is built
+// from (sources) are only read, as text and not by an address, and one that git ignores is not read at all.
 
 import (
 	"bytes"
@@ -22,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -44,14 +46,46 @@ const (
 var lookFor = 10 * time.Second
 
 // FileKinds are the kinds of files an extension opens wherever the project keeps them, by their ending with
-// no dot, such as svg: Read to read them, Write to read and change them.
+// no dot, such as svg, or tokens for the token files: Read to read them, Write to read and change them.
 type FileKinds struct {
 	Read  []string `json:"read,omitempty"`
 	Write []string `json:"write,omitempty"`
 }
 
+// tokensKind are the files that say a design's tokens. They go by their names (tokenFiles, as git takes them): any other
+// .json, .js or .ts can hold a key.
+const tokensKind = "tokens"
+
+var tokenFiles = []string{
+	"*.tokens", "*.tokens.json", "tokens.json", "theme.json", "*.resolver.json",
+	"tailwind.config.js", "tailwind.config.cjs", "tailwind.config.mjs", "tailwind.config.ts", "tailwind.config.cts", "tailwind.config.mts",
+}
+
+// sources are the kinds that a program is built from.
+var sources = []string{"css", "scss", "sass", "less", tokensKind}
+
+func isSource(name string) bool { return slices.Contains(sources, fileKind(name)) }
+
 func fileKind(name string) string {
-	return strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))
+	base := strings.ToLower(path.Base(name))
+	for _, one := range tokenFiles {
+		if ok, _ := path.Match(one, base); ok {
+			return tokensKind
+		}
+	}
+	return strings.TrimPrefix(path.Ext(base), ".")
+}
+
+// specs are the patterns that git finds the files of a kind by, in any folder.
+func specs(kind string) []string {
+	if kind != tokensKind {
+		return []string{":(icase)*." + kind}
+	}
+	all := make([]string, len(tokenFiles))
+	for i, one := range tokenFiles {
+		all[i] = ":(icase,glob)**/" + one
+	}
+	return all
 }
 
 func (k *FileKinds) all() []string {
@@ -81,6 +115,7 @@ func (k *FileKinds) refuse(method, name string) *CallError {
 	what := "no files"
 	if len(kinds) > 0 {
 		what = "only ." + strings.Join(kinds, ", .") + " files"
+		what = strings.Replace(what, "."+tokensKind, "token", 1)
 	}
 	return callError(KindPermission, "across the project the extension %s %s, not %s", does, what, clipText(name, 200)).
 		at("/permissions/files", "add the kind to permissions.files, or list the file's folder in permissions.folders")
@@ -122,7 +157,7 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 			}
 			wanted = p.Kinds
 		}
-		found := listKinds(c.Ctx, root, hrefOf(c), p.Path, wanted)
+		found := listKinds(c.Ctx, root, hrefOf(c), p.Path, p.After, wanted)
 		answer := map[string]any{"folder": Everywhere, "path": p.Path, "entries": found.entries, "truncated": found.more || found.late}
 		if found.late {
 			answer["late"] = true
@@ -131,6 +166,9 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 	}
 	if cerr := kinds.refuse(method, p.Path); cerr != nil {
 		return nil, cerr
+	}
+	if method == "files.read" && isSource(p.Path) {
+		return m.readSource(c.Ctx, root, p.Path)
 	}
 	if method == "files.read" {
 		return readFile(root, hrefOf(c), p.Path)
@@ -169,6 +207,55 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 		return m.restoreProjectFile(e, root, p)
 	}
 	return nil, callError(KindUnavailable, "there is no method %s", method)
+}
+
+// keyed is what a file of keys says, that has the name of a token file: what somebody signs in with is called a token, too.
+var keyed = regexp.MustCompile(`(?i)\b((access|refresh|id|bearer|auth)_?token|client_?secret|private_?key|api_?key|password)["']?\s*:\s*["']|-----BEGIN `)
+
+// readSource reads a file that a program is built from: one that git knows or would take in, with no address to load it by.
+func (m *Manager) readSource(ctx context.Context, root, name string) (any, *CallError) {
+	answer, cerr := readFile(root, "", name)
+	if cerr != nil {
+		return nil, cerr.at("", "")
+	}
+	if !m.takenIn(ctx, root, path.Clean(name)) {
+		return nil, callError(KindPermission, "git ignores %s: an extension reads the files that the project keeps", clipText(name, 200))
+	}
+	file, _ := answer.(map[string]any)
+	if text, _ := file["text"].(string); fileKind(name) == tokensKind && keyed.MatchString(text) {
+		return nil, callError(KindPermission, "%s holds keys and not a design's tokens", clipText(name, 200))
+	}
+	delete(file, "href")
+	return file, nil
+}
+
+// sourceList is what a look for the sources of a project found. An extension reads many of them, one after the other: one look
+// holds for a moment, and in a project where it takes long, for longer.
+type sourceList struct {
+	sync.Mutex
+	root  string
+	began time.Time
+	until time.Time
+	names []string // in order
+}
+
+const sourcesFor = 3 * time.Second
+
+// takenIn says whether git knows a file of the project or would take it in, and where there is no git, whether it is in no folder
+// that builds fill.
+func (m *Manager) takenIn(ctx context.Context, root, name string) bool {
+	asked, l := time.Now(), &m.sources
+	l.Lock()
+	defer l.Unlock()
+	_, has := slices.BinarySearch(l.names, name)
+	if l.root == root && (has && asked.Before(l.until) || l.began.After(asked)) {
+		return has
+	}
+	l.root, l.began = root, time.Now()
+	l.names, _ = kindNames(ctx, root, sources)
+	l.until = time.Now().Add(max(sourcesFor, 10*time.Since(l.began)))
+	_, has = slices.BinarySearch(l.names, name)
+	return has
 }
 
 // written64 is what a files.write writes; writeProjectFile says what is wrong with a call that gives neither.
@@ -245,19 +332,31 @@ func (f kindFound) states(root string, seen map[string]string) map[string]string
 	return now
 }
 
-// listKinds lists a project's files of some kinds, whatever folder they are in, or those below sub: the files
-// git knows or would take in; where the project is no repository, all but those in dot folders and heavy ones.
-func listKinds(ctx context.Context, root, href, sub string, kinds []string) kindFound {
+// listKinds lists a project's files of some kinds, whatever folder they are in, or those below sub, and those that
+// come after one: the files git knows or would take in; where the project is no repository, all but those in dot
+// folders and heavy ones.
+func listKinds(ctx context.Context, root, href, sub, after string, kinds []string) kindFound {
 	names, late := kindNames(ctx, root, kinds)
-	found := entriesOf(root, names, func(name string) bool { return sub == "" || strings.HasPrefix(name, path.Clean(sub)+"/") })
+	found := entriesOf(root, names, func(name string) bool {
+		return name > after && (sub == "" || strings.HasPrefix(name, path.Clean(sub)+"/"))
+	})
 	for i, e := range found.entries {
-		found.entries[i].Href = href + addressed(e.Path)
+		if !isSource(e.Path) {
+			found.entries[i].Href = href + addressed(e.Path)
+		}
 	}
 	found.late = late
 	return found
 }
 
-// kindNames answers the paths of a project's files of some kinds, in order, and whether that took longer than lookFor.
+// FilesOf answers the paths of a project's files, in order, as listKinds finds them: for the app's own lists.
+func FilesOf(ctx context.Context, root string) []string {
+	names, _ := kindNames(ctx, root, nil)
+	return names
+}
+
+// kindNames answers the paths of a project's files of some kinds, or of all where none is named, in order, and whether that
+// took longer than lookFor.
 func kindNames(ctx context.Context, root string, kinds []string) (names []string, late bool) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -303,7 +402,7 @@ func entriesOf(root string, names []string, wanted func(name string) bool) kindF
 func gitFiles(ctx context.Context, root string, kinds []string, which ...string) ([]string, error) {
 	args := append(append([]string{"ls-files", "-z"}, which...), "--")
 	for _, kind := range kinds {
-		args = append(args, ":(icase)*."+kind)
+		args = append(args, specs(kind)...)
 	}
 	out, err := gitOutput(ctx, root, args...)
 	if err != nil {
@@ -324,7 +423,7 @@ func walkFiles(ctx context.Context, root string, kinds []string) []string {
 		if err != nil || d.IsDir() && (strings.HasPrefix(d.Name(), ".") || heavy[d.Name()]) {
 			return skip(d)
 		}
-		if !d.IsDir() && slices.Contains(kinds, fileKind(d.Name())) {
+		if !d.IsDir() && (kinds == nil || slices.Contains(kinds, fileKind(d.Name()))) {
 			names = append(names, filepath.ToSlash(mustRel(root, at)))
 		}
 		return nil
