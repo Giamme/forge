@@ -397,6 +397,18 @@ describe('sections', () => {
     expect(box()).toHaveStyle({ height: '40px' })
   })
 
+  it('take less room only once the pointer rests: it may be on its way to a press', async () => {
+    await draw(<Sections />, [CHECKS])
+    const box = screen.getByTitle('Deploys, Harbor').parentElement!
+    joins(screen.getByTitle('Deploys, Harbor')).call(1, 'pieces.resize', { height: 46 })
+    for (let i = 0; i < 12; i++) {
+      await new Promise((done) => setTimeout(done, 50))
+      act(() => void document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true })))
+    }
+    expect(box).toHaveStyle({ height: '72px' })
+    await waitFor(() => expect(box).toHaveStyle({ height: '46px' }))
+  })
+
   it('keep the room that they had while the page still waits for what it shows', async () => {
     const h = await draw(<Sections />, [CHECKS])
     const heightOf = () => screen.getByTitle('Deploys, Harbor').parentElement!.style.height
