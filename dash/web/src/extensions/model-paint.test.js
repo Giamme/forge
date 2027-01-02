@@ -461,9 +461,13 @@ describe('the objects of a scene', () => {
     const names = Object.keys(TEXTURED.looks).filter((name, i) => i % 4 === part)
     // bareOn says which layers of some materials show nowhere on a box so wide.
     const bareOn = async (some, wide) => {
-      // Skin goes by the places of a head.
-      const shape = (name) => (JSON.stringify(TEXTURED.looks[name]).includes('"by":"mark"') ? { shape: 'person', detail: 2, age: 75, moles: 20 } : { shape: 'box', size: [wide, wide, wide], bevel: wide / 25 })
-      const { coats, scene } = await coated(some.map((name, i) => ({ name: `It ${i}`, ...shape(name), position: [i, 0, 0], material: name })), { materials: Object.fromEntries(some.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
+      // Skin goes by the places of a head, and teeth and gums by where one comes out of the other.
+      const shape = (name) => {
+        const look = JSON.stringify(TEXTURED.looks[name])
+        if (look.includes('"name":"roots"')) return { shape: 'teeth', of: 'Who', detail: 1 }
+        return look.includes('"by":"mark"') ? { shape: 'person', detail: 2, age: 75, moles: 20 } : { shape: 'box', size: [wide, wide, wide], bevel: wide / 25 }
+      }
+      const { coats, scene } = await coated([...some.map((name, i) => ({ name: `It ${i}`, ...shape(name), position: [i, 0, 0], material: name })), { name: 'Who', shape: 'person', detail: 0, position: [0, 0, 5] }], { materials: Object.fromEntries(some.map((name) => [name, { ...TEXTURED.looks[name], tile: 0, size: 256 }])) })
       expect([...coats.wrongs]).toEqual([])
       return new Map(some.map((name, i) => {
         const rows = rowsOf(TEXTURED.looks[name].layers, { up: true })

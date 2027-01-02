@@ -45,9 +45,12 @@ function archOf(points, above) {
   }
 }
 
+// ROOTS is the mark of where a tooth comes out of its gum, on both of them.
+export const ROOTS = 'roots'
+
 // teethOf are the teeth, gums and tongue of a person: said has upper, lower and tongue, the points of the free body's own.
 export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, detail }, said, tongue) {
-  const out = { points: [], faces: [], uvs: null, crease: 60, tags: [], marks: { roots: [] }, colours: [] }
+  const out = { points: [], faces: [], uvs: null, crease: 60, tags: [], marks: { [ROOTS]: [] }, colours: [] }
   const front = Math.max(...[said.upper, said.lower].map((row) => { let most = -Infinity; for (let i = 2; i < row.length; i += 3) most = Math.max(most, row[i]); return most })) // prettier-ignore
   let wide = 0
   for (let i = 0; i < said.upper.length; i += 3) wide = Math.max(wide, Math.abs(said.upper[i]))
@@ -59,7 +62,7 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
   const add = (points, faces, tag, shade = null, roots = null) => {
     const from = out.points.length / 3
     for (const n of points) out.points.push(n)
-    for (let i = 0; i < points.length / 3; i++) out.marks.roots.push(roots ? roots[i] : 0)
+    for (let i = 0; i < points.length / 3; i++) out.marks[ROOTS].push(roots ? roots[i] : 0)
     for (let i = 0; i < points.length; i += 3) {
       const light = lit(points[i], points[i + 2]) * (shade ? shade[i / 3] : 1)
       // What is dark in there is redder, as what comes back does so from flesh.
