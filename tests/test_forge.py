@@ -2,7 +2,7 @@ import dataset_isolation  # noqa: F401  keeps the run dataset out of the develop
 import os
 import json
 import threading
-import fcntl
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,6 +10,8 @@ import shutil
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_flock as fcntl
 # procps' ps, for the tests that read process state: MSYS2 installs it as /usr/bin/procps, beside
 # Cygwin's own ps.
 PS = '/usr/bin/procps' if os.path.exists('/usr/bin/procps') else '/bin/ps'
@@ -144,6 +146,9 @@ elif '--format' in a and a[a.index('--format')+1] == 'json':
 else: print(result)
 sys.exit(sc.get('rc', 0))
 ''' % (CODEX_THREAD, CLAUDE_SESSION)
+# The fake CLI runs from a temporary repository, so give it the adapter path.
+FAKE = FAKE.replace('import json, fcntl',
+                    'import json; sys.path.insert(0, %r); import forge_flock as fcntl' % str(ROOT / 'scripts'))
 
 def link_tools(bin_dir, names):
  """Symlink each allowlisted tool into bin_dir and return the PATH that reaches them.
