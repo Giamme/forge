@@ -10,7 +10,7 @@ bones and have them move, and take them out as a `.glb` that browsers, game engi
 
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
-- **You and your AI work on the same thing.** It has your means, in 38 tools. What it does shows before your eyes, in
+- **You and your AI work on the same thing.** It has your means, in 41 tools. What it does shows before your eyes, in
   its name, as one step that you can take back. It also looks at its work: it takes pictures from any side, and is
   told what hangs in the air.
 - **It is all on your computer.** Model needs no account and no download, and works with the network off.
@@ -27,11 +27,19 @@ bring a file.
 **Build.** Boxes, cylinders and cones, spheres, capsules, rings, tubes along a line, a profile turned round its axis, an
 outline with a thickness. Round their edges, make them hollow, bend, twist, taper, smooth or roughen them. Join
 bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
-still move the hole. Copies in a row, round a circle or in a mirror stay one object.
+still move the hole. Copies in a row, round a circle or in a mirror stay one object. A section runs along a line for a
+handrail or a moulding, and several sections one after the other make a blade or a hull.
 
-**Give it a look.** 89 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+**Take what is ready.** The shelf has 76 parts that many things are made of: bolts, latches, hinges, handles, vents, lamps,
+screens, panels, feet. Drag one onto a body, and it lies on the face under your hand, turned as that is. Each has sizes of its own.
+What you make yourself can go on the shelf beside them.
+
+**Write on it.** Letters in ten typefaces, standing out, pressed in or printed, and rubbed off where the paint is. Labels with rows
+of words, signs and barcodes lie flat on what they are stuck to, and have corners that come up with age.
+
+**Give it a look.** 112 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
 how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
-is on. 45 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
+is on. 65 of them have a texture, such as mossy stone, denim, or paint that is chipped to the metal where its body has edges. It is made of layers: wood under
 varnish under dust, each with its colours, its bumps, and where it is, as on edges, in hollows or on what looks up. It
 runs through the body, so there are no seams and nothing to unwrap. Your AI makes others, paints on a body, writes words
 on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
@@ -68,7 +76,8 @@ Your AI says "left brow" or "corner of the mouth" where it wants to work, and th
 
 **Take a sculpt into a game.** Sculpt as finely as you like, a body may have a million faces, and mark it as high-poly:
 nobody tells you then that it is too heavy. `Make the light version…` gives it a twin of a few thousand triangles that looks
-the same: its bumps, colours and hollows are pictures on it. Look at the one, the other, or both, the edges of the light one
+the same: its bumps, colours and hollows are pictures on it. What is built of shapes is built once more out of the same shapes with few
+faces each, so its edges stay straight and its bolts round. Look at the one, the other, or both, the edges of the light one
 over the sculpt. Change the sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you
 export has the light one alone. A sculpt that can smile has a light version that smiles along. Your AI does all of it with
 one call, and knows how many triangles a crate, a sword or a hero may have.
@@ -121,13 +130,26 @@ Save a file or a picture again in another program, and Model shows it as it is n
 a model or a file a tab of its own. Drag the tab to a side and two stand beside one another. The chat, and an AI that
 asks what is open, go by the one where you pressed something last.
 
+**Have your AI think first.** For a thing of any size the Modeller writes down a plan: what the real one consists of, its forms, parts,
+details, materials and marks. It stands beside the objects, and you may change it. Model says what of it is still missing. Then the
+Modeller looks again, as a strict eye would: from afar, in clay, from near and under a low lamp. This is what two agents made out of
+one sentence each, "a sci-fi medical supply crate for my game" and "a goblin's head". Afterwards we changed two things by hand: the
+struck places in the crate's paint, and the gloss of the eyes:
+
+<p align="center">
+  <img src="../../docs/media/ext-model-crate.webp" width="436" alt="A white medical crate with dark guards at its corners, two latches, a lit screen, a keypad and lettering. Its paint is chipped along the edges and at two places that were struck.">
+  <img src="../../docs/media/ext-model-goblin.webp" width="436" alt="A goblin's head on a turned wooden foot with a brass plate: wrinkled green skin that is redder at the ears and the nose, yellow eyes, a crooked smile with pointed teeth, a scar on the cheek and rings in one ear.">
+</p>
+
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. The `.glb` lies beside the scene, or in
 the folder that you or your AI say, as where a game has its models. It says of itself which model it is: so Model knows it
 wherever you move it, writes it there again when you export the model anew, and says so when the model has changed since.
 A copy that you make of it, to keep one as it was, stays as it is.
 
-**Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
+**Show it.** The dark studio puts a model on concrete between strip lights, and a camera can blur what it does not look at. "Sheet of
+several views" makes one picture of it from all sides, with captions.
+"Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
 or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it. This is one:
 
 <p align="center">
