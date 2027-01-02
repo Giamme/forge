@@ -40,9 +40,13 @@ func TestACardThatFailedIsLeftOutUntilItsDriverIsAnother(t *testing.T) {
 		t.Setenv(noBuffers, "1")
 		t.Setenv(byMemory, "")
 		t.Setenv(noCard, "")
-		took := useCard(dir, &bytes.Buffer{})
+		said := &bytes.Buffer{}
+		took := useCard(dir, said)
 		if want := map[bool]string{true: "0", false: "1"}[took]; os.Getenv(noBuffers) != want {
 			t.Errorf("took the card: %v, and %s is %q", took, noBuffers, os.Getenv(noBuffers))
+		}
+		if want := map[bool]string{true: "the graphics card draws the page", false: "the processor draws the page"}[took]; !strings.Contains(said.String(), want) {
+			t.Errorf("took the card: %v, and it says %q", took, said)
 		}
 		return took
 	}

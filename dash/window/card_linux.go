@@ -50,7 +50,8 @@ func useCard(stateDir string, stderr io.Writer) bool {
 	if settings == nil {
 		return false
 	}
-	if setup := cardSetup(); readCardNote(stateDir).Failed == setup {
+	setup := cardSetup()
+	if readCardNote(stateDir).Failed == setup {
 		fmt.Fprintf(stderr, "forge-dash-window: the processor draws the page: the graphics card did not with %s\n", setup)
 		return false
 	}
@@ -59,6 +60,7 @@ func useCard(stateDir string, stderr io.Writer) bool {
 			return false
 		}
 	}
+	fmt.Fprintf(stderr, "forge-dash-window: the graphics card draws the page, with %s\n", setup)
 	return true
 }
 
@@ -105,6 +107,10 @@ func (d *desktop) cardFails() bool {
 // startOver goes on as this program from its start, in the same process, so that whoever waits for the window still does. It answers
 // only when that does not work.
 func (d *desktop) startOver() error {
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	in, out, err := os.Pipe()
 	if err != nil {
 		return err
@@ -122,7 +128,7 @@ func (d *desktop) startOver() error {
 		return err
 	}
 	d.stopListening()
-	return syscall.Exec("/proc/self/exe", os.Args, withSetting(givenEnv(), noBuffers, "1"))
+	return syscall.Exec(program, os.Args, withSetting(givenEnv(), noBuffers, "1"))
 }
 
 // givenEnv is the environment for what the window starts: those two settings as this program was given them, and not as it, and Wails,
