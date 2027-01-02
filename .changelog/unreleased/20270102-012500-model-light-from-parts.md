@@ -2,7 +2,7 @@
 type: changed
 breaking: false
 audience: user
-commits: ed2089094, 233e1349d, 79670c31e
+commits: ed2089094, 233e1349d, 79670c31e, e8fdc0ab6
 ---
 
 **Light versions that keep their edges.** What is built of shapes gets its light version out of the same shapes with few faces each:

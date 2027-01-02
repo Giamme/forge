@@ -124,6 +124,17 @@ describe('few triangles', () => {
   })
 })
 
+describe('a sculpt with folds', () => {
+  it('is cut where its own picture is cut, and not at each fold', async () => {
+    const cloth = { name: 'Cloth high', shape: 'plane', size: [0.4, 0.4], modifiers: [{ kind: 'subdivide', times: 1 }, { kind: 'displace', pattern: 'ridged', height: 0.1, size: 0.08 }] }
+    const { told, count, lies, full } = await lightOf(cloth, { triangles: 900, how: 'fewer' })
+    expect(told.islands).toBe(1) // by where its faces look they would be more than 200
+    expect(count).toBeLessThanOrEqual(900)
+    expect(lies).toBe(true)
+    expect(full).toBeGreaterThan(0.6)
+  })
+})
+
 describe('the names that a sculpt has for parts of itself', () => {
   it('are there on its light version too, at the same places, whatever became of its faces', async () => {
     const high = { ...SHELL, name: 'Shell high', modifiers: [
