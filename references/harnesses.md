@@ -185,8 +185,8 @@ session. In 2,155 implementer and reviewer sessions of the benches, workers used
 and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
 user are still found, and `CLAUDE.md` is read as before. Where the repository keeps skills of its own
 (`.claude/skills`, or `.openclaude/skills` for openclaude) the Skill tool stays too. `FORGE_SESSION_TOOLS=full` gives the whole
-set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
-a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
+set back (web, sub-agents, skills); a role with an agent or forced skills always gets it (one that only has tools servers
+besides, as the planning chat, does not), and so does a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 
 **The prompt must not go on argv when a variadic flag precedes it.** `--disallowed-tools`,
 `--allowed-tools` and friends are variadic, so a following positional is consumed as
