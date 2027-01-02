@@ -424,7 +424,7 @@
     },
     "change": {
       "title": "Change objects",
-      "description": "Sets fields of objects that are there: size, position, rotation, material, modifiers, repeat, any of them. What you do not say stays; null takes a field back to what it is without it. A key that moves with the object goes along.",
+      "description": "Sets fields of objects that are there: size, position, rotation, material, modifiers, repeat, any of them. What you do not say stays, also within form, face, folds, pieces and forms, where you say only the names that change; modifiers and all other lists are set as a whole. null takes a field, or one of those names, back to what it is without it. A key that moves with the object goes along.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,

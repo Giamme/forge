@@ -12,7 +12,7 @@ export const MOST = 9 // views on one
 const [WIDE, WIDEST] = [1920, 4096] // dots across
 const GAP = 3
 const LIFT = 6 // degrees from which a front is seen, so that it stands on a floor and not on a line
-const SAMPLES = { soft: 24, card: 128 } // of how many pictures each is the mean
+const SAMPLES = { soft: 10, card: 128 } // of how many pictures each is the mean
 
 const FONT = '"Barlow", "DIN Alternate", "Roboto", "Helvetica Neue", "Segoe UI", system-ui, sans-serif'
 const LINE = 'rgba(226, 232, 230, 0.34)'

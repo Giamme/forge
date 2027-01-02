@@ -775,7 +775,8 @@ async function fromWords({ page, step, fail, shots, picture, harnessDir, at, rea
   const say = wall.getByRole('textbox', { name: 'Say what to build', exact: true })
   await say.fill(SENTENCE)
   await say.press('Enter')
-  const answered = await shown(page.locator('main'), /the \.glb of it is beside its scene/, 60)
+  // Five calls of the AI, each of which draws the lamp: without a graphics card that is one minute or more on a slow machine.
+  const answered = await shown(page.locator('main'), /the \.glb of it is beside its scene/, 150)
   const [scene, glb] = ['models/desk-lamp/scene.json', 'models/desk-lamp/desk-lamp.glb']
   const made = await until(() => existsSync(at(glb)) && readFileSync(at(glb)), 20)
   const open = await until(() => studio(() => window.model.studio.doc?.name === 'desk-lamp' && window.model.studio.scene.clips.nod && window.model.studio.doc.name))
@@ -1241,6 +1242,7 @@ async function ofReadyThings({ page, step, fail, picture, at, read, write, frame
   const isDrawn = () => frame.waitForFunction(() => document.querySelector('.showing figure')?.getAttribute('aria-busy') === 'false', null, { timeout: 90_000, polling: 100 })
   await isDrawn()
   await picture('model-sheet')
+  step('a sheet shows the model from all its sides')
   // Two sides are enough where no graphics card draws them, and the page answers nobody while it does.
   await showing.getByRole('button', { name: 'Right', exact: true }).click({ timeout: 90_000 })
   await isDrawn()

@@ -4,7 +4,7 @@
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { BAKED, FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
-import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
+import { EMPTY, fieldsOf, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
 import { aged } from '../doc/check.js'
 import { forGame, leftWithout, lightsIn, lightsOut, needsOf } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
@@ -381,7 +381,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const wrong = []
           const next = objects.reduce((out, { name, ...fields }, i) => {
             try {
-              return edit.change(out, names[i], piecesWith(find(out, names[i]).object, 'forms' in fields ? { ...fields, forms: formsWith(find(out, names[i]).object.forms, fields.forms) } : fields))
+              const was = find(out, names[i]).object
+              return edit.change(out, names[i], eachWith(was, 'forms' in fields ? { ...fields, forms: formsWith(was.forms, fields.forms) } : fields))
             } catch (error) {
               if (!(error instanceof edit.Cannot)) throw error
               wrong.push(error.message.startsWith(name) ? error.message : `${name}: ${error.message}`)
@@ -802,11 +803,21 @@ async function gameOf(bench, { scene, name }, as, high) {
   throw new Error(`${name} has nothing for a game yet, as ${listed(game.left)} ${one ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${one ? 'it as it is' : 'them as they are'}.`)
 }
 
-// piecesWith are the fields of a change whose pieces go to those that the object has: what nobody speaks of stays, and null takes one away.
-function piecesWith({ shape, part, pieces }, fields) {
-  const isPlain = fields.pieces && typeof fields.pieces === 'object' && !Array.isArray(fields.pieces)
-  const isSame = (fields.shape ?? shape) === shape && (fields.part ?? part) === part
-  return pieces && isPlain && isSame ? { ...fields, pieces: { ...pieces, ...fields.pieces } } : fields
+// eachWith are the fields of a change where a field that holds many by their names, as the pieces of a part, or the form, the face and the
+// folds of a person, gets what is said of some: what nobody speaks of stays, and null takes one away.
+function eachWith(was, fields) {
+  if ((fields.shape ?? was.shape) !== was.shape || (fields.part ?? was.part) !== was.part) return fields
+  const isPlain = (value) => value && typeof value === 'object' && !Array.isArray(value)
+  const known = fieldsOf(was)
+  const out = { ...fields }
+  for (const [key, said] of Object.entries(fields)) {
+    if (!isPlain(said) || !isPlain(was[key])) continue
+    if (key === 'pieces') out.pieces = { ...was.pieces, ...said }
+    if (known[key]?.kind !== 'mix') continue
+    const all = Object.entries({ ...was[key], ...said }).filter(([, value]) => value !== null)
+    out[key] = all.length ? Object.fromEntries(all) : null
+  }
+  return out
 }
 
 // formsWith are the forms of an object when somebody says something of some: what is not said of one stays, as its strokes do when only its

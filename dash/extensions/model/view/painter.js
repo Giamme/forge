@@ -121,8 +121,16 @@ const FALLS = [1.6, 6] // how far a shadow falls at most, in such sizes, and in 
 const SHADOW = ShaderChunk.shadowmap_pars_fragment
   .replaceAll('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = ( whirl.x + whirl.y * interleavedGradientNoise( gl_FragCoord.xy ) ) * PI2;')
   .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5[^;]*;/, `float lit = 0.0;
+        // Far from any edge nothing of that has to be asked: six places near and far say all the same.
+        float first = 0.0;
         if ( shadowRadius < 0.0 ) {
           radius = texelSize * 1.5;
+          for ( int i = 0; i < 4; i ++ ) first += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi + 2.0 ) * ${(FALLS[0] / AROUND / 2).toFixed(3)} * - shadowRadius, shadowCoord.z ) );
+          for ( int i = 0; i < 2; i ++ ) first += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 2, phi ) * radius, shadowCoord.z ) );
+        }
+        if ( shadowRadius < 0.0 && ( first < 0.001 || first > 5.999 ) ) shadow = first / 6.0;
+        else {
+        if ( shadowRadius < 0.0 ) {
           float fall = ${(FALLS[0] / DEEP).toFixed(6)};
           for ( int k = 0; k < ${FALLS[1]}; k ++ ) {
             float across = fall * ${(DEEP / AROUND / 2).toFixed(3)} * - shadowRadius;
@@ -133,7 +141,8 @@ const SHADOW = ShaderChunk.shadowmap_pars_fragment
           }
         }
         for ( int i = 0; i < dabs; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, dabs, phi ) * radius, shadowCoord.z ) );
-        shadow = lit / float( dabs );`)
+        shadow = lit / float( dabs );
+        }`)
   .replace('float getShadow( sampler2DShadow', 'uniform vec2 whirl;\nuniform int dabs;\n#ifdef DOUBLE_SIDED\n#define STANDS_BACK 0.00008\n#else\n#define STANDS_BACK 0.0\n#endif\nfloat getShadow( sampler2DShadow')
   .replaceAll('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - STANDS_BACK;')
 

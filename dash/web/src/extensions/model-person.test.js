@@ -351,6 +351,18 @@ describe('the tools on a person', () => {
     return { ...own, call: (name, input) => tools[name]({ model: 'ann', look: false, ...input }, { ...own.bridge, by: 'Claude Code' }) }
   }
 
+  it('a change of some of its forms leaves the others, its face and its folds too, and null takes one away', async () => {
+    const { call, scene } = lab()
+    const ann = () => scene('ann').objects[0]
+    await call('change', { objects: [{ name: 'Ann', form: { 'nose long': 1, 'ears large': 0.5 }, face: { smile: 0.6 }, folds: { forehead: 1 } }] })
+    await call('change', { objects: [{ name: 'Ann', form: { 'nose long': 0.4, 'chin tall': 0.2 }, face: { sneer: 0.3 }, folds: { smile: 2 } }] })
+    expect(ann()).toMatchObject({ form: { 'nose long': 0.4, 'ears large': 0.5, 'chin tall': 0.2 }, face: { smile: 0.6, sneer: 0.3 }, folds: { forehead: 1, smile: 2 } })
+    await call('change', { objects: [{ name: 'Ann', form: { 'ears large': null }, face: { smile: null, sneer: null }, folds: null }] })
+    expect(ann().form).toEqual({ 'nose long': 0.4, 'chin tall': 0.2 })
+    expect(ann()).not.toHaveProperty('face')
+    expect(ann()).not.toHaveProperty('folds')
+  })
+
   it('a change of some of its pieces leaves the others, and null takes one away', async () => {
     const { call, scene } = lab()
     await call('add', { objects: [{ name: 'Eyes', shape: 'eyes', of: 'Ann', detail: 0, pieces: { iris: 'Gold', white: 'Ivory' } }], materials: { Gold: { color: '#ffcc00' }, Ivory: { color: '#eeeecc' } } })
