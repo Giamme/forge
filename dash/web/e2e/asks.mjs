@@ -65,20 +65,28 @@ export async function changedBy(runDir, { app, env, dir, begins, makes }) {
   return { project, run: key, back: () => own.forEach(([path, file]) => (file ? writeFileSync(path, file) : rmSync(path, { force: true }))) }
 }
 
-// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so. The section grows
-// as its page draws, and a picture is read only once one sees its place: so this goes on scrolling to it.
+// sectionOf is what an extension shows in a page of the app's own, once it is there, ready says so, and its section is as high
+// as it wants to be. The section grows as its page draws, and a picture is read only once one sees its place: so this goes on
+// scrolling to it. It takes less room only a moment later, and its keys move: a press on one of them came to the key above it.
+// The app waits with that for a pointer on the section, but a driven browser does not tell the app of one that is in the page.
 export async function sectionOf(page, piece, ready) {
   const section = page.locator(`[data-slot=piece-section][data-piece="${piece}"]`)
   const inSight = () => section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   await inSight()
   const frame = await (await section.locator('iframe').elementHandle()).contentFrame()
   const isReady = () => frame.waitForFunction(ready, null, { timeout: 1000, polling: 100 })
-  for (let tries = 1; tries < 30; tries++) {
-    if (await isReady().catch(() => null)) return frame
-    await inSight()
-  }
+  for (let tries = 1; tries < 30 && !(await isReady().catch(() => null)); tries++) await inSight()
   await isReady()
+  await page.mouse.move(0, 0) // off the section, if the app last heard of it there
+  await until(() => frame.evaluate(asHigh))
   return frame
+}
+
+// asHigh says in a section's page whether the section is as high as the page wants it: from 24 to 320 pixels (PieceSections.tsx).
+function asHigh() {
+  const { marginTop, marginBottom } = getComputedStyle(document.body)
+  const wanted = document.body.getBoundingClientRect().height + parseFloat(marginTop) + parseFloat(marginBottom)
+  return Math.abs(innerHeight - Math.min(Math.max(wanted, 24), 320)) < 2
 }
 
 // attachFrom opens what an extension offers for a message, as a person does: in the list behind the "@" key of the composer.

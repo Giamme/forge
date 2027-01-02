@@ -955,8 +955,9 @@ class EndToEndTests(StoreCase):
         task_shell = int(subprocess.run([shutil.which('procps') or 'ps', '-o', 'ppid=', '-p', launcher[0]], capture_output=True,  # procps: Cygwin's ps has no -o
                                         text=True).stdout.strip())
         os.kill(task_shell, 9)
-        self.wait_for(lambda: (shadow / 'shadow.status').exists(), 30)
-        self.assertEqual((shadow / 'shadow.status').read_text().strip(), 'orphaned')
+        status = shadow / 'shadow.status'
+        self.wait_for(lambda: status.exists() and status.read_text(), 30)  # it is there a moment before its word
+        self.assertEqual(status.read_text().strip(), 'orphaned')
         of_shadow = lambda: subprocess.run(['pgrep', '-f', str(shadow)], capture_output=True, text=True).stdout.split()
         try:
             self.wait_for(lambda: not of_shadow(), 15)

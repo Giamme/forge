@@ -67,6 +67,27 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
 // placeIn is where a section stands in that order: at its end while it is not in it.
 const placeIn = (order: readonly string[], { piece }: Shown) => (order.includes(piece.id) ? order.indexOf(piece.id) : order.length)
 
+// onceStill does something once the pointer has not moved for a moment over the page that an element stands in, and answers
+// what calls it off: one that moves may be on its way to a press.
+function onceStill(element: HTMLElement | null, then: () => void) {
+  const page = element?.ownerDocument ?? document
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const callOff = () => {
+    clearTimeout(timer)
+    page.removeEventListener('pointermove', wait, true)
+  }
+  const wait = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      callOff()
+      then()
+    }, SETTLED)
+  }
+  page.addEventListener('pointermove', wait, true)
+  wait()
+  return callOff
+}
+
 // onceLeft does something once the pointer is not on an element, and answers what calls it off.
 function onceLeft(element: HTMLElement | null | undefined, then: () => void) {
   if (!element?.matches(':hover')) return void then()
@@ -79,7 +100,7 @@ const TOGETHER = 1000 // ms for the extensions to answer in, before those that d
 const LEAST = 24
 const MOST = 320
 const LOADING = 72 // px, for a page that never said how high it is
-const SETTLED = 300 // ms a page stays lower before its section takes less room
+const SETTLED = 300 // ms a page stays lower, and the pointer where it is, before its section takes less room
 const LONG = 4000 // ms a page is busy before its section takes more room for that
 
 function Section({ shown, about, context, open, onOpen }: { shown: Shown; about: string; context: SlotContext; open: boolean; onOpen: (open: boolean) => void }) {
@@ -104,7 +125,7 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
   }, [piece.id, about, said])
   // More room at once, less only when the page stays lower: one that turns to another run is almost empty before it
   // draws that one. A page that says it is busy still waits for what it shows, so it keeps the room that this took last.
-  // Less room moves the other sections, so it waits for the pointer to leave them: it may be about to press.
+  // Less room moves what stands there, so it waits for the pointer to rest, and to leave the sections: it may be about to press.
   const callOff = useRef<() => void>(undefined)
   useEffect(() => () => callOff.current?.(), [about])
   const fitted = (now: number, busy = false) => {
@@ -117,14 +138,12 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
       keepLast(piece.id, about, { height: next })
       callOff.current = onceLeft(place.current?.parentElement, take)
     }
-    const wait = (ms: number, then: () => void) => {
-      const timer = setTimeout(then, ms)
-      callOff.current = () => clearTimeout(timer)
-    }
     callOff.current?.()
     if (next === height || (next > height && !(busy && lastOf(piece.id, about).height))) take()
-    else if (next > height) wait(LONG, take)
-    else if (!busy) wait(SETTLED, takeLess)
+    else if (next > height) {
+      const timer = setTimeout(take, LONG)
+      callOff.current = () => clearTimeout(timer)
+    } else if (!busy) callOff.current = onceStill(place.current, takeLess)
   }
   return (
     <section ref={place} data-slot="piece-section" data-piece={piece.id} aria-label={title} className="group/section border-t border-rule">
