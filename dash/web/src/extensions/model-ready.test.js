@@ -8,6 +8,7 @@ import { READY_LABELS } from '../../../extensions/model/view/paint-tools.js'
 import { command } from '../../../extensions/model/view/commands.js'
 import { PAINTS } from '../../../extensions/model/paint/fields.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
+import { ShelfPane } from '../../../extensions/model/view/shelf-pane.js'
 import { Stock } from '../../../extensions/model/view/stock.js'
 import { opened } from './model-hand-kit.js'
 import { project, serve, worker } from './model-kit.js'
@@ -77,6 +78,36 @@ describe('a ready part off the shelf', () => {
     const stock = new Stock(studio)
     await stock.part(stock.list('parts').find(({ name }) => name === 'Hex bolt'), { name: 'Wall', point: [0, 0.3, 0.1] })
     expect(studio.doc.scene.objects[0].children.map(({ name }) => name)).toEqual(['Wall', 'Hex bolt'])
+  })
+})
+
+describe('the pane of the shelf', () => {
+  // A hundred textures take a computer without a graphics card half a minute, while somebody works.
+  it('has only those materials drawn whose group somebody has come to', async () => {
+    let tell
+    const watched = new Set()
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(said) { tell = said }
+      observe(one) { watched.add(one) }
+      disconnect() { watched.clear() }
+    }) // prettier-ignore
+    const { studio } = await paned([WALL])
+    studio.stock = new Stock(studio)
+    const drawn = new Set()
+    const pane = new ShelfPane(studio, document.body.appendChild(document.createElement('div')), (look, _, wanted) => void (wanted && drawn.add(look)), {})
+    studio.draw = () => pane.draw()
+    pane.draw()
+    const groups = [...watched]
+    expect(groups.length).toBeGreaterThan(5)
+    const own = drawn.size // what the model is made of is always drawn
+    const metal = groups.find((one) => one.dataset.group === 'materials Metal')
+    // While the pane has no height yet all groups lie in one place.
+    tell(groups.map((target) => ({ target, isIntersecting: true, boundingClientRect: { height: 0 } })))
+    expect(drawn.size).toBe(own)
+    tell(groups.map((target) => ({ target, isIntersecting: target === metal, boundingClientRect: { height: 200 } })))
+    expect(drawn.size).toBe(own + metal.querySelectorAll('button').length)
+    expect(watched.has(metal)).toBe(false)
+    expect(watched.size).toBe(groups.length - 1)
   })
 })
 

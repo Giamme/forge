@@ -121,6 +121,11 @@ const FALLS = [1.6, 6] // how far a shadow falls at most, in such sizes, and in 
 const SHADOW = ShaderChunk.shadowmap_pars_fragment
   .replaceAll('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = ( whirl.x + whirl.y * interleavedGradientNoise( gl_FragCoord.xy ) ) * PI2;')
   .replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5[^;]*;/, `float lit = 0.0;
+        // No dabs are the quick way, where the page draws without a graphics card while somebody works.
+        if ( dabs == 0 ) {
+          for ( int i = 0; i < 4; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 4, phi ) * radius, shadowCoord.z ) );
+          shadow = lit * 0.25;
+        } else {
         // Far from any edge nothing of that has to be asked: six places near and far say all the same.
         float first = 0.0;
         if ( shadowRadius < 0.0 ) {
@@ -142,6 +147,7 @@ const SHADOW = ShaderChunk.shadowmap_pars_fragment
         }
         for ( int i = 0; i < dabs; i ++ ) lit += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, dabs, phi ) * radius, shadowCoord.z ) );
         shadow = lit / float( dabs );
+        }
         }`)
   .replace('float getShadow( sampler2DShadow', 'uniform vec2 whirl;\nuniform int dabs;\n#ifdef DOUBLE_SIDED\n#define STANDS_BACK 0.00008\n#else\n#define STANDS_BACK 0.0\n#endif\nfloat getShadow( sampler2DShadow')
   .replaceAll('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - STANDS_BACK;')
@@ -621,7 +627,7 @@ export class Painter {
     uniforms.keyLight.value.set(0, 0, 0)
     uniforms.whirl.value.set(n === null ? 0 : (n * 0.381966) % 1, n === null ? 1 : 0)
     const few = n !== null && count < SAMPLES
-    uniforms.dabs.value = n === null ? 5 : few ? 14 : 9
+    uniforms.dabs.value = n === null ? 5 : this.quick ? 0 : few ? 14 : 9
     this.lamp.intensity = 0
     const share = this.ground.material.userData.share.value
     const total = up * w.strength + level || 1
@@ -640,14 +646,14 @@ export class Painter {
         uniforms.keyLight.value.fromArray(key.colour).multiplyScalar(this.key.intensity)
         uniforms.keyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
       }
-      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : few ? (-1.6 * key.soft) / Math.sqrt(count) : 1.5
+      this.key.shadow.radius = n === null ? 1 + key.soft * 26 : few && !this.quick ? (-1.6 * key.soft) / Math.sqrt(count) : 1.5
     }
     if (lamp) {
       const from = turned(lamp.from)
       this.lamp.position.fromArray(from.map((v, k) => centre[k] + v * far))
       this.lamp.color.setRGB(...lamp.colour, LinearSRGBColorSpace)
       this.lamp.intensity = w.strength * (1 - even)
-      this.lamp.shadow.radius = few ? -Math.min(0.3, 1.2 / Math.sqrt(count)) : n < FIRST.count ? 12 : 6
+      this.lamp.shadow.radius = few && !this.quick ? -Math.min(0.3, 1.2 / Math.sqrt(count)) : n < FIRST.count ? 12 : 6
       uniforms.skyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
       share.y = (Math.max(from[1], 0) * Math.max(...lamp.colour) * w.strength * (1 - even)) / total
     }
@@ -813,9 +819,11 @@ export class Painter {
     const camera = eye.frame(film.width / film.height, world.boxOf())
     const end = performance.now() + budget
     const last = Math.min(most, taken + (soft ? 1 : pace.many))
+    this.quick = soft
     do {
       this.add(of, camera, film, this.taken++, eye.state)
     } while (this.taken < last && performance.now() < end)
+    this.quick = false
     if (this.taken >= Math.min(most, 12)) {
       const again = this.shown?.film === film
       this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }

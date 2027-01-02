@@ -124,12 +124,14 @@ export class Balls {
   make({ key, scene, clay, front }) {
     const { painter, studio } = this.stage
     const world = new World(this.builder, { patch: painter.patch, picture: (...of) => studio.pictures.texture(...of) })
+    painter.quick = painter.soft
     try {
       world.show({ ...EMPTY, ...scene(), world: { ground: 'none', background: 'clear' } }, { mode: clay ? 'clay' : 'material' })
       const eye = new Eye()
       eye.state = fitting({ ...eye.state, ...(front ? { turn: 0, lift: 0 } : { turn: 32, lift: clay ? 24 : 12 }), fov: 24 }, world.pointsOf(), 1, front ? 0 : 0.08)
       this.known.get(key).src = painter.picture(world, eye, { width: SIZE, height: SIZE, samples: painter.soft ? 4 : 16, clear: true }).toDataURL()
     } finally {
+      painter.quick = false
       world.dispose()
       this.coats.begin() // it need not stay
     }

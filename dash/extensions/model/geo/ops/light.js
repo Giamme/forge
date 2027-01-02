@@ -42,6 +42,9 @@ const TOO_MANY = 3 // times the triangles that it may have: a level with more is
 const OFF_PLACE = 1e-4 // of the square: what is further from every place of the other body is not on it
 const NEAR = 0.002 // of how long the sculpt is: how far off one built anew may lie in the mean
 const TOLD = 1000 // parts that are told of by their place
+const MANY = 40 // pieces of a picture from which on it is asked whether the sculpt has fewer
+const SHEETS = 90 // pieces that a sculpt may have on its own picture for a light body to be cut as it is
+const ISLAND = 0.002 // of its skin: what is smaller and lies within another piece goes to that
 
 export const LIGHTER = {
   lighter: {
@@ -73,7 +76,7 @@ function lighter(_, { over, triangles, how, loose, inside }, { others = {} } = {
   }
   const { tags, marks, ...sculpt } = oneOf(parts)
   const anew = Object.keys(others).filter((name) => name.startsWith(`${over} anew `)).map((name) => others[name])
-  const out = lightOf(sculpt, { triangles, how, loose, inside, anew: laidOn(anew, parts) })
+  const out = lightOf(sculpt, { triangles, how, loose, inside, anew: laidOn(anew, parts), sheets: parts.length === 1 ? sheetsOf(parts[0], sculpt) : null })
   out.body = named(out.body, { ...sculpt, tags, marks })
   for (const one of new Set([how, out.told.how])) {
     kept.delete(`${one} ${asked}`)
@@ -160,6 +163,73 @@ function sheetsIn({ faces, uvs }) {
   return faces.map((_, f) => String(root(f)))
 }
 
+// sheetsOf gives what says of each face of a light body which piece of the picture of its sculpt lies there: null where that has no
+// picture of its own, or one of many pieces. part is the sculpt as it came, and sculpt it in the place of its object.
+function sheetsOf({ packed }, { points, faces }) {
+  return (light) => {
+    const high = unpack(packed)
+    if (!high.uvs || high.faces.length !== faces.length) return null
+    const own = sheetsIn(high)
+    if (new Set(own).size > SHEETS) return null
+    const { tris, corners } = trianglesOf({ points, faces }, faces.map((_, f) => f))
+    const tree = new Tree(points, tris)
+    const looks = light.faces.map((face) => {
+      const at = [0, 1, 2].map((k) => face.reduce((sum, i) => sum + light.points[i * 3 + k], 0) / face.length)
+      tree.nearest(...at)
+      return own[corners[tree.found * 3][0]]
+    })
+    return calmed(light, looks)
+  }
+}
+
+// calmed has the borders between pieces run straighter, and gives a piece that is a small island to the one round it.
+function calmed({ points, faces }, looks) {
+  const count = points.length / 3
+  const edges = new Map()
+  const beside = faces.map(() => [])
+  faces.forEach((face, f) => face.forEach((i, k) => {
+    const j = face[(k + 1) % face.length]
+    const key = Math.min(i, j) * count + Math.max(i, j)
+    if (!edges.has(key)) return void edges.set(key, f)
+    const g = edges.get(key)
+    const long = Math.hypot(...[0, 1, 2].map((c) => points[i * 3 + c] - points[j * 3 + c]))
+    beside[f].push([g, long])
+    beside[g].push([f, long])
+  })) // prettier-ignore
+  const areas = faces.map((face) => Math.hypot(...areaVector(points, face)))
+  const least = areas.reduce((sum, n) => sum + n, 0) * ISLAND
+  // most is the piece that has the longest border with some faces, of those that are not theirs.
+  const most = (list, but) => {
+    const sums = new Map()
+    for (const f of list) for (const [g, long] of beside[f]) sums.set(looks[g], (sums.get(looks[g]) ?? 0) + long)
+    const own = sums.get(but) ?? 0
+    sums.delete(but)
+    return [...sums].reduce((best, [look, long]) => (long > best.long ? { look, long, own } : best), { look: null, long: 0, own })
+  }
+  for (let round = 0; round < 4; round++) {
+    looks = looks.map((look, f) => {
+      const other = most([f], look)
+      return other.long > other.own ? other.look : look
+    })
+  }
+  for (let round = 0; round < 3; round++) {
+    const met = new Uint8Array(faces.length)
+    for (let f = 0; f < faces.length; f++) {
+      if (met[f]) continue
+      const list = [f]
+      met[f] = 1
+      let sum = 0
+      for (const g of list) {
+        sum += areas[g]
+        for (const [h] of beside[g]) if (!met[h] && looks[h] === looks[f]) (list.push(h), (met[h] = 1))
+      }
+      const other = sum < least && most(list, looks[f]).look
+      if (other) for (const g of list) looks[g] = other
+    }
+  }
+  return looks
+}
+
 const skinIn = (pieces) => pieces.reduce((sum, { area }) => sum + area, 0)
 
 const trianglesIn = ({ faces }) => faces.reduce((sum, face) => sum + face.length - 2, 0)
@@ -193,7 +263,7 @@ function oneOf(parts) {
 // lightOf is a light body of a sculpt, with places on a picture: { body, told }. told is what was made of it: how, how far it lies
 // from the sculpt in the mean and at the most, and where; of how many pieces its picture is; how many triangles the sculpt has;
 // how many loose parts are not in its form and where these are; and, where it did not come down to what was asked for, to how many.
-function lightOf(whole, { triangles, how, loose, inside, anew }) {
+function lightOf(whole, { triangles, how, loose, inside, anew, sheets }) {
   const pieces = piecesOf(whole)
   const longest = mostOf(pieces, ({ long }) => long)
   // What is no longer than a face stays out of the form. The largest piece is in it, whatever that is. Where such pieces are most of what
@@ -207,7 +277,7 @@ function lightOf(whole, { triangles, how, loose, inside, anew }) {
   if (how === 'parts' && !parted) throw new Error('nothing of it can be built anew with fewer faces: it comes of a hand, a file or a pattern. how fewer, or none, takes faces of the sculpt away')
   const other = () => (trianglesIn(sculpt) <= triangles ? { how: how ?? 'fewer', body: sculpt, out: [], rest: sculpt, asked: placesOf(sculpt) } : best(sculpt, triangles, how, isFree))
   const got = parted && (how || parted.off < long(sculpt) * NEAR) ? (how || parted.body.looks ? parted : nearer(sculpt, parted, other, triangles)) : other()
-  const { body: free, pieces: islands, form: whose, within } = finished(got, sculpt, triangles, inside)
+  const { body: free, pieces: islands, form: whose, within } = finished(got, sculpt, triangles, inside, sheets)
   const body = standing(free, sculpt)
   const form = whose === sculpt ? sculpt : standing(whose, sculpt)
   const { mean, most: far, at } = form === sculpt ? { mean: 0, most: 0, at: null } : apartFrom(sculpt, form, got.asked)
@@ -426,7 +496,7 @@ function evenly(sculpt, triangles) {
 
 // finished is a light body as it is given away: { body, pieces, form }: without the faces that nobody can see, whose triangles go to
 // the others, and with places on a picture. form is it with those faces.
-function finished({ how, body, rest, asked, seen: known, within: left }, sculpt, triangles, inside) {
+function finished({ how, body, rest, asked, seen: known, within: left }, sculpt, triangles, inside, sheets) {
   const wide = how === 'soft' ? edgeFor(sculpt, triangles) : 0
   const shown = (one) => (inside ? seenOf(one) : inSight(seenOf(one)))
   let form = body
@@ -443,6 +513,10 @@ function finished({ how, body, rest, asked, seen: known, within: left }, sculpt,
     return { ...laid, body: own, form: laid.form ?? form, within }
   }
   const laid = laidFlat(seen, wide)
+  // A head by itself falls into hundreds of pieces, as each of its folds looks another way. Its sculpt may know better where to cut.
+  const looks = laid.pieces > MANY && !seen.looks && sheets?.(seen)
+  const alike = looks && laidFlat({ ...seen, looks }, 0)
+  if (alike && alike.pieces < laid.pieces / 2 && alike.full > laid.full * 0.7) return done(alike)
   if (!laid.crossed.length || how === 'even' || seen.looks) return done(laid)
   // What is long and thin is cut across, so that its pieces lie side by side: the cuts take part in what it may have of triangles.
   const { looks: _, ...cut } = lined(crossedAlong(cutUp(seen), laid.crossed), triangles, { clean: piecesOf(seen).length > 1 ? CLEAN : 0, thin: NARROW })

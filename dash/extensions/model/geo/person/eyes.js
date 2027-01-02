@@ -8,12 +8,13 @@ const mix = (a, b, t) => a.map((n, k) => n + (b[k] - n) * t)
 const TAU = Math.PI * 2
 
 export const PUPILS = ['round', 'slit', 'level slit']
+const BED = 0.24 // of its radius is how far that skin goes out round an eye
 
 // linear is a colour as light has it.
 const linear = (hex) => [1, 3, 5].map((i) => ((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))(parseInt(hex.slice(i, i + 2), 16) / 255))
 
 // eyeBall is one eye of radius 1 about its middle, which looks to +z: { points, faces, tags, colours }.
-export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, wide = 0.5 }) {
+export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, wide = 0.5, bed = false }) {
   const round = [48, 96, 192, 256][detail]
   const fine = [6, 14, 28, 40][detail]
   const out = { points: [], faces: [], tags: [], colours: [] }
@@ -65,7 +66,9 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
   let last = null
   for (let i = 1; i <= back; i++) {
     const way = Math.PI - (Math.PI - edge) * Math.sqrt(i / back) // few behind, where nobody looks
-    const now = ring((a) => [Math.cos(a) * Math.sin(way), Math.sin(a) * Math.sin(way), Math.cos(way)], whiteAt(way))
+    // Behind the lids of a person the skin over the white turns outward and goes on to them, so that nobody looks past the eye into the head.
+    const far = bed ? 1 + BED * soft((way - 0.9) / 0.75) * soft((2.7 - way) / 0.6) : 1
+    const now = ring((a) => [Math.cos(a) * Math.sin(way) * far, Math.sin(a) * Math.sin(way) * far, Math.cos(way) * far], whiteAt(way))
     if (last === null) tip(now, -1, pale, 'white', true)
     else band(last, now, 'white')
     last = now
@@ -86,13 +89,13 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
     const one = noise([x * 26, y * 26, t * 1.3], seed + 7)
     const two = noise([x * 60, y * 60, t * 2.2], seed + 8)
     const broad = noise([x * 7, y * 7, t * 2.5], seed + 9)
-    return one * 0.5 + two * 0.35 + broad * 0.45
+    return one * 0.6 + two * 0.5 + broad * 0.45
   }
   const irisAt = (t) => (a) => {
     // t goes from the pupil, 0, to the white, 1.
     const f = fibre(a, t)
     const ruff = Math.exp(-(((t - 0.3 - noise([Math.cos(a) * 5, Math.sin(a) * 5, 1], seed + 2) * 0.08) / 0.13) ** 2))
-    let light = 0.72 + f * 0.85 + ruff * 0.5
+    let light = 0.72 + f * 1.15 + ruff * 0.5
     light *= 1 - 0.55 * soft((0.1 - t) / 0.1)
     light = clamp(light, 0.06, 1 / Math.max(...own)) // no brighter than paper, and so never another colour
     let colour = own.map((n, k) => clamp(n * light * (1 + ruff * [0.2, 0.14, -0.1][k]), 0, 1))
@@ -119,7 +122,7 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
   // lamps that the lids of a person keep from it.
   if (clear) {
     const glass = [1, 1, 1]
-    const bulge = (way) => 0.995 + 0.102 * (1 - soft((way - edge * 0.25) / (edge * 1.05)))
+    const bulge = (way) => 0.995 + 0.074 * (1 - soft((way - edge * 0.2) / (edge * 1.1)))
     about = round / 2 // it has no colours of its own
     const rows = Math.round(round / 5)
     last = null
@@ -138,7 +141,7 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
 // eyesOf are the eyes of a person, or one alone: fields.eyes says where they are, as person.js found out.
 export function eyesOf(fields, eyes) {
   const all = { points: [], faces: [], uvs: null, crease: 60, tags: [], colours: [] }
-  const shape = eyeBall(fields)
+  const shape = eyeBall({ ...fields, bed: Boolean(fields.person) })
   const [aside, up] = fields.gaze ?? [0, 0]
   for (const { middle, radius, side } of eyes) {
     // Both look at what is a little before them, as eyes do.

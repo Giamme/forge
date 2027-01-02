@@ -97,7 +97,7 @@ const inspector = new Inspector(studio, $('right'), balls, {
   rename: (name) => called(studio.doc.folder, name),
 })
 studio.stock = new Stock(studio) // what lies on the shelf
-const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls)
+const materials = new ShelfPane(studio, $('materials'), (look, size, wanted) => inspector.looks.ball(look, size, wanted), balls)
 // parts shows the parts of the shelf: a press puts one into the model, and one can be dragged onto a body.
 function parts() {
   studio.pane = 'materials'

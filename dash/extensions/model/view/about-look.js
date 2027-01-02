@@ -24,8 +24,9 @@ export class AboutLook {
     this.shown = new Map() // which groups of fields a person has opened or closed
   }
 
-  ball = (look, size = 22) => {
-    const picture = this.balls.of(look)
+  // ball is a material as a small picture, or a spot of its colour: until that is drawn, and for as long as it is not wanted.
+  ball = (look, size = 22, wanted = true) => {
+    const picture = wanted ? this.balls.of(look) : null
     return picture ? html`<img class="ball" src=${picture} width=${size} height=${size} alt="" draggable="false" />` : html`<i class="ball" style=${`width: ${size}px; height: ${size}px; background: ${look.color ?? PLAIN.color}`}></i>`
   }
 
