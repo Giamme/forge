@@ -467,39 +467,11 @@ p[aria-busy='true']::before {
   zoom: calc(1 / var(--fd-zoom, 0.9));
 }
 
-/* A column without a scroll bar fades out at the end where it goes on. A browser that has no timeline of a scroll cuts it
-   there. */
-@property --fade-head {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-foot {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes fd-goes-on {
-  from {
-    --fade-head: 0px;
-    --fade-foot: 28px;
-  }
-  20% {
-    --fade-head: 28px;
-  }
-  80% {
-    --fade-foot: 28px;
-  }
-  to {
-    --fade-head: 28px;
-    --fade-foot: 0px;
-  }
-}
+/* A column without a scroll bar fades out at the end where it goes on. lib/fades.ts says how far, and why it is not an
+   animation by the scroll: that one had WebKit draw the whole window without end. A column that ends in sight has no mask. */
 @utility fades-on {
-  @supports (animation-timeline: scroll()) {
-    mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
-    animation: fd-goes-on linear both;
-    animation-timeline: scroll(self);
+  &[data-goes-past] {
+    mask-image: linear-gradient(transparent, black var(--fade-head, 0px), black calc(100% - var(--fade-foot, 0px)), transparent);
   }
 }
 

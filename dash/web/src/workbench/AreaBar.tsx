@@ -10,6 +10,7 @@ import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
 import { useExtensions } from '@/lib/extensions'
+import { fades } from '@/lib/fades'
 import { useTopic } from '@/lib/live'
 import { arrowsGo, oneStop } from '@/lib/one-stop'
 import { usePref } from '@/lib/prefs'
@@ -110,12 +111,14 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
         </a>
       </Tip>
       {/* Its ends reach 4 px further than its tiles, for the ring of one that has the keyboard. */}
-      <div ref={middle} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1 fades-on no-scrollbar [scroll-padding-block:28px]">
-        {BAR_AREAS.map((def, index) => tile(def, index))}
-        <AppTiles labels={labels} />
-        <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
-          <span aria-hidden="true" className="my-1.5 w-5 flex-none border-t border-rule-2" />
-          <BarViewTiles labels={labels} />
+      <div ref={middle} className="-my-1 min-h-0 w-full flex-1 overflow-y-auto py-1 fades-on no-scrollbar [scroll-padding-block:28px]">
+        <div ref={fades} className="flex w-full flex-none flex-col items-center gap-0.5">
+          {BAR_AREAS.map((def, index) => tile(def, index))}
+          <AppTiles labels={labels} />
+          <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
+            <span aria-hidden="true" className="my-1.5 w-5 flex-none border-t border-rule-2" />
+            <BarViewTiles labels={labels} />
+          </div>
         </div>
       </div>
       <Bell bar />
