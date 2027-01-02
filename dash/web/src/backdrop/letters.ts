@@ -1,38 +1,44 @@
 // Pictures set in letters. Each letter is the one that looks most like what is to be seen at its place, by its six parts (two
-// across, three down). Only letters that are others than before are drawn, dot by dot, and the page gets them in one piece:
-// that is several times as quick as to ask it for each letter.
+// across, three down). Only letters that are others than before are drawn, dot by dot, and the page gets those lines that have
+// some: that is several times as quick as to ask it for each letter. All but the cutting of the signs needs no page.
 const SIGNS = [...' .\'`,:-_~"^()/\\<>+=*rcvxzsunoaeJLTYFVXOQ0CU#8&%$@MWBdbpqkhmw4369']
 const LEVELS = 7 // of ink in one part, finer where there is little
 const SHADES = 16 // of a dot between the ground and the letter
 const FONT = '"JetBrains Mono", ui-monospace, monospace'
 
+// Signs are all of them in one size: the dots of each, and how much ink it has in each of its parts.
+export interface Signs {
+  masks: Uint8Array
+  parts: Float32Array
+}
+
+// Piece is a part of the picture, in its dots from the top left.
+export interface Piece {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface Letters {
-  across: number
-  down: number
   // put says what is to be seen at one place: the ink of its six parts, each 0 to 1, and the colours of the letter and the ground,
   // each as three numbers from 0 to 255.
   put(place: number, ink: Float32Array, letter: Float32Array, ground: Float32Array): void
-  show(): number // the page gets what changed: how many letters that were
-  again(): void // as if nothing were drawn yet
+  // changed gives what is another than it was the last time: the dots of its pieces, one after the other, in spare where that is
+  // large enough.
+  changed(spare?: ArrayBuffer | null): { pieces: Piece[]; dots: Uint8ClampedArray<ArrayBuffer> }
 }
 
-// letters makes a canvas as large as so many letters, each of wide x high dots.
-export function letters(canvas: HTMLCanvasElement, across: number, down: number, wide: number, high: number): Letters | null {
-  canvas.width = across * wide
-  canvas.height = down * high
-  // The processor draws it, so it is kept where the processor has it.
-  const page = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
-  if (!page) return null
-  const cut = cutSigns(wide, high)
-  if (!cut) return null
-  const film = page.createImageData(canvas.width, canvas.height)
-  const dots = new Uint32Array(film.data.buffer)
-  const { masks, parts } = cut
+// letters sets so many of them, each of wide x high dots.
+export function letters({ masks, parts }: Signs, across: number, down: number, wide: number, high: number): Letters {
+  const line = across * wide
+  const dots = new Uint32Array(line * down * high)
   const was = new Int32Array(across * down * 2).fill(-1)
   const best = new Int8Array(LEVELS ** 6).fill(-1) // found as they are asked for
   const wants = new Float32Array(6)
   const ramp = new Uint32Array(SHADES)
-  let [left, top, right, bottom, changed] = [across, down, 0, 0, 0]
+  const firsts = new Int32Array(down).fill(across) // of each line: where something changed in it
+  const lasts = new Int32Array(down).fill(-1)
 
   const like = (code: number) => {
     for (let i = 0, rest = code; i < 6; i++) {
@@ -57,8 +63,6 @@ export function letters(canvas: HTMLCanvasElement, across: number, down: number,
   }
 
   return {
-    across,
-    down,
     put(place, ink, letter, ground) {
       let code = 0
       for (let i = 5; i >= 0; i--) code = code * LEVELS + Math.min(LEVELS - 1, Math.round(Math.sqrt(Math.max(0, ink[i])) * (LEVELS - 1)))
@@ -81,28 +85,43 @@ export function letters(canvas: HTMLCanvasElement, across: number, down: number,
         const by = i / (SHADES - 1)
         ramp[i] = 0xff000000 | ((gb + (b - gb) * by) << 16) | ((gg + (g - gg) * by) << 8) | (gr + (r - gr) * by)
       }
-      const line = across * wide
       for (let row = 0, from = sign * wide * high, to = y * high * line + x * wide; row < high; row++, to += line) {
         for (let i = 0; i < wide; i++) dots[to + i] = ramp[masks[from++]]
       }
-      if (x < left) left = x
-      if (x >= right) right = x + 1
-      if (y < top) top = y
-      if (y >= bottom) bottom = y + 1
-      changed++
+      if (x < firsts[y]) firsts[y] = x
+      if (x > lasts[y]) lasts[y] = x
     },
-    show() {
-      const many = changed
-      if (many) page.putImageData(film, 0, 0, left * wide, top * high, (right - left) * wide, (bottom - top) * high)
-      ;[left, top, right, bottom, changed] = [across, down, 0, 0, 0]
-      return many
+    changed(spare) {
+      // Lines that follow one another go in one piece.
+      const pieces: Piece[] = []
+      let many = 0
+      for (let y = 0; y < down; y++) {
+        if (lasts[y] < 0) continue
+        let [first, last, end] = [firsts[y], lasts[y], y + 1]
+        for (; end < down && lasts[end] >= 0; end++) {
+          first = Math.min(first, firsts[end])
+          last = Math.max(last, lasts[end])
+        }
+        const piece = { x: first * wide, y: y * high, width: (last + 1 - first) * wide, height: (end - y) * high }
+        pieces.push(piece)
+        many += piece.width * piece.height
+        y = end
+      }
+      firsts.fill(across)
+      lasts.fill(-1)
+      const room = spare && spare.byteLength >= many * 4 ? spare : new ArrayBuffer(many * 4)
+      const out = new Uint32Array(room, 0, many)
+      let to = 0
+      for (const { x, y, width, height } of pieces) {
+        for (let row = y; row < y + height; row++, to += width) out.set(dots.subarray(row * line + x, row * line + x + width), to)
+      }
+      return { pieces, dots: new Uint8ClampedArray(room, 0, many * 4) }
     },
-    again: () => was.fill(-1),
   }
 }
 
-// cutSigns draws every sign once and measures it: its dots, and how much ink it has in each of its parts.
-function cutSigns(wide: number, high: number): { masks: Uint8Array; parts: Float32Array } | null {
+// cutSigns draws every sign once, in the page's own font, and measures it.
+export function cutSigns(wide: number, high: number): Signs | null {
   const sheet = document.createElement('canvas')
   sheet.width = wide * SIGNS.length
   sheet.height = high

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { usePrefsLoaded } from '@/lib/prefs'
 import { useWorkbench } from '@/workbench/context'
 import { useIsAway } from './away'
-import { SHINE_SIZE } from './molten'
+import { SHINE_SIZE } from './cast'
 import { scene, type Scene } from './scene'
 import { onStruck, useEffects } from './use-effects'
 

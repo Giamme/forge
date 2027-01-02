@@ -151,9 +151,7 @@ export function metal(width: number, height: number): Metal {
       for (let x = 1, o = y * wide + 1; x < wide - 1; x++, o++) spread[o] = (vx[o + 1] - vx[o - 1] + vy[o + wide] - vy[o - wide]) * 0.5
     }
     for (let i = 0; i < 12; i++) {
-      for (let y = 1; y < high - 1; y++) {
-        for (let x = 1, o = y * wide + 1; x < wide - 1; x++, o++) press2[o] = (press[o + 1] + press[o - 1] + press[o + wide] + press[o - wide] - spread[o]) * 0.25
-      }
+      relax(press, press2, spread, wide, high)
       ;[press, press2] = [press2, press]
     }
     for (let y = 1; y < high - 1; y++) {
@@ -260,6 +258,13 @@ export function metal(width: number, height: number): Metal {
         light[o] = f / (1 + f * 0.32)
       }
     },
+  }
+}
+
+// relax is one step towards it. A function by itself, as WebKit takes six times as long for the same lines inside of even.
+function relax(from: Float32Array, to: Float32Array, spread: Float32Array, wide: number, high: number): void {
+  for (let y = 1; y < high - 1; y++) {
+    for (let o = y * wide + 1, end = o + wide - 2; o < end; o++) to[o] = (from[o + 1] + from[o - 1] + from[o + wide] + from[o - wide] - spread[o]) * 0.25
   }
 }
 
