@@ -250,6 +250,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const menuLies = () => menu.evaluate((el) => ({ hidden: el.scrollHeight - el.clientHeight, top: el.getBoundingClientRect().top, foot: el.getBoundingClientRect().bottom }))
   const menuAt = (await until(async () => ((await menuLies()).hidden ? null : menuLies()), 20)) ?? (await menuLies())
   await picture('design-menu')
+  await until(() => menu.evaluate((el) => el.contains(document.activeElement))) // it shows a moment before it has the keyboard
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   if (menuAt.hidden || menuAt.foot - menuAt.top <= high / 2 || menuAt.top < 0 || menuAt.foot > high) fail(`a long menu in the middle of the window: ${JSON.stringify(menuAt)} of ${high}`)
