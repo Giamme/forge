@@ -53,6 +53,8 @@ const skin = ({ about, tags, color, light, dark, blood, lips, spots, moles = spo
     fill('Moles', { color: moles, opacity: 0.8, roughness: 0.42, mask: mark('moles') }),
     fill('Dry', { only: ['roughness'], roughness: 0.68, opacity: 0.6, mask: patchy(0.024, 0.55, 0.8, 43) }),
     fill('Grease', { only: ['roughness'], roughness: 0.34, opacity: shine, mask: [...['nose', 'forehead', 'lids', 'chin', 'scalp', 'cheeks'].map((name, i) => ({ ...mark(name), ...(i ? { how: 'plus' } : {}) })), patchy(0.02, 0.05, 0.6, 14)] }),
+    // Where the lips turn in to the mouth they are wet, and as red as that.
+    fill('Wet lips', { color: '#6a2420', opacity: 0.75, roughness: 0.15, mask: [{ ...mark('lips'), from: 0.05, to: 0.6 }, { ...mark('mouth'), from: 0.02, to: 0.45 }] }),
   ] },
 })
 

@@ -307,7 +307,7 @@ const MOVES = ['forms', 'skin', 'origin'] // and what moves its points, and lays
 const LAYS = ['unwrap', 'lighter'] // the changes that lay a body on its pictures, by the form that it has until then
 // WAYS counts for such a change in how many ways Model has laid bodies by it so far, where that is more than one. Whoever has it lay the
 // same words in other places adds one: what was baked before is told of then, and is plain instead of scrambled.
-const WAYS = { lighter: 2 }
+const WAYS = { lighter: 3 }
 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the

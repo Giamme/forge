@@ -73,6 +73,20 @@ describe('what stands out of a body', () => {
     expect((await baked(PLATE, [PLATE, bolt({ position: [0.05, 0.0205, 0.03] })])).red / HEXAGON).toBeCloseTo(1, 1)
   })
 
+  it('and the cap of a button: its foot stands right on the face, and no fold of it is seen there', async () => {
+    const foot = { name: 'Foot', shape: 'cylinder', radius: 0.019, height: 0.001, sides: 6, position: [0.05, 0.0105, 0.03] }
+    const cap = bolt({ radius: 0.019, height: 0.008, position: [0.05, 0.0155, 0.03] })
+    expect((await baked(PLATE, [PLATE, foot, cap])).red / (HEXAGON * 0.95 ** 2)).toBeCloseTo(1, 2)
+  })
+
+  it('also where it hangs over the face with air below it, if the body has it not in its form', async () => {
+    const foot = { name: 'Foot', shape: 'cylinder', radius: 0.008, height: 0.006, sides: 12, position: [0.05, 0.013, 0.03] }
+    const cap = bolt({ height: 0.008, position: [0.05, 0.02, 0.03] })
+    const { red, unseen } = await baked(PLATE, [PLATE, foot, cap], { apart: ['Foot', 'Red bolt'] })
+    expect([red / HEXAGON > 0.99, red / HEXAGON < 1.01, unseen]).toEqual([true, true, [0]]) // the foot lies below the cap
+    expect((await baked(PLATE, [PLATE, foot, cap])).red / HEXAGON).toBeLessThan(0.3)
+  })
+
   it('but not a wall behind, nor what hovers over it, and no other part of the body', async () => {
     // A lid that hovers four centimetres over the plate, and a bolt beneath it.
     const lid = { name: 'Red lid', shape: 'box', size: [0.2, 0.01, 0.4], position: [0.1, 0.055, 0] }

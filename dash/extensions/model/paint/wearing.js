@@ -29,13 +29,15 @@ const FACES = 0.5 // the cosine up to which two faces look the same way
 // body, with still where the corners of one that is bent are at rest, and looks saying for each run what it is made of, and slots of
 // pictures { width, height, data, up, laid }. reach is how far from the body they are looked for, and then the first of them on the way
 // in counts, or null for as far as they stand on it; occlusion how dark their hollows become. missed is the part of the body that finds
-// nothing before it. apart are the boxes of parts, six numbers each, and unseen the numbers of those of them that came onto no spot.
+// nothing before it. apart are the boxes of the parts that are not in its form, six numbers each: those count with a little air below them too.
+// unseen are the numbers of those of them that came onto no spot.
 export function worn({ mesh, shift, size, sources, reach, occlusion, apart = [] }) {
   const ground = new Ground({ mesh, shift, wanted: mesh.runs.map(() => true) })
   if (ground.fresh) return { fresh: true, strips: ground.strips }
   const spots = ground.spots(size)
   const others = new Others(sources)
-  const find = reach === null ? finder(ground, others) : (at, look) => others.first(at, look, reach)
+  const loose = others.boxed(apart, ground.long * 1e-3)
+  const find = reach === null ? finder(ground, others, loose) : (at, look) => others.first(at, look, reach)
   const seen = new Seen(ground, spots, others, find)
   seen.once()
   seen.smooth()
@@ -52,7 +54,7 @@ export function worn({ mesh, shift, size, sources, reach, occlusion, apart = [] 
     put(out.rough, to, span.rough, look[o + 6] * (light ? 1 - (1 - light[n]) * occlusion : 1), look[o + 4], look[o + 5], 1)
     put(out.glow, to, span.glow, back(look[o + 7]), back(look[o + 8]), back(look[o + 9]), 1)
   }
-  return { maps: closed(spots, out, tilted(ground, spots, new Float32Array(count), tilts), span), missed: seen.missed / (spots.inner || 1), unseen: others.without(apart, seen.met, ground.long * 1e-3) }
+  return { maps: closed(spots, out, tilted(ground, spots, new Float32Array(count), tilts), span), missed: seen.missed / (spots.inner || 1), unseen: others.without(loose, seen.met) }
 }
 
 // ---- what is worn
@@ -133,10 +135,10 @@ class Others {
     return this.tree.ray(at[0] + look[0] * reach, at[1] + look[1] * reach, at[2] + look[2] * reach, -look[0], -look[1], -look[2], reach * 2) < reach * 2 ? this.tree.hit : -1
   }
 
-  // without gives the numbers of those boxes whose piece is not among the triangles that were met. A piece that fills a box, but for
-  // `little`, is that of the box.
-  without(boxes, met, little) {
-    if (!boxes.length) return []
+  // boxed tells which pieces are those of some boxes: the number of a piece -> { boxes: their numbers, long: how long it is }. A piece that fills
+  // a box, but for `little`, is that of the box.
+  boxed(boxes, little) {
+    if (!boxes.length) return new Map()
     const { tris, sources, pieceOf } = this
     const points = sources.some(({ still }) => still) ? Float32Array.from(this.points) : this.points
     let base = 0
@@ -144,28 +146,39 @@ class Others {
       if (still) points.set(still, base * 3)
       base += positions.length / 3
     }
-    const pieces = new Map() // its number -> [its box, whether it was met]
+    const pieces = new Map() // its number -> its box
     for (let i = 0; i < tris.length; i++) {
       const top = pieceOf[(i / 3) | 0]
-      if (!pieces.has(top)) pieces.set(top, [[Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], false])
+      if (!pieces.has(top)) pieces.set(top, [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity])
       const piece = pieces.get(top)
       for (let k = 0; k < 3; k++) {
         const n = points[tris[i] * 3 + k]
-        if (n < piece[0][k]) piece[0][k] = n
-        if (n > piece[0][3 + k]) piece[0][3 + k] = n
+        if (n < piece[k]) piece[k] = n
+        if (n > piece[3 + k]) piece[3 + k] = n
       }
-      if (met[(i / 3) | 0]) piece[1] = true
     }
-    const lost = [...pieces.values()].filter(([, isMet]) => !isMet)
-    return boxes.flatMap((box, i) => (lost.some(([own]) => own.every((n, k) => Math.abs(n - box[k]) < little)) ? [i] : []))
+    const out = new Map()
+    for (const [top, own] of pieces) {
+      const its = boxes.flatMap((box, i) => (own.every((n, k) => Math.abs(n - box[k]) < little) ? [i] : []))
+      if (its.length) out.set(top, { boxes: its, long: Math.max(...[0, 1, 2].map((k) => own[k + 3] - own[k])) })
+    }
+    return out
+  }
+
+  // without gives the numbers of the boxes of those pieces that are not among the triangles that were met.
+  without(loose, met) {
+    const seen = new Set()
+    met.forEach((is, t) => is && seen.add(this.pieceOf[t]))
+    return [...new Set([...loose].flatMap(([top, { boxes }]) => (seen.has(top) ? [] : boxes)))].sort((a, b) => a - b)
   }
 }
 
 // finder gives what finds the place of the others that a spot of a body wears, when nobody says how far to look: the triangle, or
 // -1, with the place on it in the tree's hitU and hitV. It is the furthest that stands on the body there: on the way out one goes on
 // for as long as there is no air, or hardly any, so a wall behind it is not met. Over that bit of air lies another part, a bolt or a plate:
-// where the same piece goes on beyond it that is the other side of a fold. Where nothing stands there it is what lies below.
-function finder(ground, others) {
+// where the same piece goes on beyond it that is the other side of a fold. Where nothing stands there it is what lies below. Of the loose
+// pieces, which the form of the body has not, one may hang over it as far as it is long: the cap of a button on its foot would be on no picture.
+function finder(ground, others, loose) {
   const { tree, pieceOf } = others
   const { long } = ground
   const own = new Nearest(ground.at, ground.mesh.index)
@@ -203,13 +216,16 @@ function finder(ground, others) {
       if (!one.isOpen) inside = one.isOut ? inside + 1 : Math.max(0, inside - 1)
       one.isIn = inside > 0
     }
-    const under = () => tree.ray(at[0] + x * hair, at[1] + y * hair, at[2] + z * hair, -x, -y, -z, deep + hair)
+    const under = (from = hair) => tree.ray(at[0] + x * from, at[1] + y * from, at[2] + z * from, -x, -y, -z, deep + from)
     let last = -1
     let level = 0
-    let whose = crossed.length && !crossed[0].isOut && crossed[0].far <= lies && under() < deep + hair ? pieceOf[tree.hit] : -1
+    // What lies below the first of them: looked for from just below that, as the foot of a part lies right on the face that it stands on, and
+    // would be met itself.
+    const foot = crossed.length && !crossed[0].isOut && crossed[0].far <= lies ? crossed[0].far - hair * 0.05 : null
+    let whose = foot !== null && under(foot) < deep + foot ? pieceOf[tree.hit] : -1
     for (let i = 0; i < crossed.length; i++) {
       const one = crossed[i]
-      if (!one.isIn && (one.far - level > lies || (!one.isOut && pieceOf[one.t] === whose))) break
+      if (!one.isIn && (one.far - level > Math.max(lies, loose.get(pieceOf[one.t])?.long ?? 0) || (!one.isOut && pieceOf[one.t] === whose))) break
       level = one.far
       whose = pieceOf[one.t]
       if (one.isOut) last = i

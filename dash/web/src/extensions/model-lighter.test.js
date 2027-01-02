@@ -222,6 +222,27 @@ describe('a light version of what is made of parts', () => {
     expect(made.box.max[1]).toBeGreaterThan(0.64)
   })
 
+  it('has small parts of it lie larger on the picture, up to twice as large, as one looks at them from nearer', async () => {
+    const box = (name, wide, x) => ({ name, shape: 'box', size: [wide, 0.02, wide], position: [x, 0.41, 0] })
+    const { made } = await lightOf({ name: 'Case high', children: [{ ...CASE.children[0], bevel: 0 }, box('Knob', 0.03, -0.2), box('Panel', 0.12, 0), box('Plate', 0.3, 0.23)] }, { triangles: 600, loose: 0.001 })
+    const { positions: p, uvs, index } = made.mesh
+    const on = { tub: [0, 0], knob: [0, 0], panel: [0, 0], plate: [0, 0] } // its skin, and how much of the square that has
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => index[t + k])
+      const side = (of, k, from, to) => of[to * k] - of[from * k]
+      const places = [a, b, c].map((i) => Array.from(p.subarray(i * 3, i * 3 + 3)).map((n, k) => n + (made.shift?.[k] ?? 0)))
+      const [x, y] = [0, 1].map((k) => (places[0][k] + places[1][k] + places[2][k]) / 3)
+      const its = on[y < 0.4001 ? 'tub' : x < -0.15 ? 'knob' : x < 0.07 ? 'panel' : 'plate']
+      its[0] += length(cross(places[1].map((n, k) => n - places[0][k]), places[2].map((n, k) => n - places[0][k])))
+      its[1] += Math.abs(side(uvs, 2, a, b) * (uvs[c * 2 + 1] - uvs[a * 2 + 1]) - side(uvs, 2, a, c) * (uvs[b * 2 + 1] - uvs[a * 2 + 1]))
+    }
+    const wide = ([skin, square]) => Math.sqrt(square / skin)
+    const times = (name) => wide(on[name]) / wide(on.tub)
+    expect(times('knob')).toBeCloseTo(2, 1)
+    expect(times('panel')).toBeCloseTo(Math.sqrt((0.3 * 0.8) / 0.12), 1)
+    expect(times('plate')).toBeCloseTo(1, 1)
+  })
+
   it('says so where nothing of it can be', async () => {
     const stone = { name: 'Stone', shape: 'icosphere', radius: 0.5, steps: 3, modifiers: [{ kind: 'noise', amount: 0.05 }] }
     await expect(lightOf(stone, { triangles: 300, how: 'parts' })).rejects.toThrow('nothing of it can be built anew')
