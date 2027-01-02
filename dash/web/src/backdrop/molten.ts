@@ -44,14 +44,14 @@ const BODY: typeof GLOW = [
   [0.46, 0.74, [1, 0.62, 0.2]],
   [0.74, 1.04, [1, 0.8, 0.42]],
 ]
-const rgb = (make: (part: number) => Float32Array) => [make(0), make(1), make(2)] as const
-const heated = (steps: typeof GLOW, cold: Rgb) => rgb((part) => table((t) => steps.reduce((c, [from, to, colour]) => mix(c, colour[part], smooth(from, to, t)), cold[part]), 0, HOTTEST))
+const byPart = (make: (part: number) => Float32Array) => [make(0), make(1), make(2)] as const
+const heated = (steps: typeof GLOW, cold: Rgb) => byPart((part) => table((t) => steps.reduce((c, [from, to, colour]) => mix(c, colour[part], smooth(from, to, t)), cold[part]), 0, HOTTEST))
 const glow = heated(GLOW, [0, 0, 0])
 const body = heated(BODY, [0.5, 0.11, 0.05])
 const WHITE: Rgb = [1, 0.93, 0.78] // the head of a spark
 const DAY: Rgb = [1, 0.9, 0.74] // light on a light page, on its ground
 const FALLS: Rgb = [1, 0.72, 0.42] // and on its letters
-const warmth = rgb((part) => table((l) => mix([1, 0.25, 0.055][part], [1, 0.52, 0.19][part], smooth(0.05, 0.95, l))))
+const warmth = byPart((part) => table((l) => mix([1, 0.25, 0.055][part], [1, 0.52, 0.19][part], smooth(0.05, 0.95, l))))
 
 // two lamps, mirrored in the folds: by where a fold looks, from -WIDEST to WIDEST
 const WIDEST = 1.2
