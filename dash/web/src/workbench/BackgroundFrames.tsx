@@ -68,8 +68,10 @@ function PieceProbe({ entry, page }: { entry: Extension; page: string }) {
 
 // UNSEEN holds the pages nobody sees. They are laid out as a page on screen is, at a desktop's size, so
 // one can measure what it lays out and draw a picture of it for an AI (a hidden page has no layout at
-// all); they show nothing, take no click and no focus.
-const UNSEEN = 'pointer-events-none fixed inset-0 -z-10 overflow-hidden opacity-0'
+// all); they show nothing, take no click and no focus. They stand in a hole of one pixel in the window's corner, which
+// is enough for a browser to take them for pages in sight: as large as the window, and behind it, they had all of
+// the app lie in layers of its own over them, which are put together anew for each picture.
+const UNSEEN = 'pointer-events-none fixed right-0 bottom-0 size-px overflow-hidden opacity-0'
 
 // RUNNER_TOPIC says whether this page runs the background pages: of the app's open pages (windows, tabs)
 // the server names one, so each background page runs once (internal/server/hub.go).
