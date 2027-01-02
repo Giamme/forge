@@ -73,7 +73,7 @@ export function FirstDay() {
   const things = useThings()
   const left = things?.filter((thing) => !thing.done).length ?? 0
   return (
-    <div className="mx-auto grid w-full max-w-[760px] grid-cols-1 items-start gap-2 px-4 pt-8 pb-4 @[640px]/home:grid-cols-2">
+    <div data-moves="first" className="mx-auto grid w-full max-w-[760px] grid-cols-1 items-start gap-2 px-4 pt-8 pb-4 @[640px]/home:grid-cols-2">
       <Section title="What is ready" action={things && <span className="px-1 text-[12px] text-muted-foreground">{left === 0 ? 'All set' : `${left} to settle`}</span>}>
         <ul className="m-0 flex min-h-[172px] list-none flex-col p-1.5 pt-0.5">
           {things?.map((thing) => (

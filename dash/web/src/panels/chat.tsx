@@ -173,7 +173,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
         <Problem small text={desk.problem} className="px-1" />
         {/* Home's composer comes to rest here (lib/move.ts). */}
-        <div data-moves={alone ? '' : undefined} style={{ '--moves-as': 'composer' } as React.CSSProperties}>
+        <div data-moves="composer">
           <ChatComposer
             place={place}
             project={chat.repo ?? ''}

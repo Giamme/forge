@@ -1,6 +1,6 @@
 // The widgets of Home, below the composer: each is a tile that says the one thing to know, or an open card to work with. What
 // is open stays so (the setting home.open). The app's own are in the registry (workbench/home-cards.ts).
-import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { move } from '@/lib/move'
@@ -78,14 +78,12 @@ export interface WidgetProps {
 
 export function Widget({ id, name, open, count, glance, says, action, wide, children }: WidgetProps) {
   const fold = useContext(Fold)
-  const style = useMemo(() => ({ '--moves-as': `widget-${id}` }) as React.CSSProperties, [id])
   if (open) {
     return (
       <Section
         title={name}
         count={count}
-        data-moves="leaves"
-        style={style}
+        data-moves={`widget-${id}`}
         className={cn('group/widget', wide && '@[820px]/home:group-data-all/cards:col-span-2')}
         action={
           <>
@@ -113,8 +111,7 @@ export function Widget({ id, name, open, count, glance, says, action, wide, chil
       type="button"
       aria-expanded="false"
       data-folds={id}
-      data-moves="leaves"
-      style={style}
+      data-moves={`widget-${id}`}
       onClick={() => fold(id)}
       className="group/tile grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-[3px] rounded-panel border border-rule bg-module px-3.5 pt-[9px] pb-2.5 text-left transition-colors hover:border-rule-2 hover:bg-module-2"
     >
