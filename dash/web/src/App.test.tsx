@@ -49,6 +49,16 @@ describe('App', () => {
     expect(screen.getByRole('main', { name: 'Workbench' })).toBeInTheDocument()
   })
 
+  // index.css gives the parts of the frame their corner by it (--corner, on a Mac).
+  it('says on its frame whether the sidebar stands beside the page, and how wide the bar is', async () => {
+    await renderApp({ 'bar.labels': true }, '#/runs/all')
+    const shell = document.querySelector('[data-slot=shell]')!
+    expect(shell).toHaveAttribute('data-beside')
+    expect(shell).toHaveAttribute('data-labels')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    expect(shell).not.toHaveAttribute('data-beside')
+  })
+
   it('opens at the last address the user saw, else at Home', async () => {
     await renderApp({ 'nav.last': { address: '#/library/skills' } })
     await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))

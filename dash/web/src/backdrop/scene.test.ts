@@ -3,10 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Effect, Hand, Look, Place } from './effect'
 import { scene, type Scene } from './scene'
 
-const made = vi.hoisted(() => ({ effects: [] as { drawn: number; eased: number; less: number; rested: number; ended: number; looks: unknown[]; strikes: unknown[]; hand: unknown }[], less: 1 }))
+const made = vi.hoisted(() => ({ effects: [] as { drawn: number; eased: number; less: number; rested: number; ended: number; looks: unknown[]; strikes: unknown[]; hand: unknown }[], less: 1, beside: 0 }))
 
 vi.mock('./molten', () => ({
-  SHINE_SIZE: { width: 64, height: 40 },
   molten: (): Effect => {
     const e = { drawn: 0, eased: 0, less: made.less, rested: 0, ended: 0, looks: [] as Look[], strikes: [] as Place[], hand: null as Hand | null }
     made.effects.push(e)
@@ -19,6 +18,7 @@ vi.mock('./molten', () => ({
         e.drawn++
         e.hand = { ...hand }
         e.strikes.push(...strikes)
+        if (made.beside) return new Promise((there) => void setTimeout(there, made.beside, made.beside))
       },
       ease: () => (e.eased < e.less ? !!++e.eased : false),
       rest: () => void e.rested++,
@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => window.setTimeout(() => then(performance.now()), gap))
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
   vi.stubGlobal('PointerEvent', MouseEvent)
-  Object.assign(made, { effects: [], less: 1 })
+  Object.assign(made, { effects: [], less: 1, beside: 0 })
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   gap = 16
   document.body.innerHTML = '<div id="behind"></div><canvas id="over"></canvas><div data-slot="home"><h2><span data-quiet="60 .3">What</span></h2><p>desk</p><button>key</button></div>'
@@ -104,6 +104,19 @@ describe('the scene behind Home', () => {
     expect(made.effects).toHaveLength(1)
     expect(behind).toHaveAttribute('data-seen')
     expect(drawn(500)).toBeGreaterThan(2)
+  })
+
+  it('stops at once where the frame covers it, and when it does so while it fades', () => {
+    shown.show(true)
+    vi.advanceTimersByTime(200)
+    shown.show(false, true)
+    expect(behind).not.toHaveAttribute('data-seen')
+    expect(drawn(1000)).toBe(0)
+    shown.show(true)
+    vi.advanceTimersByTime(200)
+    shown.show(false)
+    shown.show(false, true)
+    expect(drawn(1000)).toBe(0)
   })
 
   it('comes back at once when it is wanted again while it fades', () => {
@@ -173,6 +186,49 @@ describe('the scene behind Home', () => {
     vi.advanceTimersByTime(3000)
     expect(drawn(3000)).toBeLessThan(14)
     expect(effect().eased).toBe(0)
+  })
+
+  describe('with pictures that are made beside the page', () => {
+    const drawnBeside = async (ms: number) => {
+      const was = effect().drawn
+      await vi.advanceTimersByTimeAsync(ms)
+      return effect().drawn - was
+    }
+
+    it('is not seen before the first is there, nor when it is not wanted any more by then', async () => {
+      made.beside = 40
+      shown.show(true)
+      await vi.advanceTimersByTimeAsync(30)
+      expect(behind).not.toHaveAttribute('data-seen')
+      shown.show(false)
+      await vi.advanceTimersByTimeAsync(30)
+      expect(behind).not.toHaveAttribute('data-seen')
+      shown.show(true)
+      await vi.advanceTimersByTimeAsync(60)
+      expect(behind).toHaveAttribute('data-seen')
+    })
+
+    it('draws thirty a second under the pointer also where one takes longer than a picture of the window', async () => {
+      made.beside = 20
+      shown.show(true)
+      await vi.advanceTimersByTimeAsync(300)
+      point('pointermove', 300, 200)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await drawnBeside(1000)).toBeGreaterThan(24)
+      expect(await drawnBeside(1000)).toBeLessThan(40)
+    })
+
+    it('waits for one before it asks for the next, and takes a fifth of the time for them while nobody moves', async () => {
+      made.beside = 200
+      shown.show(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      const many = await drawnBeside(10_000)
+      expect(many).toBeGreaterThan(7)
+      expect(many).toBeLessThan(12)
+      expect(effect().eased).toBe(0) // the page is not held up by them
+      point('pointermove', 300, 200)
+      expect(await drawnBeside(1000)).toBeLessThan(6)
+    })
   })
 
   it('draws nothing by itself behind another window, nor after a while without a hand on it', () => {

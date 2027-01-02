@@ -77,6 +77,7 @@ function extension(capabilities = ['fullscreen', 'clipboard', 'pointer-lock']): 
 function fakeApi(id: string) {
   return {
     id,
+    isVisible: true,
     getParameters: () => ({}),
     updateParameters: vi.fn(),
     onDidVisibilityChange: () => ({ dispose() {} }),

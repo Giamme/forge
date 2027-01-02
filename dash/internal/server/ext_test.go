@@ -476,3 +476,43 @@ func TestTheModelsComeWithTheComputersMemory(t *testing.T) {
 		t.Fatalf("this computer has %d GB", list.Memory)
 	}
 }
+
+func TestABrowserKeepsWhatIsInTheAppItself(t *testing.T) {
+	config := t.TempDir()
+	for name, text := range map[string]string{
+		extensions.ManifestName: `{"forge_dash_extension": 1, "id": "hello", "name": "Hello", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`,
+		"index.html":            `<!doctype html><title>hello</title>`, "app.js": `export {}`,
+	} {
+		file := filepath.Join(config, "extensions", "hello", name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager, _ := extensions.Open(extensions.Options{Dir: filepath.Join(config, "extensions"), Consent: filepath.Join(config, "extensions.json"), BuiltIn: fstest.MapFS{
+		"board/" + extensions.ManifestName: {Data: []byte(`{"forge_dash_extension": 1, "id": "board", "name": "Board", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`)},
+		"board/index.html":                 {Data: []byte(`<!doctype html><title>board</title>`)},
+		"board/view/board.js":              {Data: []byte(`export {}`)},
+	}})
+	f := newFixture(t, fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>app</title>")}}, func(o *Options) { o.Extensions = manager })
+	const once = "private, max-age=31536000, immutable"
+	for key, files := range map[string]map[string]string{
+		// A page is always asked for: its head carries a word of this start of the app.
+		"built-in:board": {"index.html": "no-store", "view/board.js": once, "~kit/forge-kit.js": once, "~kit/forge-kit.css": once},
+		// A file on disk may change while the extension is on.
+		"user:hello": {"index.html": "no-store", "app.js": "no-store", "~kit/forge-kit.js": once},
+	} {
+		e, _ := manager.Find(key, "")
+		if _, err := manager.Allow(key, "", e.Digest); err != nil {
+			t.Fatal(err)
+		}
+		e, _ = manager.Find(key, "")
+		for name, want := range files {
+			if status, headers, _ := raw(t, f, "GET "+e.Frame+name); status != 200 || headers.Get("Cache-Control") != want {
+				t.Errorf("%s of %s: %d, %q, want %q", name, key, status, headers.Get("Cache-Control"), want)
+			}
+		}
+	}
+}

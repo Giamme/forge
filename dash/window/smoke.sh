@@ -5,10 +5,11 @@
 # restores and minimises through the page's buttons, on macOS also its name, its menu bar and its
 # place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
 # unless every check passed. Then `forge dash icon` puts the app among the computer's programs, and it
-# does so once more by its icon there, with nothing of the app running. On Linux it then takes the
-# pointer, as a person does, and drags the window by its header and by its edges, then within a page, and
-# a file from one window to another. Everything it makes goes in OUT: the reports, the window's log, the
-# screenshot, and the app's state. (On Windows the icon goes into the real Start menu, and out again.)
+# does so once more by its icon there, with nothing of the app running; on Linux as on a computer with an
+# Nvidia card. There it then takes the pointer, as a person does, and drags the window by its header and by
+# its edges, then within a page, and a file from one window to another. Everything it makes goes in OUT: the
+# reports, the window's log, the screenshot, and the app's state. (On Windows the icon goes into the real
+# Start menu, and out again.)
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -65,11 +66,12 @@ else
 fi
 until_well ended
 
-# The icon is pressed as a person does it: what it opens gets none of a terminal's settings.
+# The icon is pressed as a person does it: what it opens gets none of a terminal's settings. On Linux it has the one that Wails
+# makes where it sees an Nvidia card, and the window has to have the card draw all the same (card_linux.go).
 icon=$("$app" icon --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).at')
 bare=(env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/icon.json")
 case "$os" in
-  linux) "${bare[@]}" gio launch "$icon" ;; # GNOME's own library reads the entry and starts it
+  linux) "${bare[@]}" WEBKIT_DISABLE_DMABUF_RENDERER=1 gio launch "$icon" ;; # GNOME's own library reads the entry and starts it
   darwin) open --env "FORGE_DASH_WINDOW_SMOKE=$out/icon.json" "$icon" ;;
   windows) "${bare[@]}" powershell -NoProfile -Command "Start-Process '$icon'" ;;
 esac
@@ -219,6 +221,8 @@ failed=0
 if [ "$os" = linux ]; then
   echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1
   echo "--- what a page's drags bring"; drags || failed=1
+  grep -q "the graphics card draws the page" "$log" || { echo "failed: the graphics card was left out, as on a computer with an Nvidia card"; failed=1; }
+  ! grep "the graphics card does not draw" "$log" || { echo "failed: and it did not draw the page"; failed=1; }
 fi
 echo "--- the icon: $icon"
 echo "--- the window's log"

@@ -1239,11 +1239,13 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await shows('another name', 'Model,Buoy,crate.obj,Harbour crane*')
   check('its folder', existsSync(at('models/harbour-crane/scene.json')), true)
 
-  // They are there when the app's page loads anew. What waits behind another loads once it shows.
+  // They are there when the app's page loads anew: the wall behind it a moment later, and what else waits once it shows.
   await page.reload()
   await its('Harbour crane')
   await shows('after a reload', 'Model,Buoy,crate.obj,Harbour crane*')
-  check('pages that loaded', await page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; ')), 'Harbour crane, Model; Model')
+  const loaded = () => page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; '))
+  await until(async () => (await loaded()).endsWith('; Model'))
+  check('pages that loaded', await loaded(), 'Harbour crane, Model; Model')
   await tab('Buoy').click()
   check('the one that waited', await (await its('Buoy')).evaluate(() => window.model.studio.doc.folder), 'models/buoy')
 

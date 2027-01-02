@@ -7,12 +7,13 @@ import { watchTheme } from '@/lib/bridge-theme'
 import { lessMotion } from '@/lib/move'
 import { parts, seen } from '@/theme/colour'
 import type { Box, Effect, Look, Place, Quiet, Rgb } from './effect'
-import { molten, SHINE_SIZE } from './molten'
+import { SHINE_SIZE } from './cast'
+import { molten } from './molten'
 import { effectOf, type EffectName } from './season'
 import { snow } from './snow'
 
 export interface Scene {
-  show(on: boolean): void // it fades in and away
+  show(on: boolean, covered?: boolean): void // it fades in and away; covered by the frame, it is gone at once
   strike(at: Place): void // as a press at a place of the window does, or with the next picture where there is none yet
   end(): void
 }
@@ -48,9 +49,11 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
   let stills = 0 // pictures to draw, where it lies still
   let frames = 0
   let pause = 0 // until the next picture
+  let busy = false // one is being made beside the page
   let last = 0
   let late = 0
-  let took = 0 // ms from the start of a picture until the window has it
+  let took = 0 // ms of the page from the start of a picture until the window has it
+  let makes = 0 // and how long one is made beside it
   let touched = 0
   let strikes: Place[] = []
   let look: Look | null = null
@@ -79,6 +82,7 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     over.style.display = ''
     effect = canvas = look = name = null
     told = ''
+    busy = false
   }
 
   const make = (next: EffectName) => {
@@ -140,48 +144,76 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
 
   const quiet = () => still || performance.now() - worn < AGAIN
 
-  const frame = (now: number) => {
+  // frame draws the next picture, and there is called once it is on the page.
+  const frame = (now: number, there?: () => void) => {
     frames = 0
-    if (!on || !effect || !look || document.hidden) return
+    if (!on || !effect || !look || document.hidden) return there?.()
+    const made = effect
     const dt = last ? Math.max(0.004, Math.min(0.1, (now - last) / 1000)) : 0.016
     last = now
     const near = quiet() ? 0 : hand.want
     hand.there += (near - hand.there) * Math.min(1, dt * 7)
     const began = performance.now()
-    effect.draw(dt, hand, strikes)
+    const beside = made.draw(dt, hand, strikes)
     hand.wasX = hand.x
     hand.wasY = hand.y
     hand.vx *= Math.exp(-dt * 6)
     hand.vy *= Math.exp(-dt * 6)
     strikes = []
     stills = 0
-    if (!quiet()) frames = requestAnimationFrame(() => drawn(performance.now() - began))
+    if (!beside) {
+      there?.()
+      if (quiet()) return
+      frames = requestAnimationFrame(() => {
+        frames = 0
+        drawn(performance.now() - began)
+        wake()
+      })
+      return
+    }
+    busy = true
+    void beside.then((ms) => {
+      if (effect !== made) return
+      busy = false
+      makes += (ms - makes) * (makes ? 0.2 : 1)
+      there?.()
+      // The window draws it after this, and the next one can be made meanwhile.
+      frames = requestAnimationFrame((now) => {
+        frames = 0
+        const from = performance.now()
+        if (!quiet()) requestAnimationFrame(() => drawn(performance.now() - from))
+        if (on && !quiet() && last + gap() - now < 2) frame(now)
+        else wake()
+      })
+    })
   }
-  // drawn is when the window has the picture. One may be late for any reason; several in a row are not.
+  // drawn is told how long it was until the window had a picture. One may be late for any reason; several in a row are not.
   const drawn = (ms: number) => {
-    frames = 0
     if (!on || !effect || document.hidden) return
     took += (ms - took) * (took ? 0.2 : 1)
     late = Math.max(0, late + (ms > 300 ? 4 : ms > 120 ? 2 : ms > 60 ? 1 : -1))
-    if (late > LATE) {
-      late = took = 0
-      if (!effect.ease()) worn = performance.now()
-    }
-    wake()
+    if (late <= LATE) return
+    late = took = 0
+    if (!effect.ease()) worn = performance.now()
   }
-  // wake has the next picture come, in its time: it takes a fifth of it at most, and half of it under the pointer.
+  // gap is the least from one picture to the next. While nobody moves they take a fifth of the time at most, all in all, and
+  // under the pointer half of the page's.
+  const gap = () => {
+    if (!effect || stills) return 0
+    return isIdle() ? Math.max(effect.idle, (took + makes) * 5) : Math.max(effect.moving, took * 2, makes * 1.25)
+  }
+  const isIdle = () => performance.now() - hand.moved > IDLE
+  // wake has the next picture come, in its time.
   const wake = () => {
-    if (frames || pause || !on || !effect || document.hidden) return
+    if (frames || pause || busy || !on || !effect || document.hidden) return
     const now = performance.now()
-    const idle = now - hand.moved > IDLE
-    if (!stills && (quiet() || (idle && (!document.hasFocus() || now - touched > ASLEEP)))) return
-    const gap = stills ? 0 : idle ? Math.max(effect.idle, took * 5) : Math.max(effect.moving, took * 2)
-    const left = last + gap - now - 8 // the frame itself comes a little later
-    if (left < 8) frames = requestAnimationFrame(frame)
+    if (!stills && (quiet() || (isIdle() && (!document.hasFocus() || now - touched > ASLEEP)))) return
+    const left = last + gap() - now - 8 // the frame itself comes a little later
+    if (left < 8) frames = requestAnimationFrame((now) => frame(now))
     else {
       pause = window.setTimeout(() => {
         pause = 0
-        frames = requestAnimationFrame(frame)
+        frames = requestAnimationFrame((now) => frame(now))
       }, left)
     }
   }
@@ -205,12 +237,11 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
         last = 0
         lay()
         cancelAnimationFrame(frames)
-        frame(performance.now()) // the first picture is there before anything of it is seen
+        frame(performance.now(), () => wanted && seenNow(true)) // nothing of it is seen before its first picture is there
       } catch (fault) {
         console.warn(fault)
-        return drop()
+        drop()
       }
-      seenNow(true)
     }
     start()
   }
@@ -270,6 +301,13 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       wake()
     })
 
+  const halt = () => {
+    on = false
+    cancelAnimationFrame(frames)
+    clearTimeout(pause)
+    frames = pause = 0
+  }
+
   const gone = new AbortController()
   const listen = { signal: gone.signal, passive: true, capture: true }
   window.addEventListener('pointermove', moved, listen)
@@ -288,8 +326,11 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
   sizes.observe(behind)
 
   return {
-    show(next) {
-      if (next === wanted) return
+    show(next, covered = false) {
+      if (next === wanted) {
+        if (!next && covered) halt()
+        return
+      }
       wanted = next
       timers.forEach(clearTimeout)
       timers = []
@@ -307,12 +348,8 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       hand.there = 0
       seenNow(false)
       // It goes on moving for as long as it can still be seen going.
-      after(FADE, () => {
-        on = false
-        cancelAnimationFrame(frames)
-        clearTimeout(pause)
-        frames = pause = 0
-      })
+      if (covered) halt()
+      else after(FADE, halt)
       resting = window.setTimeout(() => {
         effect?.rest()
         told = ''

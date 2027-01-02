@@ -1,5 +1,5 @@
-// A drag on the canvas of Design and of SVG Studio: it is over once the pointer is let go, however fast the hand was. And
-// a press on the edge of what is picked that turns out to be none.
+// A drag on the canvas of Design and of SVG Studio: it is over once the pointer is let go, however fast the hand was. That both
+// pan without being drawn anew. And a press on the edge of what is picked that turns out to be none.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Canvas as Board } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { Canvas as Drawing } from '../../../internal/extensions/builtin/svg/view/canvas.js'
@@ -61,6 +61,18 @@ describe.each([['Design', Board], ['SVG Studio', Drawing]])('%s', (_, Canvas) =>
     expect(canvas.studio.gesture).toBe(null)
     expect(waiting.size).toBe(0)
   })
+})
+
+it.each([['Design', Board], ['SVG Studio', Drawing]])('%s pans and zooms what is on its canvas as a picture of it', (_, Canvas) => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const canvas = new Canvas({ draw() {}, now() {} }, document.createElement('div'))
+  const picture = canvas.world.parentElement
+  expect([picture.parentElement, picture.style.willChange]).toEqual([canvas.el, ''])
+  canvas.stage.set({ x: 10, y: 10, zoom: 1 })
+  canvas.stage.set({ x: 30, y: 15 })
+  expect([picture.style.willChange, picture.style.transform]).toEqual(['transform', 'translate(20px, 5px)'])
+  canvas.stage.stop()
+  vi.unstubAllGlobals()
 })
 
 describe('a press on an edge that did not pull it', () => {

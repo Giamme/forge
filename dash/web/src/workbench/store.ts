@@ -90,7 +90,7 @@ import {
 } from './saved-layouts'
 import { FLOATING, homesOf, windowOver, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
-import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
+import { DockSizes, docksOf, withLeastDrawer, type Room } from './dock-sizes'
 import { Selection } from './selection'
 import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
@@ -284,6 +284,9 @@ export class WorkbenchStore {
 
   private readonly prefs: PrefsStore
   private readonly docks = new DockSizes()
+  // The size of the dock's box now, and the one that it had last on each page (roomKey).
+  private room: Room | null = null
+  private rooms = new Map<string, Room>()
   private version = 0
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
@@ -330,6 +333,7 @@ export class WorkbenchStore {
   private late = new Map<string, (() => void)[]>()
   // The pages a narrow window shows, whose detail pane it lays over them: whether a wide one shows it.
   private paneShown = new Map<string, boolean>()
+  private told = '' // what the panels were given, without what their pages keep
   paletteOpen = false
   keysOpen = false
   adding = false // the list of Add panel is open
@@ -376,11 +380,12 @@ export class WorkbenchStore {
   attach(api: DockviewApi) {
     this.detach()
     this.api = api
+    this.room = null
     const changed = () => this.changed()
     this.disposables = [
       api.onDidLayoutChange((event: LayoutChangeEvent) => {
         if (event.reasons.has('structure') || (event.reasons.has('geometry') && this.resizing)) this.markChanged()
-        changed()
+        if (!this.keepsOnly(event.reasons)) changed()
         this.scheduleSave()
       }),
       api.onDidActivePanelChange(() => {
@@ -483,6 +488,17 @@ export class WorkbenchStore {
   }
 
   getVersion = () => this.version
+
+  // keepsOnly says that nothing but the state that a page keeps of its own (state.set) is another one. It shows nowhere around the
+  // page, and a canvas keeps where somebody is on it while they move there: the whole window was drawn anew for that, several times
+  // a second.
+  private keepsOnly(reasons: LayoutChangeEvent['reasons']): boolean {
+    if (!this.api || !reasons.has('panelParameters')) return false
+    const told = JSON.stringify(this.api.panels.map(({ id, params }) => [id, { ...params, state: undefined }]))
+    const same = told === this.told
+    this.told = told
+    return same && reasons.size === 1
+  }
 
   private changed() {
     this.version++
@@ -1160,15 +1176,15 @@ export class WorkbenchStore {
   // ---- regions
 
   regionShown(region: Region | 'sidebar'): boolean {
-    // A narrow window's sidebar lays over the page, open only when asked for (Z28). A page that asks for the whole width has
-    // its own word on it.
-    if (region === 'sidebar') {
-      const page = this.resolved?.page
-      if (page?.sidebar === false) return false
-      if (narrowWindow.sidebarOver()) return narrowWindow.isSidebarOpen()
-      return page?.aside ? this.prefs.get(SIDEBAR_ASIDE) === true : this.prefs.get(SIDEBAR_HIDDEN) !== true
-    }
-    return this.dockVisible(REGION_SIDE[region])
+    return region === 'sidebar' ? this.sidebarOn(this.resolved?.page) : this.dockVisible(REGION_SIDE[region])
+  }
+
+  // A narrow window's sidebar lays over the page, open only when asked for (Z28). A page that asks for the whole width has
+  // its own word on it.
+  private sidebarOn(page: PageDef | undefined): boolean {
+    if (page?.sidebar === false) return false
+    if (narrowWindow.sidebarOver()) return narrowWindow.isSidebarOpen()
+    return page?.aside ? this.prefs.get(SIDEBAR_ASIDE) === true : this.prefs.get(SIDEBAR_HIDDEN) !== true
   }
 
   // regionUsed: the region holds a panel, shown or hidden.
@@ -1337,6 +1353,7 @@ export class WorkbenchStore {
     let asKept = false
     const workspace = r.page.id === 'workspaces' ? r.params.workspace : undefined
     try {
+      this.roomFor(api, r.page)
       const sources: [unknown, number][] = []
       const kept = this.prefs.get(working(key))
       const shape = kept && typeof kept === 'object' ? (kept as Record<string, unknown>) : null
@@ -1467,7 +1484,28 @@ export class WorkbenchStore {
 
   // resize gives the workbench the size of its box.
   resize(width: number, height: number) {
-    if (this.api) this.docks.resize(this.api, width, height)
+    if (!this.api || (this.room?.width === width && this.room.height === height)) return
+    this.room = { width, height }
+    this.docks.resize(this.api, width, height)
+  }
+
+  // roomFor empties the dock for another page, and gives it the size that it had on that one last. Its box takes its own as
+  // the page is drawn, with the page's header and a sidebar or none: a page laid out in the room of the one before had each
+  // of its panels styled, laid out and drawn twice, and its table show a column more, or one less, for a moment.
+  private roomFor(api: DockviewApi, page: PageDef) {
+    const was = this.resolved?.page
+    if (was && this.room) this.rooms.set(this.roomKey(was), this.room)
+    const room = this.rooms.get(this.roomKey(page))
+    if (!room || (room.width === this.room?.width && room.height === this.room.height)) return
+    clearAll(api)
+    this.room = room
+    api.layout(room.width, room.height)
+  }
+
+  // roomKey is a page, and what else the room of its panels hangs on. Another width of the sidebar is not in it: the dock
+  // has that a moment later, as it had everything before.
+  private roomKey(page: PageDef): string {
+    return [page.id, this.sidebarOn(page), window.innerWidth, window.innerHeight, zoomNow()].join()
   }
 
   // arrangement is the dock's shape now, as it is kept: panels popped out into windows of their own are

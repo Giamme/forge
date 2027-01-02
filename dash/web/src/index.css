@@ -1,4 +1,7 @@
-@import "tailwindcss";
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./theme/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "./theme/tokens.css";
 @import "dockview-react/dist/styles/dockview.css";
 @import "./workbench/dock.css";
@@ -53,8 +56,8 @@
   }
 
   *,
-  ::before,
-  ::after {
+  [class*='before:']::before,
+  [class*='after:']::after {
     border-color: var(--fd-rule);
   }
 
@@ -300,16 +303,21 @@
   --corner-height: calc(var(--lights-foot) / var(--fd-zoom, 0.9));
   --window-top: var(--lights-foot);
 }
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] ~ * {
+/* Beside the bar stands the sidebar, and where that is not there or lies over the page (a narrow window), the page. What the
+   frame has of both it says itself (App.tsx, Shell): a rule for whatever comes after the bar had the styles of the whole page
+   reckoned again whenever the sidebar came or went. */
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='shell'] {
+  --corner-beside: calc(var(--lights) / var(--fd-zoom, 0.9) - 48px);
+  &[data-labels] {
+    --corner-beside: calc(var(--lights) / var(--fd-zoom, 0.9) - 64px);
+  }
+}
+[data-slot='sidebar'],
+[data-slot='page'] {
+  --corner: var(--corner-beside, 0px);
+}
+[data-beside] > [data-slot='page'] {
   --corner: 0px;
-}
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] + *,
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'] ~ * {
-  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 48px);
-}
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'][data-labels] + *,
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'][data-labels] ~ * {
-  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 64px);
 }
 
 :root[data-window-edge='n'],
@@ -467,39 +475,11 @@ p[aria-busy='true']::before {
   zoom: calc(1 / var(--fd-zoom, 0.9));
 }
 
-/* A column without a scroll bar fades out at the end where it goes on. A browser that has no timeline of a scroll cuts it
-   there. */
-@property --fade-head {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-foot {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes fd-goes-on {
-  from {
-    --fade-head: 0px;
-    --fade-foot: 28px;
-  }
-  20% {
-    --fade-head: 28px;
-  }
-  80% {
-    --fade-foot: 28px;
-  }
-  to {
-    --fade-head: 28px;
-    --fade-foot: 0px;
-  }
-}
+/* A column without a scroll bar fades out at the end where it goes on. lib/fades.ts says how far, and why it is not an
+   animation by the scroll: that one had WebKit draw the whole window without end. A column that ends in sight has no mask. */
 @utility fades-on {
-  @supports (animation-timeline: scroll()) {
-    mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
-    animation: fd-goes-on linear both;
-    animation-timeline: scroll(self);
+  &[data-goes-past] {
+    mask-image: linear-gradient(transparent, black var(--fade-head, 0px), black calc(100% - var(--fade-foot, 0px)), transparent);
   }
 }
 
@@ -567,27 +547,28 @@ p[aria-busy='true']::before {
    just changed, which says so once (lib/changes.ts).
    A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
    opacity, in as few steps as look smooth, and not at all between two beats, where a step of its own tells WebKit that there
-   is nothing to do. Their times come from one token, for they all go by one clock (lib/beat.ts). */
+   is nothing to do. Their times come from one token, for they all go by one clock (lib/beat.ts), and each step of one is at
+   the same moment as one of the other: a fiftieth of a halo's beat and a hundredth of the light's, or several of these. */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
     transform: scale(0.54);
     animation-timing-function: steps(4);
   }
-  7% {
-    opacity: 0.36;
-    transform: scale(0.88);
+  8% {
+    opacity: 0.34;
+    transform: scale(0.91);
     animation-timing-function: steps(5);
   }
-  17.5% {
+  18% {
     opacity: 0.14;
     transform: scale(1.2);
-    animation-timing-function: steps(7);
+    animation-timing-function: steps(4);
   }
-  35% {
-    opacity: 0.03;
-    transform: scale(1.35);
-    animation-timing-function: steps(8);
+  34% {
+    opacity: 0.04;
+    transform: scale(1.34);
+    animation-timing-function: steps(3);
   }
   70%,
   100% {
@@ -648,33 +629,33 @@ p[aria-busy='true']::before {
   }
 }
 
-/* The same way with --fd-ease-in-out in six straight parts, thirty steps a second. */
+/* The same way with --fd-ease-in-out in six straight parts, its quick ones at 23 steps a second. */
 @keyframes fd-pass-and-rest {
   0% {
     transform: translateX(-100%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(4);
   }
-  7.5% {
-    transform: translateX(-74%);
-    animation-timing-function: steps(10);
+  8% {
+    transform: translateX(-71%);
+    animation-timing-function: steps(7);
   }
   15% {
-    transform: translateX(70%);
-    animation-timing-function: steps(10);
+    transform: translateX(59%);
+    animation-timing-function: steps(8);
   }
-  22.5% {
+  23% {
     transform: translateX(273%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(7);
   }
   30% {
-    transform: translateX(358%);
-    animation-timing-function: steps(10);
+    transform: translateX(353%);
+    animation-timing-function: steps(4);
   }
-  37.5% {
+  38% {
     transform: translateX(391%);
-    animation-timing-function: steps(10);
+    animation-timing-function: steps(4);
   }
-  45%,
+  46%,
   100% {
     transform: translateX(400%);
     animation-timing-function: steps(1);
@@ -742,8 +723,8 @@ p[aria-busy='true']::before {
 
 /* While something moves behind Home (backdrop/Backdrop.tsx), the frame around the page has no ground of its own: it is seen
    through to the same desk. */
-[data-slot='backdrop'][data-under] ~ [data-slot='area-bar'],
-[data-slot='backdrop'][data-under] ~ * :is([data-slot='page-header'], [data-slot='status-bar'], .dockview-theme-forge) {
+[data-under] > [data-slot='area-bar'],
+[data-under] > [data-slot='page'] :is([data-slot='page-header'], [data-slot='status-bar'], .dockview-theme-forge) {
   background-color: transparent;
 }
 

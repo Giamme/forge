@@ -93,6 +93,49 @@ describe('a glide', () => {
   })
 })
 
+describe('a step of somebody who pans or zooms', () => {
+  it('has what the page draws over the world drawn at once, but not a thousand times a second', () => {
+    let now = 0
+    vi.stubGlobal('performance', { now: () => now })
+    const told = []
+    const view = document.createElement('div')
+    const own = stage(view, view.appendChild(document.createElement('div')), { changed: ({ y }, atOnce) => told.push([y, atOnce]) })
+    for (const at of [100, 103, 107, 120]) {
+      now = at
+      view.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, cancelable: true }))
+    }
+    expect(told).toEqual([[-10, true], [-20, false], [-30, true], [-40, true]])
+    now = 200
+    own.set({ y: 0 }) // the page's own, which draws it itself
+    expect(told.at(-1)).toEqual([0, false])
+  })
+})
+
+describe('a world that takes long to draw', () => {
+  it('moves as a picture of itself, and is drawn where it rests, or where it gets too near or too far for its picture', () => {
+    vi.useFakeTimers()
+    const view = document.createElement('div')
+    const world = view.appendChild(document.createElement('div'))
+    const own = stage(view, world, { heavy: true })
+    const lens = world.parentElement
+    expect(lens.parentElement).toBe(view)
+    const now = () => [world.style.transform, lens.style.transform, lens.style.willChange]
+    own.set({ x: 10, y: 20, zoom: 1 })
+    expect(now()).toEqual(['translate(10px, 20px) scale(1)', '', ''])
+    own.set({ x: 15, y: 26 })
+    expect(now()).toEqual(['translate(10px, 20px) scale(1)', 'translate(5px, 6px)', 'transform'])
+    own.set({ x: 10, y: 20, zoom: 2 })
+    expect(now()).toEqual(['translate(10px, 20px) scale(1)', 'translate(-10px, -20px) scale(2)', 'transform'])
+    vi.advanceTimersByTime(160)
+    expect(now()).toEqual(['translate(10px, 20px) scale(2)', '', 'transform'])
+    vi.advanceTimersByTime(1040)
+    expect(now()).toEqual(['translate(10px, 20px) scale(2)', '', ''])
+    own.set({ zoom: 0.5 })
+    expect(now()).toEqual(['translate(10px, 20px) scale(0.5)', '', ''])
+    vi.useRealTimers()
+  })
+})
+
 describe('a place that is kept', () => {
   // again is the page opened anew, in a window of another size; what is kept went through a file.
   const again = (kept, ...size) => {

@@ -64,6 +64,7 @@ function fakeApi(id: string) {
   let params: Record<string, unknown> = {}
   return {
     id,
+    isVisible: true,
     getParameters: () => params,
     updateParameters: vi.fn((next: Record<string, unknown>) => {
       params = next
@@ -813,13 +814,28 @@ describe('the page of a document', () => {
     expect(screen.getByTitle('Issue 7, Issues, GitHub').getAttribute('src')).toBe('/ext/github/KEY/pages/issues.html')
   })
 
-  it('may be in front of the extension’s own page, which hears that nobody sees it', async () => {
+  it('may be in front of the extension’s own page, which loads when its turn comes, and hears that nobody sees it', async () => {
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    const { api } = dock.addPanel({ id: 'ext.github.issues', component: 'extension', renderer: 'always' })
+    dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    await renderFrame(api, {}, dock)
+    expect(screen.queryByTitle('Issues, GitHub')).toBeNull()
+    act(() => void vi.advanceTimersByTime(2000))
+    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
+  })
+
+  it('leaves the extension’s own page behind it out until that is in front, if this is sooner', async () => {
     const { api: dock, unmount } = mountWorkbench()
     onTestFinished(unmount)
     const { api } = dock.addPanel({ id: 'ext.github.issues', component: 'extension', renderer: 'always' })
     dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
     await renderFrame(api, {}, dock)
-    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
+    expect(screen.queryByTitle('Issues, GitHub')).toBeNull()
+    act(() => api.setActive())
+    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: true })
   })
 })
 

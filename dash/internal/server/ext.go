@@ -40,7 +40,8 @@ import (
 // Their answers carry their own headers in place of the app's: the page runs sandboxed even when its
 // address is opened in a tab, loads scripts, styles and images only from its own folder, connects
 // nowhere else (onlyTo too), and may be framed only by the app's own page. A capability the manifest declares
-// (extensions.CapWasm…) opens one limit of that sandbox, and none reaches the app or the network.
+// (extensions.CapWasm…) opens one limit of that sandbox, and none reaches the app or the network. No browser keeps
+// them, but the kit and the files of a built-in extension: Design is 250 of them, each time its page is opened.
 //
 // host is the extension's own name when the request came under one, "" for the app's address (names.go).
 func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host string) {
@@ -123,6 +124,10 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host str
 	}
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
+	if kind != ".html" && (strings.HasPrefix(name, "~kit/") || e.Dir == "" && !strings.HasPrefix(name, "~")) {
+		// It is in the app itself, so it stays the same for as long as this key does: a browser asks for it once.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
 	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
 	if own || scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)

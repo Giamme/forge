@@ -176,6 +176,9 @@ such a tab comes up on the page of the project that is picked, or of the run tha
 extension's page lists each of its panels, commands and workspaces with where it shows, and a switch hides
 any one of them.
 
+A tab that is behind another one when the page around it opens loads your page a few seconds later, so that what is seen
+comes first, and at once when somebody goes there. Until then it has the title of the manifest, and no badge or keys.
+
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
 menu of the other projects. The page is loaded all the same and hears `project.changed`: draw nothing until
@@ -1164,7 +1167,7 @@ Beside it are twenty-two modules, for a page that needs them:
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
 | `~kit/background.js` | what a page asks of the background page, in whichever window of the app that runs, and what it tells every page |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since; two changes of one text made into one |
-| `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
+| `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map, also one that takes long to draw |
 | `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
 | `~kit/cursor.js` | the arrows over the sides and corners of a box, which lean as it does |
 | `~kit/ramp.js` | the colours of a gradient on a bar, `fd-ramp`, to pull, add and take away |
@@ -2484,7 +2487,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 |---|---|
 | `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
-| `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size. |
+| `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size. With heavy: true a world that takes long to draw, such as a board of pages, moves as a picture of itself, and is drawn anew where it rests. |
 | `~kit/ramp.js` | &lt;fd-ramp>, the colours of a gradient on a bar; colorAt(stops, at, shows): the colour a gradient has at a place. |
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
 | `~kit/cursor.js` | sizing(side, degrees): the arrow over a side or a corner of a box that may be turned; turning(corner, degrees): the one for turning it there. |

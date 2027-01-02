@@ -63,6 +63,28 @@ describe('the state of a piece', () => {
     expect(other.result.current[0]?.text).toBe('other')
   })
 
+  it('draws a row only for an answer that says something new of it', async () => {
+    const says: Record<string, string> = { k1: 'one', k2: 'two' }
+    const { page, out } = setUp({ out: ({ run }) => ({ text: says[run] }) })
+    const drawn: Record<string, number> = { k1: 0, k2: 0 }
+    for (const id of ['k1', 'k2']) {
+      renderHook(() => {
+        drawn[id]++
+        return usePieceStates([out], run(id))
+      })
+    }
+    await pass(40)
+    const was = { ...drawn }
+    act(() => page.changed())
+    await pass(40)
+    expect(page.asked).toHaveLength(2)
+    expect(drawn).toEqual(was)
+    says.k2 = 'three'
+    act(() => page.changed())
+    await pass(40)
+    expect(drawn).toEqual({ k1: was.k1, k2: was.k2 + 1 })
+  })
+
   it('is asked for once for a row shown twice, and only while a row is on screen', async () => {
     const { page, out } = setUp({ out: () => ({ text: 'live' }) })
     const one = row([out], run('k1'))

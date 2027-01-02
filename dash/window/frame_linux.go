@@ -69,7 +69,7 @@ func (d *desktop) drawFrame() {
 		hidden = 1    // GTK_OVERFLOW_HIDDEN: the page ends where the corner does
 		first  = -100 // G_PRIORITY_HIGH: before anything is drawn
 	)
-	move := purego.NewCallback(func(uintptr) uintptr { d.putInPlace(); return 0 })
+	made := purego.NewCallback(func(uintptr) uintptr { d.putInPlace(); d.keepPage(); return 0 })
 	added := purego.NewCallback(func(_, window, _ uintptr) uintptr {
 		bar := newBox(0, 0)
 		visible(bar, 0)
@@ -79,7 +79,7 @@ func (d *desktop) drawFrame() {
 			overflow(window, hidden)
 			d.framed.Store(true)
 		}
-		soon(first, move, 0, 0)
+		soon(first, made, 0, 0)
 		return 0
 	})
 	if app := theApp(); app != 0 {

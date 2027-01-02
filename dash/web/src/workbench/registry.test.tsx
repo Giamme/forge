@@ -84,7 +84,7 @@ describe('a layout with an extension’s panel', () => {
     expect(mounted.api.getPanel('ext.github.issues')).toBeUndefined()
   })
 
-  const panel = (id: string) => <ExtensionPanel api={{ id, location: { type: 'grid' }, onDidLocationChange: () => ({ dispose() {} }) } as unknown as IDockviewPanelProps['api']} containerApi={undefined as never} params={{}} />
+  const panel = (id: string) => <ExtensionPanel api={{ id, isVisible: true, location: { type: 'grid' }, onDidLocationChange: () => ({ dispose() {} }) } as unknown as IDockviewPanelProps['api']} containerApi={undefined as never} params={{}} />
 
   it('says when its extension is not installed, once the extensions are read', async () => {
     await renderPanel(panel('ext.github.prs'))

@@ -7,7 +7,7 @@ import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, p
 import { written } from '../../../internal/extensions/builtin/design/view/help.js'
 import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { showAll } from '../../../internal/extensions/builtin/design/view/framing.js'
-import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
+import { idle, soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
 
 // How large a page is, and what has too little room on it, shows only where it is drawn: a test says what gave way.
@@ -452,5 +452,28 @@ it('says what is picked a moment later, also while the pointer never rests', () 
   expect(work).toHaveBeenCalledTimes(3)
   vi.advanceTimersByTime(1000)
   expect(work).toHaveBeenCalledTimes(3)
+  vi.useRealTimers()
+})
+
+it('does what can wait once no hand moves any more, in a browser that does not say when it has time, and not for ever later', () => {
+  vi.useFakeTimers()
+  const work = vi.fn()
+  const moves = (ms) => {
+    for (let i = 0; i < ms / 10; i++, vi.advanceTimersByTime(10)) window.dispatchEvent(new Event('pointermove'))
+  }
+  moves(50)
+  idle(work)
+  vi.advanceTimersByTime(90)
+  expect(work).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(40)
+  expect(work).toHaveBeenCalledTimes(1)
+  idle(work, 400)
+  moves(380)
+  expect(work).toHaveBeenCalledTimes(1)
+  moves(40)
+  expect(work).toHaveBeenCalledTimes(2)
+  idle(work)()
+  vi.advanceTimersByTime(1000)
+  expect(work).toHaveBeenCalledTimes(2)
   vi.useRealTimers()
 })

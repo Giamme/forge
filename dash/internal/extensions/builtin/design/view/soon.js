@@ -14,11 +14,22 @@ export function soon(work, ms) {
 
 // idle has work done when the page has nothing else to do, and answers a function that calls it off. A page that is busy with
 // every frame never has such a moment: after so many ms it is done all the same. WebKit, which draws the app's own window on
-// macOS and Linux, does not say when that is: there it is a moment later. work gets how long the moment is, where that is known.
+// macOS and Linux, does not say when that is: there it is a moment later, once nobody points, scrolls or types any more. work gets
+// how long the moment is, where that is known.
 const LONGEST = 400
+const QUIET = 120 // ms without a hand
+let touched = -QUIET
+if (!globalThis.requestIdleCallback) for (const name of ['pointermove', 'pointerdown', 'wheel', 'keydown']) globalThis.addEventListener?.(name, () => (touched = performance.now()), { capture: true, passive: true })
+
 export function idle(work, longest = LONGEST) {
   if (!globalThis.requestIdleCallback) {
-    const timer = setTimeout(work, 16)
+    const asked = performance.now()
+    const look = () => {
+      const now = performance.now()
+      if (now - touched >= QUIET || now - asked >= longest) work()
+      else timer = setTimeout(look, 16)
+    }
+    let timer = setTimeout(look, 16)
     return () => clearTimeout(timer)
   }
   const asked = requestIdleCallback((left) => work(left), { timeout: longest })

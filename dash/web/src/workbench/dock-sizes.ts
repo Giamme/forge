@@ -13,6 +13,12 @@ interface Wanted {
   part: number // of the workbench's room that way, when it had the size
 }
 
+// Room is the size of the box that the dock fills.
+export interface Room {
+  width: number
+  height: number
+}
+
 export type DocksWanted = Partial<Record<DockSide, Wanted>>
 
 // docksOf is the size of each dock of a kept arrangement.

@@ -46,7 +46,9 @@ export interface Effect {
   readonly moving: number // and while somebody does
   ready(): boolean // once it has what it draws with
   lay(look: Look): void // another size, colours, or other things on the page
-  draw(dt: number, hand: Hand, strikes: readonly Place[]): void // the next picture, dt seconds after the last
+  // draw makes the next picture, dt seconds after the last. Where one is made beside the page, the promise says that it is there,
+  // and for how many ms it was made.
+  draw(dt: number, hand: Hand, strikes: readonly Place[]): Promise<number> | void
   ease(): boolean // pictures come too late: it asks for less. False when there is no less.
   rest(): void // nobody will look for a while: it gives back what it holds
   end(): void
