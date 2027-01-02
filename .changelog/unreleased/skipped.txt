@@ -83,3 +83,4 @@ f91a1aeeb	fix(model): the skills say what three agents had to find out for thems
 99fd3fe51	fix(model): the menus of pictures to stamp with and of tips know one that has just been made
 1302bd90e	fix(model): what two agents ran into while they made a crate and a satchel
 2073a6026	fix(model): shadows, light, folds, skin and edges as a judge who did not build it asked
+51ff9a6a6	fix(model): cheaper soft shadows and strokes, and a change keeps the forms that it does not name
