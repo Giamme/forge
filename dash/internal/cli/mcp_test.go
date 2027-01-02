@@ -55,6 +55,8 @@ const taggerManifest = `{
 const drawerManifest = `{
   "forge_dash_extension": 1, "id": "drawer", "name": "Drawer", "background": "index.html",
   "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "agents": {"designer": {"title": "Designer", "about": "Draws shapes", "file": "designer.md"}},
+  "chats": [{"id": "draw", "title": "Draw with AI", "agent": "designer"}],
   "tools": {
     "look": {"handler": "page", "description": "A picture of the drawing.", "input": {"type": "object", "properties": {"zoom": {"type": "number"}}}},
     "draw": {"handler": "page", "description": "Draw a shape.", "changes": "document",
@@ -127,6 +129,9 @@ func newToolLab(t *testing.T) *toolLab {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "designer.md"), []byte("You draw shapes."), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -631,6 +636,18 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 			t.Fatalf("%v: %+v", input, r)
 		}
 	}
+	// Forge itself may look from a chat that it answers, and hands over what the extension's own AI makes.
+	t.Setenv(planningVariable, "1")
+	if code, _, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "--project", l.project); code != exitRefused || !strings.Contains(errOut, "nothing was changed: Drawer makes this itself") || !strings.Contains(errOut, "forge-suggest block for `drawer`") {
+		t.Fatalf("forge drew by itself: %d %q", code, errOut)
+	}
+	if code, _, errOut := runCLI("ext", "call", "drawer__look", "--project", l.project); code != 0 {
+		t.Fatalf("forge may not look: %d %q", code, errOut)
+	}
+	if c := <-calls; c.Tool != "look" {
+		t.Fatalf("the page was asked %+v", c)
+	}
+	t.Setenv(planningVariable, "")
 	// From the command line, with the values typed by the schema.
 	if code, out, errOut := runCLI("ext", "call", "drawer__draw", "shape=circle", "size=12", "--project", l.project); code != 0 || !strings.Contains(out, "drawn") {
 		t.Fatalf("ext call: %d %q %q", code, out, errOut)

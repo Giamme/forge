@@ -528,12 +528,15 @@ if [ "$LIMIT_SOURCE" = registry ] || [ "$LIMIT_SOURCE" = default ]; then
 fi
 
 # --- what a claude or openclaude session carries ---------------------------------
+lean_session() {
+  [ "${FORGE_SESSION_TOOLS:-lean}" = lean ] || return 0
+  case "$HARNESS" in claude|openclaude) LEAN=1 ;; *) return 0 ;; esac
+  # A repository that keeps skills of its own wrote them for whoever works in it.
+  # From inside the folder: a [ in the path of the repository would be read as part of the pattern.
+  ! (cd "$REPO/.$HARNESS/skills" 2>/dev/null && compgen -G '*/SKILL.md' >/dev/null) || LEAN_TOOLS="$LEAN_TOOLS,Skill"
+}
 case "${FORGE_SESSION_TOOLS:-lean}" in
-  lean)
-    case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac
-    # A repository that keeps skills of its own wrote them for whoever works in it.
-    # From inside the folder: a [ in the path of the repository would be read as part of the pattern.
-    [ "$LEAN" != 1 ] || ! (cd "$REPO/.$HARNESS/skills" 2>/dev/null && compgen -G '*/SKILL.md' >/dev/null) || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
+  lean) [ -n "$AGENT_SPEC" ] || lean_session ;;   # an agent's session has the skills that it names
   full) ;;
   *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
 esac
@@ -744,6 +747,8 @@ if [ -n "$AGENT_SPEC" ]; then
     { read_only_role && [ "$YOLO" != 1 ]; } || die "an agent that only reads cannot implement or run with --yolo" 3
     AGENT_READS=1
   fi
+  # No agent and no skill, only tools servers, whose tools --tools does not touch: the planning chat.
+  [ ! -f "$RUN_DIR/$ROLE.skillset/tools-only" ] || lean_session
 fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac

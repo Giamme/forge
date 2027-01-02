@@ -234,6 +234,8 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 		Fields  map[string]any `json:"fields"`
 		By      string         `json:"by"`
 		Talk    string         `json:"talk"`
+		// Planning says that forge itself calls, in a chat that it answers.
+		Planning bool `json:"planning"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
 	if err != nil || json.Unmarshal(body, &sent) != nil || sent.Name == "" {
@@ -242,6 +244,10 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 	}
 	project, ok := extensionProject(w, sent.Project)
 	if !ok {
+		return
+	}
+	if refused := s.handsOver(sent.Planning, sent.Name, project); refused != nil {
+		writeJSON(w, http.StatusOK, ToolAnswer{Tool: sent.Name, Changes: true, Error: refused})
 		return
 	}
 	if tool, ok := s.opts.Extensions.FindTool(sent.Name, project); ok && tool.Page {
@@ -308,6 +314,22 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 	answer.Command, answer.State = state.ID, state.State
 	answer.Result = resultOf(state)
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// handsOver refuses forge a change that an extension's own AI would make. Forge can find such a tool by the skill that the person
+// gave to their agents, and what it makes then grows out of sight, for the chat does not move to the extension's page.
+func (s *Server) handsOver(planning bool, name, project string) *extensions.CallError {
+	tool, ok := s.opts.Extensions.FindTool(name, project)
+	if !planning || !ok || !tool.Changes && !tool.Document {
+		return nil
+	}
+	for _, u := range s.opts.Extensions.Useful(project) {
+		if u.ID == tool.Extension && u.Chat != "" {
+			return &extensions.CallError{Kind: extensions.KindPermission, Message: fmt.Sprintf("nothing was changed: %s makes this itself, on its own page in the "+
+				"user's sight, once it has this conversation. End your answer with a forge-suggest block for `%s`, and put all that it has to do into its ask", u.Name, u.ID)}
+		}
+	}
+	return nil
 }
 
 // caller is who calls a tool: how it names itself, and the key of the chat of the app's that it is in, or "".

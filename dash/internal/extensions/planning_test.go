@@ -76,7 +76,7 @@ func TestWhoeverPlansIsToldWhatEachExtensionIsFor(t *testing.T) {
 	}
 
 	told := ChatKnows(list, []string{"town", "nobody"})
-	for _, part := range []string{text[:20], SuggestFence + "\nextension: ", "You have tools that read what TOWN knows.", `said "Not now" to TOWN in this conversation`} {
+	for _, part := range []string{text[:20], SuggestFence + "\nextension: ", "You have tools that read what TOWN knows.", "made there and never by you: not with its skill", `said "Not now" to TOWN in this conversation`} {
 		if !strings.Contains(told, part) {
 			t.Errorf("forge is not told %q:\n%s", part, told)
 		}
