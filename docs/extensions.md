@@ -140,7 +140,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
 | `2` | 0.50.1 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
-| `3` | the one after 0.50.1 | the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool; `start` and `hint` of a chat, `planning` and `tasks` |
+| `3` | 0.50.2 | the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, up to 96 tools in place of 32, in an extension and in one of its chats, and the talks of a chat: `talk` in `chat.open`, `chat.send`, `chat.context` and `chat.changed`, `asks` and `talks` in `chat.context`, `behind` in `chat.send`, `call.talk` in a tool; `start` and `hint` of a chat, `planning` and `tasks` |
 
 ### With TypeScript or React
 

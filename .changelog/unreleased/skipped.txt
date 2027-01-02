@@ -84,3 +84,35 @@ f91a1aeeb	fix(model): the skills say what three agents had to find out for thems
 1302bd90e	fix(model): what two agents ran into while they made a crate and a satchel
 2073a6026	fix(model): shadows, light, folds, skin and edges as a judge who did not build it asked
 51ff9a6a6	fix(model): cheaper soft shadows and strokes, and a change keeps the forms that it does not name
+df20e00f7	fix(dash): the way from Home to a chat no longer ends the window on Linux
+fd10ae609	Run cache file tests on Windows
+ce00ae037	fix(dash): a press on a row is not lost when others come in over it
+884a43b3a	fix(dash): the line where another one answers is a border, as the page's other lines
+478bcb284	fix: a run over several repositories can be deleted on Windows
+fdafae618	fix: one review can read several repositories on Windows
+b842ee39e	fix: a run over several repositories can follow another under Bash 3.2
+b91436a19	fix: the second reviewer of a task finds the run's other repositories beside its copy, too
+29680ee17	fix: an agent or a skill of a name that two repositories of a run use is the one of the task's own
+967819833	fix: a run of one task starts again, and the last places that knew one repository of several
+e716d01d2	fix(dash): a run that was merged by hand in one repository waits only for the others
+51994c133	feat: a pull request for each repository of a run
+dbe586c69	fix(ui): review pictures of a run in several repositories tell of the one that lacks them
+0d994dabb	feat(dash): plan and approve a run in several repositories
+9795ed0e7	feat(dash): pictures, files, the diff and the goal of a fix name their repository
+76e1a62b8	feat(dash): a run in several repositories in lists, on its page and at its landing
+872cff2a8	fix(chat): the files of a step are named from its folder with either slash
+6a3fabc75	fix(ui): an openclaude chat that was gone on with is known to be open
+4be99af6c	fix(dash): the bell is quiet about a run's chat only while it is in front
+2bfcc62cb	feat(ui): the older page shows the checks of each repository of a run
+5fb4df8ee	feat(ui): a run in several repositories is in each of its projects
+f2b2658fc	feat(ui): the page of a run in several repositories has the checks, pictures, diff and landing of each
+3c730982a	fix(run): the planner of a run that follows another reads that one's work again
+00bf977bd	feat(ui): a run in several repositories says where its work is in each
+4509a1bad	fix(run): the steps of a planning chat are read as before for one repository
+921d5a899	fix(run): an integrate brings what the runs before it left in every repository
+5dcb5810f	feat(run): what follows a run works in each of its repositories
+a78b3b0b9	feat(run): accept takes a task's work in its own repository, and a fix can start from every candidate
+470072ad8	feat(run): forge run plans a run in several repositories, and the planning chat talks one over
+61e963c67	feat(run): a run in several repositories is planned from one goal, follows another run and is asked for by a finding
+b6d40aeaa	feat(run): a run in several repositories is planned, worked, reviewed and landed as one
+013c8d520	Add Contributor Covenant Code of Conduct

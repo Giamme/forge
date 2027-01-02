@@ -22,6 +22,7 @@ area: none
 </table>
 <pre><span class="c"># Debian and Ubuntu: what the window needs</span>
 <span class="p">$ </span>sudo apt install libgtk-4-1 libwebkitgtk-6.0-4</pre>
+<p>On Linux the graphics card draws the window, an Nvidia card too. Should the card not manage, the window closes once by itself, comes back a second later without it, and remembers that. To leave the card out yourself, start the app with <code>WEBKIT_DISABLE_COMPOSITING_MODE=1</code>.</p>
 <p>Where its own window cannot open, the app takes a window of Chrome, Edge, Brave or Chromium, and a browser tab when there is none of them. On some Windows 11 computers Smart App Control blocks the app: <a href="troubleshooting.html">When something goes wrong</a> says what to do.</p>
 
 <h2>Open it</h2>
