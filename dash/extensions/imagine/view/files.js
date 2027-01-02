@@ -29,10 +29,10 @@ export async function keep(studio, making, { names = [] } = {}) {
 }
 
 // lighten writes lighter files of the project's pictures: in their place, or beside them. Of several, those that would gain
-// little stay as they are. It answers the paths of what was written, and offers a run for the pages that name a file which has another
-// name now.
+// little stay as they are. The picture that was open shows as it is now before anything is asked, for an undo goes by what is
+// open. It answers the paths of what was written, and offers a run for the pages that name a file which has another name now.
 export async function lighten(studio, making, { replace }) {
-  const { files, bridge } = studio
+  const { files, bridge, one } = studio
   const all = await making.ended()
   const done = all.filter(({ item, file }) => !replace || (all.length > 1 ? gains(file.size, item.size) : file.size < item.size))
   if (!done.length) throw new Error('None of them would get lighter this way.')
@@ -44,6 +44,8 @@ export async function lighten(studio, making, { replace }) {
   })
   await files.write(pieces, { ...BY, title: pieces.length > 1 ? `Make ${pieces.length} pictures lighter` : `Make ${nameOf(done[0].item.key)} lighter` })
   await studio.reload(false)
+  const open = pieces[done.findIndex(({ item }) => item.key === one)]
+  if (open) studio.open(open.path)
   const spared = done.reduce((sum, { item, file }) => sum + item.size - file.size, 0)
   if (replace) studio.say(`${bytes(spared)} less to load`, pieces.length > 1 ? `${many(pieces.length, 'picture')} are lighter now.` : `${nameOf(pieces[0].path)} is lighter now.`)
   else studio.say(pieces.length > 1 ? `${many(pieces.length, 'lighter picture')} written` : `${nameOf(pieces[0].path)} is there`, `In ${folderOf(pieces[0].path) || 'the project’s own folder'}.`)

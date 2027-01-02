@@ -199,10 +199,7 @@ export class Facts {
 
   lighter(replace) {
     const { studio } = this
-    return this.work(async () => {
-      const [path] = await lighten(studio, studio.making, { replace })
-      studio.open(path)
-    })
+    return this.work(() => lighten(studio, studio.making, { replace }))
   }
 
   async work(run) {
