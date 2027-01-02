@@ -133,12 +133,12 @@ asks what is open, go by the one where you pressed something last.
 **Have your AI think first.** For a thing of any size the Modeller writes down a plan: what the real one consists of, its forms, parts,
 details, materials and marks. It stands beside the objects, and you may change it. Model says what of it is still missing. Then the
 Modeller looks again, as a strict eye would: from afar, in clay, from near and under a low lamp. This is what two agents made out of
-one sentence each, "a sci-fi medical supply crate for my game" and "a goblin's head". Afterwards we changed two things by hand: the
-struck places in the crate's paint, and the gloss of the eyes:
+one sentence each, "a sci-fi medical supply crate for my game" and "a goblin's head". Afterwards we changed the
+struck places in the crate's paint by hand, and brought the materials of both up to what Model has now:
 
 <p align="center">
   <img src="../../docs/media/ext-model-crate.webp" width="436" alt="A white medical crate with dark guards at its corners, two latches, a lit screen, a keypad and lettering. Its paint is chipped along the edges and at two places that were struck.">
-  <img src="../../docs/media/ext-model-goblin.webp" width="436" alt="A goblin's head on a turned wooden foot with a brass plate: wrinkled green skin that is redder at the ears and the nose, yellow eyes, a crooked smile with pointed teeth, a scar on the cheek and rings in one ear.">
+  <img src="../../docs/media/ext-model-goblin.webp" width="436" alt="A goblin's head on a turned wooden foot with a brass plate: wrinkled green skin that is redder at the ears and the nose, yellow eyes under a heavy brow with a scar, a crooked smile with pointed teeth, and two rings in an ear that lacks a piece.">
 </p>
 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
