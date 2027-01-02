@@ -30,10 +30,16 @@ export class Project {
     this.cut = false // whether there are more than the app lists
     this.late = false // whether the project took too long to look through
     this.known = new Map() // what the files' first bytes said, by path, size and time
+    this.asked = 0 // how often the project was listed, and the listing that is held
+    this.held = 0
   }
 
+  // load lists the project's pictures. A listing that comes after one that was asked for later is out of date.
   async load() {
+    const turn = ++this.asked
     const [{ entries, truncated, late }, { value }] = await Promise.all([this.bridge.files.list({ folder: '.', kinds: SHOWN }), this.bridge.store.get(PLACE), this.steps.load()])
+    if (turn < this.held) return this
+    this.held = turn
     this.files = entries.map(({ path, size, modified, href }) => ({ path, name: nameOf(path), folder: folderOf(path), kind: kindOf(path), size, modified, href, ...this.known.get(`${path} ${size} ${modified}`) }))
     this.cut = truncated
     this.late = !!late

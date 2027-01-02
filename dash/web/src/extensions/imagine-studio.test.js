@@ -344,6 +344,27 @@ describe('taking back', () => {
     await studio.back()
     expect(studio.one).toBe('public/img/hero.png')
   })
+
+  it('shows it also where a look from before that comes in after it', async () => {
+    studio.open('public/img/hero.png')
+    await lighten(studio, making([studio.item('public/img/hero.png')], { width: 1600 }), { replace: true })
+    const { files } = studio.files.bridge
+    const { list } = files
+    onTestFinished(() => void Object.assign(files, { list }))
+    let answers
+    files.list = async (all) => {
+      files.list = list
+      const found = await list(all)
+      await new Promise((done) => (answers = done))
+      return found
+    }
+    const looked = world.emit('files.changed', { folder: '.', paths: ['public/img/hero.webp'] })
+    await studio.back()
+    expect(studio.one).toBe('public/img/hero.png')
+    answers()
+    await looked
+    expect(studio.one).toBe('public/img/hero.png')
+  })
 })
 
 describe('files for the project', () => {
