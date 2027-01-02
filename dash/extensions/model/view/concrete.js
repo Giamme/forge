@@ -72,7 +72,7 @@ float lamplight = 1.0;`,
   float off = distance( vPlace.xz, round.xy ) / round.w;
   float near = 1.0 / ( 1.0 + 38.0 * off * off );
   lamplight = 0.13 + 0.87 * near * near;
-  diffuseColor.rgb *= lamplight * 0.86;
+  diffuseColor.rgb *= lamplight * 0.48;
 }`,
   rough: 'roughnessFactor = clamp( mix( 0.34, 0.86, stone.g ), 0.2, 1.0 );',
   lean: 'normal = normalize( normal + ( viewMatrix * vec4( -stone.b, 0.0, -stone.a, 0.0 ) ).xyz * 0.11 );',

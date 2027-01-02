@@ -66,13 +66,15 @@ export function namedPlan(plan, from, to) {
   return Object.fromEntries(Object.entries(plan).map(([key, value]) => [key, key in LISTS ? own(value) : value]))
 }
 
-// shortOf says how many more entries each list wants for its level: { details: 4 }. Somebody or a creature, alive, is of one piece: it has
-// fewer parts, and nobody put his name on it.
+// leastOf says how many entries each list wants for the level of a plan, and shortOf how many more: { details: 4 }. Somebody or a creature,
+// alive, is of one piece: it has fewer parts, and nobody put his name on it.
 const OF_LIFE = { forms: 1, parts: 0.4, details: 0.6, materials: 0.75, marks: 0.25, wear: 0.25 }
+export function leastOf(plan, alive = false) {
+  return Object.fromEntries(Object.entries(LEVELS[plan?.level]?.least ?? {}).map(([list, many]) => [list, Math.ceil(alive ? many * OF_LIFE[list] : many)]))
+}
 export function shortOf(plan, alive = false) {
-  const { least = {} } = LEVELS[plan?.level] ?? {}
-  return Object.fromEntries(Object.entries(least).flatMap(([list, many]) => {
-    const more = Math.ceil(alive ? many * OF_LIFE[list] : many) - Object.keys(plan[list] ?? {}).length
+  return Object.fromEntries(Object.entries(leastOf(plan, alive)).flatMap(([list, many]) => {
+    const more = many - Object.keys(plan[list] ?? {}).length
     return more > 0 ? [[list, more]] : []
   })) // prettier-ignore
 }

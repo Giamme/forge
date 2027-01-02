@@ -1,7 +1,7 @@
 // plan.js: the plan of a model as an AI writes and reads it (doc/plan.js): what it is to become and all that the real thing consists
 // of, what of it is there by now, and the questions that find what is missing.
 import * as edit from '../doc/edit.js'
-import { LEVELS, LISTS, PLAN } from '../doc/plan.js'
+import { LEVELS, LISTS, PLAN, leastOf } from '../doc/plan.js'
 import { entriesOf, isAlive, wantsOf } from '../doc/wants.js'
 import * as acts from '../doc/acts.js'
 import { EMPTY } from '../doc/scene.js'
@@ -25,7 +25,8 @@ export function planSay(scene) {
   const { plan } = scene
   if (!plan) return []
   const all = entriesOf(scene)
-  const { label, least = {} } = LEVELS[plan.level] ?? {}
+  const { label } = LEVELS[plan.level] ?? {}
+  const least = leastOf(plan, isAlive(scene))
   return [
     `The plan: ${label ? label.toLowerCase() : 'it does not say for what'}${plan.story ? `. ${plan.story}` : ''}${plan.goal ? ` It is to look like ${listed(plan.goal)}.` : ''}`,
     ...Object.entries(LISTS).flatMap(([list, { label: name }]) => {

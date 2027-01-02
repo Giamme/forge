@@ -136,7 +136,8 @@ function amounts(of, { age, feminine, weight, muscle, descent, form, face, uneve
   const out = []
   const add = (one, n, name = null) => {
     if (!one || !n) return
-    const by = name && uneven ? chance(seed, name) * uneven : 0
+    // What bears the whole head or trunk is alike on both sides: a neck that is longer on one of them lays the head over.
+    const by = name && uneven && !BEARS.test(name) ? chance(seed, name) * uneven : 0
     out.push([one, n * (1 + by), n * (1 - by)])
   }
   const old = clamp((age - YOUNG) / (OLD - YOUNG), 0, 1)
@@ -169,6 +170,7 @@ function amounts(of, { age, feminine, weight, muscle, descent, form, face, uneve
   }
   return out
 }
+const BEARS = /^(head|neck|does neck|double chin|body|shoulders over|chest|back|hips|waist|belly|thighs long|calves long)/
 const UNEVEN = ['brows high', 'eyes open', 'eyes high', 'eyes large', 'cheeks full', 'mouth corners high', 'ears high', 'ears out', 'nose wings wide', 'eye bags', 'smile folds', 'cheek bones', 'lid folds low', 'jaw bones']
 
 // formed is the body of a person in metres, both sides of it, as coarse as it comes, and its eyes, teeth and tongue.
@@ -265,15 +267,15 @@ function inside(fields) {
 // eyes are the eyes of a person, fields.person, where its matrix has them, or one alone.
 export function eyes(fields) {
   if (!fields.person) return dressed(fields, eyesOf(fields, [{ middle: [0, 0, 0], radius: (fields.size ?? 0.024) / 2, side: 0 }]))
-  const { made, scale, set } = inside(fields.person)
+  const { made, cut, scale, set } = inside(fields.person)
   const size = fields.size ? fields.size / 2 : null
-  return dressed(fields, placed(eyesOf(fields, [['left', 1], ['right', -1]].map(([name, side]) => ({ middle: set(made.eyes[name].middle), radius: size ?? made.eyes[name].radius * scale, side }))), fields.at)) // prettier-ignore
+  return dressed(fields, placed(eyesOf(fields, [['left', 1], ['right', -1]].map(([name, side]) => ({ middle: set(made.eyes[name].middle), radius: size ?? made.eyes[name].radius * scale, side, ball: made.eyes[name] })), cut), fields.at)) // prettier-ignore
 }
 
 // teeth are the teeth, gums and tongue of a person. In a face with hollow cheeks the rows are as narrow as those leave them room.
 export function teeth(fields) {
   const of = theHuman()
-  const { made, cut, set } = inside(fields.person ?? PLAIN)
+  const { made, cut, scale, set } = inside(fields.person ?? PLAIN)
   const narrow = Math.min(...[made.upper, made.lower].map((row) => roomFor(row, cut))) * fields.wide
   const all = (list) => {
     const out = new Float64Array(list.length)
@@ -282,7 +284,39 @@ export function teeth(fields) {
   }
   const tongue = new Finer({ points: all(made.tongue), ...fourSided(of.more.tongue.faces), from: new Int32Array(of.more.tongue.faces.length / 4) }, {}, [null])
   for (let i = 0; i < fields.detail; i++) tongue.step()
-  return dressed(fields, placed(teethOf(fields, { upper: all(made.upper), lower: all(made.lower) }, tongue.body()), fields.at))
+  const out = teethOf(fields, { upper: all(made.upper), lower: all(made.lower) }, tongue.body())
+  const back = outOfLips(out, cut, scale, -set([0, 0, 0])[1] / scale) * scale
+  if (back) for (let i = 2; i < out.points.length; i += 3) out.points[i] -= back
+  return dressed(fields, placed(out, fields.at))
+}
+
+// outOfLips is how far the rows have to go back for the lips of a face to lie over its gums, where there are lips before them: thin ones, or
+// such as a grin draws tight. The gums that an open mouth shows have none.
+const OVER = 0.0012 // of a lip lies over them at the least
+const DEEP = 0.011 // what is so much further back than a gum is no lip, but the back of the mouth
+const MOST = 0.008 // further back they would not be seen
+function outOfLips({ points: own, faces, tags }, { points, corners, starts }, scale, down) {
+  const gums = [...new Set(faces.filter((_, f) => tags[f][0] === 'gums').flat())].map((i) => [own[i * 3] / scale, own[i * 3 + 1] / scale + down, own[i * 3 + 2] / scale])
+  const wide = gums.reduce((most, [x]) => Math.max(most, Math.abs(x)), 0) * 0.65
+  const front = gums.filter(([x]) => Math.abs(x) < wide)
+  const [low, high] = [1, 1].map((_, k) => front.reduce((end, [, y]) => (k ? Math.max(end, y) : Math.min(end, y)), k ? -Infinity : Infinity))
+  const first = front.reduce((most, [, , z]) => Math.max(most, z), -Infinity)
+  const skin = front.map(() => -Infinity)
+  const p = (c) => corners[c] * 3
+  for (let f = 0; f + 1 < starts.length; f++) for (let c = starts[f] + 1; c + 1 < starts[f + 1]; c++) {
+    const [a, b, d] = [p(starts[f]), p(c), p(c + 1)]
+    const [ax, ay, bx, by, dx, dy] = [points[a], points[a + 1], points[b], points[b + 1], points[d], points[d + 1]]
+    if (Math.max(ay, by, dy) < low || Math.min(ay, by, dy) > high || Math.min(ax, bx, dx) > wide || Math.max(ax, bx, dx) < -wide || Math.max(points[a + 2], points[b + 2], points[d + 2]) < first - 0.03) continue
+    const twice = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax) // above 0 it looks to the front
+    if (!(twice > 0)) continue
+    front.forEach(([x, y], n) => {
+      const u = ((x - ax) * (dy - ay) - (y - ay) * (dx - ax)) / twice
+      const v = ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / twice
+      if (u >= 0 && v >= 0 && u + v <= 1) skin[n] = Math.max(skin[n], points[a + 2] * (1 - u - v) + points[b + 2] * u + points[d + 2] * v)
+    })
+  } // prettier-ignore
+  const wants = front.map(([, , z], n) => (skin[n] > z - DEEP ? z + OVER - skin[n] : 0))
+  return Math.min(Math.max(0, ...wants), MOST)
 }
 
 // roomFor is how wide a row of teeth may be for the cheeks to lie over its gums, as a part of how wide it is.

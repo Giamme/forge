@@ -1,6 +1,7 @@
 // eyes.js: eyes as they are made for film: a white with fine veins, an iris that lies deeper, with its fibres and its dark rim, a pupil,
 // and over all of it a clear skin that bulges before the iris and is wet. Their colours are on their points, so they need no picture.
 import { noise } from '../pattern.js'
+import { openingOf } from './lids.js'
 
 const clamp = (n, low, high) => Math.min(Math.max(n, low), high)
 const soft = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x) } // prettier-ignore
@@ -9,6 +10,9 @@ const TAU = Math.PI * 2
 
 export const PUPILS = ['round', 'slit', 'level slit']
 const BED = 0.24 // of its radius is how far that skin goes out round an eye
+
+// bulgeOf is how far out the clear skin lies, so many radians from where the eye looks. edge is where the iris ends.
+const bulgeOf = (way, edge) => 0.995 + 0.074 * (1 - soft((way - edge * 0.2) / (edge * 1.1)))
 
 // linear is a colour as light has it.
 const linear = (hex) => [1, 3, 5].map((i) => ((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))(parseInt(hex.slice(i, i + 2), 16) / 255))
@@ -97,6 +101,7 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
     const ruff = Math.exp(-(((t - 0.3 - noise([Math.cos(a) * 5, Math.sin(a) * 5, 1], seed + 2) * 0.08) / 0.13) ** 2))
     let light = 0.72 + f * 1.15 + ruff * 0.5
     light *= 1 - 0.55 * soft((0.1 - t) / 0.1)
+    light *= 1 - 0.42 * Math.sin(a) * (0.35 + 0.65 * t) // light from above goes through the clear skin and falls on its lower half
     light = clamp(light, 0.06, 1 / Math.max(...own)) // no brighter than paper, and so never another colour
     let colour = own.map((n, k) => clamp(n * light * (1 + ruff * [0.2, 0.14, -0.1][k]), 0, 1))
     const dark = soft((t - 0.66 + noise([Math.cos(a) * 9, Math.sin(a) * 9, 4], seed) * 0.08) / 0.3)
@@ -122,40 +127,96 @@ export function eyeBall({ iris, white, pupil, open, veins, clear, seed, detail, 
   // lamps that the lids of a person keep from it.
   if (clear) {
     const glass = [1, 1, 1]
-    const bulge = (way) => 0.995 + 0.074 * (1 - soft((way - edge * 0.2) / (edge * 1.1)))
     about = round / 2 // it has no colours of its own
     const rows = Math.round(round / 5)
     last = null
     for (let i = 1; i < rows; i++) {
       const way = (edge * 1.35 * (rows - i)) / (rows - 1)
-      const far = bulge(way)
+      const far = bulgeOf(way, edge)
       const now = ring((a) => [Math.cos(a) * Math.sin(way) * far, Math.sin(a) * Math.sin(way) * far, Math.cos(way) * far], () => glass)
       if (last !== null) band(last, now, 'clear')
       last = now
     }
-    tip(last, bulge(0), glass, 'clear')
+    tip(last, bulgeOf(0, edge), glass, 'clear')
   }
   return out
 }
 
-// eyesOf are the eyes of a person, or one alone: fields.eyes says where they are, as person.js found out.
-export function eyesOf(fields, eyes) {
+// shaded has an eye lie in the shadow of its lids, and be redder where it goes in under them. ways are where its points lie, of its radius.
+const SHADE = { upper: [0.34, 0.74], lower: [0.13, 0.42], side: [0.2, 0.6] } // how far it reaches, in radians, and how dark it is there
+const PINK = linear('#a85a4c')
+function shaded(colours, ways, tags, opening) {
+  return colours.map((colour, i) => {
+    const { within, above } = opening.of(ways[i])
+    const of = SHADE[above > 0 ? 'upper' : 'lower']
+    const [far, dark] = of.map((n, k) => SHADE.side[k] + (n - SHADE.side[k]) * Math.abs(above))
+    const own = tags[i] === 'white' ? mix(colour, PINK, 0.42 * (1 - soft(within / 0.16)) * (1 - 0.5 * Math.abs(above))) : colour
+    return own.map((n) => n * (1 - dark * (1 - soft(within / far))))
+  })
+}
+
+// rimsOf are the wet rims of both lids of an eye: where they touch it, and in its inner corner a little more flesh.
+function rimsOf(opening, colour, { detail, seed, clear, wide: iris }, look) {
+  const [round, rows] = [[48, 96, 160, 224][detail], [3, 4, 6, 8][detail]]
+  const out = { points: [], faces: [], colours: [] }
+  const own = linear(colour)
+  for (let j = 0; j < round; j++) {
+    const a = (j / round) * TAU
+    const [end, above] = [opening.end(a), Math.sin(a)]
+    const corner = soft((opening.inward(a) - 0.9) / 0.1)
+    const wide = 0.045 + 0.025 * Math.max(-above, 0) + 0.075 * corner
+    const bright = (1 - 0.5 * Math.max(above, 0)) * (0.9 + 0.35 * noise([Math.cos(a) * 6, Math.sin(a) * 6, 2], seed + 21))
+    for (let n = 0; n <= rows; n++) {
+      const t = n / rows
+      const d = opening.way(a, end - wide * (1 - t) + 0.07 * t)
+      const over = clear ? bulgeOf(Math.acos(Math.min(d[0] * look[0] + d[1] * look[1] + d[2] * look[2], 1)), Math.asin(iris)) - 0.995 : 0
+      const r = 0.996 + Math.max(over, 0) + (0.035 + 0.04 * corner) * Math.sin(t * Math.PI * 0.62) ** 0.8
+      out.points.push(...d.map((x) => x * r))
+      out.colours.push(...own.map((c, k) => Math.min(c * bright * (1 + 0.25 * corner * (k ? -1 : 1)), 1)))
+    }
+  }
+  for (let j = 0; j < round; j++) for (let n = 0; n < rows; n++) {
+    const [p, q] = [j * (rows + 1) + n, ((j + 1) % round) * (rows + 1) + n]
+    out.faces.push([p, p + 1, q + 1, q])
+  } // prettier-ignore
+  return out
+}
+
+// eyesOf are the eyes of a person, or one alone: eyes says where they are, as person.js found out, and skin is the body round them, before it
+// was made larger.
+export function eyesOf(fields, eyes, skin = null) {
   const all = { points: [], faces: [], uvs: null, crease: 60, tags: [], colours: [] }
   const shape = eyeBall({ ...fields, bed: Boolean(fields.person) })
   const [aside, up] = fields.gaze ?? [0, 0]
-  for (const { middle, radius, side } of eyes) {
+  // Which piece each point is of.
+  const own = new Array(shape.points.length / 3).fill('white')
+  shape.faces.forEach((face, f) => { for (const i of face) if (shape.tags[f][0] !== 'white') own[i] = shape.tags[f][0] }) // prettier-ignore
+  for (const { middle, radius, side, ball } of eyes) {
     // Both look at what is a little before them, as eyes do.
     const [a, b] = [((aside + (side ? -side * 2.5 : 0)) * Math.PI) / 180, (-up * Math.PI) / 180]
     const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]
     const from = all.points.length / 3
+    const ways = []
+    const add = ([x, y, z]) => all.points.push(middle[0] + radius * x, middle[1] + radius * y, middle[2] + radius * z)
     for (let i = 0; i < shape.points.length; i += 3) {
       const x = shape.points[i] * (side < 0 ? -1 : 1)
       const [y, z] = [shape.points[i + 1] * cb - shape.points[i + 2] * sb, shape.points[i + 1] * sb + shape.points[i + 2] * cb]
-      all.points.push(middle[0] + radius * (x * ca + z * sa), middle[1] + radius * y, middle[2] + radius * (z * ca - x * sa))
+      ways.push([x * ca + z * sa, y, z * ca - x * sa])
+      add(ways.at(-1))
     }
     for (const face of shape.faces) all.faces.push((side < 0 ? [...face].reverse() : face).map((i) => i + from))
     all.tags.push(...shape.tags)
-    for (const n of shape.colours) all.colours.push(n)
+    const opening = skin && ball ? openingOf(skin, ball, side) : null
+    let colours = Array.from({ length: ways.length }, (_, i) => shape.colours.slice(i * 3, i * 3 + 3))
+    if (opening) colours = shaded(colours, ways.map((way) => { const l = Math.hypot(...way); return way.map((n) => n / l) }), own, opening) // prettier-ignore
+    for (const colour of colours) all.colours.push(...colour)
+    if (!opening) continue
+    const rims = rimsOf(opening, fields.rims, fields, [cb * sa, -sb, cb * ca])
+    const first = all.points.length / 3
+    for (let i = 0; i < rims.points.length; i += 3) add(rims.points.slice(i, i + 3))
+    for (const face of rims.faces) all.faces.push(face.map((i) => i + first))
+    all.tags.push(...rims.faces.map(() => ['rims']))
+    for (const n of rims.colours) all.colours.push(n)
   }
   return all
 }

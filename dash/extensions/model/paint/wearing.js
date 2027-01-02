@@ -85,6 +85,29 @@ class Others {
     }
     this.tree = new Tree(this.points, this.tris)
     this.way = [0, 0, 0] // where the triangle looks that was asked last
+    this.pieceOf = this.pieces()
+  }
+
+  // pieces gives each triangle the number of its piece, which is what hangs together by its points.
+  pieces() {
+    const { tris, sources } = this
+    const up = new Int32Array(this.points.length / 3).map((_, i) => i)
+    let base = 0
+    for (const { from, positions } of sources) {
+      // Corners in one place are one point: by the number that the mesh has for it, or by where they are.
+      const known = new Map()
+      for (let i = 0; i < positions.length / 3; i++) {
+        const key = from ? from[i] : `${positions[i * 3]} ${positions[i * 3 + 1]} ${positions[i * 3 + 2]}`
+        if (known.has(key)) joinLow(up, known.get(key) + base, i + base)
+        else known.set(key, i)
+      }
+      base += positions.length / 3
+    }
+    for (let i = 0; i < tris.length; i += 3) {
+      joinLow(up, tris[i], tris[i + 1])
+      joinLow(up, tris[i], tris[i + 2])
+    }
+    return Int32Array.from({ length: tris.length / 3 }, (_, t) => topOf(up, tris[t * 3]))
   }
 
   // looks says how much a triangle looks some way, from -1 to 1, and has its own way in `way`: out of its body, whichever way round its
@@ -110,32 +133,20 @@ class Others {
     return this.tree.ray(at[0] + look[0] * reach, at[1] + look[1] * reach, at[2] + look[2] * reach, -look[0], -look[1], -look[2], reach * 2) < reach * 2 ? this.tree.hit : -1
   }
 
-  // without gives the numbers of those boxes whose piece is not among the triangles that were met. A piece is what hangs together
-  // by its points; one that fills a box, but for `little`, is that of the box.
+  // without gives the numbers of those boxes whose piece is not among the triangles that were met. A piece that fills a box, but for
+  // `little`, is that of the box.
   without(boxes, met, little) {
     if (!boxes.length) return []
-    const { tris, sources } = this
+    const { tris, sources, pieceOf } = this
     const points = sources.some(({ still }) => still) ? Float32Array.from(this.points) : this.points
-    const up = new Int32Array(points.length / 3).map((_, i) => i)
     let base = 0
-    for (const { from, still, positions } of sources) {
+    for (const { still, positions } of sources) {
       if (still) points.set(still, base * 3)
-      // Corners in one place are one point: by the number that the mesh has for it, or by where they are.
-      const known = new Map()
-      for (let i = 0; i < positions.length / 3; i++) {
-        const key = from ? from[i] : `${positions[i * 3]} ${positions[i * 3 + 1]} ${positions[i * 3 + 2]}`
-        if (known.has(key)) joinLow(up, known.get(key) + base, i + base)
-        else known.set(key, i)
-      }
       base += positions.length / 3
     }
-    for (let i = 0; i < tris.length; i += 3) {
-      joinLow(up, tris[i], tris[i + 1])
-      joinLow(up, tris[i], tris[i + 2])
-    }
-    const pieces = new Map() // the first of its corners -> [its box, whether it was met]
+    const pieces = new Map() // its number -> [its box, whether it was met]
     for (let i = 0; i < tris.length; i++) {
-      const top = topOf(up, tris[i])
+      const top = pieceOf[(i / 3) | 0]
       if (!pieces.has(top)) pieces.set(top, [[Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], false])
       const piece = pieces.get(top)
       for (let k = 0; k < 3; k++) {
@@ -152,9 +163,10 @@ class Others {
 
 // finder gives what finds the place of the others that a spot of a body wears, when nobody says how far to look: the triangle, or
 // -1, with the place on it in the tree's hitU and hitV. It is the furthest that stands on the body there: on the way out one goes on
-// for as long as there is no air, or hardly any, so a wall behind it is not met. Where nothing stands there it is what lies below.
+// for as long as there is no air, or hardly any, so a wall behind it is not met. Over that bit of air lies another part, a bolt or a plate:
+// where the same piece goes on beyond it that is the other side of a fold. Where nothing stands there it is what lies below.
 function finder(ground, others) {
-  const { tree } = others
+  const { tree, pieceOf } = others
   const { long } = ground
   const own = new Nearest(ground.at, ground.mesh.index)
   const [out, deep] = reaches(ground, others, own)
@@ -191,12 +203,15 @@ function finder(ground, others) {
       if (!one.isOpen) inside = one.isOut ? inside + 1 : Math.max(0, inside - 1)
       one.isIn = inside > 0
     }
+    const under = () => tree.ray(at[0] + x * hair, at[1] + y * hair, at[2] + z * hair, -x, -y, -z, deep + hair)
     let last = -1
     let level = 0
+    let whose = crossed.length && !crossed[0].isOut && crossed[0].far <= lies && under() < deep + hair ? pieceOf[tree.hit] : -1
     for (let i = 0; i < crossed.length; i++) {
       const one = crossed[i]
-      if (!one.isIn && one.far - level > lies) break
+      if (!one.isIn && (one.far - level > lies || (!one.isOut && pieceOf[one.t] === whose))) break
       level = one.far
+      whose = pieceOf[one.t]
       if (one.isOut) last = i
     }
     for (; last >= 0; last--) {
@@ -206,7 +221,7 @@ function finder(ground, others) {
       tree.hitV = one.v
       return one.t
     }
-    const far = tree.ray(at[0] + x * hair, at[1] + y * hair, at[2] + z * hair, -x, -y, -z, deep + hair)
+    const far = under()
     if (!(far < deep + hair)) return -1
     const [t, u, v] = [tree.hit, tree.hitU, tree.hitV]
     if (!isIts(at, look, hair - far, t)) return -1

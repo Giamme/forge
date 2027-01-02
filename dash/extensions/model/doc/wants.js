@@ -161,15 +161,18 @@ function lives(scene, object) {
   return Boolean(SHAPES[(over ? find(scene, over)?.object : object)?.shape]?.lives)
 }
 
-// isAlive says whether a model is somebody or a creature, and not a thing that has one on it: most of its objects are.
+// isAlive says whether a model is somebody or a creature, and not a thing that has one on it: many of its objects are, or it has somebody
+// with no more than what one wears, holds and stands on.
+const WORN = 30 // objects
 export function isAlive(scene) {
-  let [all, own] = [0, 0]
+  let [all, own, some] = [0, 0, 0]
   walk(scene, (object) => {
     if (!object.shape || object.looksOf) return
     all++
     if (SHAPES[object.shape]?.lives) own++
+    if (object.shape === 'person') some++
   })
-  return own > 0 && own * 3 >= all
+  return own > 0 && own * 3 >= all - some * WORN
 }
 
 // smallest tells where nothing on a model is as small as the smallest things on a real one are.

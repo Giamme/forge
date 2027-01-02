@@ -24,7 +24,7 @@ a change of one is then a change everywhere.
 | `worn varnished wood`, `flaking painted wood` | furniture, handles; doors, boats, fences | Varnish or Paint, Wear, Dirt, Dust |
 | `old leather`, `worn canvas` | bags, straps, seats; covers, tents, clothes | Leather, Wear, Creases, Dirt; Cloth, Wear, Stains, Dirt, Dust |
 | `dusty glass` | panes, lenses, bottles | Glass, Dust, Scratches |
-| `human skin`, `dark skin`, `old skin`, `green skin`, `grey skin` | what the shape `person` makes | the colours Skin, Blood, Lips and Moles; Ruddy, Spots, Coarse, Shine |
+| `human skin`, `dark skin`, `old skin`, `green skin`, `grey skin` | what the shape `person` makes | the colours Skin, Blood, Round the eyes, Lips and Moles; Ruddy, Spots, Coarse, Shine |
 | `teeth`, `gums`, `wet eye`, `iris` | teeth, claws and horns; eyes, which wear theirs by themselves | Teeth, Stains … (`shelf` says all) |
 
 ```text

@@ -23,6 +23,8 @@ const { fields } = SHAPES.person
 const all = (more = {}) => filled(fields, { detail: 0, uneven: 0, ...more })
 const made = async (more) => (await human(), person(all(more)))
 const sizeOf = ({ points }) => [0, 1, 2].map((k) => { let [low, high] = [Infinity, -Infinity]; for (let i = k; i < points.length; i += 3) ((low = Math.min(low, points[i])), (high = Math.max(high, points[i]))); return high - low }) // prettier-ignore
+// downOf is how far the feet of a body lie below where its forms are made: it stands on them.
+const downOf = (fields) => { const { skin } = formed(fields); const { points } = person(fields); let [a, b] = [-Infinity, -Infinity]; for (let i = 1; i < skin.length; i += 3) a = Math.max(a, skin[i]); for (let i = 1; i < points.length; i += 3) b = Math.max(b, points[i]); return a - b } // prettier-ignore
 const pointsOf = ({ points }) => Array.from(points, (n) => Math.round(n * 1e6))
 const ends = (body) => netOf(body).odd()
 
@@ -67,6 +69,12 @@ describe('a person', () => {
     const words = { age: 70, folds: { smile: 1.5 }, moles: 5, uneven: 0.6, detail: 2 }
     expect(pointsOf(await made(words))).toEqual(pointsOf(await made(words)))
     expect(pointsOf(await made({ ...words, seed: 2 }))).not.toEqual(pointsOf(await made(words)))
+  })
+
+  it('holds its head upright, however uneven it is and however long its neck', async () => {
+    await human()
+    const tilt = (form) => { const { left, right } = formed(all({ uneven: 1, seed: 3, form })).eyes; return left.middle[1] - right.middle[1] } // prettier-ignore
+    for (const form of [{ 'neck long': 1 }, { 'neck back': 1, 'neck long': 0.8 }, { 'head tall': 1 }, { 'body long': 1 }]) expect(Math.abs(tilt(form) - tilt(null)), Object.keys(form)[0]).toBeLessThan(5e-4)
   })
 
   it('is as its forms and its face say, also far beyond what people have', async () => {
@@ -206,6 +214,31 @@ describe('eyes and teeth', () => {
     expect(wide(gaunt)).toBeLessThan(wide(gaunt, { wide: 1.3 }) * 0.8)
   })
 
+  it('an eye lies in the shadow of its lids and has wet rims, and one alone has neither', async () => {
+    await human()
+    const eyes = (more) => SHAPES.eyes.make({ ...filled(SHAPES.eyes.fields, { detail: 1 }), person: all(more) })
+    const has = ({ faces, tags }, tag) => [...new Set(faces.filter((_, f) => tags[f][0] === tag).flat())]
+    const light = ({ colours }, i) => colours[i * 3 + 1]
+    const open = eyes({})
+    const alone = SHAPES.eyes.make(filled(SHAPES.eyes.fields, { detail: 1 }))
+    expect(has(alone, 'rims')).toEqual([])
+    const [{ left }, down] = [formed(all()).eyes, downOf(all())]
+    // The rims touch the eye, or stand out of it by a tenth of it at the most.
+    for (const i of has(open, 'rims').filter((i) => open.points[i * 3] > 0)) {
+      const far = Math.hypot(...[0, 1, 2].map((k) => open.points[i * 3 + k] - (left.middle[k] - (k === 1 ? down : 0)))) / left.radius
+      expect(far).toBeGreaterThan(0.98)
+      expect(far).toBeLessThan(1.15)
+    }
+    // Of the iris, what lies right under the upper lid is darker than what lies low in the opening.
+    const iris = has(open, 'iris').filter((i) => open.points[i * 3] > 0).sort((a, b) => open.points[a * 3 + 1] - open.points[b * 3 + 1])
+    const mean = (list) => list.reduce((sum, i) => sum + light(open, i), 0) / list.length
+    const [low, high] = [iris.slice(iris.length * 0.2, iris.length * 0.45), iris.slice(-iris.length * 0.25)]
+    expect(mean(high)).toBeLessThan(mean(low) * 0.5)
+    for (const i of has(open, 'pupil')) expect(light(open, i)).toBeLessThan(0.15)
+    // One that is shut has no opening, and is made all the same.
+    expect(has(eyes({ face: { 'eyes shut': 1 } }), 'white').length).toBeGreaterThan(100)
+  })
+
   it('pointed teeth end in a point, and are not one like another', async () => {
     await human()
     const [rows, round] = [7, 14] // of a tooth, with detail 1
@@ -230,6 +263,19 @@ describe('eyes and teeth', () => {
     expect(await said({})).toBe('')
     expect(await said({ scale: 0.8 })).toMatch(/The scale of Teeth does nothing: .* wide says how wide the rows are/)
     expect(await said({ modifiers: [{ kind: 'move', select: 'all', size: [1.8, 1, 1] }] })).toMatch(/Teeth stick out through the cheeks of Ann, at \[.*say wide 0\.\d+/)
+  })
+
+  it('the check names gums that came through a lip, and no gums that only show in an open mouth', async () => {
+    const said = async (ann, more = {}) => {
+      const scene = sceneOf([{ ...ANN, detail: 1, ...ann }, { name: 'Teeth', shape: 'teeth', of: 'Ann', detail: 0, ...more }])
+      return check(scene, await built(scene)).filter(({ kind }) => kind === 'inside').map(({ say }) => say).join(' ')
+    }
+    for (const face of [{ 'mouth open': 1 }, { grin: 1 }, { 'lips apart': 1, sneer: 1 }, {}]) expect(await said({ face }), JSON.stringify(face)).toBe('')
+    // Under thin lips the rows go back, as far as they can.
+    const thin = { 'mouth wide': 2, 'upper lip full': -0.8, 'cheeks full': -0.9 }
+    expect(await said({ form: thin, face: { grin: 0.8, sneer: 0.3, 'lips apart': 0.4 } })).toBe('')
+    expect(await said({ form: thin, face: { 'mouth open': 1 } }, { detail: 1 })).toMatch(/Teeth stick out through a lip of Ann, at \[/)
+    expect(await said({}, { position: [0, 0, 0.01] })).toMatch(/The position of Teeth does nothing/)
   })
 
   it('the list of what a model wants names a head without eyes, and an open mouth without teeth', async () => {

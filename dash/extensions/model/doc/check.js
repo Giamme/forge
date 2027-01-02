@@ -3,7 +3,7 @@
 // is { kind, names, say }; it may well be meant, so nothing is mended by itself.
 import { valueAt } from '../anim/clip.js'
 import { closed } from '../geo/body.js'
-import { boxAround, placed } from '../geo/build.js'
+import { bodyIn, boxAround, placed } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
 import { LARGEST } from '../geo/limits.js'
@@ -117,11 +117,13 @@ const nearBoxes = (a, b, by) => [0, 1, 2].every((k) => a.min[k] <= b.max[k] + by
 const inBox = (a, b) => [0, 1, 2].every((k) => a.min[k] >= b.min[k] && a.max[k] <= b.max[k])
 const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)))
 
-// mouths tells of teeth and gums that stick out through the cheeks of somebody, and of what is said of them that does nothing.
+// mouths tells of teeth and gums that stick out through the cheeks or the lips of somebody, and of what is said of them that does nothing.
 const ASKED = 240 // points of them that are asked
+const LIP = 0.16 // of half a row is how thick a lip is at the most: so far behind gums that came through one lies its skin
 function mouths(scene, shown, say) {
-  walk(scene, ({ name, shape, of, scale }) => {
+  walk(scene, ({ name, shape, of, scale, position }) => {
     if (!SHAPES[shape]?.inside || !of) return
+    if (position && Math.hypot(...position) > 1e-6) say('inside', [name], `The position of ${name} does nothing: it has its place from ${of}.`)
     if (scale && [scale].flat().some((n) => Math.abs(n - 1) > 1e-6)) say('inside', [name], `The scale of ${name} does nothing: it has its place and its size from ${of}. ${shape === 'eyes' ? 'size says how wide an eye is' : 'wide says how wide the rows are'}.`)
     const [own, skull] = [name, of].map((one) => shown.find((body) => body.name === one))
     if (shape !== 'teeth' || !own || !skull) return
@@ -138,6 +140,18 @@ function mouths(scene, shown, say) {
     const back = all.filter(({ off }) => Math.abs(off) > wide * 0.62)
     const bare = back.filter(({ at, off }) => !reach.meet(at, side.map((n) => (n / length(side)) * Math.sign(off))))
     if (bare.length > back.length * 0.04) say('inside', [name], `${name} stick out through the cheeks of ${of}, at ${placeSay(bare[0].at)}: say wide ${round(0.9 * Math.max(0.5, 1 - bare.length / back.length / 2), 2)} for ${name}, or give ${of} fuller cheeks.`)
+    // Before the gums lies a lip, or nothing where the mouth is open. Where the skin is right behind them they came through it.
+    const ahead = [0, 1, 2].map((k) => skull.matrix[8 + k] / length([0, 1, 2].map((n) => skull.matrix[8 + n])))
+    const { points, faces, tags } = bodyIn(own.made)
+    const flesh = [...new Set(faces.filter((_, f) => tags?.[f]?.includes('gums')).flat())]
+    const out = []
+    for (let i = 0; i < flesh.length; i += Math.max(1, Math.floor(flesh.length / (ASKED * 4)))) {
+      const at = moved(own.matrix, [0, 1, 2].map((k) => points[flesh[i] * 3 + k] + (own.made.shift?.[k] ?? 0)))
+      if (Math.abs(dot(sub(at, middle), side) / length(side) ** 2) > wide * 0.62 || reach.meet(at, ahead)) continue
+      const behind = reach.meet(at, ahead.map((n) => -n))
+      if (behind && behind.far < wide * length(side) * LIP && dot(behind.looks, ahead) > 0.3) out.push(at)
+    }
+    if (out.length > 3) say('inside', [name], `${name} stick out through a lip of ${of}, at ${placeSay(out[0])}: give ${of} fuller or taller lips, or less grin and sneer.`)
   })
 }
 const boxMiddle = ({ min, max }) => min.map((n, k) => (n + max[k]) / 2)

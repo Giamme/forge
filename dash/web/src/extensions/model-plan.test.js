@@ -45,7 +45,9 @@ describe('a plan', () => {
     const said = wantsOf(beast, await built(beast)).filter(({ kind }) => kind === 'short').map(({ say }) => say).join('\n') // prettier-ignore
     expect(said).toMatch(/such a creature has/)
     expect(said).not.toMatch(/screws|who made it/)
-    expect(isAlive(sceneOf([...'abcd'].map((name) => ({ name, shape: 'box' })).concat({ name: 'Driver', shape: 'person' })))).toBe(false)
+    // Somebody with a stand, a ring and a name plate is still somebody, and a machine with a driver in it is a machine.
+    const among = (many) => sceneOf(Array.from({ length: many }, (_, i) => ({ name: `Part ${i}`, shape: 'box' })).concat({ name: 'Somebody', shape: 'person' }))
+    expect([4, 30, 40].map((many) => isAlive(among(many)))).toEqual([true, true, false])
   })
 })
 

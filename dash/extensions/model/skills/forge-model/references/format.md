@@ -273,7 +273,8 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `gaze` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
 - `veins` (0 to 1; when left out 0.4): how red the white is with veins
 - `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
-- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
+- `rims` (a colour such as #d9a83a; when left out #a06a5a): the colour of the wet rims of the lids, where those of a person touch its eyes
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear, rims
 - `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
 - `seed` (a whole number, from 0 to 9999; when left out 1): another number has other veins and fibres
 
@@ -1044,9 +1045,9 @@ Brushes:
 
 ## People
 
-Something living begins with the shape person, and not with a ball: a head, a bust, a figure, a hand or a foot with real anatomy, lids with a thickness, ears with a rim and a hollow, rows of faces that go round the eyes and the mouth, and a place for a texture. It goes from any human being to a creature that was one. Its front looks to +z, and its left is x above 0.
+Something living begins with the shape person, and not with a ball: a head, a bust, a figure, a hand or a foot with real anatomy, lids with a thickness, ears with a rim and a hollow, rows of faces that go round the eyes and the mouth, and a place for a texture. It goes from any human being to a creature that was one. Its front looks to +z, and its left is x above 0: who looks at its face has its left ear on the right of the picture.
 
-A whole one is three objects and a material each: { "name": "Head", "shape": "person", "age": 70, "detail": 3, "material": "old skin" }, { "name": "Eyes", "shape": "eyes", "of": "Head", "iris": "#6f8a5a" } and, where its mouth is open, { "name": "Teeth", "shape": "teeth", "of": "Head" }. Eyes and teeth find their place behind its lids and lips by themselves, also where the head moves, and need no position. Where the gums show through thin cheeks ("cheeks full" far below 0) or beside a mouth drawn wide, give the teeth a `wide` of 0.8. The skins colour the inside of the mouth by themselves.
+A whole one is three objects and a material each: { "name": "Head", "shape": "person", "age": 70, "detail": 3, "material": "old skin" }, { "name": "Eyes", "shape": "eyes", "of": "Head", "iris": "#6f8a5a" } and, where its mouth is open, { "name": "Teeth", "shape": "teeth", "of": "Head" }. Eyes and teeth find their place behind its lids and lips by themselves, also where the head moves, and need no position. Where the gums show through thin cheeks ("cheeks full" far below 0) or beside a mouth drawn wide, give the teeth a `wide` of 0.8. Behind thin lips the rows go back by themselves; a `position` does nothing to them. Where check says that gums stick out through a lip, give fuller lips, or less grin and sneer. The eyes have wet rims along the lids, whose colour is `rims`. The skins colour the inside of the mouth by themselves.
 
 Give it a character before you touch a brush: five to fifteen forms, some of them strong, a face that does something, folds, moles. A head with all its forms at 0 is nobody. What makes a creature is far from human and goes together: two or three forms that say who it is go on to 3 or 4, and the others stay within 1.5. Where all of them are strong, cheeks, nose and lips swell into one another like dough, and skin goes through skin, which shows as black holes: check names those places. To change some of them later, say only those to change: form, face and folds keep what you do not name, and null takes one away. What shows from a distance first are the outline, the ears, the nose, the chin and the eyes; then the folds; then the skin.
 
@@ -1054,7 +1055,7 @@ form, how much there is of each, from -1 to 1 within what people have, and up to
 
 face, what it does, from 0 to 1, several at once: eyes shut, eyes wide, eyes narrow, brows down, brows up, brows up inside, brows up outside, nose wrinkled, nostrils open, nose down, nostrils narrow, mouth open, smile, grin, mouth drawn back, sneer, corners down, lips down, lips apart, lips pressed, lips up, pout, kiss, lips turned out, neck tight
 
-folds, how deep they are, from 0 to 2.5: forehead (lines across the forehead), frown (upright lines between the brows), nose (lines across the root of the nose and down its sides), crow's feet (lines that fan out from the outer corners of the eyes), bags (folds under the eyes), lids (folds of the upper lids, which hang), smile (the folds from the nose down past the mouth), mouth corners (the folds from the corners of the mouth down), cheeks (long folds down the cheeks), lips (short upright lines over and under the lips), chin (the crease over the chin, and what goes round it), neck (lines round the neck). Those that you do not name are as its age and its face have them. They need detail 2, and 3 from near.
+folds, how deep they are, from 0 to 2.5: forehead (lines across the forehead), frown (upright lines between the brows), nose (lines across the root of the nose and down its sides), crow's feet (lines that fan out from the outer corners of the eyes), bags (folds under the eyes), lids (folds of the upper lids, which hang), smile (the folds from the nose down past the mouth), mouth corners (the folds from the corners of the mouth down), cheeks (long folds down the cheeks), lips (short upright lines over and under the lips), chin (the crease over the chin, and what goes round it), neck (lines round the neck). Those that you do not name are as its age and its face have them. They need detail 2, and 3 from near. Somebody old, or a creature, has most of them at 1.2 to 2, and never all alike: two deep ones that one sees from across the room, the rest shallower. Skin in life has lines in groups: make more of them by hand beside those that are there, five to eight close together over the brows, three or four under an eye and beside the mouth, each of another length and depth, with crease strokes as wide as 0.002 to 0.004.
 
 descent, in parts: african, asian, european.
 
@@ -1062,13 +1063,13 @@ Places have names, which the tools take instead of [x, y, z]: sculpt and brush (
 
 Regions are marks on it, which a mask takes ({ "by": "mark", "name": "ears" }) and a brush too (mask): nose (the nose, most of all its tip and wings), ears (the ears, most of all their rims), lips (the red of the lips), mouth (the inside of the mouth, behind the lips), lids (the lids, round the eyes), lid rims (the wet rims of the lids, where they touch the eye), cheeks (the cheeks), chin (the chin), brow (the ridge over the eyes), forehead (the forehead), scalp (where hair grows on others), throat (the front of the neck), palms (the inside of the hands), folds (the grooves of its folds), moles (its moles), knuckles (the knuckles), soles (the soles of the feet).
 
-Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. The tool texture turns their knobs, { "base": "green skin", "turn": { "Skin": "#5d6b3a", "Ruddy": 0.8 } }: Skin, Blood, Lips and Moles are colours, and Ruddy, Spots, Coarse and Shine numbers from 0 to 1. So every other colour is a skin. Skin that is green or grey stays calm: what is red shows through where it is thin, and not in patches all over. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.
+Skins are ready materials with such masks: human skin, dark skin, old skin, green skin, grey skin. The tool texture turns their knobs, { "base": "green skin", "turn": { "Skin": "#5d6b3a", "Ruddy": 0.8 } }: Skin, Blood, Round the eyes, Lips and Moles are colours, and Ruddy, Spots, Coarse and Shine numbers from 0 to 1. So every other colour is a skin. Say size: 4096 for a head that is shown by itself, or its pores are blurred from near. Its wrinkles, grain, spots and dark hollows are in it: do not paint patches of a second colour over a face, which look like camouflage and hide its forms. Red, brown or grey belongs to ears, nose, lids and lips alone. Skin that is green or grey stays calm: what is red shows through where it is thin, and not in patches all over. Light goes into them (scattering), so ears, nose and lids glow where a light is behind them.
 
 A figure wears a plain suit, the piece "suit", with a material of its own. Dress it with objects over that: a cloak from a sheet with cloth, plates with attach. rig gives it bones.
 
 Leave out hair, fur, brows and whiskers: thin tubes look like wire. What is bald is so on purpose, with folds and spots on its scalp.
 
-Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see: the fold from the wing of the nose past the corner of the mouth, the cheek that the smile lifts against the lower lid, the hollow under the cheek bone. Where a cheek bone hangs over the cheek, go round it, or the stroke pushes skin through it. Then paint adds scars, dirt and paint. Each stroke with keep takes some seconds on a head of detail 2, and four times as long with 3: do the large forms with 2 and set 3 at the end, and say no more than about ten such strokes in a call. Where a call runs out of its time the work may be done all the same: look before you say it again. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little.
+Then work on it by hand: sculpt with keep shapes the large form and leaves the folds on it, clay and crease deepen what you want to see: the fold from the wing of the nose past the corner of the mouth, the cheek that the smile lifts against the lower lid, the hollow under the cheek bone. Where a cheek bone hangs over the cheek, go round it, or the stroke pushes skin through it. Then paint adds scars, dirt and paint. Each stroke with keep takes some seconds on a head of detail 2, and four times as long with 3: do the large forms with 2 and set 3 at the end, and say no more than about ten such strokes in a call. Where a call runs out of its time the work may be done all the same: look before you say it again. Say strokes for one side with mirror "x", and give each side something of its own at the end: uneven already has them differ a little. The rim of a cut or a notch becomes flesh with the sculpt brush smooth along it, { "brush": "smooth", "detail": 0.0012, "through": true }, and not with the changes finer and smooth, which tear it. A tusk or horn needs a swelling of skin about its foot, or it looks stuck on.
 
 For a game: light makes the version with few faces as for everything else, and it keeps the rows of faces round eyes and mouth. Eyes and teeth stay objects of their own, so that they can move. Their colours lie on their points, so the eyes of detail 0 have a blurred iris: take it only for somebody who is never seen from near.
 
@@ -1102,7 +1103,8 @@ A tested one, in one call of add: { "objects": [{ "name": "Count", "shape": "per
 - `gaze` (a number, or two, from -60 to 60; when left out [0,0]): where they look, in degrees: [to its left, up]
 - `veins` (0 to 1; when left out 0.4): how red the white is with veins
 - `clear` (true or false; when left out true): has the clear skin over them, which makes them wet
-- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear
+- `rims` (a colour such as #d9a83a; when left out #a06a5a): the colour of the wet rims of the lids, where those of a person touch its eyes
+- `pieces` ({ a piece: a material, … }): another material for some of its pieces: white, iris, pupil, clear, rims
 - `detail` (a whole number, from 0 to 3; when left out 2): how fine they are
 - `seed` (a whole number, from 0 to 9999; when left out 1): another number has other veins and fibres
 
@@ -1262,7 +1264,7 @@ Ready ones:
 - Metal: steel, chrome, aluminium, iron, brass, gold, copper, bronze, black metal
 - Wood and stone: oak, walnut, pine, bark, stone, marble, concrete, brick
 - Soft: cloth, leather, paper, skin
-- Eyes: wet eye, iris, clear eye
+- Eyes: wet eye, iris, pupil, clear eye, wet rim
 - Outdoors: leaf, grass, earth, sand, snow, water
 - Clear and bright: glass, frosted glass, warm light, cold light, neon, screen
 - Textured: worn: worn painted steel, worn steel, worn gunmetal, old aluminium, cast iron, chipped enamel, worn brass, worn plastic, old rubber, worn varnished wood, flaking painted wood, old leather, worn canvas, dusty glass

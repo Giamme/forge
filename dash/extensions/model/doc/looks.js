@@ -112,8 +112,11 @@ const written = {
   paper: matt('#f3f0e8', 0.95),
   skin: { color: '#e3a889', roughness: 0.55, sheen: 0.25 },
   'wet eye': { color: '#ffffff', roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.24 },
-  iris: { color: '#ffffff', roughness: 0.5 },
-  'clear eye': { color: '#ffffff', roughness: 0.01, transmission: 1, ior: 1.376, thickness: 0 },
+  // Both lie in water, behind the clear skin: they mirror nothing by themselves, and a pupil is a hole.
+  iris: { color: '#ffffff', roughness: 0.8, specularIntensity: 0.1 },
+  pupil: { color: '#050505', roughness: 1, specularIntensity: 0 },
+  'clear eye': { color: '#ffffff', roughness: 0.08, transmission: 1, ior: 1.376, thickness: 0 },
+  'wet rim': { color: '#ffffff', roughness: 0.18, clearcoat: 0.4, clearcoatRoughness: 0.1 },
   // Out of doors
   leaf: matt('#4f8b3b', 0.7),
   grass: matt('#6c9f43', 0.95),
@@ -139,7 +142,7 @@ export const EVEN = {
   Metal: ['steel', 'chrome', 'aluminium', 'iron', 'brass', 'gold', 'copper', 'bronze', 'black metal'],
   'Wood and stone': ['oak', 'walnut', 'pine', 'bark', 'stone', 'marble', 'concrete', 'brick'],
   Soft: ['cloth', 'leather', 'paper', 'skin'],
-  Eyes: ['wet eye', 'iris', 'clear eye'],
+  Eyes: ['wet eye', 'iris', 'pupil', 'clear eye', 'wet rim'],
   Outdoors: ['leaf', 'grass', 'earth', 'sand', 'snow', 'water'],
   'Clear and bright': ['glass', 'frosted glass', 'warm light', 'cold light', 'neon', 'screen'],
 }
