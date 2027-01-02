@@ -17,6 +17,9 @@ import (
 // fakeVariable has the test binary stand in for forge-dash: it says what `forge dash open` says in that case.
 const fakeVariable = "FORGE_DASH_WINDOW_FAKE"
 
+// fakes are what it stands in for on one system alone, by the value of fakeVariable.
+var fakes = map[string]func(){}
+
 func TestMain(m *testing.M) {
 	switch os.Getenv(fakeVariable) {
 	case "":
@@ -46,6 +49,8 @@ func TestMain(m *testing.M) {
 		fmt.Println(canShow())
 	case "hangs":
 		time.Sleep(time.Minute)
+	default:
+		fakes[os.Getenv(fakeVariable)]()
 	}
 }
 

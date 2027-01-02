@@ -33,7 +33,6 @@ const addressList = "text/uri-list"
 // of the person's too, and there were WebKits that handed it the file when the person let go (CVE-2025-13947). So the window
 // keeps such a drop from the page, whichever WebKit there is.
 func (d *desktop) watchDrags() {
-	d.keepPage()
 	var (
 		newTarget  func(formats uintptr, actions int32) uintptr
 		setPhase   func(controller uintptr, phase int32)
@@ -190,7 +189,8 @@ func namesFile(list []byte) bool { return fileAddress.Match(list) }
 //
 // And a page whose process has ended, as when an extension took all the memory there was, is loaded again. Without that it
 // stands there as it was drawn last, and answers nothing, not even the button that closes the window. On a Mac and on Windows
-// Wails sees to it. When it ends again and again, the page itself knows (dash/web/src/lib/page-ended.ts).
+// Wails sees to it. When it ends again and again, the page itself knows (dash/web/src/lib/page-ended.ts), or the graphics card does
+// not draw it (cardFails). To be called from the main thread, before any page is there.
 func (d *desktop) keepPage() {
 	var (
 		connect   func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
@@ -215,6 +215,10 @@ func (d *desktop) keepPage() {
 		return 1
 	})
 	ended := purego.NewCallback(func(view, reason, _ uintptr) uintptr {
+		const crashed = 0 // WEBKIT_WEB_PROCESS_CRASHED, and not that it took too much memory, or was told to end
+		if uint32(reason) == crashed && d.cardFails() {
+			return 0
+		}
 		fmt.Fprintf(d.stderr, "forge-dash-window: the page ended by itself (%d): loading it again\n", uint32(reason))
 		loadAgain(view)
 		return 0

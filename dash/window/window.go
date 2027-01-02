@@ -61,6 +61,8 @@ type desktop struct {
 	starting sync.Mutex    // the app is started, or started again, or has a folder to open
 	since    atomic.Int64  // when the window's own page came or began anew, in milliseconds; nothing while it has not had it
 	was      atomic.Bool   // the app's page has been in the window
+	byCard   bool          // the card draws the page because this window asked for it (useCard)
+	fell     atomic.Int32  // how often the page's process ended before that page was there (cardFails)
 	took     chan struct{} // the page's word that it takes care of Quit
 	items    []menuItem    // the items of the menu bar that change
 	recent   recent        // the projects of late (recent.go)
@@ -118,6 +120,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		o.sayUp(stderr)
 		return exitOK
 	}
+	byCard := useCard(o.stateDir, stderr)
 	if err := canShow(); err != nil {
 		letIn()
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
@@ -127,7 +130,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		return exitWindow
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
-		folders: o.folders, took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+		folders: o.folders, took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1), byCard: byCard}
 	d.recent.wanted = make(chan struct{}, 1)
 	d.takeSize()
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
