@@ -1,12 +1,13 @@
 // The scene behind Home: one effect, what it has to know of the page, and when it draws. It follows the pointer, and lies
-// still where somebody wants less motion. What it costs is held down: 30 pictures a second while nobody moves, none while
-// the window is hidden or another page is open, a coarser picture where pictures come late, and where even that is too much
-// a still one.
+// still where somebody wants less motion. What it costs is held down, for with each picture some windows draw all that they
+// show anew (WebKit on Linux does): about eleven a second while nobody moves, fewer where one takes long, none while the window
+// is behind another or hidden, and after a while without a hand on it. Where a picture takes so long that one would feel it
+// in the page, it asks for less, and then lies still.
 import { watchTheme } from '@/lib/bridge-theme'
 import { lessMotion } from '@/lib/move'
 import { parts, seen } from '@/theme/colour'
 import type { Box, Effect, Look, Place, Quiet, Rgb } from './effect'
-import { cardOf, molten, SHINE_SIZE } from './molten'
+import { molten, SHINE_SIZE } from './molten'
 import { effectOf, type EffectName } from './season'
 import { snow } from './snow'
 
@@ -16,16 +17,15 @@ export interface Scene {
   end(): void
 }
 
-const IDLE = 1600 // ms without the pointer, after which it draws less often
-const IDLE_GAP = 30 // ms from one picture to the next
-const MOVING_GAP = 11 // as often as most screens can, and every second time where one can twice that
-const LATE = 24 // late pictures, before it asks for less
+const IDLE = 2000 // ms without the pointer, after which it draws less often
+const ASLEEP = 120_000 // ms without a hand, after which it does not draw
+const LATE = 6 // how late pictures are in all, before it asks for less
+const AGAIN = 600_000 // ms that it lies still where that was not enough: the computer may have been busy
 const FADE = 480 // ms, a little more than the fade itself (Backdrop.tsx)
 const REST = 60_000 // ms out of sight, before it gives back what it holds
 const LOOK = 250 // ms from one look at what stands on Home to the next
-const AGAIN = 3 // times that a graphics card that lost the picture is asked once more
 
-const SHELVES = '[data-slot=home] :is([data-slot=composer], [data-moves=leaves])'
+const SHELVES = '[data-slot=home] :is([data-slot=composer], [data-moves=ways], [data-moves^=widget])'
 const NOT_BARE = `button, a, input, textarea, select, label, [role], [contenteditable], ${SHELVES}`
 
 // What is written on the bare ground says so itself: data-quiet="60 .3" is how softly the effect draws back there, and how much
@@ -44,13 +44,14 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
   let wanted = false
   let on = false // it runs: a moment longer than it is wanted
   let still = lessMotion()
-  let worn = false // even the coarsest picture is too much here
+  let worn = -AGAIN // when even the least was too much here
   let stills = 0 // pictures to draw, where it lies still
   let frames = 0
+  let pause = 0 // until the next picture
   let last = 0
   let late = 0
-  let quickest = Infinity
-  let lost = 0
+  let took = 0 // ms from the start of a picture until the window has it
+  let touched = 0
   let strikes: Place[] = []
   let look: Look | null = null
   let told = ''
@@ -62,8 +63,9 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
 
   const pane = over.getContext('2d')
   const film = pane?.createImageData(SHINE_SIZE.width, SHINE_SIZE.height)
-  const shine = (dots: Uint8ClampedArray) => {
-    if (!film) return
+  const shine = (dots: Uint8ClampedArray | null) => {
+    over.style.display = dots ? '' : 'none'
+    if (!film || !dots) return
     film.data.set(dots)
     pane!.putImageData(film, 0, 0)
   }
@@ -74,6 +76,7 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     effect?.end()
     canvas?.remove()
     pane?.clearRect(0, 0, over.width, over.height)
+    over.style.display = ''
     effect = canvas = look = name = null
     told = ''
   }
@@ -82,16 +85,7 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     drop()
     const made = document.createElement('canvas')
     made.className = 'absolute inset-0 size-full'
-    if (next === 'snow') effect = snow(made)
-    else {
-      const gl = cardOf(made)
-      effect = gl && molten(gl, shine)
-      made.addEventListener('webglcontextlost', () => {
-        if (canvas !== made) return
-        drop()
-        if (on && lost++ < AGAIN) after(2000, () => on && begin())
-      })
-    }
+    effect = next === 'snow' ? snow(made) : molten(made, shine)
     if (!effect) return
     name = next
     canvas = made
@@ -127,12 +121,12 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     return true
   }
 
-  // lay tells the effect of it. Where it lies still that takes new pictures: the light on the tiles comes two after its own.
+  // lay tells the effect of it, and where that lies still, it takes a new picture.
   const lay = () => {
     if (!effect || (sized && look) || !see()) return
     effect.lay(look!)
-    stills = 3
-    wake()
+    stills = 1
+    soon()
   }
 
   // A window that is being pulled larger stretches the picture, and gets its own once it holds still.
@@ -144,37 +138,58 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     }, 160)
   }
 
-  const quiet = () => still || worn
+  const quiet = () => still || performance.now() - worn < AGAIN
 
   const frame = (now: number) => {
     frames = 0
     if (!on || !effect || !look || document.hidden) return
-    const gap = now - last
-    const idle = now - hand.moved > IDLE
-    if (!quiet() && gap < (idle ? IDLE_GAP : MOVING_GAP)) return wake()
-    if (last && !quiet()) {
-      if (!idle) quickest = Math.min(quickest, gap)
-      const most = idle ? 70 : Math.min(40, Math.max(27, quickest * 1.6)) // a screen that shows no more than 30 is not slow
-      late = gap > most * 3 ? late + 4 : gap > most ? late + 1 : Math.max(0, late - 2)
-      if (late > LATE) {
-        late = 0
-        worn = !effect.ease()
-      }
-    }
+    const dt = last ? Math.max(0.004, Math.min(0.1, (now - last) / 1000)) : 0.016
     last = now
-    const dt = Math.max(0.004, Math.min(0.034, gap / 1000))
     const near = quiet() ? 0 : hand.want
     hand.there += (near - hand.there) * Math.min(1, dt * 7)
+    const began = performance.now()
     effect.draw(dt, hand, strikes)
     hand.wasX = hand.x
     hand.wasY = hand.y
     hand.vx *= Math.exp(-dt * 6)
     hand.vy *= Math.exp(-dt * 6)
     strikes = []
-    if (!quiet() || --stills > 0) wake()
+    stills = 0
+    if (!quiet()) frames = requestAnimationFrame(() => drawn(performance.now() - began))
   }
+  // drawn is when the window has the picture. One may be late for any reason; several in a row are not.
+  const drawn = (ms: number) => {
+    frames = 0
+    if (!on || !effect || document.hidden) return
+    took += (ms - took) * (took ? 0.2 : 1)
+    late = Math.max(0, late + (ms > 300 ? 4 : ms > 120 ? 2 : ms > 60 ? 1 : -1))
+    if (late > LATE) {
+      late = took = 0
+      if (!effect.ease()) worn = performance.now()
+    }
+    wake()
+  }
+  // wake has the next picture come, in its time: it takes a fifth of it at most, and half of it under the pointer.
   const wake = () => {
-    if (!frames && on && !document.hidden) frames = requestAnimationFrame(frame)
+    if (frames || pause || !on || !effect || document.hidden) return
+    const now = performance.now()
+    const idle = now - hand.moved > IDLE
+    if (!stills && (quiet() || (idle && (!document.hasFocus() || now - touched > ASLEEP)))) return
+    const gap = stills ? 0 : idle ? Math.max(effect.idle, took * 5) : Math.max(effect.moving, took * 2)
+    const left = last + gap - now - 8 // the frame itself comes a little later
+    if (left < 8) frames = requestAnimationFrame(frame)
+    else {
+      pause = window.setTimeout(() => {
+        pause = 0
+        frames = requestAnimationFrame(frame)
+      }, left)
+    }
+  }
+  // soon does not wait for a picture that is some way off.
+  const soon = () => {
+    clearTimeout(pause)
+    pause = 0
+    wake()
   }
 
   const begin = () => {
@@ -189,6 +204,7 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
         told = ''
         last = 0
         lay()
+        cancelAnimationFrame(frames)
         frame(performance.now()) // the first picture is there before anything of it is seen
       } catch (fault) {
         console.warn(fault)
@@ -217,26 +233,29 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
     hand.x = x
     hand.y = y
     hand.want = 1
-    hand.moved = now
-    wake()
+    hand.moved = touched = now
+    soon()
   }
   const left = (event: PointerEvent) => {
     if (event.type !== 'pointerout' || !event.relatedTarget) hand.want = 0
   }
   const strike = ({ x, y }: Place) => {
-    if (quiet()) return
     const room = behind.getBoundingClientRect()
     strikes.push({ x: x - room.left, y: y - room.top })
-    hand.moved = performance.now()
-    wake()
+    hand.moved = touched = performance.now()
+    soon()
   }
   // A press on the bare desk of Home strikes it.
   const pressed = (event: PointerEvent) => {
     const at = event.target
-    if (on && event.button === 0 && at instanceof Element && at.closest('[data-slot=home]') && !at.closest(NOT_BARE)) strike({ x: event.clientX, y: event.clientY })
+    if (on && !quiet() && event.button === 0 && at instanceof Element && at.closest('[data-slot=home]') && !at.closest(NOT_BARE)) strike({ x: event.clientX, y: event.clientY })
   }
   const scrolled = () => {
     if (on) lay()
+  }
+  const used = () => {
+    touched = performance.now()
+    wake()
   }
   const back = () => {
     if (!on || document.hidden) return
@@ -257,6 +276,8 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
   window.addEventListener('pointerout', left, listen)
   window.addEventListener('pointercancel', left, listen)
   window.addEventListener('blur', () => (hand.want = 0), { signal: gone.signal })
+  window.addEventListener('focus', used, { signal: gone.signal })
+  window.addEventListener('keydown', used, listen)
   window.addEventListener('pointerdown', pressed, listen)
   window.addEventListener('scroll', scrolled, listen)
   document.addEventListener('visibilitychange', back, listen)
@@ -276,9 +297,8 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       clearTimeout(resting)
       if (wanted) {
         on = true
-        worn = false
         late = 0
-        quickest = Infinity
+        touched = performance.now()
         looking = window.setInterval(() => !document.hidden && lay(), LOOK)
         begin()
         return
@@ -290,14 +310,19 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       after(FADE, () => {
         on = false
         cancelAnimationFrame(frames)
-        frames = 0
+        clearTimeout(pause)
+        frames = pause = 0
       })
       resting = window.setTimeout(() => {
         effect?.rest()
         told = ''
       }, REST)
     },
-    strike,
+    // Somebody who turns it on wants to see it, also where it lay still because it took too long.
+    strike(at) {
+      worn = -AGAIN
+      if (!still) strike(at)
+    },
     end() {
       gone.abort()
       unwatch()
@@ -306,6 +331,7 @@ export function scene(behind: HTMLElement, over: HTMLCanvasElement): Scene {
       clearInterval(looking)
       clearTimeout(resting)
       clearTimeout(sized)
+      clearTimeout(pause)
       cancelAnimationFrame(frames)
       on = wanted = false
       drop()

@@ -119,6 +119,8 @@ export function snow(canvas: HTMLCanvasElement): Effect | null {
   }
 
   return {
+    idle: 33,
+    moving: 16,
     ready: () => true,
     lay(next) {
       const had = look
