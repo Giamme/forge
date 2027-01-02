@@ -205,10 +205,18 @@ class Sculpting {
     const { again, kept, said, last, finer, frame } = this
     const skipped = !again && this.modifiers === this.asIs ? kept.length : 0 // strokes of this change that stay as they are
     const isTouched = new Set(again ? [...kept.flatMap((one, i) => (last.includes(one) ? [] : [i])), ...said.map((_, i) => kept.length + i)] : said.map((_, i) => i))
+    const wrong = [] // what is the matter with strokes that cannot be done: all of it at once, and not one in each call
     this.work = (again ? [...kept, ...said] : said).map((one, n) => {
       const own = said.indexOf(one) + 1
-      return this.stroke(own ? this.upright(one) : one, skipped + n + 1, isTouched.has(n), own)
+      try {
+        return this.stroke(own ? this.upright(one) : one, skipped + n + 1, isTouched.has(n), own)
+      } catch (error) {
+        wrong.push(error)
+        if (wrong.length < TOLD) return one
+        throw asOne(wrong)
+      }
     })
+    if (wrong.length) throw asOne(wrong)
     if (finer.length) this.notes.push(`The mesh was a little coarse for ${finer.length === 1 ? 'stroke' : 'strokes'} ${finer.map(([n]) => n).join(', ')}, so it is made finer there: detail ${[...new Set(finer.map(([, edge]) => plain(edge * frame.size)))].join(', ')} m. detail 0 with a stroke leaves it as it is.`)
   }
 
@@ -247,7 +255,7 @@ class Sculpting {
     const coarse = own === null ? coarsest(state, [one]) : null
     if (coarse?.bad) {
       const { edge, faces } = offered(state, coarse)
-      throw new Error(`Nothing was done: the mesh of ${name} is too coarse for s${which}: its edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m, and it needs them at about ${plain(edge * frame.size)} m. Say remesh true: that first gives it an even mesh, of about ${faces} faces. Or say detail ${plain(edge * frame.size)} with the stroke: that makes the mesh finer under the brush alone.`)
+      throw new Error(`Nothing was done: the mesh of ${name} is too coarse for s${which}: its edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m, and it needs them at about ${plain(edge * frame.size)} m. Say remesh true: that first gives it an even mesh, of about ${faces} faces. Or say detail ${plain(edge * frame.size)} with the stroke: that makes the mesh finer under the brush alone${one.keep ? ', and a stroke with detail takes no keep: leave that out of this one, or make it wider' : ''}.`)
     }
     if (one.keep && one.keep < (coarse?.grain ?? state.edge) * 2) this.notes.push(`S${which}, keeps what is smaller than ${plain(one.keep * frame.size)} m, and the edges of the mesh are ${plain(state.edge * frame.size)} m long: there is hardly anything so small on it.`)
     if (!coarse || one.detail !== undefined || one.keep || one.brush === 'smooth') return one
@@ -447,6 +455,14 @@ function changeSay(old, state) {
   return more.length ? `; ${more.join(', ')}.` : '.'
 }
 
+const TOLD = 5 // strokes that cannot be done are told of in one answer
+
+// asOne is one error out of those of several strokes.
+function asOne(wrong) {
+  if (wrong.length === 1) return wrong[0]
+  return new Error(`Nothing was done: ${wrong.length} strokes cannot be. ${wrong.map(({ message }) => message.replace(/^Nothing was done[.:] /, '').replace(/^./, (one) => one.toUpperCase())).join(' ')}`, { cause: wrong[0] })
+}
+
 // ---- how it looks --------------------------------------------------------------------------------------------
 
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
@@ -476,7 +492,7 @@ export function shotsOf(places, box, hides = () => false) {
   }
   const { turn, lift, view: near } = best
   // Not straight on, where a form shows least.
-  const side = { turn: Math.abs(turn) < 60 ? turn + (turn > 5 ? -28 : 28) : turn - Math.sign(turn) * 28, lift: clamp(lift * 0.8 + 12, -60, 70) }
+  const side = { turn: Math.abs(turn) < 60 ? turn + (turn > 5 ? -28 : 28) : turn - Math.sign(turn) * 28, lift: clamp(lift * 0.5 + 10, -24, 34) } // as somebody stands before it: from above a face is not to be judged
   const whole = { target: mul(add(box.min, box.max), 0.5), fov: START.fov, ...side, far: (length(sub(box.max, box.min)) / 2 / Math.tan((START.fov * RAD) / 2)) * 1.12 }
   return near.far > whole.far * 0.8 ? [{ caption: 'all of it', view: whole }, { caption: 'straight on', view: { ...whole, turn, lift: lift * 0.9 } }] : [{ caption: 'all of it', view: whole }, { caption: 'nearer, where the strokes were', view: near }]
 }

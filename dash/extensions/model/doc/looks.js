@@ -50,6 +50,7 @@ export const MATERIAL = {
   doubleSided: { kind: 'flag', of: null, about: 'whether its back shows as well: leaves, paper, cloth. Left out, it does on a body that is open somewhere, and not on a closed one' },
   colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
   scatterColor: { kind: 'colour', of: '#c8452a', about: 'the colour of the light that goes through it: red in flesh, green in leaves' },
+  glint: { kind: 'part', of: 0, about: 'a small light in it from beside whoever looks at it, as a photographer gives eyes, whichever way the light of the scene is turned. Pictures of Model have it, and not a .glb' },
   clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
   sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },
   sheenRoughness: { kind: 'part', of: 0.5, about: 'how wide it spreads: 0.3 satin, 0.8 velvet' },
@@ -115,7 +116,7 @@ const written = {
   // Both lie in water, behind the clear skin: they mirror nothing by themselves, and a pupil is a hole.
   iris: { color: '#ffffff', roughness: 0.8, specularIntensity: 0.1 },
   pupil: { color: '#050505', roughness: 1, specularIntensity: 0 },
-  'clear eye': { color: '#ffffff', roughness: 0.08, transmission: 1, ior: 1.376, thickness: 0 },
+  'clear eye': { color: '#ffffff', roughness: 0.08, transmission: 1, ior: 1.376, thickness: 0, glint: 1 },
   'wet rim': { color: '#ffffff', roughness: 0.18, clearcoat: 0.4, clearcoatRoughness: 0.1 },
   // Out of doors
   leaf: matt('#4f8b3b', 0.7),

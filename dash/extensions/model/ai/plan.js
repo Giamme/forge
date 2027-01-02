@@ -17,7 +17,7 @@ export function planLine(scene) {
   const all = entriesOf(scene)
   if (!all.length) return ''
   const open = all.filter(({ done }) => !done).map(({ name }) => name)
-  return `Of its plan ${all.length - open.length} of ${all.length} are there${open.length ? `; still to be made: ${listed(open, SHORT)}` : ''}.`
+  return `Of its plan ${all.length - open.length} of ${all.length} are there${open.length ? `; still to be made, or to be told where they are (plan, "marks": { "Scar": ["Head"] }): ${listed(open, SHORT)}` : ''}.`
 }
 
 // planSay tells a plan in full, each list with what of it is there.

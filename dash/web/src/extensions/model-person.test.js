@@ -333,6 +333,16 @@ describe('a person in a game', () => {
     expect(level([{ kind: 'delete', select: 'all' }]).lies).toBeUndefined()
   })
 
+  it('is red in its mouth up to the lips, whose own red ends a little way behind them', async () => {
+    const { points, marks: { mouth, lips }, faces } = await made({ part: 'head', detail: 1 })
+    const wide = Math.max(...Array.from(lips, (n, i) => (n > 0.5 ? points[i * 3] : 0)))
+    const beside = faces.flatMap((face) => face.flatMap((i, k) => [[i, face[(k + 1) % face.length]], [face[(k + 1) % face.length], i]]))
+    const out = beside.filter(([i, j]) => mouth[i] > 0.5 && mouth[j] <= 0.5 && Math.abs(points[j * 3]) < wide * 0.6)
+    expect(out.length).toBeGreaterThan(10)
+    expect(out.filter(([, j]) => lips[j] < 0.5)).toEqual([])
+    expect(Array.from(mouth).filter((n, i) => n > 0.9 && lips[i] > 0.9)).toEqual([])
+  })
+
   it('keeps in its .glb what light does in its skin, and has it again when it comes back in', async () => {
     const scene = sceneOf([{ name: 'Ann', shape: 'person', detail: 0, material: 'skin' }], { materials: { skin: { color: '#d9a07e', roughness: 0.5, scattering: 0.6, scatterColor: '#4aa832' } } })
     const file = glbOf(scene, await built(scene))

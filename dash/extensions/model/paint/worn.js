@@ -44,7 +44,8 @@ const RUST = { about: 'how much of the bare metal has rusted', sets: [{ at: 'Rus
 // bare is steel as it comes to light under paint: one piece of metal, scuffed this way and that. What is uneven about it is its
 // shine rather than its colour, or it looks like stone.
 const bare = () => [
-  noise('Bare steel', { scale: 0.045, detail: 4, contrast: 0.2, color: '#a2a4a5', color2: '#7b7d7f', roughness: 0.33, roughness2: 0.52, metalness: 0.9 }),
+  noise('Bare steel', { scale: 0.045, detail: 4, contrast: 0.2, color: '#b4b6b7', color2: '#828486', roughness: 0.34, roughness2: 0.54, metalness: 0.8 }),
+  noise('Steel stains', { scale: 0.011, detail: 6, contrast: 0.45, color: '#ffffff', color2: '#2c2c2c', blend: 'overlay', opacity: 0.38, roughness: 0.3, roughness2: 0.62, seed: 15 }),
   noise('Steel grain', { scale: 0.0014, stretch: [7, 1, 1], detail: 3, contrast: 0.2, color: '#ffffff', color2: '#3c3c3c', blend: 'overlay', opacity: 0.16, roughness: 0.3, roughness2: 0.55 }),
   { kind: 'scratches', name: 'Scuffs', scale: 0.022, amount: 0.7, width: 0.0005, vary: 0.7, patchy: 0.4, color: '#d9dbdc', roughness: 0.24, height: -0.00005, opacity: 0.6, seed: 9 },
 ]
@@ -88,6 +89,8 @@ export const WORN = {
       ...bare(),
       dents(0.35),
       fill('Paint', { color: '#434e3c', roughness: 0.56, metalness: 0, height: 0.0003, mask: [{ by: 'wear', amount: 0.4, patchy: 0.95, size: 0.016, invert: true }, { by: 'noise', scale: 0.045, detail: 7, from: 0.27, to: 0.285, seed: 5 }, by('Dents', { grow: 0.003, torn: 0.009, how: 'less' })] }),
+      // Along the border of a chip the primer still holds here and there.
+      noise('Primer', { scale: 0.01, detail: 4, contrast: 0.2, color: '#8a8175', color2: '#665a4e', roughness: 0.8, metalness: 0, height: 0.00014, mask: [by('Paint', { band: 0.0034, torn: 0.0034 }), { by: 'noise', scale: 0.03, detail: 5, from: 0.4, to: 0.44, seed: 19 }] }),
       grained('Orange peel', { opacity: 0.08, roughness: 0.47, roughness2: 0.63, mask: by('Paint') }),
       uneven('Faded', { scale: 0.5, mask: by('Paint') }),
       { kind: 'adjust', name: 'Thin paint', only: ['color'], lightness: 0.3, saturation: 0.7, mask: [by('Paint', { grow: -0.0024, band: 0.0026, torn: 0.0032 }), { by: 'noise', scale: 0.022, detail: 5, from: 0.42, to: 0.6 }] },

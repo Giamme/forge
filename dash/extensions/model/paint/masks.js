@@ -333,10 +333,11 @@ function besides({ grow, band, fade, torn, down, thin, amount, seed }, { anchor,
   if (!grow && !band && !fade && !torn) return (i, { n }) => anchor.cover[n[i]]
   const reach = Math.abs(grow) + (band ?? 0) + fade + torn
   const half = px * 0.6
-  const wide = torn * 3
+  const wide = torn * 3 // it swings far out in some places
+  const fine = torn * 0.7 // and is ragged everywhere, as what breaks is
   return (i, { n, at }) => {
     let d = asked(() => anchor.far(reach, paths()))[n[i]] - grow
-    if (torn && Math.abs(d) < torn * 1.5 + fade + half + (band ?? 0)) d += clouds(at[i * 3] / wide, at[i * 3 + 1] / wide, at[i * 3 + 2] / wide, 4, seed + 11) * torn
+    if (torn && Math.abs(d) < torn * 1.5 + fade + half + (band ?? 0)) d += (clouds(at[i * 3] / wide, at[i * 3 + 1] / wide, at[i * 3 + 2] / wide, 4, seed + 11) + clouds(at[i * 3] / fine, at[i * 3 + 1] / fine, at[i * 3 + 2] / fine, 2, seed + 12) * 0.55) * torn
     return band ? step(-half, half, d) * (1 - step(band - half, band + half + fade, d)) : 1 - step(-half, half + fade, d)
   }
 }

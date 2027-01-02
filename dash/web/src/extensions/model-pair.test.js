@@ -477,6 +477,17 @@ describe('light', { timeout: 120_000 }, () => {
     expect((await steps()).at(-1)).toBe('Bake Rock high onto Rock')
   })
 
+  it('keeps what no picture has: that light goes into it, and how much it mirrors, where most of the sculpt is so', async () => {
+    const light = { name: 'Rock', shape: 'icosphere', radius: 0.51, detail: 1, position: ROCK.position, looksOf: ['Rock high', 'Bead'] }
+    const wax = { color: '#b08a50', scattering: 0.6, scatterColor: '#4aa832', specularIntensity: 0.5 }
+    for (const [radius, like] of [[0.05, wax], [0.5, { color: undefined }]]) {
+      const { call, scene } = desk([{ ...SMALL, high: true, hidden: true, material: 'Wax' }, { name: 'Bead', shape: 'icosphere', radius, detail: 2, position: ROCK.position, high: true, hidden: true }, light], { ...MATERIALS, Wax: wax })
+      await call('bake', { object: 'Rock', size: 128, material: 'Worn' })
+      const { scattering, scatterColor, specularIntensity } = scene().materials.Worn
+      expect({ scattering, scatterColor, specularIntensity }).toEqual({ scattering: like.scattering, scatterColor: like.scatterColor, specularIntensity: like.specularIntensity })
+    }
+  })
+
   it('covers faces that have a material of their own, and once is enough', async () => {
     const own = { name: 'Rock', shape: 'icosphere', radius: 0.51, detail: 1, position: ROCK.position, looksOf: ['Rock high'], modifiers: [{ kind: 'dress', select: { facing: 'up' }, material: 'Moss' }] }
     const { call, object } = desk([{ ...SMALL, high: true, hidden: true }, own], { ...MATERIALS, Moss: { color: '#00ff00' } })

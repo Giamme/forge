@@ -143,6 +143,9 @@ const along = (line, x) => {
   return line.at(-1)[1]
 }
 
+// inside is how far out the back of the lips goes, by how far something is from the middle: what lies before that is their front.
+const inside = (x) => (x < 0.25 ? Math.max(1.4, 1.533 - 1.9 * x * x) : 1.4)
+
 // hollowOf gives the points of a hollow's walls: all that can be reached from a place on them without coming out at the lips.
 const hollows = new WeakMap()
 function hollowOf(of, from) {
@@ -158,7 +161,7 @@ function hollowOf(of, from) {
   for (const i of beside.keys()) if (first === null || away(i) < away(first)) first = i
   const walls = new Set([first])
   // A set goes on with what is added to it while it is gone through.
-  for (const i of walls) for (const other of beside.get(i)) if (of.points[other * 3 + 2] * DM < 1.4) walls.add(other)
+  for (const i of walls) for (const other of beside.get(i)) if (of.points[other * 3 + 2] * DM < inside(Math.abs(of.points[other * 3]) * DM)) walls.add(other)
   hollows.set(of, walls)
   return walls
 }
@@ -181,8 +184,10 @@ export function regionsOf(of, cut) {
       if (!p) return
       let n = 0
       if (name === 'lips') {
-        if (p[0] < 0.3 && p[2] > 1.3 && p[1] > 6.44 && p[1] < 6.76) n = clamp(Math.min(along(LIPS[0], p[0]) - p[1], p[1] - along(LIPS[1], p[0])) / 0.012 + 1, 0, 1)
-      } else if (walls) n = walls.has(p[3]) ? 1 - soft((p[2] - 1.3) / 0.1) : 0
+        // Their red goes round to their back, and a little way into the mouth.
+        const back = hollowOf(of, REGIONS.mouth.hollow).has(p[3]) ? soft((p[2] - inside(p[0]) + 0.03) / 0.03) : 1
+        if (p[0] < 0.3 && p[2] > 1.3 && p[1] > 6.44 && p[1] < 6.76) n = clamp(Math.min(along(LIPS[0], p[0]) - p[1], p[1] - along(LIPS[1], p[0])) / 0.012 + 1, 0, 1) * back
+      } else if (walls) n = walls.has(p[3]) ? 1 - soft((p[2] - inside(p[0]) + 0.02) / 0.02) : 0
       else if (eye) n = p[2] > 1.3 ? 1 - soft((Math.hypot(p[0] - 0.3077, p[1] - 7.2841, p[2] - 1.2453) - 0.158) / 0.012) : 0
       else for (const [x, y, z, whole, ends] of balls ?? []) n = Math.max(n, 1 - soft((Math.hypot(p[0] - x, p[1] - y, p[2] - z) - whole) / (ends - whole)))
       if (only && !only.has(p[3])) n = 0

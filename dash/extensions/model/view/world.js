@@ -332,6 +332,10 @@ export class World {
       wireframe: this.isWire,
     })
     if (l.scattering) scatters(material, l)
+    if (l.glint) {
+      material.defines = { ...material.defines, GLINT: '' }
+      material.userData.glint = l.glint
+    }
     if (l.sheen) material.sheenColor = l.sheenColor ? new Color(l.sheenColor) : new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
     if (l.opacity < 1 || (look?.clear && !l.cutout)) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
     if (maps.length) this.maps.set(material, maps)

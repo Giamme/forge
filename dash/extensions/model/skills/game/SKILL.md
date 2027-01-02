@@ -94,9 +94,9 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 - **Small print needs dots**: the answer says which words cannot be read. Say `size: 4096`, or give what bears them (a screen, a
   name plate) a group and a light version of its own.
 - **Somebody has them already**: a `person` keeps its rows of faces round eyes, mouth and joints in its light version, with all that was
-  sculpted on it, and its face in one piece of the picture. So do not `remesh` it, and leave out `flow`. `eyes` and `teeth` stay
-  objects of their own with `detail: 0`. A head is good at 8,000 to 12,000 triangles, a figure at 25,000. A head that is shown by itself wants
-  `size: 4096` and 20,000 to 30,000 triangles: folds and lids are seen in its outline.
+  sculpted on it, and its face in one piece of the picture. So do not `remesh` it, and leave out `flow`. `eyes` and `teeth` stay objects of
+  their own, with `detail: 0`, or 1 where one looks at them from near. A head is good at 8,000 to 12,000 triangles, a figure at 25,000. A
+  head that is shown by itself wants `size: 4096` and 20,000 to 30,000 triangles: folds and lids are seen in its outline.
 - **What bends** (faces, shoulders, knees) needs rings of faces round its eyes, mouth and joints. The tool `flow` draws them:
   `light` with `flow: { "mirror": "x", "lines": [{ "round": [0.03, 1.6, 0.1], "radius": 0.02 }] }` makes the light body of
   four-cornered faces along those lines. An eye with open lids wants a closed path along their rim, as in the head below. `lay`

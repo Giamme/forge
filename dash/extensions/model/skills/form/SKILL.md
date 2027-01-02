@@ -33,9 +33,10 @@ A head made of balls stays a toy, however long you work on it. The shape `person
    swells or sinks where one sees it from across the room; smooth, it is a doll.
 3. **Strokes on top, by name**: `"at": "left cheekbone"`, `"path": ["left nostril", "left smile fold", "left corner of the mouth"]`.
    What people do not have, such as horns, a crest or a broken nose, and what is to be deeper than its fold: `clay` and `crease` with `keep`.
-4. **Skin, eyes, light.** One of the ready skins with its colours and knobs set and `size: 4096`, in one calm colour: patches of a second one are
-   camouflage. Its eyes look a little to one side. The light (`world` with `light: "dark"`) comes warm from one side in front, so that every fold
-   has a shadow, and cool from behind: turn it until half the face is darker than the other and the ears glow.
+4. **Skin, eyes, light.** One of the ready skins with its colours and knobs set, in one calm colour: patches of a second one are
+   camouflage. Its eyes look a little to one side. The light (`world` with `light: "dark"`) comes warm from one side in front,
+   so that every fold has a shadow, and cool from behind: turn it until half the face is darker than the other and the ears
+   glow.
 5. **Something of its own on one side**: a scar, a torn ear, a mole where it is seen. Two alike halves look like a mask. Such a mark has
    soft, swollen sides: a cut with straight edges looks like one of a machine.
 6. **What it stands on.** A head by itself ends in a clean neck or shoulders on a base, as a sculptor's does: a turned foot of dark wood, a block of stone, a

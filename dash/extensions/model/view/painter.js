@@ -178,6 +178,15 @@ vec4 ground( const in float dark ) {
   return vec4( pool.rgb * light * ( 1.0 - dark * shadow ) / max( a, 1e-4 ), a );
 }`
 
+// A high window beside whoever looks, to their left, which goes along with them: the light in an eye. It goes from a little below the eye to far
+// above it, so that some of it is seen under heavy lids too.
+const GLINT = `{
+  vec3 back = reflect( - normalize( vViewPosition ), normal );
+  vec2 off = vec2( atan( back.x, back.z ) + 0.25, asin( clamp( back.y, - 1.0, 1.0 ) ) - 0.13 );
+  vec2 edge = smoothstep( vec2( 0.14, 0.28 ), vec2( 0.06, 0.16 ), abs( off ) );
+  outgoingLight += vec3( 2.4 * glint * edge.x * edge.y * step( 0.0, back.z ) );
+}`
+
 const QUAD = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }'
 
 const MEAN = `uniform sampler2D past, now; uniform float share; varying vec2 vUv;
@@ -427,14 +436,15 @@ export class Painter {
   patch = (material) => {
     const { shown } = material.userData
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms, material.userData.scatters ? { scatters: { value: material.userData.scatters } } : {})
+      Object.assign(shader.uniforms, this.uniforms, material.userData.scatters ? { scatters: { value: material.userData.scatters } } : {}, material.userData.glint ? { glint: { value: material.userData.glint } } : {})
       shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW).replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS).replace('#include <normal_fragment_maps>', `float bumpy = 1.0;\n${BUMPS}`).replace('#include <lights_physical_fragment>', ROUGH)
+      if (material.userData.glint) shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float glint;\nvoid main() {').replace('#include <opaque_fragment>', `${GLINT}\n#include <opaque_fragment>`)
       // What shines in glass is added to what is seen through it.
       if (material.transmission) shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '')
       if (shown) shader.fragmentShader = shownIn(shader.fragmentShader, shown)
     }
     if (material.transmission) Object.assign(material, { transparent: true, premultipliedAlpha: true })
-    material.customProgramCacheKey = () => `model${material.transmission ? ' glass' : ''}${shown ? ` ${shown}` : ''}`
+    material.customProgramCacheKey = () => `model${material.transmission ? ' glass' : ''}${material.userData.glint ? ' glint' : ''}${shown ? ` ${shown}` : ''}`
   }
 
   groundLook() {

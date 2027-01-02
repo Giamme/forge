@@ -4,6 +4,7 @@ import { looksOf } from './glb.js'
 import { bakedOn, dressOf, dressedIn, isBaked, isWornBeside } from './textures.js'
 import { TEXTURES } from '../doc/library.js'
 import { aloneIn, filesFor, hiding, notedOn, standingAs } from '../doc/pair.js'
+import { MATERIAL } from '../doc/looks.js'
 import { countsIn, find } from '../doc/scene.js'
 import { bodyAlone, bodyIn, placeOf, placed } from '../geo/build.js'
 import { STILL, determinant, inverse, matrixOf, product } from '../geo/vec.js'
@@ -36,6 +37,34 @@ export async function bakedFrom({ builder, coats, ready, signed }, scene, name, 
   return { ...got, scene: notedOn(next, name, from, { size: got.across, occlusion, reach, files: await signed(filesFor(next, name, from)) }), material: worn.material, files: worn.files }
 }
 
+// What a material is beside its pictures, and a light body takes from what was baked onto it: light that goes into it, varnish, the soft
+// light on cloth, and how much of it mirrors. Not that one sees through it: a light body has one material, and that is not of glass.
+const SHINES = ['scattering', 'scatterColor', 'sheen', 'sheenRoughness', 'sheenColor', 'clearcoat', 'clearcoatRoughness', 'specularIntensity', 'specularColor']
+const MOST = 0.6 // of all faces by their size that have to shine alike
+
+// shineOf is that of some bodies: as most of them do, or nothing where they are of many kinds.
+function shineOf(parts) {
+  const kinds = new Map()
+  let all = 0
+  for (const { made: { mesh: { positions: p, index, runs } }, matrix, looks } of parts) {
+    const scale = Math.cbrt(Math.abs(determinant(matrix))) ** 2
+    runs.forEach(({ start, count }, r) => {
+      let wide = 0
+      for (let i = start; i < start + count; i += 3) {
+        const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+        const [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
+        wide += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+      }
+      const shines = Object.fromEntries(SHINES.flatMap((key) => ((looks[r]?.look?.[key] ?? MATERIAL[key].of) === MATERIAL[key].of ? [] : [[key, looks[r].look[key]]])))
+      const key = JSON.stringify(shines)
+      const kind = kinds.get(key) ?? { shines, wide: 0 }
+      kinds.set(key, Object.assign(kind, { wide: kind.wide + wide * scale }))
+      all += wide * scale
+    })
+  }
+  return [...kinds.values()].find(({ wide }) => wide >= all * MOST)?.shines ?? {}
+}
+
 // apartIn are the boxes of the parts of its sculpt that a light body does not have in its form (geo/ops/light.js).
 export const apartIn = (made) => bodyIn(made).told?.find(({ apart }) => apart)?.apart ?? []
 
@@ -66,5 +95,5 @@ async function onto({ builder, coats }, scene, { object, made }, from, how) {
     })
   })
   if (!parts.length) throw new Error(`${listed(from)} ${from.length === 1 ? 'has' : 'have'} no body to bake from`)
-  return { ...(await coats.onto(object, bends.worn(as, made), parts, { ...how, apart: apartIn(made), reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })), stands, lacks }
+  return { ...(await coats.onto(object, bends.worn(as, made), parts, { ...how, apart: apartIn(made), reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })), stands, lacks, shines: shineOf(parts) }
 }
