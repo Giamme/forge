@@ -206,6 +206,22 @@ describe('eyes and teeth', () => {
     expect(wide(gaunt)).toBeLessThan(wide(gaunt, { wide: 1.3 }) * 0.8)
   })
 
+  it('pointed teeth end in a point, and are not one like another', async () => {
+    await human()
+    const [rows, round] = [7, 14] // of a tooth, with detail 1
+    const { points } = SHAPES.teeth.make({ ...filled(SHAPES.teeth.fields, { detail: 1, pointed: 1, uneven: 0.7, missing: 0, tongue: false }), person: all() })
+    const many = (rows + 1) * round + 1
+    const at = (n) => [0, 1, 2].map((k) => points[n * 3 + k])
+    const far = (a, b) => Math.hypot(...a.map((n, k) => n - b[k]))
+    const teeth = Array.from({ length: 14 }, (_, n) => {
+      const ring = (row) => far(at(n * many + row * round), at(n * many + row * round + round / 2))
+      return { tip: ring(rows) / ring(2), long: far(at(n * many), at((n + 1) * many - 1)) }
+    })
+    for (const { tip } of teeth) expect(tip).toBeLessThan(0.15)
+    const long = teeth.map((one) => one.long).sort((a, b) => a - b)
+    expect(long.at(-1) / long[0]).toBeGreaterThan(1.5)
+  })
+
   it('the check says what does nothing for them, and where teeth stick out of a face', async () => {
     const said = async (more) => {
       const scene = sceneOf([{ ...ANN, face: { 'mouth open': 1 } }, { name: 'Teeth', shape: 'teeth', of: 'Ann', detail: 0, ...more }])

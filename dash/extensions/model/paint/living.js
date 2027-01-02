@@ -12,14 +12,14 @@ const patchy = (scale, from = 0.2, to = 0.75, seed = 3) => ({ by: 'noise', scale
 // marks on it: a fold is darker and redder within, a mole has a colour of its own.
 const skin = ({ about, tags, color, light, dark, blood, lips, spots, moles = spots, coarse = 0.5, spotted = 0.35, ruddy = 0.5, shine = 0.5 }) => ({
   about, tags: ['skin', 'living', 'face', ...tags],
-  thing: { color, metalness: 0, roughness: 0.5, size: 2048, scattering: 0.7, scatterColor: blood, sheen: 0.12, sheenColor: light, parameters: {
+  thing: { color, metalness: 0, roughness: 0.5, size: 2048, scattering: 0.7, scatterColor: blood, sheen: 0.05, sheenColor: light, parameters: {
     Skin: { about: 'the colour of the skin', sets: 'Skin/color' },
     Blood: { about: 'the colour of what shines through where it is thin', sets: ['Ears/color', 'Nose/color', 'Lids/color', 'Lid rims/color', 'Cheeks/color', 'Flush/color'] },
     Ruddy: { about: 'how much of that shows', sets: [{ at: 'Ears/opacity', low: 0, high: 0.95 }, { at: 'Nose/opacity', low: 0, high: 0.8 }, { at: 'Lids/opacity', low: 0, high: 0.75 }, { at: 'Cheeks/opacity', low: 0, high: 0.5 }, { at: 'Flush/opacity', low: 0, high: 0.3 }] },
     Lips: { about: 'the colour of the lips', sets: 'Lips/color' },
     Spots: { about: 'how many spots and freckles it has', sets: [{ at: 'Spots/amount', low: 0, high: 0.7 }, { at: 'Freckles/amount', low: 0, high: 0.6 }] },
     Moles: { about: 'the colour of its moles', sets: 'Moles/color' },
-    Coarse: { about: 'how coarse its grain is, from a child to a toad', sets: [{ at: 'Grain/height', low: 0.00001, high: 0.00028 }, { at: 'Rough grain/height', low: 0, high: 0.00056 }, { at: 'Rough grain/opacity', low: 0, high: 0.4 }, { at: 'Creases/height', low: 0, high: -0.0005 }, { at: 'Pores/height', low: -0.00003, high: -0.00025 }] },
+    Coarse: { about: 'how coarse its grain is, from a child to a toad', sets: [{ at: 'Grain/height', low: 0.00001, high: 0.00028 }, { at: 'Rough grain/height', low: 0, high: 0.00056 }, { at: 'Rough grain/opacity', low: 0, high: 0.4 }, { at: 'Creases/height', low: 0, high: -0.0005 }, { at: 'Fine lines/height', low: 0, high: -0.0007 }, { at: 'Pores/height', low: -0.00003, high: -0.00025 }] },
     Shine: { about: 'how greasy it is', sets: [{ at: 'Grease/opacity', low: 0, high: 1 }] },
   }, layers: [
     fill('Skin', { color, roughness: 0.52, metalness: 0 }),
@@ -42,11 +42,13 @@ const skin = ({ about, tags, color, light, dark, blood, lips, spots, moles = spo
     { kind: 'speckle', name: 'Spots', scale: 0.016, amount: spotted * 0.7, width: 0.22, vary: 0.9, angular: 0.3, warp: 0.6, color: spots, opacity: 0.5, height: 0 },
     { kind: 'speckle', name: 'Freckles', scale: 0.005, amount: spotted * 0.6, width: 0.2, vary: 0.8, color: spots, opacity: 0.35, height: 0, seed: 6 },
     { kind: 'noise', name: 'Creases', style: 'ridged', scale: 0.0075, detail: 4, stretch: [1.8, 1, 1.4], color: dark, color2: dark, opacity: 0.16 + 0.24 * coarse, height: -0.0004 * coarse, seed: 31, mask: { by: 'noise', style: 'ridged', scale: 0.0075, detail: 4, stretch: [1.8, 1, 1.4], from: 0.66, to: 0.95, seed: 31 } },
+    { kind: 'noise', name: 'Fine lines', style: 'ridged', scale: 0.0036, detail: 3, stretch: [4, 1, 1.6], color: dark, color2: dark, opacity: 0.12 + 0.45 * coarse, height: -0.00055 * coarse, seed: 41, mask: [{ by: 'noise', style: 'ridged', scale: 0.0036, detail: 3, stretch: [4, 1, 1.6], from: 0.5, to: 0.88, seed: 41 }, patchy(0.035, 0.2, 0.5, 42)] },
     { kind: 'leather', name: 'Grain', scale: 0.0008 + 0.0002 * coarse, folds: 0.55, color: '#ffffff', color2: '#4b3c36', blend: 'soft', opacity: 0.1 + 0.08 * coarse, roughness: 0.44, roughness2: 0.64, height: 0.00001 + 0.0002 * coarse },
-    { kind: 'leather', name: 'Rough grain', scale: 0.0018 + 0.0009 * coarse, folds: 0.75, color: '#ffffff', color2: '#4b3c36', blend: 'soft', opacity: 0.24 * coarse, height: 0.00042 * coarse, seed: 4, mask: patchy(0.022, 0.48, 0.8, 17) },
-    { kind: 'speckle', name: 'Pores', scale: 0.0017, amount: 0.85, width: 0.13, vary: 0.7, color: dark, roughness: 0.6, opacity: 0.5, height: -0.00003 - 0.00022 * coarse, seed: 27, mask: [...['nose', 'cheeks', 'forehead', 'chin'].map((name, i) => ({ ...mark(name), ...(i ? { how: 'plus' } : {}) })), patchy(0.02, 0, 0.6, 28)] },
+    { kind: 'leather', name: 'Rough grain', scale: 0.0016 + 0.0006 * coarse, folds: 0.75, color: '#ffffff', color2: '#4b3c36', blend: 'soft', opacity: 0.24 * coarse, height: 0.0004 * coarse, seed: 4, mask: patchy(0.022, 0.5, 0.82, 17) },
+    { kind: 'speckle', name: 'Pores', scale: 0.0017, amount: 0.9, width: 0.15, vary: 0.75, color: dark, roughness: 0.66, opacity: 0.6, height: -0.00003 - 0.00028 * coarse, seed: 27, mask: [...['nose', 'cheeks', 'forehead', 'chin'].map((name, i) => ({ ...mark(name), ...(i ? { how: 'plus' } : {}) })), patchy(0.02, 0, 0.6, 28)] },
     fill('Moles', { color: moles, opacity: 0.8, roughness: 0.42, mask: mark('moles') }),
-    fill('Grease', { only: ['roughness'], roughness: 0.3, opacity: shine, mask: [...['nose', 'forehead', 'lids', 'chin', 'scalp'].map((name, i) => ({ ...mark(name), ...(i ? { how: 'plus' } : {}) })), patchy(0.03, 0.1, 0.7, 14)] }),
+    fill('Dry', { only: ['roughness'], roughness: 0.74, opacity: 0.7, mask: patchy(0.024, 0.5, 0.72, 43) }),
+    fill('Grease', { only: ['roughness'], roughness: 0.3, opacity: shine, mask: [...['nose', 'forehead', 'lids', 'chin', 'scalp'].map((name, i) => ({ ...mark(name), ...(i ? { how: 'plus' } : {}) })), patchy(0.016, 0.3, 0.66, 14)] }),
   ] },
 })
 

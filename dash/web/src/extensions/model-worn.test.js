@@ -52,6 +52,19 @@ describe('where a coat has worn off', () => {
     expect(open).toBeLessThan(0.1)
   })
 
+  it('leaves long stretches of an edge whole where it is patchy, and has others off: no line from end to end', () => {
+    // How much of the upper edges before and behind, and of the ones at the sides, is bare.
+    const c = 0.3 - 0.03 * (1 - Math.SQRT1_2)
+    const bare = (of) => {
+      const seen = [-c, c].flatMap((z) => along(-0.45, 0.45, 80).map((x) => light(of, [x, c, z]) > 0.5)).concat([-0.2, 0.2].flatMap((side) => along(-0.25, 0.25, 40).map((z) => light(of, [Math.sign(side) * (c + 0.2), c, z]) > 0.5)))
+      return seen.filter(Boolean).length / seen.length
+    }
+    const some = bare(worn({ amount: 0.5, patchy: 0.9, size: 0.02 }))
+    expect(some).toBeGreaterThan(0.4)
+    expect(some).toBeLessThan(0.75)
+    expect(bare(worn({ amount: 0.5, patchy: 0, size: 0.02 }))).toBeGreaterThan(some + 0.2)
+  })
+
   it('has hard borders, is the same every time, and elsewhere with another number', () => {
     const [one, again, other] = [{}, {}, { seed: 2 }].map((more) => worn({ amount: 0.5, size: 0.05, ...more }))
     expect(again.maps.colour).toEqual(one.maps.colour)

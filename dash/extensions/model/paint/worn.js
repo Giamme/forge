@@ -10,6 +10,8 @@
 const by = (name, more = {}) => ({ by: 'layer', name, ...more })
 const fill = (name, more) => ({ kind: 'fill', name, height: 0, ...more })
 const noise = (name, more) => ({ kind: 'noise', name, height: 0, ...more })
+// rubbed is a mask of edges in stretches: hands and feet get to some of them, and others stay as they were.
+const rubbed = (from, to, ragged) => [{ by: 'edges', from, to, ragged }, { by: 'noise', scale: 0.15, detail: 4, from: 0.42, to: 0.62, seed: 13 }]
 
 // uneven has a colour that somebody turns be lighter in some places and darker in others.
 const uneven = (name, { scale = 0.35, opacity = 0.35, detail = 5, blend = 'soft', mask, ...more } = {}) => noise(name, { scale, detail, contrast: 0.15, color: '#f2f2ee', color2: '#8c8c86', blend, opacity, ...(mask ? { mask } : {}), ...more })
@@ -66,8 +68,8 @@ const steel = (color, { wear = 0.6, rust = 0.86, dirt = 0.7, about, tags, edges 
     { kind: 'dents', name: 'Nicks', scale: 0.07, amount: 0.3, width: 0.006, height: -0.0009, deep: 0 },
     noise('Rust', { scale: 0.012, detail: 6, contrast: 0.3, color: '#734730', color2: '#2f1e18', roughness: 0.95, roughness2: 0.85, metalness: 0, height: 0.0002, mask: [{ by: 'noise', scale: 0.08, detail: 7, from: rust, to: rust + 0.06, seed: 3 }] }),
     grime(dirt, { from: 0.12, color: '#171614', color2: '#2b2822' }),
-    fill('Rubbed edges', { color: edges2, roughness: 0.3, metalness: 0.9, opacity: wear, mask: { by: 'edges', from: 0.1, to: 0.9, ragged: 0.7 } }),
-    noise('Bright edges', { scale: 0.01, contrast: 0.4, color: edges, color2: edges2, roughness: 0.22, roughness2: 0.36, metalness: 0.9, height: -0.00006, mask: [{ by: 'wear', amount: wear, size: 0.006, open: 0.1, patchy: 0.8 }] }),
+    fill('Rubbed edges', { color: edges2, roughness: 0.3, metalness: 0.9, opacity: wear, mask: rubbed(0.1, 0.9, 0.7) }),
+    noise('Bright edges', { scale: 0.01, contrast: 0.4, color: edges, color2: edges2, roughness: 0.22, roughness2: 0.36, metalness: 0.9, height: -0.00006, mask: [{ by: 'wear', amount: wear, size: 0.006, open: 0.1, patchy: 0.95 }] }),
     ...scratched('#d2d2ce', { amount: 0.9, roughness: 0.3, height: -0.00008 }),
     { kind: 'speckle', name: 'Pits', scale: 0.012, amount: 0.16, width: 0.16, vary: 0.9, color: '#151412', opacity: 0.7, height: -0.0002 },
   ] },
@@ -113,7 +115,7 @@ export const WORN = {
       { kind: 'dents', name: 'Nicks', scale: 0.08, amount: 0.25, width: 0.007, height: -0.0008, deep: 0 },
       noise('Streaks', { scale: 0.03, stretch: [1, 9, 1], detail: 6, contrast: 0.4, color: '#2e2a24', color2: '#5a4a38', roughness: 0.7, metalness: 0.3, opacity: 0.45, mask: [{ by: 'noise', scale: 0.035, stretch: [1, 8, 1], detail: 6, from: 0.56, to: 0.74 }, { by: 'noise', scale: 0.25, detail: 4, from: 0.4, to: 0.65, seed: 5 }] }),
       grime(0.7, { from: 0.14 }),
-      fill('Bright edges', { color: '#e3e4e4', roughness: 0.22, metalness: 0.95, opacity: 0.8, mask: [{ by: 'wear', amount: 0.5, size: 0.006, open: 0.1, patchy: 0.8 }] }),
+      fill('Bright edges', { color: '#e3e4e4', roughness: 0.22, metalness: 0.95, opacity: 0.8, mask: [{ by: 'wear', amount: 0.5, size: 0.006, open: 0.1, patchy: 0.95 }] }),
       ...scratched('#dcdddd', { amount: 0.8, roughness: 0.25, height: -0.00006 }),
       { kind: 'speckle', name: 'Pits', scale: 0.009, amount: 0.2, width: 0.18, vary: 0.9, color: '#2a2926', opacity: 0.6, height: -0.0002 },
     ] },
@@ -168,8 +170,8 @@ export const WORN = {
       noise('Spots', { scale: 0.012, detail: 5, contrast: 0.3, color: '#33281b', color2: '#57442a', roughness: 0.7, metalness: 0.5, opacity: 0.6, mask: { by: 'noise', scale: 0.03, detail: 6, from: 0.62, to: 0.7, seed: 5 } }),
       { kind: 'dents', name: 'Nicks', scale: 0.07, amount: 0.25, width: 0.005, height: -0.0006, deep: 0 },
       grime(0.8, { from: 0.12, color: '#1e170d', color2: '#3a2e1b' }),
-      fill('Rubbed edges', { color: '#c9a45c', roughness: 0.24, metalness: 0.95, opacity: 0.6, mask: { by: 'edges', from: 0.1, to: 0.85, ragged: 0.6 } }),
-      fill('Bright edges', { color: '#efd596', roughness: 0.16, metalness: 1, opacity: 0.9, mask: [{ by: 'wear', amount: 0.55, size: 0.006, open: 0.15, patchy: 0.7 }] }),
+      fill('Rubbed edges', { color: '#c9a45c', roughness: 0.24, metalness: 0.95, opacity: 0.6, mask: rubbed(0.1, 0.85, 0.6) }),
+      fill('Bright edges', { color: '#efd596', roughness: 0.16, metalness: 1, opacity: 0.9, mask: [{ by: 'wear', amount: 0.55, size: 0.006, open: 0.15, patchy: 0.9 }] }),
       ...scratched('#e0c384', { amount: 0.6, width: 0.0005, roughness: 0.22, height: -0.00005 }),
     ] },
   },
@@ -188,7 +190,7 @@ export const WORN = {
       { kind: 'adjust', name: 'Handled', only: ['roughness'], darkest: 0.3, lightest: 0.42, opacity: 0.8, mask: { by: 'noise', scale: 0.18, detail: 6, from: 0.5, to: 0.72 } },
       { kind: 'dents', name: 'Nicks', scale: 0.06, amount: 0.25, width: 0.004, height: -0.0005, deep: 0 },
       grime(0.6, { from: 0.16, color: '#5d5544', color2: '#3b3528' }),
-      { kind: 'adjust', name: 'Whitened', only: ['color'], lightness: 0.24, saturation: 0.7, opacity: 0.4, mask: { by: 'edges', from: 0.15, to: 0.9, ragged: 0.6 } },
+      { kind: 'adjust', name: 'Whitened', only: ['color'], lightness: 0.24, saturation: 0.7, opacity: 0.4, mask: rubbed(0.15, 0.9, 0.6) },
       { kind: 'adjust', name: 'Scuffs', only: ['color'], lightness: 0.2, saturation: 0.6, mask: [{ by: 'wear', amount: 0.36, size: 0.0035, open: 0.2, patchy: 0.9 }] },
       fill('Dull scuffs', { roughness: 0.82, mask: by('Scuffs') }),
       ...scratched('#8b8d8f', { amount: 0.6, width: 0.0004, roughness: 0.6, height: -0.00005 }),
@@ -266,7 +268,7 @@ export const WORN = {
       uneven('Uneven', { scale: 0.16, opacity: 0.6, color: '#fbf4ea', color2: '#5d5048', roughness: 0.52, roughness2: 0.72 }),
       noise('Creases', { style: 'ridged', scale: 0.022, stretch: [3.2, 1, 1], detail: 5, warp: 1.6, color: '#1d1109', height: -0.0008, opacity: 0.55, mask: [{ by: 'noise', scale: 0.022, style: 'ridged', stretch: [3.2, 1, 1], detail: 5, from: 0.6, to: 0.85 }, { by: 'noise', scale: 0.12, detail: 4, from: 0.4, to: 0.66, seed: 4 }] }),
       grime(0.7, { color: '#170d07', color2: '#2f2015' }),
-      { kind: 'adjust', name: 'Rubbed', only: ['color'], lightness: 0.16, saturation: 0.9, opacity: 0.5, mask: { by: 'edges', from: 0.05, to: 0.8, ragged: 0.7 } },
+      { kind: 'adjust', name: 'Rubbed', only: ['color'], lightness: 0.16, saturation: 0.9, opacity: 0.5, mask: rubbed(0.05, 0.8, 0.7) },
       noise('Raw', { scale: 0.004, detail: 4, contrast: 0.2, color: '#94704c', color2: '#6f5036', roughness: 0.92, roughness2: 0.8, height: -0.0001, opacity: 0.85, mask: [{ by: 'wear', amount: 0.5, size: 0.006, open: 0.2, patchy: 0.8 }] }),
       ...scratched('#b0845a', { amount: 0.7, width: 0.0006, roughness: 0.75 }),
     ] },

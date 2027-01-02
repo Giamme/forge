@@ -76,6 +76,9 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
         const { x, z, along, lift } = arch.at(mid, side)
         const sharp = clamp(point * (1 + pointed) + pointed * (0.75 + 0.25 * chance(id)), 0, 1)
         const [w, d, h] = [own * (1 - gaps * 0.45) * 0.52, deep * scale * 0.42, high * (tall / 10.4) * (1 + 0.12 * (chance(id + 0.7) - 0.5) * 4 * uneven + 0.35 * pointed * point)]
+        // Pointed ones are as unlike one another as those of a beast: some are half as long, and each is bent its own way.
+        const tusk = h * (1 + sharp * (0.15 + 0.35 * uneven) * (chance(id + 0.5) * 2 - 1.15))
+        const [back, aside] = [sharp * (0.1 + 0.16 * chance(id + 0.6)), sharp * uneven * 0.5 * (chance(id + 0.8) - 0.5)]
         const [tilt, turn] = [(chance(id + 0.1) - 0.5) * 0.55 * uneven, (chance(id + 0.2) - 0.5) * 0.9 * uneven]
         const axis = [along[0] * side, along[1] * side]
         const [c, s] = [Math.cos(turn), Math.sin(turn)]
@@ -85,9 +88,11 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
         for (let i = 0; i <= rows; i++) {
           // t goes from in the gum, 0, to the edge, 1.
           const t = i / rows
-          const narrow = (0.8 + 0.2 * soft(t / 0.5)) * (1 - sharp * soft((t - 0.25) / 0.75) * 0.93) * (t > 0.86 ? Math.sqrt(Math.max(1 - ((t - 0.86) / 0.14) ** 2 * 0.55, 0)) : 1)
+          const blunt = (0.8 + 0.2 * soft(t / 0.5)) * (t > 0.86 ? Math.sqrt(Math.max(1 - ((t - 0.86) / 0.14) ** 2 * 0.55, 0)) : 1)
+          const fang = (0.9 + 0.1 * soft(t / 0.3)) * (1 - 0.96 * clamp((t - 0.2) / 0.8, 0, 1) ** 1.45) // full below, and a point
+          const narrow = blunt + (fang - blunt) * sharp
           const flat = n < 3 ? 1 - 0.62 * soft((t - 0.1) / 0.9) : 1 - 0.15 * t
-          const thick = flat * (1 - sharp * soft((t - 0.3) / 0.7) * 0.85)
+          const thick = flat + (fang * 0.92 - flat) * sharp
           for (let j = 0; j < round; j++) {
             const r = (j / round) * Math.PI * 2
             // Rather a rounded box than a ring.
@@ -95,8 +100,9 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
             const box = 1 / (Math.abs(cr) ** 2.8 + Math.abs(sr) ** 2.8) ** (1 / 2.8)
             const [p, q] = [cr * box * w * narrow, sr * box * d * thick]
             const wave = 1 + 0.03 * noise([p * 900, t * 5, id], seed)
-            const grow = (t * 1.28 - 0.28) * h
-            points.push(x + a[0] * p * wave + b[0] * q + along[0] * tilt * grow * side, arch.gum + lift + down * grow, z + a[1] * p * wave + b[1] * q - 0.0006 * (above ? 0 : 1))
+            const grow = (t * 1.28 - 0.28) * tusk
+            const [u, v] = [p * wave + t * t * aside * tusk, q - t * t * back * tusk]
+            points.push(x + a[0] * u + b[0] * v + along[0] * tilt * grow * side, arch.gum + lift + down * grow, z + a[1] * u + b[1] * v - 0.0006 * (above ? 0 : 1))
           }
         }
         for (let i = 0; i < rows; i++) for (let j = 0; j < round; j++) {
@@ -106,7 +112,7 @@ export function teethOf({ pointed, gaps, uneven, missing, tongue: has, seed, det
         }
         const top = points.length / 3
         const last = points.slice(rows * round * 3)
-        points.push(...[0, 1, 2].map((k) => { let all = 0; for (let j = k; j < last.length; j += 3) all += last[j]; return all / round + (k === 1 ? down * h * 0.02 : 0) })) // prettier-ignore
+        points.push(...[0, 1, 2].map((k) => { let all = 0; for (let j = k; j < last.length; j += 3) all += last[j]; return all / round + (k === 1 ? down * tusk * 0.02 : 0) })) // prettier-ignore
         for (let j = 0; j < round; j++) faces.push([rows * round + j, rows * round + ((j + 1) % round), top])
         add(points, turnedRight(points, faces), 'teeth')
       })

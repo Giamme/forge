@@ -381,17 +381,19 @@ function surfaceTold(body, say, wasShut) {
   facesTold(body, faults, say, byHand)
   piecesTold(body, faults, say)
   const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
-  if (through) say.tell('through', throughSay(name, say.there(through.at), changes))
+  if (through) say.tell('through', throughSay(name, through.places.map(say.there), changes))
   const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
   if (thin) say.tell('thin', `${Math.round(thin.share * 100)} % of the surface of ${name} is long thin triangles, the longest at ${say.there(thin.at)}: brushes leave marks there. remesh makes them even.`)
 }
 
 // throughSay is what is said of a surface that runs through itself. A light version has a remedy of its own: the two sides of a thin wall
 // are each of so few faces that these cut across to the other.
-function throughSay(name, there, changes) {
+function throughSay(name, places, changes) {
+  const there = places[0]
   const light = changes.findLast(({ kind }) => kind === 'lighter')
   if (light) return `Two sides of a thin wall of ${name} run through one another at ${there}: ${light.triangles ? `${light.triangles} triangles` : 'its triangles'} are too few to follow both of them. light with about twice as many keeps them apart.`
-  return `The surface of ${name} runs through itself at ${there}: move or smooth it there, or let remesh make one skin of it.`
+  const all = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : there
+  return `The surface of ${name} runs through itself at ${all}: from outside that shows as a black hole or a hard edge. Move or smooth it there, or let remesh make one skin of it.`
 }
 
 // isPeeled says whether an object is a light version without the faces that nobody sees: that is open there on purpose, and light told so.

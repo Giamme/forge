@@ -85,7 +85,7 @@ They lie on the paint of a worn material by themselves (`on`), so chips and scra
   what ran down, scratches, dust.
 - **One layer knows another**: the mask `layer` has rust only where the paint is gone, a pale rim round each chip by `band`, a brown run below it by `down`. That is what tells real wear from stains.
 - **Wear is broken.** An edge is whole for the most part, and off where it was struck. A line of one width along every edge looks drawn. `wear` with `patchy`
-  0.7 does it, `edges` with `ragged` does it less well.
+  0.9 leaves long stretches whole. `edges` goes all along, so it needs a second mask by `noise`, 0.1 to 0.2 wide.
 - **A dent is form**: layer `dents` bends the light and takes the paint off. Few and large, not many and even.
 - **Sizes are those of the real thing.** Growth rings are 5 mm apart, a brick is 22 cm long. A model that is smaller than
   the thing says `scale` on the material, once for all layers. The answer says which layers are too large or too fine.
@@ -95,13 +95,14 @@ They lie on the paint of a worn material by themselves (`on`), so chips and scra
 - **One thing alone** is painted: `paint` puts words, pictures and stains on one body, over its material, and `brush` strokes, with
   tips, stencils, clone and smudge. A scrape by the handle, a run of oil under the cap, soot at the vent: two or three such places tell its story.
 - **The ready wear is the same on every side, so add what happened only here.** Two or three knocks of different size, at the corners and edges that are
-  struck first, each dented and bare in one place. `from` and `to` close together and `ragged` give the bare spot a sharp, torn border; a place that only
-  fades out looks sprayed on:
+  struck first. Each is a dent with a cluster of chips round it, and never one bare blob: the top coat is off in flakes (`near` times a sharp `noise`),
+  the primer shows, and bare metal lies within that, a few millimetres from its border:
 ```text
 paint    { "object": "Body", "layers": [
-  { "kind": "dents", "name": "Struck", "scale": 0.06, "amount": 0.7, "width": 0.035, "vary": 0.5, "height": -0.0025, "mask": { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.07 } },
-  { "kind": "noise", "name": "Struck bare", "scale": 0.02, "detail": 6, "stretch": [6, 1, 1], "color": "#8d8f90", "color2": "#b4b6b7", "metalness": 0.9, "roughness": 0.32, "roughness2": 0.5, "height": -0.0002,
-    "mask": { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.06, "soft": 1, "from": 0.35, "to": 0.38, "ragged": 1 } } ] }
+  { "kind": "dents", "name": "Struck", "scale": 0.06, "amount": 0.7, "width": 0.03, "vary": 0.6, "height": -0.003, "mask": { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.07 } },
+  { "kind": "fill", "name": "Primer", "color": "#8f8b7e", "roughness": 0.8, "metalness": 0, "height": -0.0001, "mask": [{ "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.13, "soft": 1 },
+    { "by": "noise", "scale": 0.03, "detail": 7, "from": 0.47, "to": 0.49 }, { "by": "near", "at": [0.2, 0.15, 0.15], "radius": 0.03, "how": "plus" }] },
+  { "kind": "noise", "name": "Bare", "scale": 0.02, "color": "#c3c5c6", "color2": "#85878a", "roughness": 0.28, "roughness2": 0.45, "metalness": 0.95, "height": -0.0003, "mask": { "by": "layer", "name": "Primer", "grow": -0.0025, "torn": 0.002 } } ] }
 ```
 - **What a user should be able to turn**, wear, dust, a colour, gets parameters and goes on the shelf: skill `model-materials`.
 - **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.

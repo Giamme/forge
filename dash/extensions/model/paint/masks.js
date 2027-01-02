@@ -299,7 +299,9 @@ function wornOff({ amount, size, patchy, open, seed }, { turns, px }) {
     const a = clouds(x / long, y / long, z / long, 2, seed)
     const b = clouds(x / some, y / some, z / some, 3, seed + 1)
     // On an edge the stretches count, on open faces only what both clouds have a lot of.
-    const c = e * 1.15 + a * (0.25 + 0.6 * patchy) + b * 0.42 - (1 - e) * (0.42 - 0.6 * open)
+    // An edge wears before all else, so that without more it would be bare from end to end: where the long clouds are thin, it is whole.
+    const whole = e * Math.max(0, patchy * 2 - 1) * (1 - 0.9 * amount) * 1.2 * step(0.1, -0.15, a)
+    const c = e * 1.15 + a * (0.25 + 0.6 * patchy) + b * 0.42 - (1 - e) * (0.42 - 0.6 * open) - whole
     if (c < least - 0.24) return 0
     if (c > least + 0.24) return 1
     // Four places within the spot, so that its border is no stair.
